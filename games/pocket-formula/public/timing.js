@@ -27,11 +27,16 @@ const Timing=(()=>{
       return await response.json()
     }finally{clearTimeout(timer)}
   }
+  const formatKey=()=>Garage.isChaos?'chaos.format':'format'
+  function switchSeries(requested=pref(formatKey(),'race')){
+    // Mixed-class times never enter a Formula or Stock leaderboard,
+    // even through an old Hot Lap preference or a copied URL.
+    footStart=requested==='foot'
+    mode=!Garage.isChaos&&Object.hasOwn(modes,requested)&&!location.hash.startsWith('#room=')?requested:'race'
+  }
   function init(){
     records=LapRecords.create({getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)},random,send,changed)
-    const requested=new URLSearchParams(location.search).get('mode')||pref('format','race')
-    footStart=requested==='foot'
-    if(Object.hasOwn(modes,requested)&&!location.hash.startsWith('#room='))mode=requested
+    switchSeries(new URLSearchParams(location.search).get('mode')||pref(formatKey(),'race'))
     for(const b of document.querySelectorAll('[data-format]'))b.onclick=()=>select(b.dataset.format)
     for(const b of document.querySelectorAll('[data-track]')){
       $('recordTrack').add(new Option(Garage.label(b.dataset.track),b.dataset.track))
@@ -62,9 +67,10 @@ const Timing=(()=>{
     },60000)
   }
   function select(next){
+    if(Garage.isChaos&&next!=='race'&&next!=='foot')return
     footStart=next==='foot'
     mode=footStart?'race':next
-    store('format',next)
+    store(formatKey(),next)
     const url=new URL(location.href)
     if(url.searchParams.has('mode')){
       url.searchParams.delete('mode')
@@ -84,7 +90,7 @@ const Timing=(()=>{
   }
   function changed(b){
     if(Garage.sheet==='boards'&&key(b)===key(board))render()
-    if(state!=='run'&&key(b)===key(selected()))summary()
+    if(!Garage.isChaos&&state!=='run'&&key(b)===key(selected()))summary()
   }
   function summary(){
     const b=selected(),best=records.history(b)[0],status=records.status(b)
@@ -99,16 +105,19 @@ const Timing=(()=>{
   function menu(){
     const grid=state==='grid',solo=grid?mode!=='race':!!timed
     $('formats').hidden=!grid
-    $('recordsBtn').hidden=!grid&&!solo
+    $('recordsBtn').hidden=Garage.isChaos||!grid&&!solo
     $('timedInfo').hidden=!solo
     $('setup').hidden=!grid||solo
     $('onlineBtn').hidden=!grid||solo
-    for(const b of document.querySelectorAll('[data-format]'))b.setAttribute('aria-pressed',String(b.dataset.format===(footStart?'foot':mode)))
+    for(const b of document.querySelectorAll('[data-format]')){
+      b.hidden=Garage.isChaos&&Object.hasOwn(modes,b.dataset.format)
+      b.setAttribute('aria-pressed',String(b.dataset.format===(footStart?'foot':mode)))
+    }
     if(grid){
       $('editRace').textContent=solo?'Track & driver ›':'Race setup ›'
       $('venue').setAttribute('aria-label',solo?'Track and driver':'Race setup')
       $('start').innerHTML=(solo?'Start '+modes[mode][0]:footStart?'Start on foot':'Start race')+' <span>➜</span>'
-      if(footStart)$('info').textContent='KARTS / COMET / RESCUE / JAM'
+      if(footStart&&!Garage.isChaos)$('info').textContent='KARTS / COMET / RESCUE / JAM'
       if(solo){
         $('info').textContent='SOLO  /  MEDIUM TIRES  /  MEDIUM DAMAGE  /  #'+me.number
         $('modeNotes').textContent=modes[mode][1]+' Avoid walls and stay on track.'
@@ -123,10 +132,12 @@ const Timing=(()=>{
         me.d.out?'Retired · This attempt did not count.':notice||modes[mode][1]
       if(!paused)$('start').innerHTML='Try again <span>➜</span>'
     }
+    if(Garage.isChaos)return
     summary()
     if(solo&&grid&&!records.status(selected()).loaded)records.refresh(selected())
   }
   function open(){
+    if(Garage.isChaos)return
     board=selected()
     $('recordSeries').value=board.series
     $('recordTrack').value=board.track
@@ -174,12 +185,13 @@ const Timing=(()=>{
   }
   function begin(){
     submitted=improvement=null;notice=''
-    if(!timed)return
+    if(!timed||Garage.isChaos)return
     current=selected()
     personal=records.history(current)[0]
     records.refresh(current)
   }
   function score(){
+    if(Garage.isChaos)return
     const run=timed.result
     if(submitted===run)return
     submitted=run
@@ -190,7 +202,7 @@ const Timing=(()=>{
   }
   function hud(){
     $('splitPanel').hidden=!timed||!!me.d.out
-    $('pitBtn').hidden=!!timed
+    $('pitBtn').hidden=!!timed||me.kind==='chariot'||me.kind==='pod'
     $('hud').classList.toggle('solo',!!timed)
     if(!timed)return
     $('leaveCar').hidden=true
@@ -218,5 +230,5 @@ const Timing=(()=>{
     textAt('paceDelta',line)
     if($('paceDelta').className!==tone)$('paceDelta').className=tone
   }
-  return {init,menu,setup,begin,hud,score,get footStart(){return footStart},get mode(){return mode}}
+  return {init,switchSeries,menu,setup,begin,hud,score,get footStart(){return footStart},get mode(){return mode}}
 })()

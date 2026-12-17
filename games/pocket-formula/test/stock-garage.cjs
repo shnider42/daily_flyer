@@ -6,7 +6,7 @@ const {join}=require('node:path')
 const Roster=require('../public/roster.js')
 const read=name=>readFileSync(join(__dirname,'../public',name),'utf8')
 const index=read('index.html')
-const source=['track','roster','damage','skid','strategy','pit','flags','helmet','foot','race','garage','game'].map(name=>read(name+'.js')).join('\n;\n')
+const source=['track','roster','damage','skid','strategy','pit','flags','helmet','foot','chaos-drive','race','garage','records','timing','game'].map(name=>read(name+'.js')).join('\n;\n')
 
 test('each pair of stock seats gets 33 different cars, complete styles, and a stable home slot',()=>{
   const track='talladega'
@@ -47,14 +47,17 @@ function game(prefs={},url='https://example.test/'){
     if(!nodes.has(id))nodes.set(id,element(id))
     return nodes.get(id)
   }
-  const groups={series:'series',level:'levels',track:'trackChoice',laps:'lengths',grid:'gridSizes',mode:'steerModes'}
+  const groups={series:'series',level:'levels',track:'trackChoice',laps:'lengths',grid:'gridSizes',mode:'steerModes',ride:'rides',format:'formats'}
   for(const [,attr,value] of index.matchAll(/<button data-(\w+)="([^"]+)"/g)){
     const b=element(value)
     b.dataset[attr]=value
     $(groups[attr]).add(b)
     buttons.push(b)
   }
+  const requests=[]
   const env={
+    CircusRace:require('../public/chariot/race.js'),crypto:require('node:crypto').webcrypto,
+    fetch:async url=>{requests.push(url);return {ok:true,json:async()=>({rows:[]})}},setInterval:noop,
     $,location,URL,URLSearchParams,history:{replaceState(a,b,path){location.href=new URL(path,url).href}},
     document:{createElement:element,querySelector:$,querySelectorAll:s=>buttons.filter(b=>Object.hasOwn(b.dataset,s.slice(6,-1)))},
     window:{addEventListener:noop},navigator:{maxTouchPoints:2},Option:class {constructor(name,value){this.text=name;this.value=value}},
@@ -63,11 +66,85 @@ function game(prefs={},url='https://example.test/'){
     onkeydown:null,onkeyup:null,onblur:null,requestAnimationFrame:noop,installRaceViewport:noop,
     dirty:false,samples:0,frameSum:0,carReport:noop
   }
-  const create=new Function(...Object.keys(env),source+'\n;return {Garage,get cars(){return cars},get me(){return me},showMenu}')
+  const create=new Function(...Object.keys(env),source+'\n;return {Garage,Timing,get cars(){return cars},get me(){return me},showMenu}')
   const app=create(...Object.values(env))
   function click(group,val){$(group).children.find(c=>Object.values(c.dataset).includes(String(val))).onclick()}
-  return {$,location,app,click,voice:()=>enabled}
+  return {$,location,app,click,requests,voice:()=>enabled}
 }
+
+test('Total Chaos offers all four machines, available grids and tracks without a timed mode',()=>{
+  const saved={'pf.format':'sprint','pf.track':'indy','pf.grid':'6','pf.driverNumber':'16','pf.damage':'hardcore'}
+  const prefs={...saved}
+  const {$,app,click,requests,location}=game(prefs,'https://example.test/?series=chaos&mode=trial#room=ABCDEF')
+  assert.ok(app.Garage.isChaos)
+  assert.deepEqual(app.Garage.options(),{series:'chaos',track:'spa',laps:1,drivers:[3],compounds:['medium'],level:'medium',gridSize:12})
+  assert.equal(app.Timing.mode,'race')
+  assert.deepEqual($('formats').children.filter(b=>!b.hidden).map(b=>b.dataset.format),['race','foot'])
+  assert.ok($('recordsBtn').hidden&&!$('chaosPicker').hidden&&!$('onlineBtn').hidden)
+  $('recordsBtn').onclick()
+  assert.equal(app.Garage.sheet,'')
+  click('formats','hotlap')
+  assert.equal(app.Timing.mode,'race')
+  assert.equal($('driver').children.length,4)
+  for(const [id,kind] of ['formula','stock','chariot','pod'].entries()){
+    click('rides',id)
+    assert.equal(app.me.kind,kind)
+    assert.equal(app.Garage.driverFor('chaos'),id)
+    assert.equal($('startingTires').hidden,id>=2)
+    assert.equal($('driver').value,String(id))
+  }
+  $('venue').onclick()
+  for(const track of $('trackChoice').children){
+    click('trackChoice',track.dataset.track)
+    assert.equal(app.Garage.options().track,track.dataset.track)
+  }
+  assert.equal(location.hash,'#room=ABCDEF')
+  for(const n of [6,12,22]){
+    click('gridSizes',n)
+    assert.equal(app.cars.length,n)
+    assert.equal(new Set(app.cars.map(c=>c.kind)).size,4)
+  }
+  $('driver').onchange({target:{value:'2'}})
+  click('lengths',5)
+  $('apply').onclick()
+  $('start').onclick()
+  assert.equal(app.me.kind,'chariot')
+  assert.equal(app.me.walk,null)
+  app.showMenu('grid')
+  click('formats','foot')
+  $('start').onclick()
+  assert.ok(app.me.walk)
+  assert.deepEqual(requests,[])
+  for(const [key,value] of Object.entries(saved))assert.equal(prefs[key],value)
+})
+
+test('switching series restores separate setups and remembers in-room ride changes after a reset',()=>{
+  const prefs={'pf.format':'trial','pf.track':'indy','pf.damage':'hardcore','pf.compound':'hard'}
+  const {$,app,click}=game(prefs,'https://example.test/?series=chaos&track=nord')
+  click('rides',0)
+  click('tires','soft')
+  click('levels','basic')
+  click('formats','foot')
+  const before=app.cars
+  app.Garage.rememberRide(1)
+  app.Garage.rememberRide(999)
+  assert.equal(app.cars,before)
+  assert.equal(app.Garage.driverFor('chaos'),1)
+  app.showMenu('grid')
+  assert.equal(app.me.kind,'stock')
+  click('series','formula')
+  assert.equal(app.Garage.options().track,'indy')
+  assert.equal(app.Garage.options().level,'hardcore')
+  assert.equal(app.me.compound,'hard')
+  assert.equal(app.Timing.mode,'trial')
+  assert.ok($('chaosPicker').hidden&&!$('recordsBtn').hidden)
+  click('series','chaos')
+  assert.deepEqual(app.Garage.options(),{series:'chaos',track:'nord',laps:1,drivers:[1],compounds:['soft'],level:'basic',gridSize:12})
+  assert.ok(app.Timing.footStart)
+  const restored=game(prefs)
+  assert.deepEqual(restored.app.Garage.options(),app.Garage.options())
+  assert.ok(restored.app.Timing.footStart)
+})
 
 test('the shared stock link selects Talladega and the race uses the stock driver, V8 and saved radio setting',()=>{
   const prefs={'pf.track':'laguna','pf.grid':'12','pf.driverNumber':'16','pf.compound':'soft'}

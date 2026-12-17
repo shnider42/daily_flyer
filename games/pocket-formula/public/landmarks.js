@@ -287,7 +287,8 @@ const CircuitArt=(()=>{
       g.save()
       if(project(cam,p,yaw,7.8)){
         center.y-=7.8*center.k*cam.sr
-        CarArt.draw(g,c,t,{cam,center,rotation:yaw+cam.rot})
+        const art=c.kind==='chariot'||c.kind==='pod'?ChaosArt:CarArt
+        art.draw(g,c,t,{cam,center,rotation:yaw+cam.rot})
       }
       g.restore()
     }

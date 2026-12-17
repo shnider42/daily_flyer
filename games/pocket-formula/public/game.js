@@ -6,6 +6,11 @@ const levels={
   medium:'Wing loss and punctures. Severe impacts can cause a rollover or fire.',
   hardcore:'Full damage. Rollovers, breakups, engine failures and rare explosions.'
 }
+const chaosLevels={
+  basic:'Light damage. Trade bumps and keep racing.',
+  medium:'Hard hits cost speed and control. A major crash can end your race.',
+  hardcore:'Full damage. Lost wheels, broken harnesses and turbine failures.'
+}
 const stockLevels={
   basic:'Light scuffs and small handling penalties. No car failures.',
   medium:'Crushed panels and punctures. Severe impacts can roll a car or start a fire.',
@@ -38,7 +43,7 @@ function time(seconds=clock){let n=Math.floor(seconds*100);return Math.floor(n/6
 function settings(){
   if(typeof Mixer!=='undefined')Mixer.apply()
   for(const b of document.querySelectorAll('[data-level]'))b.setAttribute('aria-pressed',String(level===b.dataset.level))
-  $('hint').textContent=(me.stock?stockLevels:levels)[level]
+  $('hint').textContent=(me.kind?chaosLevels:me.stock?stockLevels:levels)[level]
   cameraLabel()
   $('quality').querySelector('strong').textContent=quality
   $('soundState').textContent=sfx?'ON':'OFF'
@@ -54,7 +59,7 @@ $('smoothing').oninput=e=>{
   dirty=true
 }
 for(const b of document.querySelectorAll('[data-level]'))b.onclick=()=>{
-  level=b.dataset.level;store('damage',level);settings()
+  level=b.dataset.level;store(Garage.isChaos?'chaos.damage':'damage',level);settings()
 }
 let shownCamera
 function cameraLabel(){
@@ -62,7 +67,7 @@ function cameraLabel(){
   shownCamera=mode
   const [name,short]=cameras[mode]
   $('angle').querySelector('strong').textContent=name
-  $('camLabel').textContent=mode==='onboard'?(me.stock?'Hood':'Nose'):short
+  $('camLabel').textContent=mode==='onboard'?(me.kind==='chariot'?'Reins':me.kind==='pod'?'Pod':me.stock?'Hood':'Nose'):short
   $('cycleCam').setAttribute('aria-label',name+' view. Cycle camera (C)')
 }
 function cycleCamera(){
@@ -94,14 +99,14 @@ $('sound').onclick=()=>setAudio(!sfx)
 let engineDisplay=''
 function syncEngine(){
   const retired=!!me.d?.out,auto=!!me.pit&&!retired
-  const label=retired?'IDLE':me.stock?'V8':'V10',value=auto?'AUTO':me.engineOff?'OFF':'ON'
+  const label=retired?'IDLE':me.kind==='chariot'?'TEAM':me.kind==='pod'?'POD':me.stock?'V8':'V10',value=auto?'AUTO':me.engineOff?'OFF':'ON'
   if(engineDisplay===label+value)return
   engineDisplay=label+value
   const button=$('engine')
   button.disabled=auto
   button.setAttribute('aria-pressed',String(!me.engineOff))
-  button.setAttribute('aria-label',retired?'Nearby idling engines':'Engine ignition')
-  button.title=retired?'Toggle nearby idling engines (E)':auto?'Pit crew controls ignition':
+  button.setAttribute('aria-label',retired?'Nearby idling engines':me.kind==='chariot'?'Halt or release the team':'Engine ignition')
+  button.title=retired?'Toggle nearby idling engines (E)':auto?'Pit crew controls ignition':me.kind==='chariot'?'Halt or release the team (E)':
     me.engineOff?'Restart engine (E)':'Switch off engine and coast (E)'
   $('engineLabel').textContent=label
   $('engineState').textContent=value
@@ -142,7 +147,7 @@ showTuning()
 const contactsById=new Map()
 const runPad=$('runPad')
 let footX=0,footY=0,footAction=null,gearOpen=false,boostPointer=null
-let musicPointer=null,flipPress=null,flipAim=null
+let musicPointer=null,flipPress=null,flipAim=null,chaosPointer=null
 const musicKeys=['Digit7','Digit8','Digit9','Digit0']
 function setGear(open){
   if(gearOpen!==open)musicPointer=null
@@ -251,6 +256,23 @@ fly.onpointerup=fly.onpointercancel=fly.onlostpointercapture=e=>{
   if(e.pointerId===boostPointer)boostPointer=null
 }
 fly.onclick=e=>{if(!e.detail&&!e.pointerType)requestAction('jump')}
+// A single thumb can hold the class ability and keep accelerating.
+// Car controls and the on-foot Comet keep their existing bindings.
+const chaosBoost=$('chaosBoost')
+chaosBoost.onpointerdown=e=>{
+  if(state!=='run'||Garage.sheet||me.walk||me.d.out||!guestRig(me)||chaosPointer!==null||e.button!==0)return
+  e.preventDefault()
+  chaosPointer=e.pointerId
+  chaosBoost.setPointerCapture?.(e.pointerId)
+  chaosBoost.setAttribute('aria-pressed','true')
+}
+function releaseChaos(){
+  chaosPointer=null
+  chaosBoost.setAttribute('aria-pressed','false')
+}
+chaosBoost.onpointerup=chaosBoost.onpointercancel=chaosBoost.onlostpointercapture=e=>{
+  if(e.pointerId===chaosPointer)releaseChaos()
+}
 function useHelmet(){requestAction(me.walk?.thrown?'pickup':'throw')}
 bindTrackButton('throwHelmet',useHelmet)
 function runStick(e,press){
@@ -292,6 +314,7 @@ function releaseControl(id){
 }
 function clearInput(){
   if(typeof Controller!=='undefined')Controller.clear()
+  if(chaosPointer!==null)releaseChaos()
   keys={};footAction=null;boostPointer=musicPointer=flipPress=flipAim=null;setGear(false)
   for(const id of contactsById.keys())releaseControl(id)
 }
@@ -382,7 +405,8 @@ function beginRace(){
   if(typeof Mixer!=='undefined')Mixer.apply()
   clearInput();state='run';menu.hidden=true;$('hud').hidden=false
   $('hud').classList.toggle('retired',!!me.d?.out)
-  $('gameRoot').classList.toggle('stock',!!me.stock)
+  $('gameRoot').classList.toggle('stock',!!me.stock&&!me.kind)
+  $('gameRoot').classList.toggle('chaos',!!me.kind)
   cameraLabel()
   syncEngine()
   samples=frameSum=carry=0;last=performance.now()
@@ -472,7 +496,10 @@ onkeydown=e=>{
     else useHelmet()
     return
   }
-  if(e.code==='KeyB'&&state==='run'&&!me.walk){Garage.selectPit();return}
+  if(e.code==='Space'&&state==='run'&&!me.walk&&me.kind&&guestRig(me)){
+    e.preventDefault();keys.Space=1;return
+  }
+  if(e.code==='KeyB'&&state==='run'&&!me.walk){if(!me.kind||!guestRig(me))Garage.selectPit();return}
   if(e.code==='KeyE'&&state==='run'){toggleEngine();return}
   if(['KeyP','Escape'].includes(e.code)){if(state==='run')pause();else if(state==='paused')play();return}
   if((e.code==='Space'||e.code==='Enter')&&state!=='run'&&!['BUTTON','INPUT','SELECT'].includes(e.target.tagName)){e.preventDefault();play();return}
@@ -491,6 +518,10 @@ function controls(action){
   const command=pad?pad.combine(onFoot,x,y,onFoot?footX:steer,onFoot?footY:gas):
     onFoot?{turn:0,throttle:0,walkX:clamp(footX+x,-1,1),walkY:clamp(footY+y,-1,1)}:
       {turn:clamp(steer+x,-1,1),throttle:clamp(gas+y,-1,1),walkX:0,walkY:0}
+  if(!me.walk&&me.kind&&guestRig(me)){
+    command.boost=!!(keys.Space||chaosPointer!==null||pad?.boost)
+    if(chaosPointer!==null&&!command.throttle)command.throttle=1
+  }
   if(onFoot&&me.walk.instrument)
     command.jamHold=!!(musicPointer!==null||keys.KeyE||musicKeys.some(code=>keys[code])||pad?.jamHold)
   if(me.walk?.kart&&me.kart?.comet){

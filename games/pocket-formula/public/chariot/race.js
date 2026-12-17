@@ -6,7 +6,7 @@
   const {PI, abs, max, min, round, sign, sqrt, hypot, sin, cos, atan2} = Math
   const STRAIGHT = 170, RADIUS = 32, HALF = STRAIGHT + PI * RADIUS
   const LENGTH = HALF * 2, LIMIT = 12, WIDTH = 3.95, BODY = 5
-  const BASH_TIME = .34, COOLDOWN = 2.2, GRUDGE = 4.5, CREDIT = 1.8
+  const BASH_TIME = .34, COOLDOWN = 2.2, BASH_KICK = 6, GRUDGE = 4.5, CREDIT = 1.8
   const FOOT_LIMIT = 13.62, RESERVE_X = 11, ROLL_TIME = .42
   // Indexing both rails lets snapshots send one bit per wreath. Only
   // dropped wreaths need actual coordinates, even with eight runners.
@@ -565,24 +565,34 @@
   // Outward slip grows with lateral acceleration. Taking a tight line
   // shortens the lap, but the team needs room or less speed to hold it.
   const pull = r => clamp((r.speed*r.speed/(RADIUS + r.x)-5.25)*1.65,0,11)
-  function advance(g,r,u,dt,ai) {
+  // The arena and open circuits share the team's effort, recovery,
+  // lunge timing and gallop. The two courses supply their own steering.
+  function effort(r,dt,push,brake,bash) {
     r.stun = max(0,r.stun-dt)
     r.cooldown = max(0,r.cooldown-dt)
-    r.wallLock = max(0,r.wallLock-dt)
     r.bash = sign(r.bash)*max(0,abs(r.bash)-dt/BASH_TIME)
-    if (!r.stopping && u.bash && !r.cooldown && !r.stun && r.speed>4) {
-      r.bash = sign(u.bash)
+    const lunge = !!(!r.stopping && bash && !r.cooldown && !r.stun && r.speed>4)
+    if (lunge) {
+      r.bash = sign(bash)
       r.cooldown = COOLDOWN
       r.vx = r.bash*10
-      emit(g,'bash',r)
     }
-    const brake = r.stopping ? 1 : clamp(u.brake||0,0,1)
-    r.push = r.stun || brake || r.winded ? 0 : clamp(u.push||0,0,1)
+    r.push = r.stun || brake || r.winded ? 0 : clamp(push||0,0,1)
     const recovery = r.winded ? 5 : 8 + brake*6
     r.stamina = clamp(r.stamina + (r.push ? -15*r.push : recovery)*dt,0,100)
     if (!r.stamina) r.winded = true
     if (r.stamina>=25) r.winded = false
-
+    return lunge
+  }
+  const gallop = (r,ai,pace) => (16.5+(ai ? 5.25 : 6.7)*r.push)*pace - (100-r.hp)*.012
+  function stride(r,dt,aim,brake,drift,drive=1) {
+    const accel = r.stopping ? -14 : clamp((aim-r.speed)*1.62,-7-brake*6,4.75+2.1*r.push)
+    r.speed = max(0,r.speed+dt*((accel>0?accel*drive:accel)-drift*.28-abs(r.vx)*.09))
+  }
+  function advance(g,r,u,dt,ai) {
+    r.wallLock = max(0,r.wallLock-dt)
+    const brake = r.stopping ? 1 : clamp(u.brake||0,0,1)
+    if(effort(r,dt,u.push,brake,u.bash))emit(g,'bash',r)
     const steer = clamp(u.steer||0,-1,1)
     const curve = bend(r.s)
     const drift = curve ? pull(r) : 0
@@ -593,11 +603,10 @@
 
     const pace = ai ? r.brain.pace*(g.difficulty==='easy' ? .93 : g.difficulty==='hard' ? 1.035 : .998) : 1
     const start = ai && g.time<r.brain.reaction
-    const top = (16.5+(ai ? 5.25 : 6.7)*r.push)*pace - (100-r.hp)*.012
+    const top = gallop(r,ai,pace)
     const safe = sqrt((RADIUS+r.x)*6.25) + 1.42 + r.push*2.8
     const aim = start || r.stopping ? 0 : (curve ? min(top,safe) : top)*(1-.71*brake)
-    const accel = r.stopping ? -14 : clamp((aim-r.speed)*1.62,-7-brake*6,4.75+2.1*r.push)
-    r.speed = max(0,r.speed+dt*(accel-drift*.28-abs(r.vx)*.09))
+    stride(r,dt,aim,brake,drift)
     r.s += dt*ds(r.s,r.x,r.speed)
   }
   function wall(g,r) {
@@ -656,8 +665,8 @@
       const load = min(1,(a.speed+b.speed)/23)
       const da = load * (closing*(bashA ? .4 : .78) + (bashB ? b.human ? 32 : 18 : .6))
       const db = load * (closing*(bashB ? .4 : .78) + (bashA ? a.human ? 32 : 18 : .6))
-      if (bashA) { b.vx += side*6; a.bash=0 }
-      if (bashB) { a.vx -= side*6; b.bash=0 }
+      if (bashA) { b.vx += side*BASH_KICK; a.bash=0 }
+      if (bashB) { a.vx -= side*BASH_KICK; b.bash=0 }
       a.speed *= max(.56,1-da*.0055)
       b.speed *= max(.56,1-db*.0055)
       impact(g,a,da,'hit',b.id)
@@ -761,7 +770,8 @@
     }
     g.done = !field.some(r=>r.human&&active(r))
   }
-  const api = {teams, LENGTH, RADIUS, STRAIGHT, COOLDOWN, RESERVE_X, ROLL_TIME,
+  const harness = {effort, gallop, stride, BASH_KICK}
+  const api = {harness, teams, LENGTH, RADIUS, STRAIGHT, COOLDOWN, RESERVE_X, ROLL_TIME,
     walkDistance, mountDistance, canMount, laurelTarget, unpackLaurels, create, step}
   if (typeof module!=='undefined' && module.exports) module.exports = api
   else globalThis.CircusRace = api

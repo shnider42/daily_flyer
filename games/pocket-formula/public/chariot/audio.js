@@ -20,10 +20,14 @@ globalThis.CircusAudio=(()=>{
       return v
     }
   }
-  function* samples(){
+  function* samples(motionOnly=false,rand=random){
+    const noise=()=>2*rand()-1
     function sample(seconds,fill){
       const data=new Float32Array(round(seconds*rate))
       fill(data)
+      return normalize(data)
+    }
+    function normalize(data){
       let peak=.001
       for(let i=0;i<data.length;i++)peak=max(peak,abs(data[i]))
       for(let i=0;i<data.length;i++)data[i]/=peak
@@ -42,35 +46,39 @@ globalThis.CircusAudio=(()=>{
     // Two unsynchronised horses to each side. A gathered group of four
     // beats, then the suspension phase. Drift the second pair in and out
     // of step over the length of the loop.
-    function gallop(){
-      return sample(5,data=>{
-        for(let h=0;h<2;h++){
-          const strides=11+h
-          for(let n=0;n<strides;n++){
-            const stride=5/strides,beat=(n+.13+h*.39)*stride
-            const weight=(h?.61:1)*(1+.15*noise())
-            ;[0,.19,.35,.58].forEach((offset,j)=>{
-              const t=beat+(offset+.018*noise())*stride
-              const pitch=138+32*noise()+j*12
-              strike(data,t,weight*[1,.58,.65,.92][j],pitch,.026,.82)
-              strike(data,t+.014,.31*weight,pitch*2.1,.011,1.25)
-            })
-          }
+    function* gallop(){
+      const data=new Float32Array(5*rate)
+      for(let h=0;h<2;h++){
+        const strides=11+h
+        for(let n=0;n<strides;n++){
+          const stride=5/strides,beat=(n+.13+h*.39)*stride
+          const weight=(h?.61:1)*(1+.15*noise())
+          ;[0,.19,.35,.58].forEach((offset,j)=>{
+            const t=beat+(offset+.018*noise())*stride
+            const pitch=138+32*noise()+j*12
+            strike(data,t,weight*[1,.58,.65,.92][j],pitch,.026,.82)
+            strike(data,t+.014,.31*weight,pitch*2.1,.011,1.25)
+          })
+          if(motionOnly)yield
         }
-      })
+      }
+      return normalize(data)
     }
-    const wheel=sample(2.8,data=>{
-      const roll=ring(84,90),rattle=ring(460,270)
-      for(let i=0;i<data.length;i++){
-        const x=noise()
-        data[i]=.28*roll(x)+.083*rattle(x)+.07*x
-      }
-      for(let i=0;i<18;i++){
-        const t=i*2.8/18
-        strike(data,t,.36+.18*noise(),280,.019,.55)
-        for(let j=0;j<4;j++)strike(data,t+random()*.14,.14,600+230*noise(),.008,1.12)
-      }
-    })
+    const wheel=new Float32Array(round(2.8*rate))
+    const rumble=ring(84,90),rattle=ring(460,270)
+    for(let i=0;i<wheel.length;i++){
+      const x=noise()
+      wheel[i]=.28*rumble(x)+.083*rattle(x)+.07*x
+      if(motionOnly&&i%8192===8191)yield
+    }
+    for(let i=0;i<18;i++){
+      const t=i*2.8/18
+      strike(wheel,t,.36+.18*noise(),280,.019,.55)
+      for(let j=0;j<4;j++)strike(wheel,t+rand()*.14,.14,600+230*noise(),.008,1.12)
+      if(motionOnly&&i%2)yield
+    }
+    normalize(wheel)
+    if(motionOnly)return {wheel,hoof:yield* gallop()}
     yield
     const crowd=sample(4.8,data=>{
       const low=ring(330,320),high=ring(760,410),air=ring(1740,720)
@@ -132,9 +140,9 @@ globalThis.CircusAudio=(()=>{
       for(let i=0;i<4;i++)strike(data,.087+i*.202,1-.17*i,134,.046,.5)
     })
     yield
-    const left=gallop()
+    const left=yield* gallop()
     yield
-    const right=gallop()
+    const right=yield* gallop()
     yield
     // A flat sandal on sand has a muted heel and a second, granular
     // toe scrape. A roll sustains the scrape between shoulder and hip.
@@ -282,7 +290,36 @@ globalThis.CircusAudio=(()=>{
   const distance=(a,b)=>Math.hypot(globalThis.CircusRace.walkDistance(a,b),a.x-b.x)
   const stereo=x=>max(-.93,min(.93,x))
   const cadence=v=>.52+.57*unit(v/21)
+  // Road races borrow just the moving loops, with a private random
+  // stream. Prepare them in small batches while the garage is open.
+  let seed=239,motion,warming=false
+  const moving=samples(true,()=>((seed=Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)
+  function prepareTeam(){
+    if(motion)return
+    const start=performance.now()
+    do{motion=moving.next().value}while(!motion&&performance.now()-start<3)
+    if(!motion)scheduleTeam()
+  }
+  function scheduleTeam(){
+    if(globalThis.requestIdleCallback)requestIdleCallback(prepareTeam,{timeout:140})
+    else setTimeout(prepareTeam,16)
+  }
   return class CircusAudio{
+    static warmTeam(){
+      if(motion||warming||!(globalThis.AudioContext||globalThis.webkitAudioContext))return
+      warming=true
+      scheduleTeam()
+    }
+    static teamLoops(ctx){
+      while(!motion)motion=moving.next().value
+      const bank={}
+      for(const [name,data] of Object.entries(motion)){
+        const buf=ctx.createBuffer(1,data.length,rate)
+        buf.getChannelData(0).set(data)
+        bank[name]=buf
+      }
+      return bank
+    }
     constructor(){
       this.mix={master:.8,team:1,crowd:1,impact:1,horns:1,rivals:1}
       this.paused=false

@@ -6,7 +6,7 @@ const Online=(()=>{
   const {maxPlayers}=Roster
   let socket,room,sequence=0,sendLoop,retryTimer,requestEpoch=0,started=false,order=null
   let latest,previous,arrived,notice='',final=false,latency=0,localInput=null
-  let actionSeq=0,pending=null,queuedAction=null
+  let actionSeq=0,pending=null,queuedAction=null,pendingRide=null
   const sent=new Map(),slideFrames=new Map(),departed=new Set()
   const status=msg=>textAt('roomMessage',msg)
   function stop(){
@@ -14,19 +14,22 @@ const Online=(()=>{
     clearTimeout(retryTimer);clearInterval(sendLoop)
     const ws=socket
     socket=room=latest=previous=order=localInput=null
-    sequence=latency=actionSeq=0;pending=queuedAction=null;sent.clear();slideFrames.clear()
+    sequence=latency=actionSeq=0;pending=queuedAction=pendingRide=null;sent.clear();slideFrames.clear()
     started=final=false;notice='';departed.clear()
     if(ws)ws.close()
   }
   function leave(){
-    stop();Garage.modal();RaceAudio.silence()
+    // A confirmed lobby switch may have changed our saved grid preview.
+    if(state==='grid'&&Garage.options().series==='chaos')showMenu('grid')
+    else{stop();Garage.modal();RaceAudio.silence()}
     if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search)
   }
   function description(o){
     const size=Roster.size(o.gridSize)
     const field=o.noAI?(o.players>=2?o.players+' drivers':'Players only')+' · No AI':
       o.players>=2?o.players+' drivers + '+(size-o.players)+' AI':size+' cars · AI fills the grid'
-    return (o.footStart?'On foot · ':'')+Garage.label(o.track)+(Roster.series(o.track,o.series)==='stock'?' · Stock cars':' · Formula')+
+    const label=o.series==='chaos'?'Total Chaos':Roster.series(o.track,o.series)==='stock'?'Stock cars':'Formula'
+    return (o.footStart?'On foot · ':'')+Garage.label(o.track)+' · '+label+
       ' · '+o.laps+(o.laps===1?' lap':' laps')+' · '+o.level+' damage\n'+field
   }
   function lobby(msg=''){
@@ -43,12 +46,25 @@ const Online=(()=>{
   }
   function waiting(packet){
     room=packet
+    const chaos=room.series==='chaos'
     const host=!room.slot,grid=Roster.grid(room.drivers,room.gridSize,room.track,room.series,room.noAI?room.players:0)
     const seats=room.drivers.map((_,slot)=>{
       const car=grid.at(-1-slot)
+      if(chaos)return '#'+car.number+'  '+car.name+(slot?'':'  ·  Host')+(slot===room.slot?'  ·  You':'')
       return '#'+car.number+'  '+(car.number==='42'?car.team:car.name)+'  ·  '+room.compounds[slot]+(slot?'':'  ·  Host')
     })
     $('connect').hidden=true;$('waiting').hidden=false
+    $('chaosLobby').hidden=!chaos
+    if(chaos){
+      const selected=room.drivers[room.slot]
+      // An unrelated join or another driver's pick can arrive between
+      // our selection and its acknowledgement. Keep the local choice.
+      if(pendingRide===selected){
+        Garage.rememberRide?.(selected)
+        pendingRide=null
+      }
+      $('chaosPick').value=String(pendingRide??selected)
+    }
     textAt('roomSettings',description(room))
     textAt('invite',room.code)
     textAt('seatCount',room.players+' / '+maxPlayers+' drivers')
@@ -57,7 +73,7 @@ const Online=(()=>{
     textAt('copy','Copy link')
     textAt('leaveRoom','Leave room')
     $('launch').hidden=!host||room.players<2
-    if(!host)status('Waiting for the host to start.')
+    if(!host)status(chaos?'Pick your ride before the host starts.':'Waiting for the host to start.')
     else if(room.players<2)status('Share the code or link. You can start as soon as one friend joins.')
     else status(room.players===maxPlayers?'Room full. Ready to race.':'Start now or invite more drivers.')
   }
@@ -66,7 +82,7 @@ const Online=(()=>{
     if(joining&&!/^[A-Z0-9]{6}$/.test(code))return status('Enter a six-character room code.')
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
-    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,code,laps:opts.laps,level:opts.level,track:opts.track,
+    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,chaos:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     if(!joining&&$('noAI').checked)packet.noAI=true
     if(!joining&&typeof Timing!=='undefined'&&Timing.footStart)packet.footStart=true
@@ -74,6 +90,10 @@ const Online=(()=>{
       const other=packet.series==='stock'?'formula':'stock'
       packet.otherDriver=Garage.driverFor(other)
       packet.otherCompound=Garage.compoundFor(other)
+      packet.garages={}
+      for(const choice of ['formula','stock','chaos'])if(choice!==packet.series){
+        packet.garages[choice]={driver:Garage.driverFor(choice),compound:Garage.compoundFor(choice)}
+      }
     }
     const id=++requestEpoch,deadline=performance.now()+85000
     $('connect').hidden=true
@@ -89,7 +109,8 @@ const Online=(()=>{
         if(msg.type==='room'){
           clearTimeout(timeout)
           // Do not silently connect to a two-seat server during a rollout.
-          if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.recovery||!msg.solos||!msg.stunts||!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
+          if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.recovery||!msg.solos||!msg.stunts||!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||
+             !['formula','stock','chaos'].includes(msg.series)||msg.series==='chaos'&&!msg.chaos||!joining&&msg.series!==packet.series)
             return lobby('The race server is updating. Try again in a minute.')
           waiting(msg)
         }
@@ -161,7 +182,7 @@ const Online=(()=>{
         if(pending?.action==='flip'&&pending.turn==null){
           pending.turn=command.turn;pending.throttle=command.throttle
         }
-        if(me.walk?.kart&&me.kart?.comet)command.boost=!!axes.boost
+        if(me.walk?.kart?me.kart?.comet:me.kind==='pod'||me.kind==='chariot')command.boost=!!axes.boost
       }
     }
     localInput=command
@@ -407,6 +428,13 @@ const Online=(()=>{
     $('joinRoom').onclick=()=>join(true)
     $('code').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();join(true)}}
     $('leaveRoom').onclick=leave
+    $('chaosPick').onchange=()=>{
+      if(room?.series!=='chaos'||started||socket?.readyState!==1)return
+      const driver=Number($('chaosPick').value)
+      if(!Roster.valid(driver,room.track,'chaos')||driver===(pendingRide??room.drivers[room.slot]))return
+      pendingRide=driver
+      socket.send(JSON.stringify({type:'ride',driver}))
+    }
     $('launch').onclick=()=>{
       if(!room||room.players<2||room.slot!==0||$('launch').disabled||socket?.readyState!==1)return
       $('launch').disabled=true

@@ -404,6 +404,18 @@ const Damage = (() => {
       if (v >= .2 && v < .75) issues.push(wheels[i] + ' tire wear')
     })
     if (d.body > 0 && !d.broken) issues.push(d.body > .35 ? 'Bodywork cracked' : 'Bodywork scuffed')
+    if(c.kind==='chariot'||c.kind==='pod'){
+      const team=c.kind==='chariot'
+      return issues.map(issue=>issue.replace('Car destroyed',team?'Cart destroyed':'Pod destroyed')
+        .replace('Front wing',team?'Yoke':'Stabilizer').replace('Rear wing',team?'Cart rail':'Tail fin')
+        .replace('Bodywork',team?'Cart':'Hull').replace('Engine',team?'Harness':'Turbine')
+        .replace('Powertrain',team?'Axle':'Thruster').replace('sidepod',team?'rail':'turbine')
+        .replace('puncture',team?'rim damage':'lift loss').replace('tire wear',team?'rim wear':'lift loss')
+        .replace('wheel',team?'wheel':'stabilizer')
+        .replace('Sidepods',team?'Rails':'Turbines')
+        .replace('Nose',team?'Yoke':'Nose').replace('nose',team?'yoke':'nose')
+        .replace('Tail',team?'Cart':'Tail').replace('tail',team?'cart':'tail'))
+    }
     if(c.isKart)return issues.map(issue=>issue.replace('Front wing','Front bumper')
       .replace('Rear wing','Rear bumper').replace('Nose torn off','Front axle lost')
       .replace('Rear assembly separated','Rear axle lost'))
@@ -427,7 +439,7 @@ const Damage = (() => {
     const angle=e.roll*2*Math.PI*Math.min(1,t/land)
     return {angle,lift,land,settle,inverted}
   }
-  const status = c => c.d.out || report(c)[0] || ''
+  const status = c => c.d.out&&!c.kind ? c.d.out : report(c)[0] || ''
   return {init, impact, step, roll, report, status}
 })()
 if (typeof module !== 'undefined') module.exports = Damage

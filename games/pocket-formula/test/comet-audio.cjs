@@ -3,14 +3,14 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const read=file=>readFileSync(require.resolve('../public/'+file+'.js'),'utf8')
-const source=read('track')+'\n;'+read('audio').replace('return {unlock,','return {get graph(){return sound},unlock,')
-const start=new Function('window','me','setTimeout','clearTimeout',source+'\n;setTrack("monaco");return RaceAudio')
+const source=read('chariot/audio')+'\n;'+read('track')+'\n;'+read('audio').replace('return {unlock,','return {get graph(){return sound},unlock,')
+const start=new Function('window','me','setTimeout','clearTimeout','globalThis',source+'\n;setTrack("monaco");return RaceAudio')
 
 function comet(park,slot){
   return {isKart:true,id:22+slot,serial:1,comet:true,park,occupied:true,s:0,t:0,z:0,
     yaw:0,v:22,flip:0,pedal:1,rings:0,d:{engine:0,drive:0}}
 }
-function session({stock=false,mono=false}={}){
+function session({stock=false,mono=false,kind}={}){
   let clock,nodes=0
   const param=()=>({events:[],value:0,cancelScheduledValues(at){
     this.events=this.events.filter(e=>e.at<at)
@@ -34,12 +34,12 @@ function session({stock=false,mono=false}={}){
     async resume(){}
     async suspend(){}
   }
-  const grid=[0,1,2,3].map(slot=>({slot,stock,id:3-slot,v:0,s:0,t:0,engineOff:true,d:{engine:0,drive:0}}))
-  const me=grid[0],audio=start({AudioContext:Context},me,fn=>fn(),()=>{})
+  const grid=[0,1,2,3].map(slot=>({slot,stock,kind,id:3-slot,v:0,s:0,t:0,engineOff:true,d:{engine:0,drive:0}}))
+  const me=grid[0],audio=start({AudioContext:Context},me,fn=>fn(),()=>{},{})
   audio.unlock()
   const tick=()=>{
     clock.currentTime+=.02
-    audio.update(me,.02,0,0,true,grid)
+    audio.update(me,.02,me.pedal||0,0,true,grid)
     return clock.currentTime
   }
   return {tick,grid,me,audio,s:audio.graph,clock,count:()=>nodes}
@@ -359,4 +359,89 @@ test('gust cues skip the park and stale events, work in mono, and cancel on mute
   audio.unlock()
   tick()
   assert.equal(attacks(v.boom.level).length,0)
+})
+
+test('Chaos chariots borrow the stadium gait, rattle under bash and silence the road engine',()=>{
+  const {me,s,tick,count,audio}=session({kind:'chariot'})
+  Object.assign(me,{engineOff:false,v:16,tireSlip:1,pedal:1})
+  tick()
+  const {hoof,wheel}=s.axle,slow=hoof.rate.value,light=wheel.gain.value,n=count()
+  assert.ok(slow>0&&hoof.gain.value>0&&light>0)
+  assert.equal(s.body.value+s.bark.value+s.gears.value+s.rubber.value,0)
+  me.v=48;me.boosting=true
+  tick()
+  assert.ok(hoof.rate.value>slow&&wheel.gain.value>light)
+  const fast=wheel.gain.value
+  me.bash=-.8
+  tick()
+  assert.ok(wheel.gain.value>fast)
+  me.walk={s:0,t:0,yaw:0,speed:0}
+  tick()
+  assert.equal(hoof.gain.value+wheel.gain.value,0)
+  me.walk=null
+  tick()
+  audio.silence()
+  assert.equal(hoof.gain.value+wheel.gain.value,0)
+  audio.unlock()
+  tick()
+  assert.equal(count(),n)
+  assert.ok(hoof.gain.value>0)
+})
+
+for(const mono of [false,true])test('Chaos twin turbines beat, spool and cut on retirement in '+(mono?'mono':'stereo'),()=>{
+  const {me,s,tick,count,audio}=session({kind:'pod',mono})
+  Object.assign(me,{engineOff:false,v:42,pedal:1})
+  tick()
+  const [left,right]=s.pair,air=s.air.value,before=left.pitch.value,n=count()
+  assert.ok(left.gain.value>0&&right.gain.value>0&&right.pitch.value>before)
+  assert.equal(s.bark.value+s.body.value+s.gears.value,0)
+  me.boosting=true
+  tick()
+  assert.ok(left.pitch.value>before+80&&s.air.value>air)
+  me.drift=.9;tick()
+  assert.ok(right.pitch.value<left.pitch.value&&right.gain.value<left.gain.value)
+  audio.setMix({engine:0});tick()
+  assert.ok(s.faders.engine.every(p=>!p.value)&&!s.air.value)
+  audio.setMix({engine:100})
+  me.d.out='Retired';tick()
+  assert.equal(left.gain.value+right.gain.value+s.air.value,0)
+  assert.equal(count(),n)
+})
+
+test('a runner hears mixed traffic with per-class pitch, park separation and five reusable slots',()=>{
+  const {me,s,grid,tick,count,audio}=session({kind:'formula'})
+  const [,horse,pod,car]=grid
+  me.walk={s:0,t:0,speed:0,yaw:0}
+  Object.assign(horse,{kind:'chariot',s:0,t:-5,v:35,engineOff:false})
+  Object.assign(pod,{kind:'pod',s:0,t:4,v:74,engineOff:false})
+  Object.assign(car,{kind:'stock',s:5,t:0,v:65,stock:true,engineOff:false})
+  tick()
+  const slot=c=>s.traffic.find(v=>v.key===c.id)
+  const team=slot(horse),jet=slot(pod),v8=slot(car),pitch=jet.freq.value,n=count()
+  assert.ok(team.team.hoof.gain.value>0&&team.pan.value<0&&team.level.value>0)
+  assert.ok(jet.pan.value>0&&jet.level.value>0&&jet.tone.value>0)
+  assert.equal(team.tone.value+team.throat.value+jet.throat.value,0)
+  assert.ok(v8.revs.stock&&v8.revs.rpm<9001&&v8.throat.value>0)
+  assert.equal(s.traffic.length,5)
+  pod.boosting=true;tick()
+  assert.ok(jet.freq.value>pitch&&jet.wash.value>1)
+  audio.setMix({near:0,far:0});tick()
+  assert.ok(s.traffic.every(v=>!v.level.value))
+  audio.setMix({near:100,far:100})
+  me.walk={kart:true};me.kart=comet(true,0)
+  tick()
+  assert.ok(s.traffic.every(v=>!v.level.value))
+  me.walk={s:0,t:0,speed:0,yaw:0};me.kart=null
+  tick()
+  assert.ok(slot(horse).team.hoof.gain.value>0&&slot(horse).level.value>0)
+  const warmed=count()
+  assert.ok(warmed>=n)
+  horse.engineOff=true
+  grid.push({...car,s:-1,id:8,kind:'formula',stock:false})
+  tick()
+  const replacement=slot(grid.at(-1))
+  assert.equal(replacement,team)
+  assert.ok(!replacement.team.hoof.gain.value&&replacement.throat.value>0&&!replacement.revs.stock)
+  for(let i=0;i<50;i++)tick()
+  assert.equal(count(),warmed)
 })

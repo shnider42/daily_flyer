@@ -256,7 +256,8 @@ const Foot=(()=>{
     const x=cos(c.yaw),y=sin(c.yaw)
     // At a tight hairpin even the ends can be pinned. A last sidestep
     // straight away from the rail clears a diagonally parked chassis.
-    for(const [ds,dt] of [[-side*2.2*y,side*2.2*x],[side*2.2*y,-side*2.2*x],
+    const stepOut=c.kind==='chariot'?2.55:2.2
+    for(const [ds,dt] of [[-side*stepOut*y,side*stepOut*x],[side*stepOut*y,-side*stepOut*x],
         [-3.8*x,-3.8*y],[3.8*x,3.8*y],[0,-sideOf(c.t)*3.9]]){
       const s=c.s+ds/scale,t=c.t+dt
       if(abs(t)>wall(s,sideOf(t))-.9||contact(s,t,cars))continue

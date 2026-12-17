@@ -104,6 +104,22 @@ const Roster=(()=>{
   ]
   const stockStyles={42:style(3,3,3,3,3,'Holds a steady line in the draft.')}
   const stockHome={...home,stock:true,livery:0}
+  // Total Chaos selects a machine instead of a numbered driver. Keep a
+  // distinct number per class and seat, even when everyone picks the same
+  // ride or a guest changes classes after another player has joined.
+  const stables=typeof CircusRace!=='undefined'?CircusRace.teams:
+    typeof module!=='undefined'&&module.exports&&typeof require==='function'?require('./chariot/race.js').teams:[]
+  function chariot(teamIndex){
+    const stable=stables[teamIndex]
+    return {teamIndex,team:stable?.name||'Aurelia',color:stable?.color||'#ec4428',accent:'#ffe294'}
+  }
+  const chaosEntries=[
+    {...home,name:'Formula',kind:'formula',stock:false},
+    {...stockHome,name:'Stock',kind:'stock',number:'24',team:'Flint City',color:'#fa6024',accent:'#111c34'},
+    {name:'Chariot',kind:'chariot',number:'7',...chariot(0),stock:false},
+    {name:'Pod',kind:'pod',number:'99',team:'Slipstream',color:'#43e5f0',accent:'#4938c5',stock:false}
+  ]
+  const guestNumbers=[[47,46,45],[29,26,25],[8,9,10],[98,97,96]]
   const stockEntries=stockPaddock.flatMap(([team,color,accent,...pair],i)=>
     pair.map(([number,name,...profile],j)=>{
       stockStyles[number]=style(...profile)
@@ -123,7 +139,8 @@ const Roster=(()=>{
   // Saved races and older clients selected the car type through the track.
   // An explicit series always wins, even on either of the two ovals.
   const series=(track,choice)=>choice??(track==='talladega'?'stock':'formula')
-  const valid=(id,track,choice)=>Number.isInteger(id)&&!!(series(track,choice)==='stock'?stockEntries:entries)[id]
+  const valid=(id,track,choice)=>Number.isInteger(id)&&!!(choice==='chaos'?chaosEntries:
+    series(track,choice)==='stock'?stockEntries:entries)[id]
   const sizes=[6,12,22]
   const size=n=>n===33||sizes.includes(n)?n:22
   // The previous garage saved array offsets. Migrate by driver, so a team
@@ -148,9 +165,42 @@ const Roster=(()=>{
     }
     return field.slice(0,Math.min(22,size(gridSize))-seats.length).concat(seats)
   }
+  function chaosGrid(drivers,gridSize,playersOnly){
+    const n=Math.min(maxPlayers,Math.max(1,playersOnly||drivers.length))
+    const seats=Array.from({length:n},(_,slot)=>{
+      const id=valid(drivers[slot],null,'chaos')?drivers[slot]:0
+      const car={...chaosEntries[id]}
+      if(slot){
+        car.number=String(guestNumbers[id][slot-1])
+        car.color=['#ffcf33','#b790ff','#60eba7'][slot-1]
+        if(car.stock)car.livery=slot
+        if(car.kind==='chariot')Object.assign(car,chariot(slot))
+      }
+      return car
+    }).reverse()
+    if(playersOnly)return seats
+    const count=(sizes.includes(gridSize)?gridSize:12)-n
+    // Prioritize missing classes on small grids. A full cycle always
+    // contains one of each, even if all four machines have human pilots.
+    const taken=new Set(seats.map(c=>c.kind))
+    const order=chaosEntries.map(c=>c.kind).sort((a,b)=>taken.has(a)-taken.has(b))
+    const used=new Set(seats.map(c=>c.number))
+    let formula=0,stock=0,team=4,spare=60
+    const ai=Array.from({length:count},(_,i)=>{
+      const kind=order[i%4]
+      const base=kind==='stock'?stockEntries[stock++]:entries[formula++]
+      const car={...base,kind,stock:kind==='stock',sourceNumber:base.number}
+      if(kind==='chariot')Object.assign(car,chariot(team++%8))
+      while(used.has(car.number))car.number=String(spare++)
+      used.add(car.number)
+      return car
+    })
+    return ai.concat(seats)
+  }
   // Assign seats in join order, from the back of the grid. Adding a
   // guest must never change an earlier driver's assigned car.
   function grid(drivers=[],gridSize,track,choice,playersOnly=0){
+    if(choice==='chaos')return chaosGrid(drivers,gridSize,playersOnly)
     const stock=series(track,choice)==='stock'
     const pool=stock?stockEntries:entries,custom=stock?stockHome:home
     const select=id=>valid(id,track,choice)?pool[id]:custom
@@ -175,7 +225,7 @@ const Roster=(()=>{
     // field then contains just the occupied seats, with no placeholder cars.
     return playersOnly?field.slice(-playersOnly):field
   }
-  return {maxPlayers,home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles}
+  return {maxPlayers,home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles,chaosEntries}
 })()
 
 if(typeof module!=='undefined'&&module.exports)module.exports=Roster

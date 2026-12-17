@@ -5,6 +5,7 @@ const { join } = require('node:path')
 const { randomInt } = require('node:crypto')
 const { WebSocketServer, WebSocket } = require('ws')
 const Chariot = require('./chariot.cjs')
+const CircusRace = require('../public/chariot/race.js')
 const Roster = require('../public/roster.js')
 const { createBoards, LENGTHS } = require('./boards.cjs')
 
@@ -22,12 +23,23 @@ const allowed = origin => origin === HOST ||
   /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(origin)
 
 function raceFactory() {
-  // Read only the local game modules. Each factory call gives the room
-  // independent car, race, particle, strategy and pit state.
-  const files = ['track','roster','damage','skid','strategy','pit','flags','helmet','ragdoll','scatter-gear','foot','midway','freeride','kart','rescue','recovery','temper','rockets','music','race']
-  const source = files.map(f => readFileSync(join(__dirname,'..','public',f+'.js'),'utf8')).join('\n;\n')
-  const factory = new Function('module', '"use strict";\n'+source+'\n;return onlineRace;')
-  return options => factory(undefined)(options)
+  // The browser and room host share one ordered list of simulation modules.
+  // Only local, versioned scripts within this block may enter the factory.
+  // The arena exports its own CommonJS module, injected below.
+  const root = join(__dirname,'..','public')
+  const page = readFileSync(join(root,'index.html'),'utf8')
+  const block = page.split('<!-- Shared race simulation -->')[1]?.split('<!-- End shared race simulation -->')[0]
+  const files = (block||'').trim().split(/\r?\n/).map(line=>{
+    const file = line.trim().match(/^<script src="((?:chariot\/)?[a-z0-9-]+\.js)\?v=\d+"><\/script>$/)?.[1]
+    if(!file)throw new Error('Invalid shared race script in index.html')
+    return file
+  })
+  if(files.at(-1)!=='race.js'||!files.includes('chariot/race.js')||new Set(files).size!==files.length)
+    throw new Error('Invalid shared race script order')
+  const source = files.filter(file=>file!=='chariot/race.js')
+    .map(file=>readFileSync(join(root,file),'utf8')).join('\n;\n')
+  const factory = new Function('module','CircusRace', '"use strict";\n'+source+'\n;return onlineRace;')
+  return options => factory(undefined,CircusRace)(options)
 }
 
 function inviteCode(rooms) {
@@ -45,6 +57,9 @@ function neutral(disconnected=false) {
 // The old stock flag advertises support for the larger grid. The series
 // field independently identifies a garage and support for the new circuits.
 function incompatible(m,track,series) {
+  if(series==='chaos'&&(m.chaos!==true||m.maxPlayers!==MAX_PLAYERS||m.foot!==true||
+      m.karts!==true||m.extras!==true||m.stunts!==true))
+    return 'Reload Pocket Formula to join Total Chaos.'
   if(m.series===undefined&&(!CLASSIC_TRACKS.includes(track)||series!==Roster.series(track)))
     return 'Reload Pocket Formula to race this series and circuit together.'
   if(series==='stock'&&m.stock!==true)return 'Reload Pocket Formula to race '+(track==='talladega'?'at Talladega.':'stock cars.')
@@ -150,7 +165,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     // and the grid size stay fixed once the lobby launches.
     if(r.options.noAI)r.options.gridSize=players
     const room={type:'room',code:r.code,karts:r.karts,extras:r.extras,solos:r.extras,recovery:r.extras,stunts:r.stunts,players,maxPlayers:r.maxPlayers,
-      foot:r.foot,crew:r.foot,...r.options}
+      foot:r.foot,crew:r.foot,...(r.options.series==='chaos'?{chaos:true}:{}),...r.options}
     // Cached two-seat clients expect a vacant guest in the initial packet.
     if(r.maxPlayers===2&&players===1){
       room.drivers=[...room.drivers,null]
@@ -224,7 +239,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       // human cars. Keep their rooms separate even before a third joins.
       const {maxPlayers=2}=m
       if(maxPlayers!==2&&maxPlayers!==MAX_PLAYERS)return problem(peer,'Invalid room capacity.')
-      if(m.series!==undefined&&!['formula','stock'].includes(m.series))return problem(peer,'Unknown racing series.')
+      if(m.series!==undefined&&!['formula','stock','chaos'].includes(m.series))return problem(peer,'Unknown racing series.')
       const {compound='medium',driver=null,foot=false}=m
       const karts=foot&&m.karts===true,extras=m.extras===true,stunts=karts&&extras&&m.stunts===true
       if(typeof foot!=='boolean')return problem(peer,'Invalid room settings.')
@@ -235,7 +250,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(m.footStart!==undefined&&(typeof m.footStart!=='boolean'||m.footStart&&!foot))
           return problem(peer,'Invalid on-foot start.')
         if(rooms.size>=16)return problem(peer,'All rooms are busy. Please try again soon.')
-        const {laps=1,level='medium',track='spa',series=Roster.series(track),gridSize=series==='stock'?33:22}=m
+        const {laps=1,level='medium',track='spa',series=Roster.series(track),gridSize=series==='stock'?33:series==='chaos'?12:22}=m
         if(!LAPS.includes(laps)||!LEVELS.includes(level)||!TRACKS.includes(track))return problem(peer,'Invalid race settings.')
         const error=incompatible(m,track,series)
         if(error)return problem(peer,error)
@@ -243,7 +258,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(driver!==null&&!Roster.valid(driver,track,series))return problem(peer,'Unknown driver.')
         r={code:inviteCode(rooms),peers:[peer],maxPlayers,created:ms,frame:0,foot,karts,extras,stunts,
           options:{laps,level,track,series,gridSize,...(m.noAI?{noAI:true}:{}),
-            ...(m.footStart?{footStart:true}:{}),compounds:[compound],drivers:[driver]}}
+            ...(m.footStart?{footStart:true}:{}),compounds:[compound],drivers:[series==='chaos'?driver??0:driver]}}
         rooms.set(r.code,r)
         peer.slot=0
       }else{
@@ -263,20 +278,31 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         // Guests may follow an invite while their other garage is active.
         // Never interpret a stock car ID as the same-numbered Formula seat.
         const switchSeries=Roster.series(m.track??track,m.series)!==series
-        const seat=switchSeries?(m.otherDriver??null):driver
-        const tire=switchSeries?(m.otherCompound??compound):compound
+        // New clients provide one setup per garage. Retain the original
+        // two-garage handoff when an older client joins a regular race.
+        const other=m.garages?.[series]
+        const seat=!switchSeries?driver:other?other.driver??null:series==='chaos'?null:m.otherDriver??null
+        const tire=switchSeries?(other?.compound??m.otherCompound??compound):compound
         if(seat!==null&&!Roster.valid(seat,track,series))return problem(peer,'Unknown driver.')
         if(!COMPOUNDS.includes(tire))return problem(peer,'Unknown tire compound.')
         peer.slot=r.peers.length
         r.peers.push(peer)
         r.options.compounds.push(tire)
-        r.options.drivers.push(seat)
+        r.options.drivers.push(series==='chaos'?seat??0:seat)
       }
       peer.compact=m.compact===true
       peer.room=r
       return lobby(r)
     }
     if(!r)return problem(peer,'Create or join a room first.')
+    if(m.type==='ride'&&!r.chariot&&r.options.series==='chaos'){
+      // A simultaneous start wins over a late selection. Never rewrite a
+      // running race, or trust a slot supplied by the selecting player.
+      if(r.race)return
+      if(!Roster.valid(m.driver,r.options.track,'chaos'))return problem(peer,'Unknown Total Chaos ride.')
+      r.options.drivers[peer.slot]=m.driver
+      return lobby(r)
+    }
     if(m.type==='start'){
       if(!peer.slot&&!r.race&&r.peers.length<2&&(r.chariot||r.maxPlayers===MAX_PLAYERS))
         return send(peer,{type:'error',retry:true,message:'Wait for at least one more driver.'})

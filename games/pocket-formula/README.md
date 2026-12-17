@@ -1,6 +1,25 @@
-# DFE Pocket Formula, Pocket Stock and Pocket Chariots
+# DFE Pocket Formula, Pocket Stock, Pocket Chariots and Total Chaos
 
 Formula and Stock support solo play and private races for 2–4 drivers. Chariots supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock defaults to 33 cars. Hosts can switch off AI for a private field of two to four cars in either series. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [performance measurements](PERFORMANCE.md), [four-player recovery tests](test/trackside-performance.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
+
+## Total Chaos
+
+[Total Chaos](https://dfe-pocket-formula.onrender.com/?series=chaos) puts all four classes on a single starting grid. Choose any of the nine circuits, a race or on-foot start, and 6, 12 or 22 starters. The default field has 12. There are no class handicaps or separate podiums. All drivers use the same lights, lap counter, barriers and local yellow flags. Mixed times stay off the Formula and Stock leaderboards.
+
+| Ride | How to play |
+| --- | --- |
+| Formula | Carry speed through turns. Protect the wings in traffic. |
+| Stock | Draft behind any class. Two stock cars can bump-draft together. |
+| Chariot | Hold Space for a surge. Steer and press it at speed to bash sideways. Release to recover stamina. |
+| Pod | Hold Space for extra thrust. Brake to recharge faster and anticipate drift from the turbines. |
+
+On a gamepad use the mapped jump button. On touch, hold **Surge / Bash** or **Boost** to accelerate and use the ability with one thumb. Cars keep their usual pit stops. Chariots and pods use their own energy reserves. Stop, switch off the engine or halt the team, then get out with **F**. The full trackside controls below work with all four rides, including the kart, Comet, rockets, rescue and medic. Only the assigned racing machine advances laps.
+
+Choose **Multiplayer** and share the private link. Two to four players can pick rides independently before the host starts, including duplicates. AI fills the remaining places unless the host selects **Players only**. All arena-specific objectives, including the laurel competition and the spare team lane, remain at Circus Aurelia.
+
+### Keeping the classes together
+
+Formula, Stock and Chaos run the same race, camera, audio, on-foot and multiplayer code. The shared simulation block in `public/index.html` also supplies the room server's module list. Add shared simulation scripts to that block once and keep browser-only rendering and controls after it. Keep changes to the horse team in the common harness in `public/chariot/race.js`, the renderer in `public/chariot/teams.js` and sounds in `public/chariot/audio.js`. Both games load those sources. The circuit adapter in `public/chaos-drive.js` scales the gallop for longer tracks and adds the pod drivetrain. New rules tied to a particular venue, new controls or a new vehicle class still need an explicit circuit integration. The integration checks in `test/chaos.cjs` and `server/server.test.cjs` cover the shared scripts and private rooms.
 
 ## Pocket Chariots
 

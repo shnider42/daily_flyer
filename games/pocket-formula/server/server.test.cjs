@@ -371,7 +371,7 @@ function roomSource(...extra){
 // Exercise the actual front-end room and frame handlers over loopback
 // sockets. The DOM, buttons and clock are the only stand-ins for a browser.
 function gameClient(peer,options){
-  const source=roomSource('wreckage','online')
+  const source=roomSource('chaos-drive','wreckage','online')
   const fields={}
   const $=id=>fields[id]??={value:''}
   const controls={turn:0,throttle:0,walkX:0,walkY:0}
@@ -382,9 +382,11 @@ function gameClient(peer,options){
     $,textAt:(id,value)=>{$(id).textContent=value},location:{hash:'',origin,pathname:'/'},sfx:false,state:'run',
     window:{addEventListener(name,fn){if(name==='hashchange')onInvite=fn}},
     navigator:{clipboard:{writeText:async text=>{copied=text}}},
+    CircusRace:require('../public/chariot/race.js'),
     Garage:{modal(){},options:()=>options,label:t=>t,
-      driverFor:series=>series==='stock'?options.stockDriver??null:options.formulaDriver??null,
-      compoundFor:series=>series==='stock'?options.stockTire:options.formulaTire},
+      driverFor:series=>options[series+'Driver']??null,
+      compoundFor:series=>options[series+'Tire'],
+      rememberRide:id=>{options.chaosDriver=id}},
     controls:()=>controls,beginRace(){},
     WebSocket:function(){return wire},setTimeout(){},setInterval(fn){poll=fn},
     performance:{now:()=>0}
@@ -1301,6 +1303,9 @@ test('both clients see both cars break up in an offset wrong-way collision on Me
   const factory=new Function('fixture','options',roomSource()+`
     const race=onlineRace(options)
     fixture.arrive=()=>{
+      // Exercise structural separation reproducibly. A second, random
+      // ignition at this speed would replace the chassis retirement.
+      for(const c of cars.slice(-2))c.d.random=()=>.9
       Object.assign(cars.at(-1),{s:306,t:.75,v:79,u:0,yaw:PI})
       Object.assign(cars.at(-2),{s:300,t:-.75,v:79,u:0,yaw:0})
     }
@@ -2047,3 +2052,128 @@ for(const series of ['stock','formula']){
     host.app.Online.stop();guest.app.Online.stop()
   })
 }
+
+test('Total Chaos rejects unsupported clients and changes only the sender’s ride before launch',{timeout:6000},async t=>{
+  const {connect,advance}=await setup(t,true)
+  const host=await connect(),guest=await connect()
+  const caps={series:'chaos',chaos:true,foot:true,karts:true,stunts:true,extras:true,maxPlayers:4}
+  for(const choice of [{chaos:false},{driver:4},{gridSize:33}]){
+    host.send({type:'create',...caps,...choice})
+    assert.match((await host.read('error')).message,/Reload|driver|settings/)
+  }
+  host.send({type:'create',...caps,driver:3})
+  const {code,gridSize,chaos}=await host.read('room')
+  assert.ok(chaos&&gridSize===12)
+  guest.send({type:'join',...caps,code,series:'formula',chaos:false})
+  assert.match((await guest.read('error')).message,/Reload/)
+  guest.send({type:'join',...caps,code,driver:3})
+  for(const peer of [host,guest])assert.deepEqual((await peer.read('room')).drivers,[3,3])
+  for(const driver of [null,4,'1',-2]){
+    guest.send({type:'ride',driver})
+    assert.match((await guest.read('error')).message,/ride/)
+  }
+  guest.send({type:'ride',driver:2,slot:0})
+  for(const peer of [host,guest])assert.deepEqual((await peer.read('room')).drivers,[3,2])
+  host.send({type:'start'})
+  async function check(){
+    for(const peer of [host,guest]){
+      const {cars}= (await peer.read('state')).state
+      assert.deepEqual(cars.slice(-2).map(c=>c.kind),['chariot','pod'])
+      assert.equal(new Set(cars.slice(0,-2).map(c=>c.kind)).size,4)
+    }
+  }
+  await check()
+  guest.send({type:'ride',driver:0})
+  guest.ws.ping()
+  await once(guest.ws,'pong')
+  advance(100)
+  await check()
+})
+
+test('four Total Chaos clients choose independently via invites and share surge and boost on compact sockets',{timeout:12000},async t=>{
+  const {connect,advance}=await setup(t,true)
+  const opts={track:'indy',series:'chaos',gridSize:12,laps:1,level:'medium',drivers:[3],compounds:['medium']}
+  const peers=[]
+  const all=type=>Promise.all(peers.map(p=>p.receive(type)))
+  for(const choice of [opts,{series:'stock',drivers:[30],chaosDriver:3},{series:'formula',drivers:[20],chaosDriver:3},opts]){
+    const p=gameClient(await connect(),{...opts,...choice})
+    const code=peers[0]?.$('invite').textContent
+    if(code){
+      p.app.state='grid';p.invite(code)
+      assert.equal(p.$('code').value,code)
+      p.app.state='run'
+    }
+    p.open(code)
+    peers.push(p)
+    await all('room')
+    assert.equal(p.$('chaosLobby').hidden,false)
+    assert.equal(p.$('chaosPick').value,'3')
+  }
+  const [host]=peers
+  await host.$('copy').onclick()
+  assert.match(host.copied,/series=chaos&track=indy#room=/)
+  assert.equal(host.$('seats').textContent.match(/Pod/g).length,4)
+  for(const i of [0,1,2]){
+    const pick=peers[i].$('chaosPick')
+    pick.value=String(i)
+    pick.onchange()
+  }
+  for(let i=0;i<3;i++)await all('room')
+  for(const [i,p] of peers.entries()){
+    assert.equal(p.$('chaosPick').value,String(i))
+    assert.equal(p.$('launch').hidden,i!==0)
+    assert.match(p.$('roomSettings').textContent,/Total Chaos/)
+    for(const name of ['Formula','Stock','Chariot','Pod'])assert.ok(p.$('seats').textContent.includes(name))
+  }
+  host.$('launch').onclick()
+  await all('state')
+  for(const [i,p] of peers.entries()){
+    const field=p.app.cars
+    assert.equal(field.length,12)
+    assert.equal(new Set(field.map(c=>c.number)).size,12)
+    assert.equal(new Set(field.slice(0,8).map(c=>c.kind)).size,4)
+    assert.equal(p.app.me.kind,['formula','stock','chariot','pod'][i])
+    assert.ok(field.every(c=>!!c.stock===(c.kind==='stock')))
+    assert.deepEqual(field.map(c=>c.number),host.app.cars.map(c=>c.number))
+  }
+  async function tick(){
+    await Promise.all(peers.map(p=>p.input()))
+    advance(200)
+    await all('state')
+    for(const p of peers)assert.deepEqual(p.snapshot,host.snapshot)
+  }
+  for(let i=0;i<36;i++)await tick()
+  for(const p of peers)Object.assign(p.controls,{throttle:1,boost:true})
+  await tick()
+  await tick()
+  for(const p of peers){
+    assert.ok(p.app.me.v>0)
+    for(const c of p.app.cars.slice(-4)){
+      if(c.kind==='chariot'||c.kind==='pod')assert.ok(c.boosting&&c.energy<1)
+      else assert.equal(c.boosting,undefined)
+    }
+  }
+  peers[2].controls.boost=false
+  await tick()
+  assert.ok(!host.app.cars.at(-3).boosting&&host.app.cars.at(-4).boosting)
+  for(const p of peers)p.app.Online.stop()
+})
+
+test('Total Chaos players only starts on foot with identical chariots and no placeholder cars',{timeout:6000},async t=>{
+  const {connect}=await setup(t,true)
+  const host=await connect(),guest=await connect()
+  const caps={series:'chaos',chaos:true,foot:true,karts:true,stunts:true,extras:true,maxPlayers:4,driver:2}
+  host.send({type:'create',...caps,noAI:true,footStart:true})
+  const {code}=await host.read('room')
+  guest.send({type:'join',...caps,code})
+  for(const p of [host,guest]){
+    const room=await p.read('room')
+    assert.ok(room.footStart&&room.noAI&&room.gridSize===2)
+  }
+  host.send({type:'start'})
+  for(const p of [host,guest]){
+    const {cars}= (await p.read('state')).state
+    assert.equal(cars.length,2)
+    assert.ok(cars.every(c=>c.kind==='chariot'&&c.engineOff&&c.walk?.post&&!c.walk.hit))
+  }
+})

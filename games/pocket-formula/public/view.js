@@ -185,8 +185,10 @@ function camera(){
   const wreck=car.d.broken&&!grid?min(1,car.retired*1.65):0
   const pullback=!grid&&car.d.out?clamp((car.retired||0)*2.6,0,1):0
   const close=grid||!tilted?0:(1-pullback)
-  const chase=mode==='chase'?close*(car.isKart?.65:1):0
-  const onboard=mode==='onboard'?close:0
+  // A low over-the-shoulder mount keeps the team or turbines visible.
+  const riding=car.kind==='chariot'||car.kind==='pod'
+  const chase=mode==='chase'?close*(car.isKart?.65:riding?.78:1):mode==='onboard'&&riding?close:0
+  const onboard=mode==='onboard'&&!riding?close:0
   const pitch=grid?(cars.length>6?.63:.24):tilted?(sideMode?57+9*chase:comet?55:60-16*wreck+10*chase+(portrait?15:18)*onboard)*PI/180:0
   let y=H*(grid?(portrait?.188:.48):(portrait?.643-.12*wreck:.695-.17*wreck)+
     chase*(portrait?.092:.05)+onboard*(portrait?.196:.19))
@@ -357,6 +359,10 @@ function drawWorld(t,cam){
   for(const {c,p,center} of visible){
     const yaw=p.a+PI/2+c.yaw
     if(!project(cam,p,yaw))continue
+    if(c.kind==='chariot'||c.kind==='pod'){
+      ChaosArt.draw(g,c,t,{cam,center,rotation:yaw+cam.rot})
+      continue
+    }
     CarArt.draw(g,c,t,{cam,center,rotation:yaw+cam.rot})
     if(c.pit?.phase==='service'&&c.pit.remaining>0)pitCrew(c,t)
     CarArt.effects(g,c,t,{cam,center,rotation:yaw+cam.rot})
@@ -493,7 +499,7 @@ function monitor(d){
 function textAt(id,value){if($(id).textContent!==value)$(id).textContent=value}
 function showLights(){
   const gantry=$('gantry')
-  gantry.hidden=!!me.stock||count<-.45
+  gantry.hidden=!!me.stock&&!me.kind||count<-.45
   if(gantry.hidden)return
   const lit=litPairs(),stage=count<=0?'out':String(lit)
   if(gantry.dataset.stage===stage)return
@@ -540,7 +546,7 @@ function stockSpotter(){
 }
 function showFlag(){
   const flag=Flags.local(me,typeof Kart==='undefined'?cars:Kart.field(cars),clock+retireTime,L),panel=$('caution')
-  if(me.stock&&!me.walk&&(caution||count>0||clock+retireTime<1.3)){
+  if(me.stock&&!me.kind&&!me.walk&&(caution||count>0||clock+retireTime<1.3)){
     const green=count<=0&&(!caution||caution.phase==='green')
     panel.hidden=false
     panel.classList.toggle('clear',green)
@@ -973,6 +979,18 @@ function trackside(){
   textAt('throwTip',tip)
   crewHud(w,key,locked)
 }
+function machineHud(){
+  const active=(me.kind==='chariot'||me.kind==='pod')&&!me.walk&&!me.d.out
+  $('chaosPower').hidden=!active
+  $('chaosBoost').hidden=!active||!touch
+  if(!active)return false
+  const team=me.kind==='chariot',move=team?'Surge':'Boost'
+  const name=me.bash?'Bash':me.winded?'Rest':move
+  const key=typeof Controller!=='undefined'&&Controller.key?.('jump')||(touch?'':'Space')
+  textAt('chaosPower',name+' '+Math.round(100*me.energy)+'%'+(key?' · '+key:''))
+  textAt('chaosBoost',team?'Surge / Bash':'Boost')
+  return true
+}
 function drawHud(throttle=0){
   const comet=me.walk?.kart&&me.kart?.comet&&me.kart
   $('hud').classList.toggle('comet',!!comet)
@@ -990,10 +1008,11 @@ function drawHud(throttle=0){
   }
   textAt('speedUnit',me.stock?'mph':'km/h')
   textAt('speedNum',String(Math.round(me.stock?me.v/.44704:me.v*3.6)))
-  textAt('gear',me.d.out?'–':me.engineOff?'N':String(me.gear||1))
-  const revs=me.rpm?clamp(me.rpm/(me.stock?RaceAudio.stockRedline:RaceAudio.redline),0,1):0
+  const active=machineHud()
+  textAt('gear',me.d.out?'–':me.engineOff?'N':active?(me.boosting?'▲':'') :String(me.gear||1))
+  const revs=active?me.energy:me.rpm?clamp(me.rpm/(me.stock?RaceAudio.stockRedline:RaceAudio.redline),0,1):0
   $('rpm').style.transform='scaleX('+revs+')'
-  $('rpm').style.background=revs>.95?'#ff7351':'var(--lime)'
+  $('rpm').style.background=(active?revs<.18:revs>.95)?'#ff7351':'var(--lime)'
   const msg=Damage.status(me)
   $('status').hidden=!msg
   if(msg){
@@ -1003,7 +1022,7 @@ function drawHud(throttle=0){
   const p=at(me.s)
   const pit=Garage.hud()
   const off=circuit==='talladega'?me.t< -7.4:circuit==='indy'?me.t<-(p.halfWidth+1):abs(me.t)>(p.halfWidth??8.6)
-  const warn=pit|| (me.d.out?'Retired':me.engineOff&&throttle>0?'Engine off · Tap '+(me.stock?'V8':'V10'):cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':off?(circuit==='talladega'?'Apron':'Off track'):
+  const warn=pit|| (me.d.out?'Retired':me.engineOff&&throttle>0?(me.kind==='chariot'?'Tap TEAM to go':'Engine off · Tap '+(me.kind==='pod'?'POD':me.stock?'V8':'V10')):cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':off?(circuit==='talladega'?'Apron':'Off track'):
     me.v>p.safe-2&&p.safe<85?'Brake':'')
   showLights()
   stockSpotter()
@@ -1013,13 +1032,14 @@ function drawHud(throttle=0){
 }
 function carReport(){
   const list=Damage.report(me)
+  const visitor=me.kind==='chariot'||me.kind==='pod'
   const crash=me.breaks?.[0]
   textAt('damageHead','#'+me.number+' · '+me.team+' / '+me.d.level)
   $('stint').style.textTransform=crash?.wall?'none':''
-  textAt('stint',crash?.wall?Math.round(hypot(crash.along,crash.across)/.44704)+' mph · Wall impact':me.compound+' · '+Math.round(Strategy.life(me)*100)+'% left · '+me.stops+' stop'+(me.stops===1?'':'s')+
+  textAt('stint',crash?.wall?Math.round(hypot(crash.along,crash.across)/.44704)+' mph · Wall impact':visitor?Math.round(me.energy*100)+(me.kind==='chariot'?'% stamina':'% boost'):me.compound+' · '+Math.round(Strategy.life(me)*100)+'% left · '+me.stops+' stop'+(me.stops===1?'':'s')+
     (me.bestLap?' · Best '+time(me.bestLap):''))
   textAt('condition',list.shift()||'No damage')
-  const carry=Strategy.persistent(me)
+  const carry=visitor?[]:Strategy.persistent(me)
   const repair=Strategy.serviceTime(me,true)
   const severe=me.d.out||me.finished
   const assessment=me.d.broken?'':carry.length?'Lasting damage · '+carry.join(', '):''
@@ -1038,6 +1058,11 @@ function carReport(){
 function inspectCar(t){
   const ctx=$('closeup').getContext('2d')
   ctx.resetTransform();ctx.clearRect(0,0,360,620)
+  if(me.kind==='chariot'||me.kind==='pod'){
+    ctx.translate(180,310)
+    ChaosArt.preview(ctx,me,t,me.kind==='chariot'?69:75)
+    return
+  }
   const lost=me.d.broken||0,both=(lost&9)===9
   const k=both?154:lost&9?110:96
   ctx.translate(180,310+(both?0:lost&1?-82:lost&8?82:0));ctx.scale(k,k);ctx.rotate(.08)

@@ -1,6 +1,6 @@
 'use strict'
 const Garage=(()=>{
-  let formula,stock,race,change,voice,openSheet='',lastPit=null
+  let formula,stock,chaos,race,change,voice,openSheet='',lastPit=null
   const venues={
     spa:['Spa-Francorchamps','Belgian GP','Ardennes forest','Climb through Eau Rouge and over the crest at Raidillon.'],
     laguna:['Laguna Seca','California','Monterey hills','Brake before the blind drop into the Corkscrew.'],
@@ -14,13 +14,22 @@ const Garage=(()=>{
   }
   const label=name=>(venues[name]||venues.spa)[0]
   const isStock=()=>race===stock
-  const entry=()=>isStock()?Roster.stockEntries[race.driver]||Roster.stockHome:Roster.entries[race.driver]||Roster.home
-  const setupFor=series=>series==='stock'||series==='talladega'?stock:formula
+  const isChaos=()=>!!race&&race===chaos
+  const seriesName=()=>isChaos()?'chaos':isStock()?'stock':'formula'
+  const special=kind=>kind==='pod'||kind==='chariot'
+  const rideNotes={
+    formula:'Quick off the line. Take a tight line through slower traffic and protect your wings.',
+    stock:'Heavy V8. Stay in the draft and use the extra bodywork in a squeeze.',
+    chariot:'Slowest on the straights. Surge while steering left or right to bash a rival.',
+    pod:'Fast in a straight line. Use Boost to pass and leave room to slow down for the next bend.'
+  }
+  const entry=()=>isChaos()?Roster.chaosEntries[race.driver]:isStock()?Roster.stockEntries[race.driver]||Roster.stockHome:Roster.entries[race.driver]||Roster.home
+  const setupFor=series=>series==='chaos'?chaos:series==='stock'||series==='talladega'?stock:formula
   const driverFor=series=>setupFor(series).driver
   const compoundFor=series=>setupFor(series).tire
   function options(){
     const {laps,track,gridSize,tire,driver}=race
-    return {series:isStock()?'stock':'formula',laps,track,level,gridSize,compounds:[tire],drivers:[driver]}
+    return {series:seriesName(),laps,track,level,gridSize,compounds:[tire],drivers:[driver]}
   }
   function modal(id=''){
     if(openSheet==='soundMix'&&id!==openSheet)Mixer.leave()
@@ -32,8 +41,12 @@ const Garage=(()=>{
     clearInput()
   }
   function refresh(){
-    const grid=state==='grid',v8=!!me.stock
-    $('gameRoot').classList.toggle('stock',v8)
+    const grid=state==='grid',v8=!!me.stock,mixed=grid?isChaos():!!me.kind
+    if(grid&&mixed)globalThis.CircusAudio?.warmTeam?.()
+    $('gameRoot').classList.toggle('stock',v8&&!mixed)
+    $('gameRoot').classList.toggle('chaos',mixed)
+    $('chaosPicker').hidden=!grid||!mixed
+    document.title=(mixed?'Total Chaos':v8?'Pocket Stock':'Pocket Formula')+' • DFE'
     $('series').hidden=!grid
     $('onlineBtn').hidden=!grid
     $('venue').disabled=!grid
@@ -43,9 +56,11 @@ const Garage=(()=>{
     $('eventName').textContent='DFE  /  '+venues[circuit][1]
     if(grid){
       const {laps,gridSize,tire}=race,car=entry()
-      buttons('series',v8?'stock':'formula','series')
-      $('title').innerHTML=v8?'POCKET<br><em>STOCK</em>':'POCKET<br><em>FORMULA</em>'
-      $('info').textContent=(laps===1?'1 LAP':laps+' LAPS')+' / '+gridSize+' CARS / '+tire.toUpperCase()+' / #'+car.number+' '+car.team.toUpperCase()
+      buttons('series',seriesName(),'series')
+      if(mixed)buttons('rides',race.driver,'ride')
+      $('title').innerHTML=mixed?'TOTAL<br><em>CHAOS</em>':v8?'POCKET<br><em>STOCK</em>':'POCKET<br><em>FORMULA</em>'
+      $('info').textContent=(laps===1?'1 LAP':laps+' LAPS')+' / '+gridSize+
+        (mixed?' STARTERS / #'+car.number+' '+car.name.toUpperCase():' CARS / '+tire.toUpperCase()+' / #'+car.number+' '+car.team.toUpperCase())
     }
     if(typeof Timing!=='undefined')Timing.menu()
   }
@@ -57,50 +72,72 @@ const Garage=(()=>{
     $('circuitName').textContent=label(track)
     $('region').textContent=venues[track][2]
     $('courseNotes').textContent=venues[track][3]
-    $('meeting').textContent=(isStock()?'Stock cars':'Formula')+'  /  Race setup'
+    const mixed=isChaos(),kind=entry().kind,car=!special(kind)
+    $('meeting').textContent=(mixed?'Total Chaos':isStock()?'Stock cars':'Formula')+'  /  Race setup'
     if(typeof Timing!=='undefined')Timing.setup()
     if(typeof Paddock!=='undefined')Paddock.show(track)
     const v8=isStock()
     $('gridTitle').textContent=v8?'33 cars · Rolling start':'Grid size'
     $('gridSizes').hidden=v8
+    for(const b of $('gridSizes').querySelectorAll('button'))b.textContent=b.dataset.grid+(mixed?' racers':' cars')
+    $('driverLabel').textContent=mixed?'Your ride':'Driver'
+    $('startingTires').hidden=!car
+    $('rideNote').hidden=!mixed
+    if(mixed)$('rideNote').textContent=rideNotes[kind]
     $('spotterVoice').hidden=!v8
-    $('rosterName').textContent=v8?'Stock car roster':'2026 starting roster'
+    $('rosterName').textContent=mixed?'Mixed grid':v8?'Stock car roster':'2026 starting roster'
     buttons('trackChoice',track,'track');buttons('lengths',laps,'laps');buttons('gridSizes',gridSize,'grid');buttons('tires',tire,'rubber')
     $('driver').value=driver===null?'':String(driver)
     $('driver').style.borderLeft='5px solid '+entry().color
     $('tireNote').textContent=Strategy.compounds[tire].description+' depending on driving style.'
     const distance=v8?(laps*L/1609.344).toFixed(2)+' mi':(track==='nord'?'Nordschleife · ':'')+(laps*L/1000).toFixed(3)+' km'
-    $('raceNote').textContent=distance+'  ·  '+(laps===1?'Sprint, no pit stops':'Pit calls available before the last lap')
+    $('raceNote').textContent=distance+'  ·  '+(!car?'No pit stops':laps===1?'Sprint, no pit stops':'Pit calls available before the last lap')
   }
   function update(){
     const {track,laps,tire}=race
-    store('track',track)
-    store('series',isStock()?'stock':'formula')
-    store(isStock()?'stockTrack':'formulaTrack',track)
-    if(!isStock())store('grid',String(race.gridSize))
-    const key=isStock()?'stock.':''
+    const key=isChaos()?'chaos.':isStock()?'stock.':''
+    store('series',seriesName())
     store(key+'laps',String(laps));store(key+'compound',tire)
-    store(key+'driverNumber',entry().number)
+    if(isChaos()){
+      store('chaos.track',track)
+      store('chaos.grid',String(race.gridSize))
+      store('chaos.ride',String(race.driver))
+    }else{
+      store('track',track)
+      store(isStock()?'stockTrack':'formulaTrack',track)
+      if(!isStock())store('grid',String(race.gridSize))
+      store(key+'driverNumber',entry().number)
+    }
     reset(level,Math.random,options())
     sync();refresh();settings()
   }
   function fillSeats(){
     const select=$('driver')
+    if(isChaos()){
+      select.replaceChildren(...Roster.chaosEntries.map((c,i)=>new Option(c.name+'  ·  '+c.team+'  #'+c.number,i)))
+      return
+    }
     select.replaceChildren(new Option('DFE  ·  #42',''))
     const list=isStock()?Roster.stockEntries:Roster.entries
     list.forEach((c,i)=>select.add(new Option(c.team+'  ·  #'+c.number+' '+c.name,i)))
   }
   function choose(track,next=race){
     if(state!=='grid'||!Object.hasOwn(venues,track)||(track===race.track&&race===next))return
+    const crossing=isChaos()!==(next===chaos)
     if(next!==race){
       race=next
       fillSeats()
+      if(crossing){
+        restoreDamage()
+        if(typeof Timing!=='undefined')Timing.switchSeries()
+      }
     }
     // An explicit link chooses an initial event. After an edit, refreshing
     // should preserve the local selection and any multiplayer room hash.
     if(location.search){
       const url=new URL(location.href)
-      if(url.searchParams.has('series')||url.searchParams.has('track')){
+      if(url.searchParams.has('series')||url.searchParams.has('track')||crossing){
+        if(crossing)url.searchParams.delete('mode')
         url.searchParams.delete('series')
         url.searchParams.delete('track')
         history.replaceState(null,'',url.pathname+url.search+url.hash)
@@ -166,18 +203,46 @@ const Garage=(()=>{
       driver:id===-1?null:id
     }
   }
+  function savedChaos(){
+    const track=pref('chaos.track','spa'),laps=Number(pref('chaos.laps','1'))
+    const tire=pref('chaos.compound','medium'),size=Number(pref('chaos.grid','12'))
+    const id=Number(pref('chaos.ride','3'))
+    return {track:Object.hasOwn(venues,track)?track:'spa',laps:[1,3,5,10].includes(laps)?laps:1,
+      tire:Object.hasOwn(Strategy.compounds,tire)?tire:'medium',
+      gridSize:[6,12,22].includes(size)?size:12,driver:Roster.valid(id,null,'chaos')?id:3}
+  }
+  function restoreDamage(){
+    const saved=pref(isChaos()?'chaos.damage':'damage','medium')
+    level=Object.hasOwn(levels,saved)?saved:'medium'
+  }
+  // Lobby changes are already authoritative on the server. Keep the next
+  // garage selection in sync without resetting an active room.
+  function rememberRide(id){
+    if(!Roster.valid(id,null,'chaos'))return
+    chaos.driver=id
+    store('chaos.ride',String(id))
+  }
   function init(){
-    formula=savedSetup(false);stock=savedSetup(true)
+    formula=savedSetup(false);stock=savedSetup(true);chaos=savedChaos()
     const params=new URLSearchParams(location.search),track=params.get('track'),series=params.get('series')
     const legacy=pref('track','')==='talladega'?'stock':'formula'
-    race=setupFor(series==='stock'||series==='formula'?series:pref('series',legacy))
+    race=setupFor(['stock','formula','chaos'].includes(series)?series:pref('series',legacy))
+    if(isChaos())restoreDamage()
     if(Object.hasOwn(venues,track))race.track=track
     voice=pref('spotterVoice','on')!=='off'
     syncVoice()
     $('spotterVoice').onclick=()=>setVoice(!voice)
     fillSeats()
     $('driver').onchange=e=>{race.driver=e.target.value===''?null:Number(e.target.value);update()}
-    for(const b of document.querySelectorAll('[data-series]'))b.onclick=()=>choose(race.track,setupFor(b.dataset.series))
+    for(const b of document.querySelectorAll('[data-series]'))b.onclick=()=>{
+      const next=setupFor(b.dataset.series)
+      choose(isChaos()||next===chaos?next.track:race.track,next)
+    }
+    for(const b of document.querySelectorAll('[data-ride]'))b.onclick=()=>{
+      if(state!=='grid'||!isChaos())return
+      race.driver=Number(b.dataset.ride)
+      update()
+    }
     for(const b of document.querySelectorAll('[data-track]'))b.onclick=()=>choose(b.dataset.track)
     for(const b of document.querySelectorAll('[data-laps]'))b.onclick=()=>{race.laps=Number(b.dataset.laps);update()}
     for(const b of document.querySelectorAll('[data-grid]'))b.onclick=()=>{if(!isStock()){race.gridSize=Roster.size(Number(b.dataset.grid));update()}}
@@ -199,8 +264,8 @@ const Garage=(()=>{
         const row=document.createElement('div'),num=document.createElement('b')
         const entry=document.createElement('div'),name=document.createElement('strong')
         num.style.color=c.color;num.textContent='#'+c.number
-        name.textContent=c.name+' · '+c.team
-        entry.append(name,c.style.note);row.append(num,entry)
+        name.textContent=c.name+' · '+(c.kind?Roster.chaosEntries.find(v=>v.kind===c.kind).name:c.team)
+        entry.append(name,c.style?.note||rideNotes[c.kind]);row.append(num,entry)
         return row
       }))
       modal('styles')
@@ -227,7 +292,7 @@ const Garage=(()=>{
     $('pause').hidden=out
     if(openSheet==='pitPlan'&&!canBox(me))closePit()
     if(typeof timed==='undefined'||!timed)textAt('lapText','Lap '+lapOf(me)+'/'+raceLaps)
-    textAt('carLabel','Car '+me.number)
+    textAt('carLabel',(special(me.kind)?me.kind:'Car')+' '+me.number)
     const life=Math.round(100*Strategy.life(me)),rubber=$('rubber')
     rubber.style.setProperty('--compound',Strategy.compounds[me.compound].color)
     textAt('rubber',me.compound[0].toUpperCase())
@@ -255,5 +320,5 @@ const Garage=(()=>{
     if(clock<me.released)return 'Take control'
     return ''
   }
-  return {init,options,select:(series,track)=>choose(track,setupFor(series)),setVoice,get voice(){return voice},driverFor,compoundFor,refresh,hud,modal,back,selectPit,label,get sheet(){return openSheet}}
+  return {init,options,rememberRide,get isChaos(){return isChaos()},select:(series,track)=>choose(track,setupFor(series)),setVoice,get voice(){return voice},driverFor,compoundFor,refresh,hud,modal,back,selectPit,label,get sheet(){return openSheet}}
 })()

@@ -416,7 +416,7 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 /* Series switch. Keep the same control positions for either garage. */
 .stock main,.stock #overlay{--lime:#ffbd3d}
 .stock #brand i{background:linear-gradient(90deg,#ffb226 0 25%,transparent 25% 36%,#fb673e 36% 61%,transparent 61% 72%,#63cafa 72%)}
-#series{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;width:min(100%,390px);margin-bottom:14px}
+#series{display:grid;grid-template-columns:1fr 1.05fr 1fr 1.21fr;gap:3px;width:min(100%,390px);margin-bottom:14px}
 #series button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;background:#20303eec;color:#e1eaf2;border-bottom:3px solid transparent;font:italic 900 16px Arial}
 #series button[aria-pressed=true]{background:var(--lime);color:#0b1520;border-color:#0002}
 #series button[data-series=stock]{flex-direction:column;gap:0}
@@ -1032,4 +1032,82 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
   padding:6px 8px;font-size:11px;max-width:42vw
  }
  #hud.inPark:not(.rebuilding) #crewInfo strong{font-size:clamp(11px,3.5vw,14px)}
+}
+
+/* Total Chaos shares the race setup and keeps all four machines one tap away. */
+#series [data-series=chaos][aria-pressed=false]{color:#92f6ff;background:#20364b;border-color:#48c6dc}
+.chaos main,.chaos #overlay{--lime:#77f3ff}
+.chaos #brand i{background:linear-gradient(90deg,#dcff39 0 21%,transparent 21% 26%,#ff9958 26% 47%,transparent 47% 52%,#ffdb7c 52% 73%,transparent 73% 78%,var(--lime) 78%)}
+#chaosPicker{width:min(100%,425px);margin-bottom:12px}
+#chaosPicker .legend{display:flex;justify-content:space-between;align-items:center;margin:0 0 7px;letter-spacing:.08em}
+#chaosPicker .legend span{color:#a8cbd9;letter-spacing:.03em;font-size:11px}
+#rides{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+#rides button{background:#152534ed;color:#d8e3ed;display:grid;justify-items:center;gap:4px;border:1px solid #304453;border-bottom:3px solid #455968;padding:6px 0;font:italic 900 16px Arial}
+#rides [data-ride="0"]{--paint:#dbfa51}
+#rides [data-ride="1"]{--paint:#ff9556}
+#rides [data-ride="2"]{--paint:#ffda80}
+#rides [data-ride="3"]{--paint:#76ecff}
+#rides button:hover{background:#284559}
+#rides svg{fill:currentColor;color:var(--paint);width:72%;max-width:76px}
+#rides circle{fill:#122133;stroke:currentColor;stroke-width:1.8px}
+#rides [data-ride="2"] circle:last-of-type{fill:currentColor}
+#rides button[aria-pressed=true]{background:#2b4252;color:var(--paint);border-color:currentColor}
+#rides small{font:600 12px Arial;color:#d8e8f3;text-transform:none;letter-spacing:0}
+#garage #rideNote{color:var(--lime)}
+#waiting #chaosLobby{display:flex;align-items:center;gap:12px;font-size:16px;margin:8px 0 12px;white-space:nowrap}
+#chaosPick{min-width:0;border-left:3px solid #77f3ff}
+#pedals #chaosBoost{position:absolute;right:0;bottom:calc(100% + 8px);--accent:#78f4ff;border-radius:12px;width:54%;height:48px;padding:0 4px;font-size:14px}
+#pedals #chaosBoost:before{display:none}
+#chaosPower{font:800 14px/1.5 Arial;letter-spacing:.05em;color:#8bf5ff;white-space:nowrap}
+.chaos #gear:empty{display:none}
+@media(orientation:portrait){
+ #hud.touch #speed:has(#chaosPower:not([hidden])){left:39%;bottom:calc(max(29px,var(--bottom)) + 86px);padding:6px 10px}
+ #pedals #chaosBoost{max-width:25vw}
+}
+@media(orientation:portrait) and (max-height:710px){
+ .chaos main:not(.results){background:linear-gradient(#07111866,#09131af5 49%,#071118)}
+}
+@media(max-width:360px){
+ #chaosPicker .legend span{display:none}
+ .chaos #onlineBtn small{white-space:nowrap;font-size:10px}
+ #lobby:has(#waiting:not([hidden]) #chaosLobby:not([hidden])) #roomSettings{font-size:12px}
+ #lobby:has(#waiting:not([hidden]) #chaosLobby:not([hidden])) h2{margin:8px 0}
+}
+@media(max-width:480px),(orientation:landscape) and (max-width:980px){
+ #series button{font-size:clamp(12px,3.5vw,14px)}
+ #series button small{font-size:clamp(8px,2.2vw,9px);letter-spacing:0}
+ #rides button{font-size:14px}
+}
+@media(max-height:880px){
+ .chaos main:not(.results) #title br{display:none}
+ .chaos main:not(.results) #title em:before{content:' '}
+ .chaos main:not(.results) #title{font-size:min(11vw,7vh,74px);margin:.24em 0}
+ #chaosPicker{margin-bottom:8px}
+ #rides button{gap:2px;padding:4px 0}
+ #rides svg{max-width:59px}
+}
+@media(orientation:landscape) and (max-height:640px){
+ .chaos main:not(.results) #title{font-size:min(5vw,7vh)}
+ #chaosPicker .legend{display:none}
+ #rides button{font-size:14px}
+ #rides svg{max-width:50px}
+ #chaosPower{font-size:12px}
+}
+@media(orientation:landscape) and (max-width:720px){
+ #series button{font-size:12px}
+ #series button small{font-size:8px}
+}
+@media(orientation:landscape) and (max-height:530px){
+ #waiting #chaosLobby{grid-column:1;margin:3px 0 9px;font-size:14px}
+ #chaosPick{min-height:36px;padding:5px 9px}
+ #waiting #launch{grid-column:1}
+ #rides button{grid-template-columns:1fr;gap:2px}
+ #rides small{display:none}
+ #pedals #chaosBoost{height:44px}
+}
+@media(orientation:landscape) and (max-height:570px),(orientation:portrait) and (max-height:690px){
+ .chaos main:not(.results) #panel{display:flex;flex-direction:column}
+ .chaos main:not(.results) #panel>*{flex:none}
+ .chaos main:not(.results) :is(#setup,#settings,#follow,#help){order:1}
+ .chaos main:not(.results) .actions{margin-bottom:14px}
 }

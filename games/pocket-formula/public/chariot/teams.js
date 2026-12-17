@@ -516,7 +516,28 @@ globalThis.CircusTeams = (() => {
     // Rivals lose harness ornaments and spoke detail before the gait.
     for(let i=0;i<4;i++) {
       const n=side===1?i:3-i
-      if(hero || axle.k>9) horse(brush,p,r,n,time,side,hero)
+      if(hero || !r.distant && axle.k>9) horse(brush,p,r,n,time,side,hero&&!r.simpleHorses)
+      else if(r.distant && axle.k>5.5){
+        // A moving silhouette for midfield traffic in a large mixed grid.
+        // Keep the same stride phase as the articulated team when closing.
+        const x=n-1.5,phase=r.s*1.01+n*8.3+sin(n*20+r.id)*1.8+r.id*13
+        const [dark,coat,light,,mane]=coats[stables[r.id][n]]
+        const lift=min(1,r.speed/12)*sin(phase),k=axle.k
+        const hip=p(x,2.9,1.23+.09*lift),withers=p(x,3.86,1.42+.06*lift)
+        const head=p(x,4.5,2.02+.09*lift),nose=p(x,4.98,1.66+.09*lift)
+        for(const d of [-1,1]){
+          line(dark,k*.15,p(x+.18*d,2.87+d*lift*.68,.08),hip,withers,p(x+.18*d,3.93-d*lift*.62,.07))
+        }
+        form(dark,hip,withers,.365,.35)
+        form(coat,p(x,2.91,1.37+.09*lift),head,.322,.218)
+        form(mane,withers,head,.11,.062)
+        form(coat,head,nose,.188,.127)
+        if(k>11)poly(dark,offset(head,-.16,-.23),offset(head,0,-.11),offset(head,.16,-.23),offset(head,.11,.04),offset(head,-.11,.04))
+        line(light,k*.086,p(x-.21,2.76,1.46),p(x-.25,3.28,1.58))
+        line(mane,k*.116,hip,p(x+.08*lift,2.36,.47))
+        line(r.color,k*.183,p(x-.315,3.13,1.36),p(x,3.13,1.65),p(x+.315,3.13,1.36))
+        dot(gold,p(x,3.13,1.667),.087)
+      }
       else {
         const x=n-1.5
         const col=coats[stables[r.id][n]]
@@ -528,7 +549,7 @@ globalThis.CircusTeams = (() => {
     if(hero || axle.k>97) {
       for(const d of [-1,1]) line(ink,.119*axle.k,p(1.103*d,-.24,0),p(1.103*d,.31,0))
       wheel(brush,p,r,-side,spin,bounce-side*roll)
-      box(brush,p,r,roll)
+      box(brush,p,r,roll,r.damagedCart)
       if(vacant){
         // The reins lie over the rail when the driver steps down.
         for(const d of [-1,1]){
@@ -537,11 +558,12 @@ globalThis.CircusTeams = (() => {
           line(gold,.018*axle.k,p(.58*d,.65,1.31),rail,p(.63*d,.84,1.34))
         }
       }else driver(brush,p,r,time,roll,side,blood)
-      wheel(brush,p,r,side,spin,bounce+side*roll)
+      wheel(brush,p,r,side,spin,bounce+side*roll,r.damagedCart)
     }else if(axle.k>9){
       const k=axle.k
       const seat=p(0,.07,1.05),back=p(.16*r.bash,.04,1.67)
-      const a=p(-.84,-.54,.52),b=p(.84,-.54,.52),c=p(.84,.71,1.41),e=p(-.84,.71,1.41)
+      const a=p(-.84,r.damagedCart?-.84:-.54,.52),b=p(.84,-.54,.52)
+      const c=p(.84,.71,r.damagedCart?.85:1.41),e=p(-.84,.71,1.41)
       poly(hide,a,b,c,e)
       if(k>37) {
         const u=p(-.84,.71,.53),v=p(.84,.71,.53)

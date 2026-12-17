@@ -48,3 +48,43 @@ test('all AI styles are unique, tied to the driver and independent of seat or fi
     for(const c of grid)if(c!==R.home)assert.ok(R.styles[c.number])
   }
 })
+
+test('Total Chaos uses four selectable machines and stable unique numbers for every seat combination',()=>{
+  const types=['formula','stock','chariot','pod']
+  assert.deepEqual(Array.from(R.chaosEntries,c=>c.kind),types)
+  assert.equal(R.grid([],undefined,'indy','chaos').length,12)
+  for(const id of [-1,4,'1',null,undefined,1.5])assert.equal(R.valid(id,'indy','chaos'),false)
+  for(const size of [6,12,22])for(let mask=0;mask<256;mask++){
+    const picks=Array.from({length:4},(_,i)=>mask>>(i*2)&3)
+    const all=R.grid(picks,size,'talladega','chaos')
+    assert.equal(all.length,size)
+    assert.equal(new Set(all.map(c=>c.number)).size,size)
+    assert.deepEqual(all.slice(-4),R.grid(picks,size,'indy','chaos',4))
+    for(const [slot,choice] of picks.entries()){
+      assert.equal(all.at(-1-slot).kind,types[choice])
+      assert.equal(all.at(-1-slot).number,R.grid(picks.slice(0,slot+1),size,'indy','chaos').at(-1-slot).number)
+    }
+    const ai=all.slice(0,-4)
+    assert.equal(new Set(ai.map(c=>c.kind)).size,Math.min(4,size-4))
+    assert.equal(new Set(all.map(c=>c.kind)).size,Math.min(4,new Set(picks).size+ai.length))
+    for(const c of ai)assert.ok((c.stock?R.stockStyles:R.styles)[c.sourceNumber])
+    for(const c of all){
+      assert.equal(c.stock,c.kind==='stock')
+      if(c.kind==='chariot')assert.ok(c.teamIndex>=0&&c.teamIndex<8)
+    }
+  }
+})
+
+test('mixed chariots use their arena stable colors and names, in the browser and on the server',()=>{
+  const server=require('../public/roster.js')
+  const CircusRace=require('../public/chariot/race.js')
+  const browser=runInNewContext(readFileSync(require.resolve('../public/roster.js'),'utf8')+'\nRoster',{CircusRace})
+  for(const r of [browser,server]){
+    const field=r.grid([2,2,2,2],22,'spa','chaos')
+    for(const c of field.filter(c=>c.kind==='chariot')){
+      const profile=CircusRace.teams[c.teamIndex]
+      assert.equal(c.team,profile.name)
+      assert.equal(c.color,profile.color)
+    }
+  }
+})
