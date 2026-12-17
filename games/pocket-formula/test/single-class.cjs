@@ -1,14 +1,18 @@
 'use strict'
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {simulationSource}=require('../server/server.cjs')
-const CircusRace=require('../public/chariot/race.js')
+// The static site runs without server/node_modules. As in chaos-tactics,
+// load the simulation directly from the page's shared script manifest.
+const {readFileSync}=require('node:fs')
+const read=name=>readFileSync(require.resolve('../public/'+name),'utf8')
+const block=read('index.html').split('<!-- Shared race simulation -->')[1].split('<!-- End shared race simulation -->')[0]
+const source=Array.from(block.matchAll(/src="([^"?]+)\?v=/g),m=>read(m[1])).join('\n;\n')
 const {LENGTHS}=require('../server/boards.cjs')
-const api=new Function('module','CircusRace',simulationSource()+`
+const api=new Function('module',source+`
   return {reset,simulate,onlineRace,canBox,Foot,Combat,Police,Theft,ChaosDrive,hit,litPairs,
     green(){count=-.5;clock=10},skip(n){clock+=n},get count(){return count},get cars(){return cars},
     get me(){return me},get timed(){return timed},get length(){return L}}
-`)(undefined,CircusRace)
+`)(undefined)
 const dt=1/90
 const neutral={turn:0,throttle:0}
 
