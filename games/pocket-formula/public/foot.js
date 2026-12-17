@@ -95,6 +95,28 @@ const Foot=(()=>{
     // A small bump is felt from the cockpit without invoking car damage.
     body.c.impact=max(body.c.impact||0,.065+.045*strength)
   }
+  function fall(c,body,cars,dt=0){
+    const w=c.walk
+    if(typeof ScatterGear!=='undefined')ScatterGear.drop(c,body)
+    TrackCrew.cancel(w)
+    w.instrument=null
+    w.kit=w.camera=w.scoot=w.hail=false;w.dash=w.flag=w.horn=w.spin=w.flash=0
+    strike(w,body)
+    onGround(w,dt,cars)
+    return 'hit'
+  }
+  // Feed the arcade impulse through the same tumble and loose-gear
+  // simulation as an impact. The virtual body never enters the grid.
+  function knock(c,cars,source){
+    const w=c.walk
+    if(!w||w.hit||w.shield||w.jump||w.safe||w.kart||w.ride!=null||c.finished||c.rescue?.absent)return
+    const dir=atan2(w.t-source.t,roadGap(w,source))
+    const impulse={id:-1,v:33*cos(dir),u:33*sin(dir)}
+    fall(c,{c:impulse,p:point(w.s,w.t)},cars)
+    w.touching.delete(impulse)
+    if(!c.d.out){c.d.out='Driver hit';c.finishTime=clock}
+    if(c===me)impactPulse=.45
+  }
   // The same pose drives the footprint and renderer. A second strike can
   // roll the driver over but never replays the upright part of the fall.
   function pose(w,m,dt){
@@ -298,12 +320,14 @@ const Foot=(()=>{
       return
     }
     if(w.hit){
+      if(action==='medic'&&typeof Recovery!=='undefined')Recovery.dispatch(c,cars)
       tumble(w,dt)
       const response=onGround(w,dt,cars)
       if(w.rig)Ragdoll.step(w,dt)
       if(w.gear)ScatterGear.step(c,cars,dt)
       return response
     }
+    if(w.shield)w.shield=max(0,w.shield-dt)
     if(w.kart){
       TrackCrew.tick(c,dt,cars)
       return Kart.action(c,action,cars,input)
@@ -333,14 +357,7 @@ const Foot=(()=>{
     else if((!w.work&&!w.returning)||hypot(input.walkX||0,input.walkY||0)>.1)move(w,dt,w.scoot?TrackCrew.glide(w,dt,input):input)
     if(!w.safe&&w.z<1.08){
       const result=contact(w.s,w.t,cars)
-      if(result&&result!=='blocked'){
-        if(typeof ScatterGear!=='undefined')ScatterGear.drop(c,result)
-        TrackCrew.cancel(w)
-        w.kit=w.camera=w.scoot=w.hail=false;w.dash=w.flag=w.horn=w.spin=w.flash=0
-        strike(w,result)
-        onGround(w,dt,cars)
-        return 'hit'
-      }
+      if(result&&result!=='blocked'&&!w.shield)return fall(c,result,cars,dt)
       if(result==='blocked'&&!w.jump){
         // A return vault onto a parked car should leave the driver
         // beside it, never underneath its sprite.
@@ -361,7 +378,7 @@ const Foot=(()=>{
     if(action==='pickup'&&w.thrown&&typeof Helmet!=='undefined')return Helmet.pickup(c)
     if(action==='throw'&&!w.thrown&&typeof Helmet!=='undefined')return Helmet.launch(c,TrackCrew.aim(w,cars))
   }
-  return {canExit,canEnter,canJump,step,wall,refuge,contact,startOnFoot:exit}
+  return {canExit,canEnter,canJump,step,knock,wall,refuge,contact,startOnFoot:exit}
 })()
 if(typeof module!=='undefined')module.exports=Foot
 
@@ -623,6 +640,7 @@ const TrackCrew=(()=>{
       tell(w,'Cancelled',1)
       if(action==='use'||action==='return')return
     }
+    if(action==='rocket'&&typeof Rockets!=='undefined')return Rockets.act(c,cars)
     if(action==='drill'&&typeof Rescue!=='undefined')return Rescue.drill(c,cars)
     if((action==='spray'||action==='rescue')&&typeof Rescue!=='undefined')return Rescue.act(c,action,cars)
     if(typeof Jam!=='undefined'&&(action==='guitar'||action==='drums'||w.instrument&&(action==='use'||Jam.isPad(action))))
@@ -672,6 +690,7 @@ const TrackCrew=(()=>{
       return
     }
     if(action==='use'){
+      if(typeof Temper!=='undefined'&&Temper.reply(c,cars))return
       if(w.safe)return tell(w,'Vault back to the track')
       if(!w.kit){
         const p=nearestPost(w,cars)

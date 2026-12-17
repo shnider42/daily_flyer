@@ -249,3 +249,58 @@ test('small pieces tinkle through bounded reusable voices, including mono',()=>{
     tick()
   }
 })
+
+test('the travelling star whistles and pops once over snapshots and reuses the same channel',()=>{
+  const {s,grid,me,tick,count}=session()
+  const b=grid[1]
+  b.rockets={s:0,t:7,pop:-1,age:.04}
+  tick()
+  const v=s.sides[1].star,size=count()
+  assert.ok(v.pan.value>.6&&attacks(v.wind).length===1)
+  b.rockets={...b.rockets,t:-9,age:.23}
+  tick()
+  assert.ok(v.pan.value<0&&attacks(v.wind).length===1)
+  b.rockets={...b.rockets,pop:0}
+  tick()
+  for(let i=0;i<10;i++)tick()
+  assert.equal(attacks(v.boom.level).length,1)
+  b.rockets={wait:2}
+  tick()
+  b.rockets={s:0,t:1,pop:-1,age:.04}
+  tick()
+  assert.equal(count(),size)
+  assert.equal(attacks(v.wind).length,2)
+  me.walk={kart:true}
+  me.kart=comet(true,0)
+  b.rockets.pop=.01
+  tick()
+  assert.equal(v.gain.value,0)
+  me.kart.park=false
+  tick()
+  assert.equal(attacks(v.boom.level).length,1)
+})
+
+test('medic arrival and revival play distinct cues once, including in mono and human rescues',()=>{
+  const {s,me,tick,count,audio,grid}=session({mono:true})
+  grid.push({slot:-1,id:42,s:0,t:0,v:0,engineOff:true,d:{engine:0,drive:0},walk:dropped(['kit'])})
+  me.walk=dropped([])
+  me.recovery={truck:{stage:'drive'}}
+  tick()
+  assert.ok(!s.medicCue&&!s.sides[0].driver)
+  me.recovery.truck.stage='park'
+  for(let i=0;i<24;i++)tick()
+  const cue=s.medicCue,size=count()
+  assert.equal(attacks(cue.level).length,2)
+  me.walk={s:0,t:0,speed:0,yaw:0,shield:3}
+  for(let i=0;i<24;i++)tick()
+  assert.equal(attacks(cue.level).length,5)
+  me.recovery=null
+  me.walk=dropped([])
+  tick()
+  me.walk={s:0,t:0,speed:0,yaw:0,shield:3}
+  tick()
+  assert.equal(attacks(cue.level).length,8)
+  assert.equal(count(),size)
+  audio.silence()
+  assert.equal(cue.level.value,0)
+})

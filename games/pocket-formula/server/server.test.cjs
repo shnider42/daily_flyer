@@ -1942,3 +1942,57 @@ test('the same joint pose and loose gear reach both sides of a real socket hit',
   assert.ok(mirror().gear.some(g=>g.z>.1))
   host.app.Online.stop()
 })
+
+for(const series of ['stock','formula']){
+  test(series+' two sockets agree on a star hit, AI dispatch, player revive and a second AI-only revive',{timeout:12000},async t=>{
+    const fixture={}
+    const factory=new Function('options','fixture',roomSource('recovery','temper','rockets')+`
+      const race=onlineRace({...options,footStart:true})
+      for(const car of cars)if(!car.human)car.finished=true
+      const h=cars.at(-1),g=cars.at(-2)
+      Object.assign(h.walk,{s:322,t:0,yaw:0})
+      Object.assign(g.walk,{s:330,t:0,yaw:0})
+      fixture.approach=()=>Object.assign(h.walk,{s:g.walk.s,t:1})
+      fixture.again=()=>Foot.knock(g,cars,{s:g.walk.s-1,t:g.walk.t})
+      return race
+    `)
+    const {host,guest,tick}=await indyRoom(t,opts=>factory(opts,fixture),series)
+    const h=host.app.me,g=guest.app.me
+    host.app.Online.action('rocket')
+    await tick(50)
+    assert.ok(h.rockets.wait>3)
+    assert.deepEqual(h.rockets,guest.app.cars[h.id].rockets)
+    await tick(150)
+    assert.ok(g.walk.hit)
+    guest.app.Online.action('medic')
+    await tick(120)
+    assert.equal(g.recovery.truck.stage,'drive')
+    assert.deepEqual(g.recovery,host.app.cars[g.id].recovery)
+    for(let i=0;i<6;i++)await tick()
+    fixture.approach()
+    host.app.Online.action('rescue')
+    await tick(100)
+    assert.equal(g.recovery.by,h.id)
+    assert.equal(h.rescue.reviving,g.id)
+    assert.deepEqual(g.recovery,host.app.cars[g.id].recovery)
+    for(let i=0;i<7;i++)await tick()
+    assert.ok(g.walk.shield&&!g.walk.hit&&!g.d.out)
+    assert.equal(h.crew.points,6)
+    assert.equal(h.rescue.reviving,null)
+    for(let i=0;i<28;i++)await tick()
+    fixture.again()
+    await tick()
+    guest.app.Online.action('medic')
+    const stages=new Set()
+    for(let i=0;i<58;i++){
+      await tick()
+      assert.deepEqual(g.recovery,host.app.cars[g.id].recovery)
+      if(g.recovery?.truck)stages.add(g.recovery.truck.stage)
+    }
+    assert.deepEqual([...stages],['drive','park','walk','aid','return','leave'])
+    assert.ok(!g.walk.hit&&!g.d.out)
+    assert.equal(h.crew.points,6)
+    assert.ok(!host.app.Online.ended&&!guest.app.Online.ended)
+    host.app.Online.stop();guest.app.Online.stop()
+  })
+}

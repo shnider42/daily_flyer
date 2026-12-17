@@ -252,3 +252,15 @@ test('a Comet uses both stick axes for flips and respects remapped buttons',()=>
     assert.deepEqual(actions.map(a=>a[0]),['park','eject','kart'])
   }
 })
+
+test('Xbox Gear uses RT for the arcade launcher and A calls for a medic while down',()=>{
+  const {env,tick,tap}=desktop()
+  tick();tap(0)
+  env.me.walk={post:{}}
+  const actions=[]
+  env.simulate=(dt,x,y,net,cmd)=>{if(cmd.action)actions.push(cmd.action)}
+  tap(8);tap(7);tap(15)
+  env.me.walk.hit=true
+  tap(7);tap(0)
+  assert.deepEqual(actions,['rocket','rescue','medic'])
+})

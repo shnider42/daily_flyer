@@ -6,7 +6,7 @@ const Rescue=(()=>{
   const {abs,atan2,hypot,min,max,sign,round}=Math
   const range=7,burst=.95
   const state=c=>c.rescue??={charge:1,spray:0,drag:null,by:null}
-  const busy=c=>!!(c.rescue?.spray||c.rescue?.drag!=null||c.rescue?.by!=null)
+  const busy=c=>!!(c.rescue?.reviving!=null||c.rescue?.spray||c.rescue?.drag!=null||c.rescue?.by!=null)
   const walking=c=>c?.walk?.post&&!c.walk.hit&&!c.walk.jump&&!c.walk.safe&&
     !c.walk.kart&&!c.walk.scoot&&c.walk.ride==null&&!c.finished
   const field=cars=>typeof Kart==='undefined'?cars:Kart.field(cars)
@@ -53,6 +53,11 @@ const Rescue=(()=>{
   // A human passenger can always take control by moving or pressing a key.
   function motion(c,input,action,cars){
     const r=c.rescue,x=input.walkX||0,y=input.walkY||0,mag=hypot(x,y)
+    if(r.reviving!=null){
+      if(!action&&mag<=.18)return {}
+      Recovery.interrupt(c,cars)
+      return {walkX:x,walkY:y}
+    }
     if(r.by!=null){
       if(!action&&mag<=.18)return {}
       const helper=cars[r.by]
@@ -113,7 +118,10 @@ const Rescue=(()=>{
       r.spray=burst;r.focus=0;r.yaw=w.yaw;r.range=range
       w.ttl=0
     }else if(action==='rescue'){
+      const patient=typeof Recovery!=='undefined'&&Recovery.nearest(c,cars)
+      if(patient&&Recovery.assist(c,patient))return
       const b=nearest(c,cars)
+      if(!b&&patient)return TrackCrew.tell(w,'Get closer to #'+patient.number)
       if(!b)return TrackCrew.tell(w,'No trapped drivers')
       if(distance(w,person(b))>reach(b))return TrackCrew.tell(w,'Move beside #'+b.number)
       extract(c,b,cars)
@@ -199,6 +207,7 @@ const Rescue=(()=>{
         if(r.by!=null&&!r.body)release(cars[r.by],cars)
         continue
       }
+      if(r.reviving!=null)continue
       if(r.spray)spray(c,cars,dt)
       else if(r.drag!=null)drag(c,cars)
       else if(r.charge<1){
@@ -214,7 +223,7 @@ const Rescue=(()=>{
     const r=c.rescue
     if(!r)return null
     const q=n=>round(n*1000)/1000
-    return {charge:q(r.charge),spray:q(r.spray),drag:r.drag,by:r.by,safe:!!r.safe,
+    return {charge:q(r.charge),spray:q(r.spray),drag:r.drag,by:r.by,reviving:r.reviving??null,safe:!!r.safe,
       absent:!!r.absent,yaw:q(r.yaw||0),range:q(r.range||0),
       body:r.body?{s:q(r.body.s),t:q(r.body.t),yaw:q(r.body.yaw),z:q(r.body.z)}:null,
       origin:r.origin?{s:q(r.origin.s),t:q(r.origin.t)}:null}
@@ -228,6 +237,18 @@ const Rescue=(()=>{
     let hint=''
     const spray=r?.spray?'Spraying':!left?'Refill':target?'#'+target.number:left+(left===1?' burst':' bursts')
     const gap=b?distance(w,person(b)):Infinity
+    if(typeof Recovery!=='undefined'&&walking(c)&&!w.kit&&!busy(c)){
+      const patient=Recovery.nearest(c,cars)
+      if(patient){
+        const p=patient.walk,d=distance(w,p)
+        const arrow='↑↗→↘↓↙←↖'[(round(bearing(w,p)*4/Math.PI)+8)%8]
+        if(d<=Recovery.reach||(!b||gap>reach(b))&&d<=gap){
+          const near=d<=Recovery.reach
+          return {spray,revive:near,rescue:near?'#'+patient.number:arrow+' '+Math.ceil(d)+' m',
+            hint:near?'Revive #'+patient.number:d<34?'#'+patient.number+' down · '+arrow+' '+Math.ceil(d)+' m':''}
+        }
+      }
+    }
     const arrow=b?'↑↗→↘↓↙←↖'[(round(bearing(w,person(b))*4/Math.PI)+8)%8]:''
     const rescue=r?.drag!=null?'Release':helper?'Stand':!b?'Find wreck':
       gap<=reach(b)?'Pull #'+b.number:arrow+' '+Math.ceil(gap)+' m'
@@ -259,7 +280,7 @@ const Rescue=(()=>{
     if(w.kit)return TrackCrew.tell(w,'Deliver your supplies first')
     if(cars.some(b=>eligible(b)||b.d.fire||b.kart?.d.fire||b.rescue?.cross))
       return TrackCrew.tell(w,'Clear the current incident first')
-    const b=cars.find(v=>!v.human&&!v.finished&&!v.pit&&!v.d.out)
+    const b=cars.find(v=>!v.human&&!v.finished&&!v.pit&&!v.walk&&!v.temper&&!v.d.out)
     if(!b)return TrackCrew.tell(w,'No spare driver · Restart on foot')
     const side=sign(w.t)||1
     for(const ds of [-6,6,-10,10,-14,14]){

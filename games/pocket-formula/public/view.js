@@ -135,6 +135,14 @@ function walkingCamera(w,mode){
       shift=(target-x)/k
     }
   }
+  // Frame the service car and patient together while the medic approaches.
+  const truck=w.hit&&me.recovery?.truck
+  if(truck&&truck.stage!=='leave'){
+    const blend=truck.stage==='drive'?min(1,truck.time*1.7):1
+    k+=blend*(min(k,W/(abs(truck.t-w.t)+11),H/(tilted?27:34))-k)
+    shift+=blend*((w.t-truck.t)*.45-shift)
+    y+=blend*(H*.37-y)
+  }
   const p=point(s,w.t-shift),rot=-p.a-PI/2
   const radius=hypot(max(x,W-x)*cr,y)/(cr-y*sr/f)/k
   const cam={x,y,p,s,k,rot,co:cos(rot),si:sin(rot),f,cr,sr,pitch,radius,walking:true}
@@ -343,12 +351,15 @@ function drawWorld(t,cam){
     CarArt.effects(g,c,t,{cam,center,rotation:yaw+cam.rot})
   }
   for(const part of flying)Wreckage.drawPart(g,cam,part)
+  if(typeof RecoveryArt!=='undefined')RecoveryArt.vehicles(g,cars,me,t,cam)
   for(const c of cars){
     if(c.walk?.gear)LooseGear.draw(g,c,cam)
     if(c.helmet&&!(art&&CircuitArt.otherDeck(cam,c.helmet.s)))DriverArt.debris(g,c,t,cam)
-    if(c.walk&&!c.walk.kart&&!(art&&CircuitArt.otherDeck(cam,c.walk.s)))DriverArt.draw(g,c,t,cam)
+    if(c.walk&&!c.walk.kart&&!(art&&CircuitArt.otherDeck(cam,c.walk.s)))DriverArt.draw(g,c,t,cam,typeof RecoveryArt==='undefined'?c.walk:RecoveryArt.pose(c,cars))
   }
   if(typeof DriverArt!=='undefined')DriverArt.actions?.(g,cars,me,t,cam)
+  if(typeof RecoveryArt!=='undefined')RecoveryArt.actions(g,cars,me,t,cam)
+  if(typeof RocketArt!=='undefined')RocketArt.draw(g,cars,me,t,cam)
   if(typeof Midway!=='undefined')Midway.draw(g,cars,me,t,cam)
   // Mark only the local driver's loose helmet, at a constant screen size.
   if(me.walk&&!me.walk.kart&&!me.walk.hit&&me.helmet&&Helmet.ready(me.helmet)&&!(art&&CircuitArt.otherDeck(cam,me.helmet.s))){
@@ -611,7 +622,8 @@ function gearHud(w,key,locked){
   $('openGear').hidden=!available
   const open=typeof gearOpen!=='undefined'&&gearOpen
   const dragging=me.rescue?.drag!=null,helped=me.rescue?.by!=null
-  $('hud').classList.toggle('rescuing',dragging||helped)
+  const reviving=me.rescue?.reviving!=null
+  $('hud').classList.toggle('rescuing',dragging||helped||reviving)
   if(!available){
     if(open)setGear(false)
     return
@@ -619,9 +631,9 @@ function gearHud(w,key,locked){
   const pad=key('gear')
   const label=(button,kb,extra)=>[pad?button:touch?'':kb,extra].filter(Boolean).join(' · ')
   textAt('gearTitle',label(pad,'Z',open?'Back':w.instrument?'Jam':'Gear'))
-  textAt('gearTip',dragging?'Release driver':helped?'Stand up':w.instrument?
-    open?'Tap a pad or hold':'Solos & fills':open?'Trackside tools':'Comet · Rescue · Jam')
   const info=typeof Rescue!=='undefined'?Rescue.prompt(me,cars):null
+  textAt('gearTip',reviving?'Reviving':info?.revive?'Revive '+info.rescue:dragging?'Release driver':helped?'Stand up':w.instrument?
+    open?'Tap a pad or hold':'Solos & fills':open?'Trackside tools':'Comet · Rescue · Rocket')
   if(!open||!info)return info
   const solo=canDrill()
   $('gearTray').classList.toggle('soloOff',!solo)
@@ -632,11 +644,15 @@ function gearHud(w,key,locked){
   $('getComet').disabled=!!(w.safe||blocked||waiting)
   $('sprayFire').disabled=!!(w.safe||blocked)
   $('dragDriver').disabled=!!(w.safe||w.kit||w.jump||me.rescue?.spray)
-  textAt('rescueText',dragging?'Release':helped?'Stand up':'Rescue')
+  textAt('rescueText',reviving?'Cancel':info.revive?'Revive':dragging?'Release':helped?'Stand up':'Rescue')
+  if(typeof Rockets!=='undefined'){
+    $('fireRocket').disabled=!Rockets.ready(me)
+    textAt('rocketTip',label(key('gas'),'L',Rockets.prompt(me)))
+  }
   textAt('cometTip',label('D-pad ↑','1',w.safe?'Jump back':w.kit?'Hands full':waiting?'Wait':'Fly · Stunt Park'))
   textAt('drillTip',label('D-pad ↓','6','Solo practice'))
   textAt('sprayTip',label('D-pad ←','2',info.spray))
-  textAt('rescueTip',label('D-pad →','3',dragging||helped?'Let go':info.rescue))
+  textAt('rescueTip',label('D-pad →','3',reviving?'Stop aid':dragging||helped?'Let go':info.rescue))
   for(const id of ['guitar','drums']){
     const playing=w.instrument===id
     $(id).disabled=!!blocked
@@ -798,6 +814,7 @@ function crewHud(w,key,locked){
   textAt('returnText',w.returning?'Cancel':'Return')
   textAt('returnTip',hint('brake','R',w.returning?w.returning.toFixed(1)+'s':'Stand still'))
   const aim=TrackCrew.aim(w,cars)
+  const dispute=typeof Temper!=='undefined'&&Temper.challenger(me,cars)
   let title,detail,progress=0
   if(w.instrument){
     const name=w.instrument==='guitar'?'Guitar':'Drums'
@@ -810,6 +827,21 @@ function crewHud(w,key,locked){
     $('useKit').disabled=false
     textAt('useText',action)
     textAt('useTip',hint('engine','E',w.chaining?'Chaining':'Hold to chain'))
+  }else if(me.rescue?.reviving!=null){
+    const patient=cars[me.rescue.reviving]
+    title='Reviving #'+patient.number
+    detail='Stay close · Move to cancel'
+    progress=patient.recovery?.progress||0
+  }else if(assist?.revive){
+    title=assist.hint
+    detail=key('gear')?key('gear')+' · D-pad →':touch?'Gear · Revive':'Press 3 to help'
+  }else if(dispute){
+    title='#'+dispute.number+' wants a word'
+    const open=typeof gearOpen!=='undefined'&&gearOpen
+    detail=open?'Close Gear to shove back':'Shove back or run'
+    $('useKit').disabled=false
+    textAt('useText','Shove back')
+    textAt('useTip',hint('engine','E','#'+dispute.number))
   }else if(assist?.hint||assist&&typeof gearOpen!=='undefined'&&gearOpen&&!w.work&&!w.returning){
     title=w.ttl?w.notice:assist.hint||(w.kit?'Deliver supplies first':w.safe?'Jump back for vehicles & rescue':'Trackside gear')
     detail=w.ttl&&assist.hint?assist.hint:me.rescue?.drag!=null?'Clear wreck by 4 m':me.rescue?.by!=null?'Move to stand up':
@@ -890,8 +922,26 @@ function trackside(){
   const ds=roadGap(me,w),dt=me.t-w.t
   const distance=Math.round(hypot(ds,dt))
   const arrow=abs(ds)>abs(dt)?(ds>0?'↑':'↓'):(dt>0?'→':'←')
-  textAt('where',hit?'Driver hit':Online.ended?'Session ended':w.ride!=null?'Passenger':w.jump?'Jumping':w.safe?'Behind wall':'Live track')
-  textAt('carDistance',hit?'Out of the race':Online.ended?'Race over':arrow+' Car '+me.number+' · '+distance+' m')
+  const rescue=me.recovery,v=rescue?.truck,helper=cars[rescue?.by]
+  const called=v&&!['return','leave'].includes(v.stage)
+  const progress=Math.floor((rescue?.progress||0)*100)
+  $('callMedic').hidden=!hit||Online.ended
+  if(hit&&!Online.ended){
+    const key=typeof Controller!=='undefined'&&Controller.key?.('jump')||(touch?'':'R')
+    const status=helper?'#'+helper.number+' helping · '+progress+'%':
+      rescue?.queued?'Medic requested':
+      !called?'Call AI medic'+(key?' · '+key:''):
+      v.stage==='drive'?'Medic en route · '+Math.ceil(TrackCrew.distance(w,v))+' m':
+      v.stage==='park'?'Medic parking':v.stage==='walk'?'Medic approaching':
+      v.stage==='aid'?'Getting you up · '+progress+'%':'Medic returning'
+    textAt('medicStatus',status)
+    textAt('medicHint',helper||v?.stage==='aid'?'3 s protection after revival':called?'The medic will reach you on foot':
+      rescue?.queued?'Waiting for a clear lane':Online.active?'Another player can revive you':'A rescue car will pull over')
+    $('callMedic').disabled=!!(helper||called||rescue?.queued)
+    $('callMedic').style.setProperty('--aid',progress+'%')
+  }
+  textAt('where',hit?'Driver down':Online.ended?'Session ended':w.ride!=null?'Passenger':w.jump?'Jumping':w.safe?'Behind wall':'Live track')
+  textAt('carDistance',Online.ended?'Race over':hit?(called||helper||rescue?.queued?'Help on the way':'Awaiting help'):arrow+' Car '+me.number+' · '+distance+' m')
   $('enterCar').hidden=locked||!Foot.canEnter(me)
   $('jumpWall').disabled=!Foot.canJump(me)
   textAt('jumpText',w.safe?'Jump back':'Jump wall')

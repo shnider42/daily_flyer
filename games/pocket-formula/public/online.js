@@ -89,7 +89,7 @@ const Online=(()=>{
         if(msg.type==='room'){
           clearTimeout(timeout)
           // Do not silently connect to a two-seat server during a rollout.
-          if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.solos||!msg.stunts||!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
+          if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.recovery||!msg.solos||!msg.stunts||!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||!['formula','stock'].includes(msg.series))
             return lobby('The race server is updating. Try again in a minute.')
           waiting(msg)
         }
@@ -121,7 +121,7 @@ const Online=(()=>{
   // the simulation acknowledges that specific attempt, even if rejected.
   function action(name,aim){
     if(!started||final||state!=='run'||Garage.sheet||count>0||
-      me.finished||me.walk?.hit||socket?.readyState!==1)return
+      me.finished||me.walk?.hit&&name!=='medic'||socket?.readyState!==1)return
     if(pending){
       // Preserve a quick double jump or bailout until the launch arrives.
       // Discard it if the pilot has changed vehicles in the meantime.
@@ -282,6 +282,10 @@ const Online=(()=>{
         }
         if(!k.park&&elapsed>0)Skid.step(k,elapsed,k.pedal,clock)
       }
+      if(next.rockets?.pop===-1&&old?.rockets?.pop===-1&&next.rockets.age>old.rockets.age){
+        const r=c.rockets={...next.rockets}
+        r.s+=ahead*(r.s-old.rockets.s);r.t+=ahead*(r.t-old.rockets.t)
+      }
       if(next.midway?.ball){
         const ball=next.midway.ball,last=old?.midway?.ball
         if(last&&!!ball.park===!!last.park&&ball.pop===last.pop&&ball.hits===last.hits&&ball.age>last.age&&abs(ball.s-last.s)<3&&abs(ball.t-last.t)<3){
@@ -367,7 +371,9 @@ const Online=(()=>{
     if(c.finished&&!c.d.out)return 'finished'
     if(departed.has(c.slot)||c.d.out==='Disconnected')return 'left'
     const w=c.walk,compact=room.players>2
-    if(!w||w.hit)return c.d.out?'retired':c.pit?'in pits':'P'+c.place
+    if(w?.hit)return c.recovery?.by!=null?'getting up':c.recovery?.truck?'medic called':'down'
+    if(c.rescue?.reviving!=null)return 'reviving'
+    if(!w)return c.d.out?'retired':c.pit?'in pits':'P'+c.place
     if(w.ride===me.id)return compact?'with you':'riding with you'
     if(c.rescue?.drag!=null)return 'rescuing'
     if(c.rescue?.by!=null)return 'rescued'

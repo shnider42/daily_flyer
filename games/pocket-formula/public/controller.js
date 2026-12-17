@@ -232,6 +232,10 @@ const Controller=(()=>{
       return
     }
     if(me.walk&&!me.walk.kart){
+      if(me.walk.hit){
+        if(hit('jump'))requestAction('medic')
+        return
+      }
       if(pressed.includes(gearButton)){toggleGear();return}
       if(typeof gearOpen!=='undefined'&&gearOpen){
         const phrase=me.walk.instrument&&musicPads.find(i=>pressed.includes(i))
@@ -240,6 +244,7 @@ const Controller=(()=>{
         else if(pressed.includes(14))requestAction('spray')
         else if(pressed.includes(15))requestAction('rescue')
         else if(pressed.includes(13)&&!Online.active)requestAction('drill')
+        else if(hit('gas')&&!me.walk.instrument)requestAction('rocket')
         else if(hit('jump'))requestAction('guitar')
         else if(hit('engine'))requestAction('drums')
         else if(pressed.includes(funButton)&&me.walk.instrument)requestAction('use')

@@ -669,3 +669,20 @@ test('a Comet can dodge mid-boost, flick in any direction, eject and switch venu
   point('ejectComet','pointerdown',10);tick()
   assert.equal(taps.length,0)
 })
+
+test('keyboard and touch send rockets from Gear and only medic calls while down',()=>{
+  const {env,point,$}=mobile()
+  env.me.walk={post:{}}
+  env.Online.active=true
+  const messages=[]
+  env.Online.action=name=>messages.push(name)
+  const key=code=>env.onkeydown({code,preventDefault(){}})
+  key('KeyL')
+  point('fireRocket','pointerdown',7)
+  key('Digit3')
+  env.me.walk.hit=true
+  key('KeyR');key('KeyL');key('Digit3')
+  point('callMedic','pointerdown',8)
+  $('callMedic').onclick({pointerType:'touch'})
+  assert.deepEqual(messages,['rocket','rocket','rescue','medic','medic'])
+})

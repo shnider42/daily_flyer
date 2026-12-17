@@ -1,6 +1,6 @@
 # DFE Pocket Formula, Pocket Stock and Pocket Chariots
 
-Formula and Stock support solo play and private races for 2–4 drivers. Chariots supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock defaults to 33 cars. Hosts can switch off AI for a private field of two to four cars in either series. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [performance measurements](PERFORMANCE.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
+Formula and Stock support solo play and private races for 2–4 drivers. Chariots supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock defaults to 33 cars. Hosts can switch off AI for a private field of two to four cars in either series. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [performance measurements](PERFORMANCE.md), [four-player recovery tests](test/trackside-performance.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
 
 ## Pocket Chariots
 
@@ -83,7 +83,7 @@ Connect a controller by USB or Bluetooth. Focus the game and press a button to w
 | B | Circle | Engine or nearby idling sounds | Supplies, horn or put camera away |
 | X | Square | Pit strategy | Throw or retrieve helmet |
 | Y | Triangle | Get out once stopped with engine off | Get in near the car |
-| A | Cross | Select in menus | Jump the wall |
+| A | Cross | Select in menus | Jump the wall or call a medic when down |
 | D-pad up | D-pad up | — | Ride or dismount stool or cooler |
 | D-pad left | D-pad left | — | Equip camera or take photo |
 | D-pad right | D-pad right | Accept pickup | Request, cancel or leave ride |
@@ -137,7 +137,7 @@ Choose **On foot** before starting solo or creating a room in [Formula](https://
 | Q | Wave yellow for five seconds to warn drivers and slow nearby AI traffic. Earn a point for the first car through. Traffic can still hit you. |
 | V | Vault the barrier with **Space**, equip the camera and press **V** again to photograph passing cars. Catch new cars, packs, centered shots and friends for points. **E** puts the camera away. Photos are scored in the race and do not save image files. |
 | J | Request a ride. A friend can drive within 12 m, slow to 6 m/s or less and press **J** to pick you up. Each car takes one passenger, and the nearest request has priority. If no other human driver is active, catch a passing AI or join the nearest moving one after 2.5 seconds. Press again to hop off behind the barrier. |
-| R | Stand still for 2.25 seconds to return to your car. Moving cancels the return. Use **F** beside the car to get in immediately. |
+| R | Call an AI medic when down. While standing, stay still for 2.25 seconds to return to your car. Moving cancels the return. Use **F** beside the car to get in immediately. |
 
 ### Gear
 
@@ -147,7 +147,8 @@ Tap **Gear** while on foot or press **Z**, Xbox **View** or PlayStation **Share*
 | --- | --- | --- |
 | Call a Comet | 1 | D-pad up |
 | Spray extinguisher | 2 | D-pad left |
-| Rescue or release a driver | 3 | D-pad right |
+| Revive a player, pull a driver or release them | 3 | D-pad right |
+| Rocket launcher | L | RT / R2 |
 | Play or stop guitar | 4 | A / Cross |
 | Play or stop drums | 5 | B / Circle |
 | Guitar solo or drum fill | E | LB / L1 |
@@ -173,9 +174,17 @@ The 480 × 330 m park has eight jumps and eight numbered hoops. Follow the arrow
 
 Repeated knocks can set the Comet on fire. A hard impact can break it apart immediately. **Eject** launches the pilot out of the cabin. After a loss a fresh Comet appears automatically about 1.65 seconds after the breakup, with full boost and a brief period of protection. Existing race retirements, damage to the parked race car, kart wear and kart replacement timers are independent of this reset. A parked, empty Comet can also blow up without moving its former pilot.
 
-### On-foot impacts and rescue
+### Rockets, impacts and rescue
 
-A car striking a runner can still end their race. The speed and direction of the impact move the driver's limbs, with separate reactions to the ground, rails and subsequent contacts. Equipment scatters independently. A guitar can slide out of reach and a drum kit can split into a kick drum, two toms, two sticks and a cymbal. A passing vehicle can send a settled piece moving again. Equipment impacts follow the **Crashes & debris** volume control.
+**Rocket launcher** appears in Gear on the live side of the barrier. The yellow chevrons show where your driver is facing. The arcade rocket recharges in four seconds. Its starburst can send nearby runners tumbling, including you. Race cars and karts use the room's existing damage settings. Your own parked vehicles stay clear of your blast.
+
+**Driver down** gives you a choice. Select **Call AI medic** with **R** or **A / Cross**. A service car drives up the shoulder, brakes, and parks. The medic walks over, kneels for 2.25 seconds, then heads back to the car and drives away. This works in solo races and players-only rooms. AI racers give the crew room. The medical team is outside the physical collision field, so another crash cannot disable it.
+
+**Revive** replaces **Rescue** when you stand within 2.35 m of another downed player. Use **Gear → Revive**, **3** or **Gear → D-pad right** and stay still for 1.5 seconds to earn six crew points. Move or tap again to cancel. The green cross shows progress. A player can help before the medic arrives.
+
+After either revive, you have three seconds of protection to get clear. The rocket is unavailable during that time. A driveable car can rejoin from where you parked it. Damage, mechanical retirements and lap progress carry over. You can still run around after a mechanical retirement.
+
+A moving car can knock a runner down even on Basic. The speed and direction of the impact move the driver's limbs, with separate reactions to the ground, rails and subsequent contacts. Equipment scatters independently. A guitar can slide out of reach and a drum kit can split into a kick drum, two toms, two sticks and a cymbal. A passing vehicle can send a settled piece moving again. Equipment impacts follow the **Crashes & debris** volume control.
 
 **Rescue.** Look for an orange exclamation mark over a stopped wreck. From within 7 m, tap **Extinguisher** and keep the fire in range for the burst. You get three bursts and can refill at a supply post. Get within 3.6 m of a trapped driver, select **Rescue** and follow the arrow toward a rail. Keep pulling along the rail if the driver is still within 4 m of the wreck. A successful rescue gets them over the barrier. Tap **Release** to let go early. A human being rescued can move to stand up at any time. An extinguished fire earns three points and a rescue earns six. The wreck remains retired.
 
@@ -210,7 +219,7 @@ Tap **Beach ball** for a solo toss or stand 2–14 m from a friend on the same s
 
 Once the race starts, stop clear of the pit lane and turn off the engine. Tap **Get out** or press **F**. This also works once a retired car stops. The race continues and the car stays in place. Run with the left thumbstick or WASD / arrow keys. The camera and sound follow the driver. Track direction stays up the screen. The arrow and distance lead back to the car.
 
-Use **Jump wall** or **Space** near a barrier to watch from behind it. **Jump back** brings you onto the live track. A moving car can knock you down. A glancing hit tips you over, and a faster impact can throw you into a short slide, roll and bounce. The barrier limits the slide. A hit ends your drive even at Basic damage. You can still watch until you select **End race**. Your driver stays solid through the tumble and after coming to rest. Another car can push or roll the driver again, even on a later lap or after a disconnect in multiplayer. The parked car stays solid separately. If you are still on your feet and your car is driveable, return to it, select **Get in** or press **F**, then restart with the engine button or **E**.
+Use **Jump wall** or **Space** near a barrier to watch from behind it. **Jump back** brings you onto the live track. A moving car can knock you down. A glancing hit tips you over, and a faster impact can throw you into a short slide, roll and bounce. The barrier limits the slide. Ask another player to revive you, call the medic, or choose **End race**. Your driver stays solid through the tumble and after coming to rest. Another car can push or roll the driver again, even on a later lap or after a disconnect in multiplayer. The parked car stays solid separately. If you are still on your feet and your car is driveable, return to it, select **Get in** or press **F**, then restart with the engine button or **E**.
 
 Face the intended direction and tap **Throw helmet** or press **H**. The button changes to **Pick up** and points toward your helmet. Follow the distance indicator and cross the wall if needed. Once the helmet has landed and slowed, approach within two metres on the same side of the barrier. The marker turns green. Tap **Pick up** or press **H** to put it on. You can throw it again immediately. Each driver has one helmet, and it stays on the course until recovered, even if you get back in the car. Cars can kick it up and take a small scuff at the front. The helmet alone cannot take a car out of the race. Everyone in the room sees the same trackside action.
 
@@ -239,6 +248,10 @@ Local yellow flags show the distance to an incident. The minimap highlights the 
 On road courses, watch for a driver setting up wide, clipping the inside and opening the exit. Formula cars lose some corner pace in dirty air. Stock cars use the draft on straights. A car following for several corners may build a run, pull out to pass, then fall back in line when the gap closes. Drivers check the closing speed behind them, defend once on an approach and give room to faster cars putting them a lap down. A long chase on worn tires can lead to a missed apex. On longer runs a driver stuck in traffic can pit early for fresh tires if the team has a free bay and a gap for the rejoin.
 
 On the Stock ovals, drivers may stay with a teammate, back off to build a run, or switch lines for help from a faster group. Indianapolis puts more emphasis on tire wear and clear air through the corners. Talladega favors sustained drafts and late challenges. Cars move toward pit road in stages and wait for space to merge.
+
+When a wreck blocks the racing line, drivers judge the gaps around the remaining bodywork. They can queue at a narrow opening, change sides between pileups or stop until a blocked lane reopens. A sudden obstruction can still catch a driver by surprise.
+
+A hard collision can prompt a driver to climb out after the car stops. Given the same impact and style, Stock drivers are four times as likely as Formula drivers to get out of a retired car. Some just throw their hands up. Others chase the driver involved and may shove them twice. When **Shove back** appears, use **E** or the controller's engine button to send them away. Running off also works. An AI with a working car can leave it once after repeated hard contact or a direct rocket hit, then return and resume racing. At most two drivers can pick a fight at once.
 
 The server runs the same decision code as solo races. Tactical state stays in the simulation. To compare two builds, run `node test/ai-benchmark.js --tracks=spa,monaco,sonoma,indy,talladega,laguna,imola,suzuka,nord --laps=3 --seed=42` in this directory. It replaces the player seat with an AI driver and prints a JSON line per race. Compare finishers, contacts, stalls, lead changes, time alongside and time spent following. The benchmark is separate from the standard test suite.
 

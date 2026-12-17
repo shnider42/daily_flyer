@@ -164,7 +164,7 @@ function awaitingComet(){
   return !!(k?.comet&&(k.reboot||k.burst||k.pilot))
 }
 function requestAction(action,aim=null){
-  if(state!=='run'||Garage.sheet||count>0||Online.ended||me.walk?.hit)return
+  if(state!=='run'||Garage.sheet||count>0||Online.ended||me.walk?.hit&&action!=='medic')return
   if(me.walk?.kart){
     const k=me.kart
     if(action!=='kart'&&action!=='use'&&!(k?.comet&&['jump','fun','comet','flip','park','eject'].includes(action)))return
@@ -215,7 +215,7 @@ for(const [id,action] of Object.entries({
   waveFlag:'flag',returnFoot:'return',goScoot:'scoot',takePhoto:'photo',getRide:'ride',giveRide:'ride',
   getKart:'kart',goFun:'fun',getComet:'comet',startDrill:'drill',sprayFire:'spray',
   ejectComet:'eject',stuntPark:'park',
-  dragDriver:'rescue',guitar:'guitar',drums:'drums',playFill:'use',serveBall:'fun',
+  callMedic:'medic',fireRocket:'rocket',dragDriver:'rescue',guitar:'guitar',drums:'drums',playFill:'use',serveBall:'fun',
   lead1:'lead1',lead2:'lead2',lead3:'lead3',lead4:'lead4'
 }))bindTrackButton(id,()=>requestAction(action),action==='use'||action.startsWith('lead'))
 bindTrackButton('openGear',toggleGear)
@@ -459,8 +459,8 @@ onkeydown=e=>{
       return
     }
     const mapped={Digit1:'comet',Digit2:'spray',Digit3:'rescue',Digit4:'guitar',Digit5:'drums',Digit6:'drill',
-      KeyE:'use',KeyV:'photo',KeyG:'scoot',KeyQ:'flag',KeyK:'kart',KeyT:'fun',
-      ShiftLeft:'dash',ShiftRight:'dash',KeyR:'return'}[e.code]
+      KeyL:'rocket',KeyE:'use',KeyV:'photo',KeyG:'scoot',KeyQ:'flag',KeyK:'kart',KeyT:'fun',
+      ShiftLeft:'dash',ShiftRight:'dash',KeyR:me.walk.hit?'medic':'return'}[e.code]
     if(mapped){e.preventDefault();requestAction(mapped);return}
   }
   if(state==='run'&&me.walk&&['Space','KeyH'].includes(e.code)){

@@ -896,7 +896,18 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 #footButtons #gearTip{color:#bcefff;margin:0}
 #hud.gearOpen #footButtons>:not(#openGear,#gearTray){display:none}
 #gearTray{display:grid;grid-column:1/-1;grid-template-columns:1fr 1fr;gap:inherit}
-#gearTray #playFill,#gearTray.soloOff #getComet{grid-column:1/-1}
+#gearTray #playFill,#gearTray #startDrill{grid-column:1/-1}
+#gearTray #startDrill{order:1}
+#footButtons #fireRocket:enabled{background:#541731;border-color:#ff87b0;color:#fffbe0}
+#footButtons #fireRocket:enabled small{color:#ffd976}
+#callMedic{position:absolute;z-index:2;pointer-events:auto;left:50%;transform:translateX(-50%);bottom:calc(max(6vh,var(--bottom)) + 56px);width:min(294px,86vw);min-height:64px;padding:10px 12px 12px;display:grid;gap:4px;color:#f1fffc;background:#073b3e;border:1px solid #96fff2;border-radius:6px;font:italic 900 18px Arial;box-shadow:0 3px 14px #02111970}
+#callMedic small{letter-spacing:normal;color:#c8fff1;font:600 12px Arial;text-transform:none}
+#callMedic:disabled{opacity:1;background:#06272ef2;border-color:#4f958d}
+#callMedic::after{content:"";position:absolute;bottom:0;left:0;width:var(--aid,0%);height:4px;background:#91ffdb;border-radius:2px}
+@media(orientation:landscape) and (max-height:500px){
+ #callMedic{left:var(--left);bottom:var(--bottom);transform:none;width:min(258px,36vw);font-size:15px}
+ #callMedic small{font-size:11px}
+}
 #footButtons :is(#fly,#getComet):enabled{background:#98e8fe;color:#071824;border-color:#bbf1ff}
 #footButtons :is(#fly,#getComet):enabled small{color:#173544}
 #footButtons :is(#startDrill,#sprayFire,#dragDriver):enabled{border-color:#ff9b66}
@@ -912,7 +923,7 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 /* The four pads take the place of vehicles and rescue tools during a jam. */
 #gearTray.performing{--tone:#ffd072;--pad:#352510;--pale:#ffe5ac}
 #gearTray.performing.percussion{--tone:#82e1ff;--pad:#0c2d40;--pale:#c5f2ff}
-#gearTray.performing>:is(#getComet,#startDrill,#sprayFire,#dragDriver){display:none}
+#gearTray.performing>:is(#getComet,#startDrill,#sprayFire,#dragDriver,#fireRocket){display:none}
 #jamPads{display:contents}
 #jamPads button:enabled{background:var(--pad);border-color:var(--tone);color:var(--pale);font-size:clamp(13px,1.3vw,18px)}
 #jamPads button:enabled small{color:var(--pale)}

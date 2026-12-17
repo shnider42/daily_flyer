@@ -8,7 +8,7 @@
 if(new URLSearchParams(location.search).get('series')==='chariot')location.replace('chariot.html')
 </script>
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=27">
+<link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
 <div id="gameRoot">
@@ -72,11 +72,13 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
       <span id="crewScore"></span>
     </div>
     <div id="crewInfo" hidden><strong id="crewTask"></strong><span id="crewHint"></span><div id="crewBar"><i></i></div></div>
+    <button id="callMedic" hidden aria-keyshortcuts="R"><strong id="medicStatus">Call AI medic</strong><small id="medicHint"></small></button>
     <div id="runPad" aria-label="Run in any direction"><i></i></div>
     <div id="footButtons">
-      <button id="openGear" aria-controls="gearTray" aria-expanded="false" aria-keyshortcuts="Z" hidden><span id="gearTitle">Gear</span><small id="gearTip">Comet · Rescue · Jam</small></button>
+      <button id="openGear" aria-controls="gearTray" aria-expanded="false" aria-keyshortcuts="Z" hidden><span id="gearTitle">Gear</span><small id="gearTip">Comet · Rescue · Rocket</small></button>
       <div id="gearTray" hidden>
         <button id="getComet" aria-keyshortcuts="1">Comet<small id="cometTip">Fly &amp; volley</small></button>
+        <button id="fireRocket" aria-keyshortcuts="L">Rocket launcher<small id="rocketTip"></small></button>
         <button id="startDrill" aria-keyshortcuts="6">Rescue drill<small id="drillTip">Solo practice</small></button>
         <button id="sprayFire" aria-keyshortcuts="2">Extinguisher<small id="sprayTip"></small></button>
         <button id="dragDriver" aria-keyshortcuts="3"><span id="rescueText">Rescue</span><small id="rescueTip"></small></button>
@@ -313,33 +315,38 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
 <script src="helmet.js?v=24"></script>
 <script src="ragdoll.js?v=26"></script>
 <script src="scatter-gear.js?v=26"></script>
-<script src="foot.js?v=26"></script>
+<script src="foot.js?v=28"></script>
 <script src="midway.js?v=26"></script>
 <script src="freeride.js?v=26"></script>
 <script src="kart.js?v=26"></script>
-<script src="rescue.js?v=24"></script>
+<script src="rescue.js?v=28"></script>
+<script src="recovery.js?v=28"></script>
+<script src="temper.js?v=28"></script>
+<script src="rockets.js?v=28"></script>
 <script src="music.js?v=25"></script>
-<script src="race.js?v=26"></script>
+<script src="race.js?v=28"></script>
 <script src="terrain.js?v=27"></script>
 <script src="cars.js?v=26"></script>
 <script src="wreckage.js?v=22"></script>
-<script src="view.js?v=27"></script>
+<script src="view.js?v=28"></script>
 <script src="landmarks.js?v=19"></script>
 <script src="onboard.js?v=19"></script>
 <script src="loose-gear.js?v=26"></script>
-<script src="driver.js?v=26"></script>
-<script src="audio.js?v=26"></script>
+<script src="driver.js?v=28"></script>
+<script src="recovery-art.js?v=28"></script>
+<script src="rocket-art.js?v=28"></script>
+<script src="audio.js?v=28"></script>
 <script src="viewport.js?v=19"></script>
 <script src="paddock.js?v=19"></script>
 <script src="garage.js?v=19"></script>
-<script src="online.js?v=26"></script>
+<script src="online.js?v=28"></script>
 <script src="gamepad.js?v=21"></script>
 <script src="rumble.js?v=19"></script>
-<script src="controller.js?v=26"></script>
+<script src="controller.js?v=28"></script>
 <script src="sound-demo.js?v=25"></script>
 <script src="mixer.js?v=25"></script>
 <script src="records.js?v=19"></script>
 <script src="timing.js?v=24"></script>
 <script src="stunt-park.js?v=27"></script>
-<script src="game.js?v=27"></script>
+<script src="game.js?v=28"></script>
 </body></html>

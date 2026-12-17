@@ -600,6 +600,7 @@ const DriverArt=(()=>{
     const pulling=!w.hit&&rescue?.drag!=null,spraying=!w.hit&&rescue?.spray>0
     const playing=!w.hit&&w.instrument&&!spraying&&!dragged&&!pulling
     const solo=playing&&performancePose(w)
+    const firing=!w.hit&&!playing&&!spraying&&!pulling&&!dragged&&typeof RocketArt!=='undefined'&&RocketArt.firing(c,w)
     const yaw=shooting?(w.t<0?1:-1)*PI/2:spraying?rescue.yaw??w.yaw??0:w.yaw||0
     const rot=p.a+PI/2+yaw+cam.rot
     const co=cos(rot),si=sin(rot),fallen=!!w.hit
@@ -609,13 +610,13 @@ const DriverArt=(()=>{
       {time:0,side:1,tip:1,loose:0,cp:.6,sp:.8,cr:-1,sr:0}:null
     const air=w.z||0,tuck=fallen?0:min(1,air/.95)
     const throwing=w.thrown&&!fallen&&w.throwTime>=0&&w.throwTime<.5
-    const working=!fallen&&w.work>0
+    const working=!fallen&&(w.work>0||w.reviving)
     const run=pose||working||riding?0:min(1,(w.speed||0)/5)*(1-tuck)
     const stance=solo?solo.stance*(1-run):0
     const sprint=w.dash>0?run:0
     const phase=w.stride||0,swing=sin(phase)*run
     const breath=pose?0:playing?.045*sin((w.beat||0)*PI*4):.014*sin(time*3)*(1-run)
-    const ratchet=working?sin(12*PI*w.work):0
+    const ratchet=w.reviving?sin(8*PI*w.reviving):working?sin(12*PI*w.work):0
     const hip=riding?.675:working?.49:pulling?.676+.033*cos(2*phase):.91+(.04*cos(2*phase)-.065)*run-.085*tuck-.076*sprint-.59*stance
     const lean=riding?-.073:working?.275+.035*ratchet:pulling?.205:.055+run*.14+.16*tuck+.1*sprint+(solo?.nod||0)
     const color=c.color,accent=c.accent||white
@@ -755,6 +756,10 @@ const DriverArt=(()=>{
       }else if(shooting){
         elbow=joint(side*.28,lean+.25,hip+.387)
         hand=joint(side*.124,lean+(side<0?.568:.35),hip+.64+breath)
+      }else if(w.reviving){
+        // Kneel like a pit mechanic but use both hands together.
+        elbow=joint(side*.23,lean+.17,hip+.24+.048*ratchet)
+        hand=joint(side*.082,lean+.39,hip-.063+.057*ratchet)
       }else if(working){
         const turn=side===1?ratchet:0
         elbow=joint(side*.318,lean+.13,hip+.248+.064*turn)
@@ -787,6 +792,14 @@ const DriverArt=(()=>{
         hand=joint(.59,lean+.29,hip+.68+.175*raise)
         const tip=joint(1.04+.26*cos(wave),lean+.64,hip+1.4+.32*raise)
         yellowFlag(g,hand,tip,co+.45*si<0?-1:1,wave)
+      }else if(c.temper?.phase==='argue'){
+        const lift=.14*sin(10*time+side)
+        elbow=joint(side*.49,lean+.11,hip+.49+lift)
+        hand=joint(side*.55,lean+.21,hip+.76+lift)
+      }else if(w.reply||c.temper?.phase==='shove'||c.temper?.phase==='chase'){
+        const push=w.reply?sin(PI*w.reply/.42):c.temper.swing||0
+        elbow=joint(side*(.32-.11*push),lean+.13+.21*push,hip+.28+.2*push)
+        hand=joint(side*.18,lean+.26+.45*push,hip+.58-.04*push)
       }else if(w.hail&&side===1){
         const wave=sin(8*time)
         elbow=joint(.494,lean+.09,hip+.635)
@@ -807,7 +820,7 @@ const DriverArt=(()=>{
     }
     const near=(pose?si*pose.cr+pose.sr*pose.cp*co:si)>=0?1:-1
     leg(-near);leg(near)
-    if(!playing&&!spraying)arm(-near)
+    if(!playing&&!spraying&&!firing)arm(-near)
     const lower=bones?bone(0):joint(0,0,hip),upper=bones?bone(1):joint(0,lean,hip+.46+breath)
     line(g,ink,.488,lower,upper)
     line(g,color,.405,lower,upper)
@@ -837,6 +850,7 @@ const DriverArt=(()=>{
     }
     if(playing)hands=instrument(g,w,joint,hip,lean,cam,solo)
     if(spraying)hands=extinguisher(g,rescue,joint,hip,lean)
+    if(firing)hands=RocketArt.launcher(g,c,joint,hip,lean)
     if(hands)arm(-near)
     arm(near)
     const head=bones?bone(2):joint(0,lean+.052+(solo?.nod||0),hip+.792+breath-(solo?.nod||0)*.45)

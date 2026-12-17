@@ -24,7 +24,7 @@ const allowed = origin => origin === HOST ||
 function raceFactory() {
   // Read only the local game modules. Each factory call gives the room
   // independent car, race, particle, strategy and pit state.
-  const files = ['track','roster','damage','skid','strategy','pit','flags','helmet','ragdoll','scatter-gear','foot','midway','freeride','kart','rescue','music','race']
+  const files = ['track','roster','damage','skid','strategy','pit','flags','helmet','ragdoll','scatter-gear','foot','midway','freeride','kart','rescue','recovery','temper','rockets','music','race']
   const source = files.map(f => readFileSync(join(__dirname,'..','public',f+'.js'),'utf8')).join('\n;\n')
   const factory = new Function('module', '"use strict";\n'+source+'\n;return onlineRace;')
   return options => factory(undefined)(options)
@@ -56,7 +56,7 @@ function incompatible(m,track,series) {
 }
 
 const STUNTS = ['flip','eject','park']
-const EXTRAS = [...STUNTS,'lead1','lead2','lead3','lead4','spray','rescue','guitar','drums','comet']
+const EXTRAS = [...STUNTS,'lead1','lead2','lead3','lead4','spray','rescue','medic','rocket','guitar','drums','comet']
 const ACTIONS = new Set(['exit','jump','enter','throw','pickup','dash','use','flag','return','scoot','photo','ride','fun','kart',...EXTRAS])
 function control(message,{foot,karts,extras,stunts}) {
   const { turn, throttle, seq, box=null, repair=false, engineOff=false,
@@ -149,7 +149,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     // Only occupied seats count toward the active car budget. These IDs
     // and the grid size stay fixed once the lobby launches.
     if(r.options.noAI)r.options.gridSize=players
-    const room={type:'room',code:r.code,karts:r.karts,extras:r.extras,solos:r.extras,stunts:r.stunts,players,maxPlayers:r.maxPlayers,
+    const room={type:'room',code:r.code,karts:r.karts,extras:r.extras,solos:r.extras,recovery:r.extras,stunts:r.stunts,players,maxPlayers:r.maxPlayers,
       foot:r.foot,crew:r.foot,...r.options}
     // Cached two-seat clients expect a vacant guest in the initial packet.
     if(r.maxPlayers===2&&players===1){

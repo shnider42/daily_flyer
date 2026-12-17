@@ -1112,6 +1112,56 @@ const RaceAudio=(()=>{
     set(v.air,13500/((1+(d/18)**2)*(1+6*wall)),.02)
     if(v.pan)set(v.pan,.87*(y*ca-x*sa)/max(4,d),.015)
   }
+  // One short whistle and one pop per star. Consume phase changes even
+  // when watching from the stunt park or outside the audible range.
+  function rocket(s,side,r,ear,listener,ca,sa,set){
+    const phase=r?.pop==null||r.pop>=.65?0:r.pop<0?1:2
+    const changed=phase!==side.rocketPhase
+    side.rocketPhase=phase
+    if(!phase||ear.park)return
+    const p=typeof point==='function'?point(r.s,r.t):null
+    const x=p?p.x-listener.x:trackGap(ear,r),y=p?p.y-listener.y:r.t-ear.t
+    const d=Math.hypot(x,y,p?p.height-listener.height:0)
+    if(d>=112){
+      if(side.star)set(side.star.gain,0,.016)
+      return
+    }
+    const cue=changed&&(phase===1?r.age:r.pop)<.25
+    if(!side.star&&!cue)return
+    const v=side.star??=s.impactVoice()
+    set(v.gain,(1-d/112)**2/Math.sqrt(1+(d/24)**2),.012)
+    set(v.air,14000/(1+(d/27)**2),.017)
+    if(v.pan)set(v.pan,.84*(y*ca-x*sa)/max(4,d),.016)
+    if(!cue)return
+    const t=s.ctx.currentTime,at=t+d/343
+    v.clear(t)
+    if(phase===1){
+      v.sweep.setTargetAtTime(370,at,.002)
+      v.sweep.setTargetAtTime(3210,at+.019,.11)
+      hit(v.wind,at,.36,.14)
+      note(v.spring,at,222,.11,.14,1290)
+    }else{
+      hit(v.rumble,at,.98,.135)
+      hit(v.crack,at,.14,.04)
+      note(v.boom,at,174,.23,.128,46)
+      note(v.spring,at+.051,963,.088,.069,354)
+    }
+  }
+
+  // A two-note arrival cue, then a brighter rising arpeggio for
+  // either a human or a medic bringing the listener back.
+  function recovery(s,c,t){
+    const parked=c.walk?.hit&&c.recovery?.truck?.stage==='park'
+    const up=s.wasDown&&c.walk?.shield>0
+    if(up||parked&&!s.parkedMedic){
+      const cue=s.medicCue??=s.chime()
+      cue.level.cancelScheduledValues(t);cue.pitch.cancelScheduledValues(t)
+      const notes=up?[523,659,784]:[523,392]
+      notes.forEach((hz,i)=>note(cue,t+i*.109,hz,.074,i===notes.length-1?.123:.044))
+    }
+    s.parkedMedic=!!parked;s.wasDown=!!c.walk?.hit
+  }
+
   function stunts(s,side,k,local,p,d,listener,ca,sa,set){
     const t=s.ctx.currentTime
     if(!k?.comet||side.serial!==k.serial){
@@ -1266,7 +1316,8 @@ const RaceAudio=(()=>{
       if(!b||b===c||(c.id!=null&&b.id===c.id))continue
       // Reserve voice zero for the listener. Keep each remote seat on
       // the same voice even when a different driver parks or disconnects.
-      if(b.kart||b.midway||b.walk?.horn||b.walk?.instrument||b.walk?.hit||b.rescue?.spray||b.rescue?.drag!=null){
+      if((b.slot??0)>=0&&(b.kart||b.midway||b.rockets||b.walk?.horn||b.walk?.instrument||
+        b.walk?.hit||b.rescue?.spray||b.rescue?.drag!=null)){
         const index=b.slot<c.slot?b.slot+1:b.slot??1
         s.sides[index].driver=b
       }
@@ -1348,6 +1399,7 @@ const RaceAudio=(()=>{
         const gain=clip(1-range/48)/(1+range*.045)
         honk(side.horn??=s.hornVoice(),horn,s.ctx.currentTime,s.stock,gain,k?.horn)
       }
+      if(b?.rockets||side.rocketPhase)rocket(s,side,b?.rockets,ear,listener,ca,sa,set)
       if(b?.midway||side.pop||side.ttl)midway(s,side,b,ear)
       if(b?.walk?.gear||side.dropped)gearDrop(s,side,b?.walk,ear,listener,ca,sa,set)
       if(walker?.instrument||side.band?.instrument){
@@ -1616,9 +1668,11 @@ const RaceAudio=(()=>{
       side.horn?.pitch.cancelScheduledValues(ctx.currentTime)
       side.band?.reset(ctx.currentTime,null)
       side.stunt?.clear(ctx.currentTime)
+      side.star?.clear(ctx.currentTime)
       side.drop?.clear(ctx.currentTime)
       side.dropUntil=0
     }
+    sound.medicCue?.pitch.cancelScheduledValues(ctx.currentTime)
     sound.ringCue?.pitch.cancelScheduledValues(ctx.currentTime)
     sound.downbeat=null
     if(sound.midway)for(const v of Object.values(sound.midway))v.pitch.cancelScheduledValues(ctx.currentTime)
@@ -1710,6 +1764,7 @@ const RaceAudio=(()=>{
     // alternate with the gait, plus a harder landing and helmet clatter.
     const w=c.walk,h=park?null:c.helmet
     toys(s,w,t,set)
+    recovery(s,c,t)
     const foot=w&&w.ride==null&&!w.kart&&!w.scoot&&w.speed>1&&!w.hit&&!w.jump?sin(w.stride)>0?1:2:0
     function tap(volume,level,decay){
       volume.cancelScheduledValues(t)
