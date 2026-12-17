@@ -588,7 +588,7 @@ const DriverArt=(()=>{
     return {'-1':grip,1:nozzle}
   }
 
-  function draw(g,c,time,cam,w=c.walk){
+  function draw(g,c,time,cam,w=c.walk,cars){
     if(!w||w.ride!=null)return
     const p=point(w.s,w.t),center=ground(cam,p)
     if(!center||center.k<1)return
@@ -600,8 +600,9 @@ const DriverArt=(()=>{
     const pulling=!w.hit&&rescue?.drag!=null,spraying=!w.hit&&rescue?.spray>0
     const playing=!w.hit&&w.instrument&&!spraying&&!dragged&&!pulling
     const solo=playing&&performancePose(w)
-    const firing=!w.hit&&!playing&&!spraying&&!pulling&&!dragged&&typeof RocketArt!=='undefined'&&RocketArt.firing(c,w)
-    const yaw=shooting?(w.t<0?1:-1)*PI/2:spraying?rescue.yaw??w.yaw??0:w.yaw||0
+    const theft=w.theft&&!w.hit&&!w.gust&&typeof TheftArt!=='undefined'&&TheftArt.pose(w,p,cars)
+    const firing=!theft&&!w.hit&&!playing&&!spraying&&!pulling&&!dragged&&typeof RocketArt!=='undefined'&&RocketArt.firing(c,w)
+    const yaw=theft?theft.yaw:shooting?(w.t<0?1:-1)*PI/2:spraying?rescue.yaw??w.yaw??0:w.yaw||0
     const rot=p.a+PI/2+yaw+cam.rot
     const co=cos(rot),si=sin(rot),fallen=!!(w.hit||w.gust)
     const bones=fallen&&w.bones
@@ -611,14 +612,14 @@ const DriverArt=(()=>{
     const air=w.z||0,tuck=fallen?0:min(1,air/.95)
     const throwing=w.thrown&&!fallen&&w.throwTime>=0&&w.throwTime<.5
     const working=!fallen&&(w.work>0||w.reviving)
-    const run=pose||working||riding?0:min(1,(w.speed||0)/5)*(1-tuck)
-    const stance=solo?solo.stance*(1-run):0
+    const run=pose||working||riding||theft?0:min(1,(w.speed||0)/5)*(1-tuck)
+    const stance=theft?theft.stance:solo?solo.stance*(1-run):0
     const sprint=w.dash>0?run:0
     const phase=w.stride||0,swing=sin(phase)*run
     const breath=pose?0:playing?.045*sin((w.beat||0)*PI*4):.014*sin(time*3)*(1-run)
     const ratchet=w.reviving?sin(8*PI*w.reviving):working?sin(12*PI*w.work):0
     const hip=riding?.675:working?.49:pulling?.676+.033*cos(2*phase):.91+(.04*cos(2*phase)-.065)*run-.085*tuck-.076*sprint-.59*stance
-    const lean=riding?-.073:working?.275+.035*ratchet:pulling?.205:.055+run*.14+.16*tuck+.1*sprint+(solo?.nod||0)
+    const lean=theft?theft.lean:riding?-.073:working?.275+.035*ratchet:pulling?.205:.055+run*.14+.16*tuck+.1*sprint+(solo?.nod||0)
     const color=c.color,accent=c.accent||white
     // Express the elevated skeleton in screen-aligned metres. Transform
     // the vertical axis separately from forward travel and lateral sway.
@@ -744,7 +745,7 @@ const DriverArt=(()=>{
         const neck=side<0&&w.instrument==='guitar'
         const width=neck?.46:.347
         const flex=solo?neck?.49*(solo.fret-.59):solo.roll&&side<0?-.12:.038*sin(PI*solo.q):0
-        elbow=joint(side*(width+flex),lean+.092,hip+.207+(neck&&solo?.lift?solo.lift*.35:0))
+        elbow=theft?hands.elbows[side]:joint(side*(width+flex),lean+.092,hip+.207+(neck&&solo?.lift?solo.lift*.35:0))
         hand=hands[side]
       }else if(pose){
         const {time,tip,loose}=pose,lead=side*pose.side
@@ -820,7 +821,7 @@ const DriverArt=(()=>{
     }
     const near=(pose?si*pose.cr+pose.sr*pose.cp*co:si)>=0?1:-1
     leg(-near);leg(near)
-    if(!playing&&!spraying&&!firing)arm(-near)
+    if(!playing&&!spraying&&!firing&&!theft)arm(-near)
     const lower=bones?bone(0):joint(0,0,hip),upper=bones?bone(1):joint(0,lean,hip+.46+breath)
     line(g,ink,.488,lower,upper)
     line(g,color,.405,lower,upper)
@@ -851,6 +852,7 @@ const DriverArt=(()=>{
     if(playing)hands=instrument(g,w,joint,hip,lean,cam,solo)
     if(spraying)hands=extinguisher(g,rescue,joint,hip,lean)
     if(firing)hands=RocketArt.launcher(g,c,joint,hip,lean)
+    if(theft)hands=TheftArt.hands(g,joint,hip,theft)
     if(hands)arm(-near)
     arm(near)
     const head=bones?bone(2):joint(0,lean+.052+(solo?.nod||0),hip+.792+breath-(solo?.nod||0)*.45)

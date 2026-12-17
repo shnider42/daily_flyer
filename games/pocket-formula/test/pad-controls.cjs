@@ -264,3 +264,23 @@ test('Xbox Gear uses RT for the arcade launcher and A calls for a medic while do
   tap(7);tap(0)
   assert.deepEqual(actions,['rocket','rescue','medic'])
 })
+
+test('Xbox Y holds a Chaos takeover or defense, clearing on release and disconnect',()=>{
+  const {env,tick,tap,api,press,connect}=desktop()
+  tick();tap(0)
+  env.Foot={canEnter:()=>false}
+  env.guestRig=()=>false
+  env.Theft={target:()=>({id:2}),threat:()=>({id:1})}
+  env.me.kind='formula'
+  for(const walk of [{},null,{kart:true}]){
+    env.me.walk=walk
+    press(3,1);tick()
+    assert.ok(api.controls().steal)
+    press(3,0)
+    assert.ok(!api.controls().steal)
+  }
+  press(3,1)
+  assert.ok(api.controls().steal)
+  connect(false)
+  assert.ok(!api.controls().steal)
+})

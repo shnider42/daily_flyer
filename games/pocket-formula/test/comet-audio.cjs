@@ -445,3 +445,58 @@ test('a runner hears mixed traffic with per-class pitch, park separation and fiv
   for(let i=0;i<50;i++)tick()
   assert.equal(count(),warmed)
 })
+
+test('Chaos pull alarm, hotwire ticks and takeover confirmation survive snapshots without accumulating voices',()=>{
+  const {me,s,grid,audio,tick,count,clock}=session({kind:'formula',mono:true})
+  me.vehicleId=me.id
+  const rival=grid[1]
+  rival.walk={s:80,t:1,speed:0,yaw:0,theft:{target:me.id,age:.01,duration:2.5,phase:'pull'}}
+  tick()
+  assert.ok(!s.lock,'no distant alarms')
+  rival.walk.s=1
+  tick()
+  const cue=s.lock,n=count()
+  assert.equal(attacks(cue.level).length,2)
+  for(let i=0;i<20;i++){
+    rival.walk=structuredClone(rival.walk)
+    tick()
+  }
+  assert.equal(attacks(cue.level).length,2)
+  me.walk={s:0,t:0,speed:0,yaw:0,theft:{target:0,phase:'wire',age:.03,duration:8}}
+  tick()
+  const first=cue.pitch.value
+  me.walk.theft.age=5
+  tick()
+  assert.ok(cue.pitch.value>first)
+  assert.equal(attacks(cue.level).length,4,'one tick even when multiple bins were skipped')
+  assert.equal(count(),n)
+  Object.assign(me,{kind:'stock',vehicleId:0,stock:true,steals:1,walk:null,engineOff:false})
+  rival.walk=null
+  tick()
+  const final=audio.graph.lock
+  assert.equal(attacks(final.level).length,2,'a handoff to a new graph still gets the confirmation')
+  tick()
+  assert.equal(attacks(final.level).length,2)
+  audio.silence()
+  assert.ok(attacks(final.level).every(e=>e.at<clock.currentTime))
+})
+
+test('Chaos parked engines fall off with distance, and V8 pitch and breakup follow the machine across swaps',()=>{
+  const {me,s,grid,tick}=session({kind:'formula'})
+  const [,a,b]=grid
+  Object.assign(me,{engineOff:false,vehicleId:me.id,walk:{s:1,t:0,yaw:0,speed:4}})
+  Object.assign(a,{kind:'stock',stock:true,vehicleId:2,engineOff:false,t:3,d:{engine:0,drive:0,broken:2}})
+  Object.assign(b,{vehicleId:1,engineOff:false,t:-2})
+  tick()
+  const v=s.traffic.find(v=>v.key===2)
+  assert.ok(s.body.value>0&&v.revs.stock)
+  me.walk.s=67
+  const before={...a}
+  Object.assign(a,b,{id:a.id,slot:a.slot})
+  Object.assign(b,before,{id:b.id,slot:b.slot})
+  tick()
+  assert.equal(s.body.value,0)
+  assert.equal(v.key,2)
+  assert.ok(v.revs.stock)
+  assert.equal(attacks(s.snap).length,0)
+})

@@ -24,7 +24,7 @@ const Foot=(()=>{
   function canExit(c){
     // A secondary contact may arrest horizontal motion before touchdown.
     if(c.breaks?.[0]?.roll&&c.retired<1.65)return false
-    return !c.walk&&!c.finished&&!c.pit&&still(c)&&!!(c.engineOff||c.d.out)
+    return !c.walk&&!c.finished&&!c.pit&&still(c)&&!!(c.kind||c.engineOff||c.d.out)
   }
   function canEnter(c){
     const w=c.walk
@@ -102,6 +102,7 @@ const Foot=(()=>{
     w.instrument=null
     w.kit=w.camera=w.scoot=w.hail=false;w.dash=w.flag=w.horn=w.spin=w.flash=0
     delete w.outer
+    delete w.theft
     strike(w,body)
     onGround(w,dt,cars)
     return 'hit'
@@ -248,7 +249,7 @@ const Foot=(()=>{
     }
     return event
   }
-  function exit(c,cars){
+  function exit(c,cars,avoid=null){
     // Step out beside the cockpit on the nearer side. If it is pinned to a
     // wall or another car, try the opposite side, then the ends of the car.
     const side=sideOf(c.t)*sideOf(cos(c.yaw))
@@ -257,10 +258,12 @@ const Foot=(()=>{
     // At a tight hairpin even the ends can be pinned. A last sidestep
     // straight away from the rail clears a diagonally parked chassis.
     const stepOut=c.kind==='chariot'?2.55:2.2
-    for(const [ds,dt] of [[-side*stepOut*y,side*stepOut*x],[side*stepOut*y,-side*stepOut*x],
+    for(const [ds,dt] of [[-side*stepOut*y,side*stepOut*x],
+        ...(avoid?[[1.1*x-side*stepOut*y,1.1*y+side*stepOut*x],[-1.1*x-side*stepOut*y,-1.1*y+side*stepOut*x]]:[]),
+        [side*stepOut*y,-side*stepOut*x],
         [-3.8*x,-3.8*y],[3.8*x,3.8*y],[0,-sideOf(c.t)*3.9]]){
       const s=c.s+ds/scale,t=c.t+dt
-      if(abs(t)>wall(s,sideOf(t))-.9||contact(s,t,cars))continue
+      if(abs(t)>wall(s,sideOf(t))-.9||contact(s,t,cars)||avoid&&TrackCrew.distance({s,t},avoid)<1)continue
       c.walk={s,t,yaw:atan2(dt,ds),speed:0,stride:0,z:0,safe:false,hit:false,jump:0,
         thrown:!!(c.helmetThrown||c.helmet)}
       c.v=c.u=c.steer=c.pedal=c.tireSlip=0
@@ -370,6 +373,7 @@ const Foot=(()=>{
       action=input.action
     }
     if(c.finished)return
+    if(c.walk?.theft&&(action||!input.steal||!Theft.eligible(c)))Theft.cancel(c)
     if(c.walk?.gust)return flyBack(c,dt,cars)
     if(typeof Rescue!=='undefined'&&Rescue.busy(c)){
       input=Rescue.motion(c,input,action,cars)
@@ -444,6 +448,10 @@ const Foot=(()=>{
     w.speed=dt>0?min(pace(w),distance/dt):0
     w.stride=(w.stride+2*PI*distance/3.1)%(2*PI)
     if(w.scoot)TrackCrew.toyStep(c,cars,dt)
+    if(c.kind&&(w.theft||input.steal)){
+      Theft.step(c,cars,dt,input,action)
+      if(!c.walk||w.theft||w.kart)return
+    }
     if(TrackCrew.act(c,action,dt,input,cars)==='enter')return 'enter'
     if(action==='pickup'&&w.thrown&&typeof Helmet!=='undefined')return Helmet.pickup(c)
     if(action==='throw'&&!w.thrown&&typeof Helmet!=='undefined')return Helmet.launch(c,TrackCrew.aim(w,cars))

@@ -1,0 +1,76 @@
+'use strict'
+
+// A dispossessed driver gets one decision per incident, never one roll
+// per tick. Only the simulation runs it, with the same holds as a player.
+const TheftAI=(()=>{
+  function react(c,by,vehicle){
+    if(c.human||!c.kind||!c.walk)return
+    c.walk.post=null
+    c.walkedOut=true
+    const roll=vehicle.d.random(),nerve=.7+.5*(c.style?.attack??.5)
+    c.temper={target:by.id,phase:'argue',age:0,swing:0,wait:0,swings:0,
+      stopping:true,turn:c.id%2?1:-1,willing:roll<(vehicle.stock?.68:.19)*nerve,
+      loss:{returnAt:2.4+7*roll,opportunist:roll<(vehicle.stock?.37:.1)*nerve}}
+  }
+
+  function ejected(c,by){
+    react(c,by,c)
+  }
+
+  function taken(c,by){
+    if(c.human||!c.kind||!c.walk)return
+    // The owner may have already been out of the car before the theft.
+    // Preserve the decision made at ejection, including its driver style.
+    if(c.temper?.target!==by.id||!c.temper.loss||c.temper.loss.taken)react(c,by,by)
+    const a=c.temper
+    a.age=0
+    a.loss.taken=true
+  }
+
+  // Consider only the culprit or a genuinely unattended chassis nearby.
+  // The ordinary interaction still checks reach, locks and protection.
+  function prospect(c,cars){
+    const w=c.walk
+    let closest,gap=15
+    for(const b of cars){
+      if(b===c||b.finished||b.pit||b.d.out||b.v>=.5||b.d.fire||
+        (!b.walk&&b.id!==c.temper.target)||b.walk?.hit||b.walk?.reviving||
+        b.rescue?.drag!=null||b.rescue?.reviving!=null)continue
+      const d=TrackCrew.distance(w,b)
+      if(d<gap){gap=d;closest=b}
+    }
+    return closest
+  }
+
+  function step(c,cars,dt){
+    const a=c.temper,h=a.loss,w=c.walk
+    if(!h.taken){
+      // During a long start the owner can climb straight back in. A
+      // startled driver may take too long to react before it drives away.
+      if(a.age>h.returnAt&&!w.shield&&a.phase!=='shove')a.phase='cool'
+      return false
+    }
+    if(w.theft)return true
+    delete a.seek
+    if(!h.opportunist||c.triedTheft||a.age<2.3||a.age>7||a.phase==='shove'||
+      w.shield||c.stagger||c.finished||c.rescue?.absent)return false
+
+    // Recheck the route at most five times a second. A failed attempt
+    // sends the driver back to the spare car or to safety, never a loop
+    // of AI drivers repeatedly throwing each other out.
+    if((h.scan=(h.scan||0)-dt)<=0){
+      h.scan=.2
+      const next=prospect(c,cars)
+      h.next=next?.id
+      if(next&&Theft.target(c,cars)===next){
+        c.triedTheft=true
+        a.phase='cool'
+        a.swing=0
+        return true
+      }
+    }
+    if(h.next!=null)a.seek=h.next
+    return false
+  }
+  return {ejected,taken,step}
+})()

@@ -13,9 +13,15 @@ Formula and Stock support solo play and private races for 2–4 drivers. Chariot
 | Chariot | Hold Space for a surge. Steer and press it at speed to bash sideways. Release to recover stamina. |
 | Pod | Hold Space for extra thrust. Brake to recharge faster and anticipate drift from the turbines. |
 
-On a gamepad use the mapped jump button. On touch, hold **Surge / Bash** or **Boost** to accelerate and use the ability with one thumb. Cars keep their usual pit stops. Chariots and pods use their own energy reserves. Stop, switch off the engine or halt the team, then get out with **F**. The full trackside controls below work with all four rides, including the kart, Comet, rockets, rescue and medic. Only the assigned racing machine advances laps.
+On a gamepad use the mapped jump button. On touch, hold **Surge / Bash** or **Boost** to accelerate and use the ability with one thumb. Cars keep their usual pit stops. Chariots and pods use their own energy reserves. Stop and get out with **F**. Use **E** first to leave a locked ride. The full trackside controls below work with all four rides, including the kart, Comet, rockets, rescue and medic. Only the assigned racing machine advances laps.
 
 Choose **Multiplayer** and share the private link. Two to four players can pick rides independently before the host starts, including duplicates. AI fills the remaining places unless the host selects **Players only**. All arena-specific objectives, including the laurel competition and the spare team lane, remain at Circus Aurelia.
+
+### Stealing a ride
+
+After five seconds of racing, stand within 3.6 metres of a stopped ride. Hold **F**, the mapped car button (Xbox **Y** by default), or the theft button on touch. Tap to enter your own car. A running, empty vehicle takes 0.6 seconds. If occupied, it takes 2.5 seconds to eject the driver. Drive away or hold the same control for 0.9 seconds to resist. A stopped engine adds 4 seconds for a kart, 6 for a Comet or chariot, 7 for Stock, 8 for Formula and 9 for a pod. Moving, letting go, getting hit or having the owner reclaim the seat interrupts the attempt.
+
+The previous machine stays on the circuit. Its new owner can return to it, take another ride or call a kart. Completed laps, crew scores and control slots stay with drivers. Damage, wear and boost stay with the machines. A stolen vehicle gets three seconds of protection against another theft.
 
 ### Keeping the classes together
 

@@ -188,6 +188,42 @@ function requestAction(action,aim=null){
   if(Online.active)Online.action(action)
   else footAction={action,actionSeq:(me.actionSeq||0)+1}
 }
+// Reuse the driver's get-in control. Only defer a tap when both the
+// player's own car and a second, stealable ride are in reach.
+let theftPress=null
+function theftOption(){
+  if(!me.kind||state!=='run'||count>0||Garage.sheet||Online.ended||typeof Theft==='undefined')return
+  if(!me.walk||me.walk.kart)return Theft.threat(me,cars)
+  const w=me.walk
+  if(w.hit||w.gust||gearOpen)return
+  if(!w.theft)return Theft.target(me,cars)
+  const owner=cars[w.theft.target]
+  return w.theft.kart?owner?.kart:owner
+}
+function startTheftPress(source){
+  const target=theftOption()
+  if(!target)return false
+  if(theftPress)return true
+  const tap=typeof source==='string'&&me.walk&&Foot.canEnter(me)
+  theftPress={source,id:target.id,walking:!!me.walk,after:tap?performance.now()+180:0}
+  return true
+}
+function endTheftPress(source,tap=false){
+  if(!theftPress||theftPress.source!==source)return
+  const hold=theftPress
+  theftPress=null
+  if(tap&&performance.now()<hold.after&&Foot.canEnter(me))requestAction('enter')
+}
+for(const id of ['stealRide','resistTheft']){
+  const b=$(id)
+  b.onpointerdown=e=>{
+    if(e.button!==0||theftPress||b.hidden||!startTheftPress(e.pointerId))return
+    e.preventDefault()
+    b.setPointerCapture?.(e.pointerId)
+  }
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>endTheftPress(e.pointerId)
+  b.oncontextmenu=e=>e.preventDefault()
+}
 // A second thumb may never generate a native click while the first
 // owns the joystick. Dispatch at touch-down and suppress its later click.
 function bindTrackButton(id,act,musical=false){
@@ -314,6 +350,7 @@ function releaseControl(id){
 }
 function clearInput(){
   if(typeof Controller!=='undefined')Controller.clear()
+  theftPress=null
   if(chaosPointer!==null)releaseChaos()
   keys={};footAction=null;boostPointer=musicPointer=flipPress=flipAim=null;setGear(false)
   for(const id of contactsById.keys())releaseControl(id)
@@ -465,7 +502,9 @@ onkeydown=e=>{
   }
   if(e.code==='KeyC'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();cycleCamera();return}
   if(e.code==='KeyF'&&state==='run'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
-    e.preventDefault();requestAction(me.walk?.kart?'kart':me.walk?'enter':'exit');return
+    e.preventDefault()
+    if(!startTheftPress('key'))requestAction(me.walk?.kart?'kart':me.walk?'enter':'exit')
+    return
   }
   if(e.code==='KeyJ'&&state==='run'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
     e.preventDefault();requestAction('ride');return
@@ -505,7 +544,11 @@ onkeydown=e=>{
   if((e.code==='Space'||e.code==='Enter')&&state!=='run'&&!['BUTTON','INPUT','SELECT'].includes(e.target.tagName)){e.preventDefault();play();return}
   keys[e.code]=1
 }
-onkeyup=e=>delete keys[e.code];onblur=()=>{clearInput();pause()}
+onkeyup=e=>{
+  if(e.code==='KeyF')endTheftPress('key',true)
+  delete keys[e.code]
+}
+onblur=()=>{clearInput();pause()}
 document.onvisibilitychange=()=>{if(document.hidden){clearInput();pause()}}
 function controls(action){
   if(awaitingComet())return {turn:0,throttle:0,walkX:0,walkY:0,boost:false}
@@ -518,6 +561,12 @@ function controls(action){
   const command=pad?pad.combine(onFoot,x,y,onFoot?footX:steer,onFoot?footY:gas):
     onFoot?{turn:0,throttle:0,walkX:clamp(footX+x,-1,1),walkY:clamp(footY+y,-1,1)}:
       {turn:clamp(steer+x,-1,1),throttle:clamp(gas+y,-1,1),walkX:0,walkY:0}
+  if(theftPress){
+    // Don't start a second hijack if the first driver gets away.
+    if(theftPress.walking!==!!me.walk||theftOption()?.id!==theftPress.id||
+      onFoot&&Math.hypot(command.walkX,command.walkY)>.1)theftPress=null
+    else if(performance.now()>=theftPress.after)command.steal=true
+  }
   if(!me.walk&&me.kind&&guestRig(me)){
     command.boost=!!(keys.Space||chaosPointer!==null||pad?.boost)
     if(chaosPointer!==null&&!command.throttle)command.throttle=1

@@ -82,7 +82,7 @@ const Online=(()=>{
     if(joining&&!/^[A-Z0-9]{6}$/.test(code))return status('Enter a six-character room code.')
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
-    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,chaos:true,code,laps:opts.laps,level:opts.level,track:opts.track,
+    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,chaos:true,theft:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     if(!joining&&$('noAI').checked)packet.noAI=true
     if(!joining&&typeof Timing!=='undefined'&&Timing.footStart)packet.footStart=true
@@ -110,7 +110,7 @@ const Online=(()=>{
           clearTimeout(timeout)
           // Do not silently connect to a two-seat server during a rollout.
           if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.recovery||!msg.solos||!msg.stunts||!msg.karts||packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||
-             !['formula','stock','chaos'].includes(msg.series)||msg.series==='chaos'&&!msg.chaos||!joining&&msg.series!==packet.series)
+             !['formula','stock','chaos'].includes(msg.series)||msg.series==='chaos'&&(!msg.chaos||!msg.theft)||!joining&&msg.series!==packet.series)
             return lobby('The race server is updating. Try again in a minute.')
           waiting(msg)
         }
@@ -169,13 +169,14 @@ const Online=(()=>{
   function send(){
     if(!started||final||socket?.readyState!==1||socket.bufferedAmount>8192)return
     const command={turn:0,throttle:0,walkX:0,walkY:0}
+    if(room.theft)command.vehicleId=me.vehicleId??me.id
     if(state==='run'&&!Garage.sheet&&!me.finished&&!me.walk?.hit&&!me.walk?.gust){
+      const axes=controls(pending?.action)
+      if(room.theft&&axes.steal)command.steal=true
       if(me.walk&&!me.walk.kart){
-        const axes=controls()
         command.walkX=axes.walkX??0;command.walkY=axes.walkY??0
         if(me.walk.instrument&&axes.jamHold)command.jamHold=true
       }else if(me.walk?.kart||!me.d.out){
-        const axes=controls(pending?.action)
         command.turn=axes.turn;command.throttle=axes.throttle
         // A swipe can end before its reliable command is acknowledged.
         // Repeating it must preserve the original direction.
@@ -189,13 +190,19 @@ const Online=(()=>{
     sent.set(++sequence,performance.now());sent.delete(sequence-64)
     socket.send(JSON.stringify({type:'input',...command,...pending,engineOff:!!me.engineOff,seq:sequence,box:order?.box||null,repair:!!order?.repair}))
   }
+  const specials=['energy','winded','cooldown','drift','boosting','bash']
+  function clearSpecials(c){
+    for(const key of specials)delete c[key]
+  }
   // Each compact row corresponds to the same grid slot as its last full
   // snapshot. Keep both frames immutable for the render loop's interpolation.
   function unpack(update,base){
     if(update.cars)return update
-    const cars=update.rows.map(([s,t,v,u,yaw,steer,pedal,impact,place,changes],i)=>({
-      ...base.cars[i],...changes,s,t,v,u,yaw,steer,pedal,impact,place
-    }))
+    const cars=update.rows.map(([s,t,v,u,yaw,steer,pedal,impact,place,changes],i)=>{
+      const c={...base.cars[i],...changes,s,t,v,u,yaw,steer,pedal,impact,place}
+      if(changes?.kind&&!guestRig(c))clearSpecials(c)
+      return c
+    })
     return {clock:update.clock,count:update.count,caution:update.caution,startDuration:base.startDuration,cars}
   }
   // Follow the sliding car and its immediate neighbours at the same time.
@@ -209,7 +216,7 @@ const Online=(()=>{
     if(!previous||time-previous.clock>=.15)slideFrames.clear()
     for(const c of latest.cars){
       const frame=slideFrames.get(c.id)
-      if(c.finished||c.pit||c.d.out||c.walk)slideFrames.delete(c.id)
+      if(c.finished||c.pit||c.d.out||c.walk||previous?.cars[c.id].vehicleId!==c.vehicleId)slideFrames.delete(c.id)
       else if(sliding.some(b=>abs(roadGap(c,b))<16)){
         if(frame)frame.last=time
         else slideFrames.set(c.id,{first:time,last:time})
@@ -230,6 +237,8 @@ const Online=(()=>{
     previous=latest;latest=unpack(packet.state,previous);arrived=now
     trackSlides()
     const self=latest.cars[me.id]
+    if(previous&&previous.cars[me.id].vehicleId!==self.vehicleId)
+      order=pending=queuedAction=localInput=null
     if(pending&&self.actionSeq>=pending.actionSeq){
       const queued=queuedAction
       pending=queuedAction=null
@@ -271,8 +280,12 @@ const Online=(()=>{
     const fallen=latest.cars.slice(-room.players).filter(b=>b.walk?.hit)
     const sameFall=(w,last)=>last?.hit&&w.rehits===last.rehits&&!final&&span<.15
     for(const next of latest.cars){
-      const c=cars[next.id],old=previous?.cars[next.id]
-      if(elapsed>0&&next.d.broken===c.d.broken){
+      // A handover is not a skid, a teleport or fresh body damage. Never
+      // smooth, spawn debris or predict between two different machines.
+      const c=cars[next.id],prior=previous?.cars[next.id]
+      const transfer=c.vehicleId!==next.vehicleId
+      const old=prior?.vehicleId===next.vehicleId?prior:null
+      if(elapsed>0&&!transfer&&next.d.broken===c.d.broken){
         for(let i=0;i<4;i++)if(c.d.tires[i]<1&&next.d.tires[i]===1)scatter(c,'wheel',i%2?1:-1,i)
         for(const zone of ['front','rear'])if(c.d[zone]<1&&next.d[zone]===1)scatter(c,'wing',1,0,zone)
         for(let i=0;i<6;i++)if(c.d.crush[i]<.42&&next.d.crush[i]>=.42){
@@ -283,8 +296,10 @@ const Online=(()=>{
       // Keep our switch responsive while older snapshots are in flight.
       // The server owns pit handoff and all other drivers' ignitions.
       const d=c.d,engineOff=c.engineOff,kart=c.kart
+      if(transfer&&!guestRig(next))clearSpecials(c)
       Object.assign(c,next)
-      if(c===me&&!next.pit)c.engineOff=engineOff
+      if(transfer)colors[c.id]=c.color
+      if(c===me&&!next.pit&&!transfer&&!(room.theft&&next.walk))c.engineOff=engineOff
       c.d=Object.assign(d,next.d)
       // Small, short-lived objects use at most 50 ms of prediction. Never
       // write render offsets into a previous or compact baseline snapshot.
@@ -385,7 +400,7 @@ const Online=(()=>{
     if(elapsed>0){
       particlesStep(min(.1,elapsed))
       const prior=previous?.cars[me.id]
-      impactPulse=me.impact>0&&me.impact>(prior?.impact||0)?me.impact:0
+      impactPulse=me.vehicleId===prior?.vehicleId&&me.impact>0&&me.impact>(prior?.impact||0)?me.impact:0
       if(me.walk?.kart&&me.kart.impact>(prior?.kart?.impact||0))impactPulse=me.kart.impact
       if(me.walk?.hit&&me.walk.rehits!==prior?.walk?.rehits)impactPulse=.12+.28*abs(me.walk.roll)
     }
@@ -396,6 +411,7 @@ const Online=(()=>{
     if(departed.has(c.slot)||c.d.out==='Disconnected')return 'left'
     const w=c.walk,compact=room.players>2
     if(w?.hit)return c.recovery?.by!=null?'getting up':c.recovery?.truck?'medic called':'down'
+    if(w?.theft)return w.theft.phase==='pull'?'hijacking':w.theft.phase==='wire'?'hotwiring':'taking a ride'
     if(c.rescue?.reviving!=null)return 'reviving'
     if(!w)return c.d.out?'retired':c.pit?'in pits':'P'+c.place
     if(w.ride===me.id)return compact?'with you':'riding with you'

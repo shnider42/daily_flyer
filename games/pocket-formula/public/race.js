@@ -49,6 +49,7 @@ function reset(level,random=Math.random,options={}){
     if(mixedSeries){
       // Two wide with room for a full team of horses. No vehicle class
       // gets its own start. Stock cars still draft off the entire pack.
+      c.vehicleId=id;c.steals=0
       c.s=-7-(id>>1)*10-(id%2)*.5
       c.t=side*3.15
       if(c.stock)Object.assign(c,{wake:0,suction:0,tow:0,pushed:false})
@@ -1647,8 +1648,22 @@ function scoreTimed(previous,dt){
   }
 }
 function simulate(dt,turn,throttle,inputs=null,local=null){
+  // An input sent before a handoff must never stop the new engine or
+  // operate the other driver's car. A disconnected seat is always retired.
+  if(mixedSeries){
+    let inputsCopy
+    if(inputs)for(const c of cars)if(c.human){
+      const cmd=inputs[c.slot]
+      if(cmd&&!cmd.disconnected&&cmd.vehicleId!=null&&cmd.vehicleId!==c.vehicleId){
+        if(!inputsCopy){inputsCopy=inputs.slice();inputs=inputsCopy}
+        inputs[c.slot]={turn:0,throttle:0,engineOff:c.engineOff}
+      }
+    }
+    for(const c of cars)if(c.human)c.resisting=!!(inputs?inputs[c.slot]:local)?.steal
+  }
   // The ignition works even while the grid is waiting for lights out.
   if(inputs)for(const c of cars)if(c.human&&!c.d.out){
+    if(mixedSeries&&c.walk)continue
     c.engineOff=!!c.walk||!c.pit&&inputs[c.slot]?.engineOff===true
   }
   count-=dt
@@ -1758,6 +1773,7 @@ function onlineRace(options){
             hits:c.crew.hits,flags:c.crew.flags,best:c.crew.best,photos:c.crew.photos,sprint:c.crew.sprint,...(c.crew.kartBest?{kartBest:c.crew.kartBest}:{})}:null,
           walk:w?{s:quant(w.s),t:quant(w.t),yaw:quant(w.yaw),z:quant(w.z),speed:quant(w.speed),
             stride:quant(w.stride),jump:quant(w.jump||0),safe:!!w.safe,hit:!!w.hit,
+            ...(w.theft?{theft:{...w.theft,age:quant(w.theft.age),resist:quant(w.theft.resist)}}:{}),
             ...(w.reply?{reply:quant(w.reply)}:{}),
             ...(w.shield?{shield:quant(w.shield)}:{}),
             ...(w.hit||w.gust?{fall:quant(w.fall),roll:quant(w.roll),
@@ -1779,7 +1795,7 @@ function onlineRace(options){
           helmet:h?{safe:h.safe,ready:Helmet.ready(h),s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
         }:{}
         return {id,...driver,
-          ...(mixedSeries?{kind:c.kind,...(guestRig(c)?ChaosDrive.snapshot(c):{})}:{}),
+          ...(mixedSeries?{kind:c.kind,...(typeof Theft==="undefined"?{}:Theft.snapshot(c)),...(guestRig(c)?ChaosDrive.snapshot(c):{})}:{}),
           ...(c.human?{}:{temper:typeof Temper!=='undefined'?Temper.snapshot(c):null,walk:driver.walk??null}),
           rescue:typeof Rescue!=='undefined'?Rescue.snapshot(c):null,...(c.stock?{stock:true,tow:c.tow,pushed:c.pushed}:{}),sliding:!!c.skating,breaks:c.breaks,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
           pedal:quant(c.pedal||0),compound,gravel,completed,lastLap,bestLap,stops,finished,retired:quant(retired),

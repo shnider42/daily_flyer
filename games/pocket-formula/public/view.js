@@ -373,11 +373,12 @@ function drawWorld(t,cam){
   for(const c of cars){
     if(c.walk?.gear)LooseGear.draw(g,c,cam)
     if(c.helmet&&!(art&&CircuitArt.otherDeck(cam,c.helmet.s)))DriverArt.debris(g,c,t,cam)
-    if(c.walk&&!c.walk.kart&&!(art&&CircuitArt.otherDeck(cam,c.walk.s)))DriverArt.draw(g,c,t,cam,typeof RecoveryArt==='undefined'?c.walk:RecoveryArt.pose(c,cars))
+    if(c.walk&&!c.walk.kart&&!(art&&CircuitArt.otherDeck(cam,c.walk.s)))DriverArt.draw(g,c,t,cam,typeof RecoveryArt==='undefined'?c.walk:RecoveryArt.pose(c,cars),cars)
   }
   if(typeof DriverArt!=='undefined')DriverArt.actions?.(g,cars,me,t,cam)
   if(typeof RecoveryArt!=='undefined')RecoveryArt.actions(g,cars,me,t,cam)
   if(typeof RocketArt!=='undefined')RocketArt.draw(g,cars,me,t,cam)
+  if(typeof TheftArt!=='undefined'&&me.kind)TheftArt.draw(g,cars,me,t,cam)
   if(typeof Midway!=='undefined')Midway.draw(g,cars,me,t,cam)
   // Mark only the local driver's loose helmet, at a constant screen size.
   if(me.walk&&!me.walk.kart&&!me.walk.hit&&me.helmet&&Helmet.ready(me.helmet)&&!(art&&CircuitArt.otherDeck(cam,me.helmet.s))){
@@ -703,7 +704,7 @@ function gearHud(w,key,locked){
   }
   return info
 }
-function crewHud(w,key,locked){
+function crewHud(w,key,locked,steal){
   const assist=gearHud(w,key,locked)
   const live=!locked&&!!w.post
   for(const id of ['crewInfo','footExtras','waveFlag','dashFoot','useKit','returnFoot'])$(id).hidden=!live
@@ -834,7 +835,23 @@ function crewHud(w,key,locked){
   const aim=TrackCrew.aim(w,cars)
   const dispute=typeof Temper!=='undefined'&&Temper.challenger(me,cars)
   let title,detail,progress=0
-  if(w.instrument){
+  if(steal){
+    const attempt=w.theft,parked=steal.isKart?!cars[steal.ownerId]?.walk?.kart:!!steal.walk
+    const off=steal.engineOff,team=steal.kind==='chariot',pod=steal.kind==='pod'
+    const machine=steal.isKart?(steal.comet?'Comet':'Kart'):team?'Chariot':pod?'Pod':steal.stock?'Stock':'Formula'
+    const stage=attempt?.phase
+    const wire=team?'Take reins':pod?'Sync pod':'Hotwire'
+    const step=stage==='wire'?wire:stage==='pull'?'Pull driver':stage?'Take ride':!parked?'Hijack':off?wire:'Steal'
+    const bind=label('car','F')
+    const hold='Hold'+(bind?' '+bind:'')
+    const wait=attempt?Math.max(0,attempt.duration-attempt.age).toFixed(1)+'s':''
+    textAt('theftText',step)
+    textAt('theftTip',hold+(wait?' · '+wait:''))
+    title=machine+' #'+steal.number+' · '+(attempt?step:parked?'Vacant':'Occupied')
+    detail=attempt?(stage==='pull'&&off?wire+' next · Keep holding':'Release to cancel')+
+      ' · '+wait:off?'Off · '+wire+' required':team?'Ready to run':pod?'Powered up':'Running · No hotwire'
+    if(attempt)progress=clamp(attempt.age/attempt.duration,0,1)
+  }else if(w.instrument){
     const name=w.instrument==='guitar'?'Guitar':'Drums'
     const action=w.instrument==='guitar'?'Guitar solo':'Drum fill'
     const style=Jam.styles[w.instrument][w.phrase-1]
@@ -930,7 +947,23 @@ function trackside(){
     const key=Controller.key('car')?'D-pad →':touch?'Tap':'J'
     textAt('giveRide','#'+rider.number+(can?' · '+key+' to pick up':d>12?' needs a ride · '+Math.ceil(d)+' m':' · Slow for pickup'))
   }
-  $('leaveCar').hidden=count>0||Online.ended||!Foot.canExit(me)
+  const option=me.kind&&typeof theftOption==='function'&&theftOption()
+  const defend=option&&(!w||w.kart)&&option.walk?.theft
+  const steal=!defend&&option
+  $('stealRide').hidden=!steal
+  $('resistTheft').hidden=!defend
+  if(defend){
+    const key=typeof Controller!=='undefined'&&Controller.key?.('car')||(touch?'':'F')
+    const left=Math.max(0,defend.duration-defend.age).toFixed(1)
+    textAt('resistText','Hijack! · '+left+'s')
+    textAt('resistTip','Drive away or hold'+(key?' '+key:'')+' to resist')
+    $('resistTheft').style.setProperty('--resist',Math.round(100*(defend.resist||0)/.9)+'%')
+  }
+  $('leaveCar').hidden=!!defend||count>0||Online.ended||!Foot.canExit(me)
+  $('leaveTip').hidden=!me.kind||me.d.out
+  if(!$('leaveCar').hidden&&me.kind&&!me.d.out){
+    textAt('leaveTip',me.engineOff?'Off · Slower to steal':me.kind==='chariot'?'Ready · Easy to steal':'Running · Easy to steal')
+  }
   $('hud').classList.toggle('walking',!!w)
   $('spectator').hidden=!w
   if(!w)return
@@ -977,7 +1010,7 @@ function trackside(){
   }
   if(!w.thrown&&w.post&&TrackCrew.aim(w,cars))tip=[key('pit')||(touch?'':'H'),'On target'].filter(Boolean).join(' · ')
   textAt('throwTip',tip)
-  crewHud(w,key,locked)
+  crewHud(w,key,locked,steal)
 }
 function machineHud(){
   const active=(me.kind==='chariot'||me.kind==='pod')&&!me.walk&&!me.d.out
@@ -1049,7 +1082,8 @@ function carReport(){
   const note=crew?['Crew '+stat(crew.points,'pt'),stat(crew.runs,'run'),stat(crew.assists,'assist'),stat(crew.hits,'hit'),stat(crew.photos,'photo')].join(' · ')+(crew.sprint?' · 60 m '+(crew.sprint/1000).toFixed(2)+'s':'')+
     (crew.kartBest?' · Kart 200 m '+(crew.kartBest/1000).toFixed(2)+'s':'')+
     (crew.best?' · Best delivery '+(crew.best/1000).toFixed(2)+'s':''):''
-  textAt('repairReport',[note,repairable?'Tires + repairs · '+repair.toFixed(1)+' s':'',assessment].filter(Boolean).join('\n'))
+  const steals=me.kind&&me.steals?stat(me.steals,'ride')+' stolen':''
+  textAt('repairReport',[steals,note,repairable?'Tires + repairs · '+repair.toFixed(1)+' s':'',assessment].filter(Boolean).join('\n'))
   $('condition').style.color=me.d.out?'#ff8c58':list.length?'#ffce7b':''
   $('issues').replaceChildren(...list.map(s=>{
     const item=document.createElement('li');item.textContent=s;return item

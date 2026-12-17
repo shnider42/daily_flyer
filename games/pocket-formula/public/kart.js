@@ -425,7 +425,7 @@ const Kart=(()=>{
   }
   function snapshot(k,q,damage){
     if(!k)return null
-    return {isKart:true,ownerId:k.ownerId,id:k.id,serial:k.serial,stock:k.stock,number:k.number,color:k.color,accent:k.accent,
+    return {...(k.protectedUntil?{protectedUntil:k.protectedUntil}:{}),isKart:true,ownerId:k.ownerId,id:k.id,serial:k.serial,stock:k.stock,number:k.number,color:k.color,accent:k.accent,
       ...(k.comet?{comet:true,z:q(k.z),vz:q(k.vz),pitch:q(k.pitch),bank:q(k.bank),boost:q(k.boost),
         park:k.park,grounded:k.grounded,flip:q(k.flip),flipX:q(k.flipX),flipY:q(k.flipY),canFlip:k.canFlip,
         rings:k.rings,nextRing:k.nextRing,blaze:q(k.blaze),burst:q(k.burst),reboot:q(k.reboot),
@@ -438,5 +438,5 @@ const Kart=(()=>{
       breaks:k.breaks,clean:k.clean,start:q(k.start),time:q(k.time),result:k.result,hazard:k.hazard||0}
   }
   return {crash,waitForKart,reserves,airLimit,get parkS(){return Freeride.parkS},get parkT(){return Freeride.parkT},floor,get ramps(){return Freeride.ramps},get rings(){return Freeride.rings},
-    board,action,step,finishStep,snapshot,field,stopped,remaining,shape,distance,pairKey,clearAbove,roof}
+    board,leave,action,step,finishStep,snapshot,field,stopped,remaining,shape,distance,pairKey,clearAbove,roof}
 })()

@@ -142,6 +142,7 @@ const Temper=(()=>{
       w.yaw=face(w,r)
       if(a.punch>=.23&&a.punch-dt<.23&&distance(w,r)<1.25&&
         !Foot.contact(w.s+roadGap(r,w)*.5,(w.t+r.t)*.5,cars)){
+        delete r.theft
         b.stagger={yaw:w.yaw,time:.24}
         if(b.human)TrackCrew.tell(r,'#'+c.number+' shoved you!',1.3)
       }
@@ -186,7 +187,11 @@ const Temper=(()=>{
       a.phase='cool';a.swing=0
     }
     let input={}
-    if(a.phase==='cool'){
+    if(a.loss&&TheftAI.step(c,cars,dt))input.steal=true
+    else if(a.seek!=null){
+      const target=cars[a.seek]
+      input=steer(w,a,face(w,target),.77,cars,dt)
+    }else if(a.phase==='cool'){
       if(!c.d.out){
         // Fall back to the ordinary Return action if a pile-up pins the
         // driver outside. The car's timing, damage and position stay put.
@@ -208,7 +213,7 @@ const Temper=(()=>{
       a.phase='argue'
       if(!a.willing||gap>24||!b.walk&&b.v>3){
         if(a.age>2.8)a.phase='cool'
-      }else if(a.age>.9&&!a.wait){
+      }else if(a.age>.9&&!a.wait&&!w.shield){
         // Give a stopped rival time to get out, but don't pick a fight
         // with someone else just because the other driver has gone.
         if(!b.walk||available(b)){

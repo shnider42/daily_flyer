@@ -340,10 +340,10 @@ li:before{content:' / ';color:#ffb564}
 #opponents b{min-width:38px;font:italic 900 19px Arial}
 #opponents strong{display:block;margin-bottom:3px;color:white}
 /* Leave the driving controls behind when the camera follows the driver. */
-#leaveCar,#footButtons button{pointer-events:auto;touch-action:none;min-height:46px;color:#fff;background:#0a141eee;border-radius:8px;padding:9px 13px;font:italic 900 14px Arial;border:1px solid #c8d9e46b;box-shadow:0 2px 6px #0005}
-#leaveCar{position:absolute;left:50%;transform:translateX(-50%);bottom:var(--bottom);border-color:var(--lime)}
-#hud:has(#leaveCar:not([hidden])) #speed{visibility:hidden}
-#hud.retired #leaveCar{bottom:calc(max(6vh,var(--bottom)) + 52px)}
+:is(#leaveCar,#resistTheft),#footButtons button{pointer-events:auto;touch-action:none;min-height:46px;color:#fff;background:#0a141eee;border-radius:8px;padding:9px 13px;font:italic 900 14px Arial;border:1px solid #c8d9e46b;box-shadow:0 2px 6px #0005}
+:is(#leaveCar,#resistTheft){position:absolute;left:50%;transform:translateX(-50%);bottom:var(--bottom);border-color:var(--lime)}
+#hud:has(:is(#leaveCar,#resistTheft):not([hidden])) #speed{visibility:hidden}
+#hud.retired :is(#leaveCar,#resistTheft){bottom:calc(max(6vh,var(--bottom)) + 52px)}
 kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px 5px;margin-left:5px;color:var(--lime)}
 #hud.walking :is(#timing,#status,#pitBtn,#warning,#netInfo,#speed,#engine,#map,#pads,#profile,#caution){display:none}
 #footStatus{position:absolute;left:var(--left);top:var(--top);display:grid;gap:3px;background:#07121cee;border-left:4px solid var(--signal);padding:8px 12px;color:white;font:italic 900 14px Arial;border-radius:4px;--signal:#ffc146}
@@ -378,10 +378,10 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 #runPad i{width:37%;height:37%;border:3px solid white;background:#e8eee89e;border-radius:50%}
 #hud.walking:not(.struck) #acknowledge{left:auto;right:var(--right);transform:none;top:calc(var(--top) + 50px);bottom:auto}
 @media(orientation:portrait){
- #hud:not(.retired) #leaveCar{bottom:calc(106px + max(29px,var(--bottom)))}
+ #hud:not(.retired) :is(#leaveCar,#resistTheft){bottom:calc(106px + max(29px,var(--bottom)))}
 }
-@media(orientation:landscape) and (max-width:765px){#hud:not(.retired) #leaveCar{left:46%}}
-@media(orientation:landscape) and (max-width:570px){#hud:not(.retired) #leaveCar{bottom:calc(85px + var(--bottom))}}
+@media(orientation:landscape) and (max-width:765px){#hud:not(.retired) :is(#leaveCar,#resistTheft){left:46%}}
+@media(orientation:landscape) and (max-width:570px){#hud:not(.retired) :is(#leaveCar,#resistTheft){bottom:calc(85px + var(--bottom))}}
 @media(orientation:landscape) and (max-height:540px){
  #footButtons{width:min(312px,49vw);gap:5px}
  #footButtons button{padding:5px 3px;font-size:12px;min-height:48px}
@@ -1110,4 +1110,17 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  .chaos main:not(.results) #panel>*{flex:none}
  .chaos main:not(.results) :is(#setup,#settings,#follow,#help){order:1}
  .chaos main:not(.results) .actions{margin-bottom:14px}
+}
+
+/* The theft hold fits beside Gear without moving the runner's controls. */
+#footButtons:has(#stealRide:not([hidden])) #openGear{grid-column:1;justify-content:center}
+#footButtons:has(#stealRide:not([hidden])) #gearTip{display:none}
+#footButtons #stealRide:enabled{grid-column:2/-1;background:#521c15;border-color:#ffa775;min-height:44px}
+#footButtons #stealRide:enabled small,#leaveTip,#resistTip{color:#ffd7a9}
+#leaveTip,#resistTip{display:block;text-transform:none;font:700 12px Arial;letter-spacing:0;margin-top:4px}
+#resistTheft{background:linear-gradient(90deg,#356539 var(--resist),#631c19 var(--resist));border-color:#ffaf91;z-index:1}
+#resistText{font-variant-numeric:tabular-nums}
+@media(orientation:landscape) and (max-height:540px){
+ #hud.touch :is(#resistTheft,#leaveCar){padding:6px 9px;max-width:28vw}
+ #leaveTip,#resistTip{font-size:11px}
 }

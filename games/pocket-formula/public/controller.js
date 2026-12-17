@@ -252,6 +252,7 @@ const Controller=(()=>{
       }
     }
     if(pressed.includes(13)&&me.walk){requestAction('kart');return}
+    if(hit('car')&&startTheftPress('pad'))return
     if(me.walk?.kart){
       if(hit('car'))requestAction('kart')
       else if(me.kart?.comet&&pressed.includes(15))requestAction('eject')
@@ -270,7 +271,7 @@ const Controller=(()=>{
     if(hit('car')){
       if(me.walk)requestAction('enter')
       else if(count<=0&&Foot.canExit(me))requestAction('exit')
-      else if(!me.d.out)notice('Stop and switch off the engine before getting out.')
+      else if(!me.d.out)notice(me.kind?'Stop to get out. Switch off first to deter thieves.':'Stop and switch off the engine before getting out.')
       return
     }
     if(me.walk){
@@ -287,6 +288,7 @@ const Controller=(()=>{
     }
   }
   function clear(){
+    endTheftPress('pad')
     sample=null;binding=null;focus(null);Rumble.stop()
     $('padPedals').hidden=true
   }
@@ -345,6 +347,7 @@ const Controller=(()=>{
     // First press exposes the pad in some browsers. Consume that press
     // rather than starting a race or toggling ignition on connection.
     const pressed=previous?held.filter(i=>!previous.includes(i)):[]
+    if(previous?.includes(map.car)&&!held.includes(map.car))endTheftPress('pad',true)
     previous=held
     if(blocked){
       // Guard against stale input after losing focus. A small amount of

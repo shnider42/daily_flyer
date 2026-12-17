@@ -686,3 +686,60 @@ test('keyboard and touch send rockets from Gear and only medic calls while down'
   $('callMedic').onclick({pointerType:'touch'})
   assert.deepEqual(messages,['rocket','rocket','rescue','medic','medic'])
 })
+
+test('Chaos theft is a continuous hold, never an accidental get-in or exit action',()=>{
+  const {env,point,game}=mobile()
+  const target={id:2},attacker={id:1}
+  env.Foot={canEnter:()=>false}
+  env.guestRig=()=>false
+  env.Theft={target:()=>target,threat:()=>attacker}
+  env.me.kind='formula';env.me.walk={}
+  let last,time=0
+  env.simulate=(dt,x,y,n,cmd)=>{last=cmd;assert.equal(cmd.action,undefined)}
+  const tick=holding=>{game.frame(time+=40);assert.equal(!!last.steal,holding)}
+  point('stealRide','pointerdown',5)
+  tick(true)
+  point('stealRide','pointerup',6)
+  tick(true)
+  point('stealRide','pointercancel',5)
+  tick(false)
+  const down=()=>env.onkeydown({code:'KeyF',preventDefault(){}})
+  down();tick(true)
+  target.id=3;tick(false)
+  env.onkeyup({code:'KeyF'})
+  down();tick(true)
+  env.onkeydown({code:'KeyW'});tick(false)
+  env.onkeyup({code:'KeyW'});tick(false)
+  env.onkeyup({code:'KeyF'})
+  for(const walk of [null,{kart:true}]){
+    env.me.walk=walk
+    down();tick(true)
+    env.onkeyup({code:'KeyF'});tick(false)
+    point('resistTheft','pointerdown',8);tick(true)
+    point('resistTheft','lostpointercapture',8);tick(false)
+  }
+})
+
+test('F still enters your own parked ride on a tap when a second ride is in reach',()=>{
+  const {env,game}=mobile()
+  let time=0,last
+  const actions=[]
+  env.me.walk={}
+  env.Foot={canEnter:()=>true}
+  env.Theft={target:()=>({id:2})}
+  env.performance.now=()=>time
+  env.simulate=(dt,x,y,n,cmd)=>{last=cmd;if(cmd.action)actions.push(cmd.action)}
+  const key={code:'KeyF',preventDefault(){}}
+  env.onkeydown(key);game.frame(time=20)
+  assert.deepEqual(actions,['enter'])
+  env.onkeyup(key);env.me.kind='stock'
+  env.onkeydown(key);game.frame(time=60)
+  assert.ok(!last.steal)
+  env.onkeyup(key);game.frame(time=120)
+  assert.deepEqual(actions,['enter','enter'])
+  env.onkeydown(key);game.frame(time=360)
+  assert.ok(last.steal)
+  env.onkeyup(key);game.frame(time=400)
+  assert.ok(!last.steal)
+  assert.equal(actions.length,2)
+})

@@ -22,7 +22,7 @@ const HOST = 'https://dfe-pocket-formula.onrender.com'
 const allowed = origin => origin === HOST ||
   /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(origin)
 
-function raceFactory() {
+function simulationSource() {
   // The browser and room host share one ordered list of simulation modules.
   // Only local, versioned scripts within this block may enter the factory.
   // The arena exports its own CommonJS module, injected below.
@@ -36,8 +36,12 @@ function raceFactory() {
   })
   if(files.at(-1)!=='race.js'||!files.includes('chariot/race.js')||new Set(files).size!==files.length)
     throw new Error('Invalid shared race script order')
-  const source = files.filter(file=>file!=='chariot/race.js')
+  return files.filter(file=>file!=='chariot/race.js')
     .map(file=>readFileSync(join(root,file),'utf8')).join('\n;\n')
+}
+
+function raceFactory() {
+  const source=simulationSource()
   const factory = new Function('module','CircusRace', '"use strict";\n'+source+'\n;return onlineRace;')
   return options => factory(undefined,CircusRace)(options)
 }
@@ -73,10 +77,13 @@ function incompatible(m,track,series) {
 const STUNTS = ['flip','eject','park']
 const EXTRAS = [...STUNTS,'lead1','lead2','lead3','lead4','spray','rescue','medic','rocket','guitar','drums','comet']
 const ACTIONS = new Set(['exit','jump','enter','throw','pickup','dash','use','flag','return','scoot','photo','ride','fun','kart',...EXTRAS])
-function control(message,{foot,karts,extras,stunts}) {
+function control(message,{foot,karts,extras,stunts,theft,options}) {
   const { turn, throttle, seq, box=null, repair=false, engineOff=false,
-    walkX=0, walkY=0, boost=false, jamHold=false, action=null, actionSeq=0 } = message
+    walkX=0, walkY=0, boost=false, jamHold=false, steal=false, vehicleId, action=null, actionSeq=0 } = message
   if (typeof engineOff!=='boolean' || ![turn,throttle,walkX,walkY].every(v => Number.isFinite(v) && Math.abs(v)<=1) ||
+      typeof steal!=='boolean' || (theft?
+        !Number.isInteger(vehicleId)||vehicleId<0||vehicleId>=options.gridSize:
+        steal||vehicleId!==undefined) ||
       (seq!==undefined && (!Number.isSafeInteger(seq) || seq<0)) ||
       !Number.isSafeInteger(actionSeq) || actionSeq<0 ||
       (action!==null && (!ACTIONS.has(action) || !actionSeq)) ||
@@ -86,7 +93,10 @@ function control(message,{foot,karts,extras,stunts}) {
       (!karts&&(boost||action==='fun'||action==='kart'||action==='comet')) ||
       (!foot && (walkX || walkY || action || actionSeq)) ||
       (box!==null && !COMPOUNDS.includes(box)) || typeof repair!=='boolean') return null
-  return { turn, throttle, box, repair, engineOff, walkX, walkY, action, actionSeq, ...(extras?{boost,jamHold}:{}), disconnected:false }
+  // vehicleId echoes the last confirmed chassis. It only guards delayed
+  // controls. The server always selects the seat and any theft target.
+  return { turn, throttle, box, repair, engineOff, walkX, walkY, action, actionSeq,
+    ...(extras?{boost,jamHold}:{}), ...(theft?{steal,vehicleId}:{}), disconnected:false }
 }
 
 // WebSockets are ordered and reliable. Send one full grid, then the nine
@@ -165,7 +175,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     // and the grid size stay fixed once the lobby launches.
     if(r.options.noAI)r.options.gridSize=players
     const room={type:'room',code:r.code,karts:r.karts,extras:r.extras,solos:r.extras,recovery:r.extras,stunts:r.stunts,players,maxPlayers:r.maxPlayers,
-      foot:r.foot,crew:r.foot,...(r.options.series==='chaos'?{chaos:true}:{}),...r.options}
+      foot:r.foot,crew:r.foot,...(r.options.series==='chaos'?{chaos:true,theft:r.theft}:{}),...r.options}
     // Cached two-seat clients expect a vacant guest in the initial packet.
     if(r.maxPlayers===2&&players===1){
       room.drivers=[...room.drivers,null]
@@ -257,6 +267,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(series==='stock'?gridSize!==33:!GRIDS.includes(gridSize))return problem(peer,'Invalid race settings.')
         if(driver!==null&&!Roster.valid(driver,track,series))return problem(peer,'Unknown driver.')
         r={code:inviteCode(rooms),peers:[peer],maxPlayers,created:ms,frame:0,foot,karts,extras,stunts,
+          theft:series==='chaos'&&m.theft===true,
           options:{laps,level,track,series,gridSize,...(m.noAI?{noAI:true}:{}),
             ...(m.footStart?{footStart:true}:{}),compounds:[compound],drivers:[series==='chaos'?driver??0:driver]}}
         rooms.set(r.code,r)
@@ -274,7 +285,8 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         // Do not put an invisible runner on an older driver's track.
         if(foot!==r.foot)return problem(peer,foot?'Ask the host to reload Pocket Formula and create a new room.':
           'Reload Pocket Formula to join a room with on-foot drivers.')
-        if(extras!==r.extras||karts!==r.karts||stunts!==r.stunts)return problem(peer,'All drivers need the same build. Reload the games and create a fresh room.')
+        if(extras!==r.extras||karts!==r.karts||stunts!==r.stunts||series==='chaos'&&(m.theft===true)!==r.theft)
+          return problem(peer,'All drivers need the same build. Reload the games and create a fresh room.')
         // Guests may follow an invite while their other garage is active.
         // Never interpret a stock car ID as the same-numbered Formula seat.
         const switchSeries=Roster.series(m.track??track,m.series)!==series
@@ -363,7 +375,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       if(r.carry<DT)continue
       const inputs=r.chariot?r.peers:r.peers.map(p=>{
         if(!p)return neutral(true)
-        if(ms-p.lastInput>450)return {...p.input,turn:0,throttle:0,walkX:0,walkY:0,boost:false,jamHold:false,action:null,actionSeq:0}
+        if(ms-p.lastInput>450)return {...p.input,turn:0,throttle:0,walkX:0,walkY:0,boost:false,jamHold:false,steal:false,action:null,actionSeq:0}
         return {...p.input}
       })
       const batch=Math.floor(r.frame/4)
@@ -409,4 +421,4 @@ if(require.main===module){
   process.once('SIGTERM',()=>app.close())
   process.once('SIGINT',()=>app.close())
 }
-module.exports={createRaceServer,raceFactory}
+module.exports={createRaceServer,raceFactory,simulationSource}
