@@ -35,17 +35,6 @@ test('each Chaos tool has AI behavior, and every profile belongs to a driver',()
   assert.ok(new Set(bots.map(b=>b.tactics.ready)).size>5)
   assert.ok(cars.filter(b=>b.human).every(b=>!b.tactics))
 })
-test('new room inputs require a decision about AI use and mode boundaries',()=>{
-  const {actions,weapons}=require('../server/server.cjs')
-  const shared=['enter','exit','jump','return','dash','flag','use','ride','throw','pickup',
-    'photo','scoot','fun','kart','comet','flip','eject','spray','rescue','medic','rocket',
-    'guitar','drums','lead1','lead2','lead3','lead4']
-  // AI racers stay in the race world even when a human takes a Comet
-  // into the separate practice area.
-  const playerOnly=['park']
-  assert.deepEqual(actions.slice().sort(),[...shared,...playerOnly].sort())
-  assert.deepEqual(weapons.slice().sort(),Combat.tools.slice().sort())
-})
 test('solo fire and police controls cannot commandeer the AI or skip the start grace period',()=>{
   const {cars,b}=stage()
   sim.green(0)

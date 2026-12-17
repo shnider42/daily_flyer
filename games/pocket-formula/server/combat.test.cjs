@@ -124,3 +124,17 @@ test('both clients see a pistol knockdown, the medic vehicle explode and a repla
   await tick(45)
   assert.ok(!b.walk.hit&&!host.app.cars[b.id].walk.hit)
 })
+
+test('new room inputs require a decision about AI use and mode boundaries',()=>{
+  const {actions,weapons}=require('./server.cjs')
+  const source=require('node:fs').readFileSync(require.resolve('../public/combat.js'),'utf8')
+  const Combat=new Function(source+';return Combat')()
+  const shared=['enter','exit','jump','return','dash','flag','use','ride','throw','pickup',
+    'photo','scoot','fun','kart','comet','flip','eject','spray','rescue','medic','rocket',
+    'guitar','drums','lead1','lead2','lead3','lead4']
+  // AI racers stay in the race world even when a human takes a Comet
+  // into the separate practice area.
+  const playerOnly=['park']
+  assert.deepEqual(actions.slice().sort(),[...shared,...playerOnly].sort())
+  assert.deepEqual(weapons.slice().sort(),Combat.tools.slice().sort())
+})
