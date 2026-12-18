@@ -19,6 +19,8 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+On December 17, 2026, [Pocket Skate](https://dfe-pocket-skate.onrender.com/) joined Games under Sports. The directory now has 72 themes, including 42 games. The mobile-first entry links to the public Render game and includes an original Harbor Lights cover. The weekly Featured pool stays at 15.
+
 The December 15 Infierno Liberado editorial release covers Hotfix 2.0.2, with 160 issue dossiers, 85 content topics, 38 Catch Up briefings and 13 release summaries. Last patch opens the four changes from the latest release. Twelve Team17 replies and the new reports about server counts and fog are recorded separately from the patch notes.
 
 The December 15, 2026 audit brings the directory to **71 themes: 41 games, 19 tools, 7 catch-ups and 4 stories**. Pocket Formula is a new mobile-first open-wheel racing entry with a distinct original cover and a verified public Render deployment, covering four circuits, up to 22 cars, private two-driver races, tire strategy and configurable damage. Its creation date is December 14 in New York; its latest checked release is December 15. The multiplayer server is not a second listing. Explicitly private Side A, the separate private Halo project, previews, personal projects and match infrastructure remain outside the catalog.

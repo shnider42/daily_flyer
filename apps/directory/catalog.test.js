@@ -44,7 +44,7 @@ test('recent updates surface older projects without changing their creation orde
   assert.deepEqual(selectProjects(sample,{sort:'newest'}).map(p=>p.id),['new-release','earlier-update','older-updated','unrecorded']);
 });
 test('game subtype filter distinguishes sports from the other games',()=>{
-  assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Sports',sort:'name'}).map(p=>p.id),['corner-pocket','pocket-baseball','pocket-boxing','pocket-basketball','pocket-formula','gridiron','hockey','soccer','volleyball','shenanigans-golf','sunday-broadcast']);
+  assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Sports',sort:'name'}).map(p=>p.id),['corner-pocket','pocket-baseball','pocket-boxing','pocket-basketball','pocket-formula','gridiron','hockey','pocket-skate','soccer','volleyball','shenanigans-golf','sunday-broadcast']);
 });
 
 
@@ -214,4 +214,13 @@ test('the catalog refresh preserves the approved Featured pool and accurate rele
     assert.ok(p.updatedAt>='2026-12-11',id);
     assert.match(p.updateSource,/github\.com\/shnider42\/daily_flyer\/commit\/[0-9a-f]{40}$/);
   }
+});
+
+test('Pocket Skate opens the public game from mobile sports searches',()=>{
+  const results=selectProjects(catalog,{query:'skateboarding',type:'games',kind:'Sports',device:'mobile'});
+  assert.deepEqual(results.map(p=>p.id),['pocket-skate']);
+  assert.equal(projectLink(results[0]),'https://dfe-pocket-skate.onrender.com/');
+  assert.equal(results[0].art,'pocket-skate');
+  assert.equal(results[0].featureEligible,false);
+  assert.equal(catalog.filter(p=>p.url===results[0].url).length,1);
 });

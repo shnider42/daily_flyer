@@ -1,5 +1,51 @@
 [
   {
+    "id": "pocket-skate",
+    "featureEligible": false,
+    "title": "Pocket Skate",
+    "subtitle": "Pick a line. Find the hidden tape.",
+    "description": "Skate five parks with five riders. Chain flips, grinds and manuals across 50 solo goals, clear rooftop gaps and find hidden tapes to unlock extras like low gravity.",
+    "type": "games",
+    "subtype": "Sports",
+    "tags": [
+      "Skateboarding",
+      "Solo",
+      "Street",
+      "Vert",
+      "Tricks",
+      "Rails",
+      "Touch",
+      "Keyboard",
+      "Gamepad"
+    ],
+    "art": "pocket-skate",
+    "url": "https://dfe-pocket-skate.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-skate/games/pocket-skate",
+    "createdAt": "2026-12-17",
+    "datePrecision": "day",
+    "dateSource": "First release and public Render deployment on December 17, 2026 in New York.",
+    "aliases": [
+      "DFE Pocket Skate",
+      "Skateboard",
+      "Skate park",
+      "Ollie",
+      "Kickflip",
+      "Halfpipe",
+      "Skating",
+      "Bails",
+      "Ragdoll"
+    ],
+    "updatedAt": "2026-12-17",
+    "updateSummary": "Learn 60 tricks in the trick book. Set a session marker to retry a tough jump, or see how far you tumble when you miss the landing.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/9d9ba7ee3fe50e7fe3a45657fc8557dc3f9c83fc",
+    "device": {
+      "best": "mobile",
+      "note": "Steer with your left thumb. Tap Ollie or flick with your right. Keyboard and controller support included."
+    },
+    "featureWeight": 2
+  },
+  {
     "id": "pocket-formula",
     "featureEligible": false,
     "title": "Pocket Formula",
