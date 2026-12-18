@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#291515">
 <title>Pocket Chariots • DFE</title>
-<link rel="stylesheet" href="chariot/style.css?v=39">
+<link rel="stylesheet" href="chariot/style.css?v=41">
 <link rel="stylesheet" href="cockpit.css?v=39">
 <link rel="preload" href="chariot/circus.webp" as="image">
 </head>
@@ -17,10 +17,10 @@
     <div id="times"><strong id="place"></strong><div><b id="lap"></b><span id="clock"></span></div></div>
     <canvas id="map" width="360" height="124" aria-label="You are the white ring. A gold square marks your empty chariot."></canvas>
     <div id="buttons">
-      <button id="view" aria-label="Cycle camera (C)" title="Cycle camera (C)"><svg viewBox="0 0 24 20"><path d="M2 4h13v12H2zM15 8l7-4v12l-7-4z"/></svg></button>
-      <button id="sound" aria-label="Toggle sound (M)" title="Toggle sound (M)"><svg viewBox="0 0 24 20"><path d="M2 7h4l6-5v16l-6-5H2z"/><path id="waves" d="M16 6q4 4 0 8M19 3q7 7 0 14"/><path id="silent" d="M16 7l6 6m-6 0 6-6"/></svg></button>
-      <button id="controls" aria-label="Controls and zoom (I)" title="Controls and zoom (I)" aria-keyshortcuts="I"><svg viewBox="0 0 24 20"><path d="M1 5h4m6 0h12M1 15h12m6 0h4"/><circle cx="8" cy="5" r="3"/><circle cx="16" cy="15" r="3"/></svg></button>
-      <button id="pause" aria-label="Pause (Esc)" title="Pause (Esc)"><svg viewBox="0 0 24 20"><path stroke-width="5" d="M7 2v16M17 2v16"/></svg></button>
+      <button aria-keyshortcuts="C" id="view" aria-label="Cycle camera (C)" title="Cycle camera (C)"><svg viewBox="0 0 24 20"><path d="M2 4h13v12H2zM15 8l7-4v12l-7-4z"/></svg><kbd aria-hidden="true"></kbd></button>
+      <button aria-keyshortcuts="M" id="sound" aria-label="Toggle sound (M)" title="Toggle sound (M)"><svg viewBox="0 0 24 20"><path d="M2 7h4l6-5v16l-6-5H2z"/><path id="waves" d="M16 6q4 4 0 8M19 3q7 7 0 14"/><path id="silent" d="M16 7l6 6m-6 0 6-6"/></svg><kbd aria-hidden="true"></kbd></button>
+      <button id="controls" aria-label="Controls and zoom (I)" title="Controls and zoom (I)" aria-keyshortcuts="I"><svg viewBox="0 0 24 20"><path d="M1 5h4m6 0h12M1 15h12m6 0h4"/><circle cx="8" cy="5" r="3"/><circle cx="16" cy="15" r="3"/></svg><span>Controls</span><kbd aria-hidden="true"></kbd></button>
+      <button aria-keyshortcuts="Escape P" id="pause" aria-label="Pause (Esc)" title="Pause (Esc)"><svg viewBox="0 0 24 20"><path stroke-width="5" d="M7 2v16M17 2v16"/></svg><span>Menu</span><kbd aria-hidden="true"></kbd></button>
     </div>
   </div>
   <button id="liveStatus" title="Copy room invite" hidden><strong id="liveCode"></strong><span id="liveDetail"></span></button>
@@ -58,25 +58,34 @@
 </div>
 <main id="home">
   <div id="bill">
-    <div class="eyebrow"><span class="mark"></span> DFE &nbsp; / &nbsp; Circus Aurelia</div>
+    <div id="venue">
+      <div class="eyebrow"><span class="mark"></span> Circus Aurelia</div>
+      <button id="otherSeries" data-open="circuits">All series <span>›</span></button>
+    </div>
     <h1><span>Pocket</span> Chariots</h1>
-    <nav aria-label="Racing series">
-      <a href="index.html?series=formula">Formula</a><a href="index.html?series=stock">Stock cars</a><a href="index.html?series=chariot" title="Race a chariot on any circuit">Chariots · Tracks ›</a>
-      <a href="index.html?series=bike">Bikes</a><a href="index.html?series=pod">Pods</a><a href="index.html?series=chaos">Total Chaos</a>
-    </nav>
-    <div id="entry">
+    <div class="sectionLabel"><b>Race setup</b><span id="best"></span></div>
+    <div id="entry" role="group" aria-label="Race setup">
       <div class="choices"><span>Driver</span><button id="prev" aria-label="Previous driver">‹</button><strong id="driver"></strong><button id="next" aria-label="Next driver">›</button></div>
       <div class="choices" id="footStart"><span>Start</span><button data-value="mounted">Mounted</button><button data-value="foot">Foot start</button></div>
       <div class="choices" id="laps"><span>Laps</span><button data-value="1">1</button><button data-value="3">3</button><button data-value="7">7</button></div>
       <div class="choices" id="difficulty"><span>Rivals</span><button data-value="easy">Novice</button><button data-value="normal">Fierce</button><button data-value="hard">Ruthless</button></div>
     </div>
-    <p id="best"></p>
-    <div id="launchers"><button id="start" class="primary">Solo race <span>➜</span></button><button id="multi">Multiplayer</button></div>
+    <div id="launchers"><button id="start" class="primary">Solo race <span>➜</span></button><button id="multi">Multiplayer <small>2–8 players</small></button></div>
     <div id="extras"><button data-open="guide">How to race</button><button data-controls>Controls</button><button data-open="settings">Options</button></div>
     <div id="tip"></div>
   </div>
 </main>
 <div id="shade" hidden>
+  <section id="circuits" hidden aria-labelledby="seriesTitle">
+    <div class="eyebrow">DFE &nbsp; / &nbsp; Pocket Racing</div>
+    <h2 id="seriesTitle">All series</h2>
+    <p>Take a chariot or another vehicle to the circuits.</p>
+    <nav aria-label="Racing series">
+      <a href="index.html?series=formula">Formula</a><a href="index.html?series=stock">Stock cars</a><a href="index.html?series=chariot" title="Race a chariot on any circuit">Chariots</a>
+      <a href="index.html?series=bike">Bikes</a><a href="index.html?series=pod">Pods</a><a href="index.html?series=chaos">Total Chaos</a>
+    </nav>
+    <button class="primary" data-action="close">Back to Circus Aurelia</button>
+  </section>
   <section id="lobby" hidden aria-labelledby="lobbyTitle">
     <div class="eyebrow">Circus Aurelia &nbsp; / &nbsp; 2–8 players</div>
     <h2 id="lobbyTitle">Multiplayer</h2>
@@ -104,14 +113,16 @@
     <div id="roomChoices"></div>
     <div class="row"><button class="primary" id="saveRoom">Apply</button><button data-action="close">Cancel</button></div>
   </section>
-  <section id="paused" hidden>
+  <section id="paused" hidden aria-labelledby="pauseTitle">
     <div class="eyebrow">Circus Aurelia</div><h2 id="pauseTitle">Race paused</h2>
+    <div id="raceProgress"></div>
     <div id="onlinePause" hidden>
       <div class="shareBar"><strong id="pauseCode"></strong><button data-copy>Copy invite</button></div>
       <p>The race keeps going. Your driver has released the controls.</p>
     </div>
     <button class="primary" id="resume">Resume</button>
-    <div class="row"><button data-open="guide">How to race</button><button data-controls>Controls</button><button data-open="settings">Options</button></div>
+    <div class="row" id="raceTools"><button data-open="guide">How to race</button><button data-controls>Controls</button><button data-open="settings">Options</button></div>
+    <div class="sectionLabel" id="exitLabel">Leave this race</div>
     <div class="row" id="localPause"><button data-action="restart">Restart</button><button data-action="home">Race setup</button></div>
     <div id="sharedPause" hidden>
       <div class="row"><button id="retire">Retire &amp; watch</button><button id="returnRoom">Return to room</button></div>
@@ -130,47 +141,68 @@
     <div class="shareBar" id="resultInvite" hidden><strong id="resultCode"></strong><button data-copy>Copy invite</button></div>
     <div class="row"><button data-action="restart" class="primary" id="raceAgain">Race again</button><button data-action="home" id="resultExit">Race setup</button></div>
   </section>
-  <section id="settings" hidden>
-    <div class="eyebrow">Pocket Chariots</div><h2>Options</h2>
-    <div class="row"><button data-controls>Controls and zoom</button></div>
-    <div id="sliders"></div>
-    <div class="row"><button id="detail"></button><button id="camera"></button></div>
-    <div class="row"><button id="gore"></button><button id="shake"></button></div>
+  <section id="settings" hidden aria-labelledby="settingsTitle">
+    <div class="eyebrow">Pocket Chariots</div><h2 id="settingsTitle">Options</h2>
+    <div class="row topics" role="group" aria-label="Options">
+      <button aria-controls="visuals" aria-pressed="true">Display &amp; controls</button>
+      <button aria-controls="audio" aria-pressed="false">Audio</button>
+    </div>
+    <div id="visuals">
+      <div class="row"><button id="camera"></button><button id="detail"></button></div>
+      <div class="row"><button id="shake"></button><button id="gore"></button></div>
+      <div class="row"><button data-controls>Controls and zoom ›</button></div>
+    </div>
+    <div id="audio" hidden>
+      <div class="row"><button id="mute"></button></div>
+      <div id="sliders"></div>
+    </div>
     <button class="primary" data-action="close">Done</button>
   </section>
-  <section id="guide" hidden>
-    <div class="eyebrow">Eight teams &nbsp; / &nbsp; One victor</div><h2>How to race</h2>
-    <p>Your horses gallop and follow the oval on their own. Steer for the shortest line along the left wall. Rein in before a bend or the turn will pull you wide.</p>
-    <table>
-      <thead><tr><th>Action</th><th>Keyboard</th><th>Controller</th></tr></thead>
-      <tbody>
-        <tr><td>Steer</td><td>A / D or ← →</td><td>Left stick</td></tr>
-        <tr><td>Surge</td><td>W or ↑</td><td>RT / R2</td></tr>
-        <tr><td>Rein in</td><td>S or ↓</td><td>LT / L2</td></tr>
-        <tr><td>Bash left / right</td><td>Q / E</td><td>LB / RB</td></tr>
-        <tr><td>Get out / board</td><td>F</td><td>X / □</td></tr>
-        <tr><td>Run</td><td>WASD or arrows</td><td>Left stick</td></tr>
-        <tr><td>Sprint</td><td>Shift</td><td>RT / R2</td></tr>
-        <tr><td>Roll</td><td>Space</td><td>A / ×</td></tr>
-        <tr><td>Grab / steal / bank</td><td>E</td><td>RB / R1</td></tr>
-        <tr><td>Return to cart</td><td>R</td><td>B / ○</td></tr>
-        <tr><td>Camera</td><td>C</td><td>Y / △</td></tr>
-        <tr><td>Zoom in / out</td><td>+ / − or wheel</td><td>D-pad ↑ / ↓</td></tr>
-        <tr><td>Reset zoom</td><td>Backspace</td><td>D-pad ←</td></tr>
-        <tr><td>Controls</td><td>I</td><td>D-pad →</td></tr>
-        <tr><td>Pause</td><td>Esc or P</td><td>Menu</td></tr>
-      </tbody>
-    </table>
-    <p>Surge down the straights. Release to recover stamina. Bash when a rival is alongside. Wrecks stay on the sand.</p>
-    <p>For finer steering on touchscreens, choose <b>Controls → Wide steering</b>. Slide left or right on the bottom bar. On the right, slide up to surge or down to rein in. Let go to return to a steady gallop.</p>
-    <p>The white ring follows you on the map, even on foot. A gold square shows your empty chariot. Use the sliders button to change zoom, layout and visibility.</p>
-    <p><b>Foot start</b> puts you 15 m behind your team. Run forward at the horn. Board when you reach the gold marker. Only your chariot can complete a lap.</p>
-    <p><b>Get out</b> reins in your team, then leaves the cart parked. Run with the stick or direction keys. Roll clear of traffic. Board nearby or choose Return and stand still to go back to the cart.</p>
-    <p><b>Hard hits</b> can snap a harness, break a wheel or throw you clear. Chase the team or use Return once it stops. A riderless chariot cannot score a lap.</p>
-    <p><b>Laurels</b> can patch up your chariot. After you get out, follow the arrow to a gold wreath. Grab it, run it back to your team and bank it for up to 30 health and full horse stamina. Each delivery also replaces one missing wheel or horse. Boarding also banks it. Your laurel score appears alongside your race result.</p>
-    <p><b>Steal</b> a rival’s wreath by getting within arm’s reach and pressing the same button. A blue ring protects a runner briefly after a grab or steal, and during a roll. Getting trampled or using Return drops the wreath for anyone to grab.</p>
-    <p><b>One spare</b> is waiting at the right wall. After a wreck, run to the marked edge and claim it. A second wreck ends your race.</p>
-    <p><b>Multiplayer</b> lets the host share an invite and start with 2–8 drivers. AI fills the other seats. The clock keeps running in menus. After the first player finishes, you have up to 60 seconds to finish. If you finish early or retire, follow another driver. Return to the room for the next race with the same invite. The host can change the rules between races. If the host leaves, another player takes over.</p>
+  <section id="guide" hidden aria-labelledby="guideTitle">
+    <div class="eyebrow">Eight teams &nbsp; / &nbsp; One victor</div><h2 id="guideTitle">How to race</h2>
+    <div class="row topics" role="group" aria-label="Race guide">
+      <button aria-controls="riding" aria-pressed="true">Race</button>
+      <button aria-controls="running" aria-pressed="false">On foot</button>
+      <button aria-controls="bindings" aria-pressed="false">Keys &amp; pad</button>
+    </div>
+    <div id="riding">
+      <p>Your horses gallop and follow the oval on their own. Steer for the shortest line along the left wall. Rein in before a bend or the turn will pull you wide.</p>
+      <p>Surge down the straights. Release to recover stamina. Bash when a rival is alongside. Wrecks stay on the sand.</p>
+      <p>For finer steering on touchscreens, choose <b>Controls → Wide steering</b>. Slide left or right on the bottom bar. On the right, slide up to surge or down to rein in. Let go to return to a steady gallop.</p>
+      <p>The white ring follows you on the map, even on foot. A gold square shows your empty chariot. Use the sliders button to change zoom, layout and visibility.</p>
+      <p><b>Multiplayer</b> lets the host share an invite and start with 2–8 drivers. AI fills the other seats. The clock keeps running in menus. After the first player finishes, you have up to 60 seconds to finish. If you finish early or retire, follow another driver. Return to the room for the next race with the same invite. The host can change the rules between races. If the host leaves, another player takes over.</p>
+    </div>
+    <div id="running" hidden>
+      <p><b>Foot start</b> puts you 15 m behind your team. Run forward at the horn. Board when you reach the gold marker. Only your chariot can complete a lap.</p>
+      <p><b>Get out</b> reins in your team, then leaves the cart parked. Run with the stick or direction keys. Roll clear of traffic. Board nearby or choose Return and stand still to go back to the cart.</p>
+      <p><b>Hard hits</b> can snap a harness, break a wheel or throw you clear. Chase the team or use Return once it stops. A riderless chariot cannot score a lap.</p>
+      <p><b>Laurels</b> can patch up your chariot. After you get out, follow the arrow to a gold wreath. Grab it, run it back to your team and bank it for up to 30 health and full horse stamina. Each delivery also replaces one missing wheel or horse. Boarding also banks it. Your laurel score appears alongside your race result.</p>
+      <p><b>Steal</b> a rival’s wreath by getting within arm’s reach and pressing the same button. A blue ring protects a runner briefly after a grab or steal, and during a roll. Getting trampled or using Return drops the wreath for anyone to grab.</p>
+      <p><b>One spare</b> is waiting at the right wall. After a wreck, run to the marked edge and claim it. A second wreck ends your race.</p>
+    </div>
+    <div id="bindings" hidden>
+      <table>
+        <thead><tr><th>Action</th><th>Keyboard</th><th>Controller</th></tr></thead>
+        <tbody>
+          <tr><td>Steer</td><td>A / D or ← →</td><td>Left stick</td></tr>
+          <tr><td>Surge</td><td>W or ↑</td><td>RT / R2</td></tr>
+          <tr><td>Rein in</td><td>S or ↓</td><td>LT / L2</td></tr>
+          <tr><td>Bash left / right</td><td>Q / E</td><td>LB / RB</td></tr>
+          <tr><td>Get out / board</td><td>F</td><td>X / □</td></tr>
+          <tr><td>Run</td><td>WASD or arrows</td><td>Left stick</td></tr>
+          <tr><td>Sprint</td><td>Shift</td><td>RT / R2</td></tr>
+          <tr><td>Roll</td><td>Space</td><td>A / ×</td></tr>
+          <tr><td>Grab / steal / bank</td><td>E</td><td>RB / R1</td></tr>
+          <tr><td>Return to cart</td><td>R</td><td>B / ○</td></tr>
+          <tr><td>Camera</td><td>C</td><td>Y / △</td></tr>
+          <tr><td>Zoom in / out</td><td>+ / − or wheel</td><td>D-pad ↑ / ↓</td></tr>
+          <tr><td>Reset zoom</td><td>Backspace</td><td>D-pad ←</td></tr>
+          <tr><td>Controls</td><td>I</td><td>D-pad →</td></tr>
+          <tr><td>Sound</td><td>M</td><td>Options</td></tr>
+          <tr><td>Race menu</td><td>Esc or P</td><td>Menu</td></tr>
+        </tbody>
+      </table>
+    </div>
     <button class="primary" data-action="close">Got it</button>
   </section>
 </div>
@@ -184,7 +216,7 @@
 <script src="chariot/arena.js?v=36"></script>
 <script src="room-link.js?v=37"></script>
 <script src="chariot/online.js?v=37"></script>
-<script src="cockpit.js?v=39"></script>
-<script src="chariot/game.js?v=39"></script>
+<script src="cockpit.js?v=41"></script>
+<script src="chariot/game.js?v=41"></script>
 </body>
 </html>

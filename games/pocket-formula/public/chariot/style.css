@@ -4,23 +4,29 @@
 html,body,#game,#home,#hud,#arena,#shade{margin:0;position:absolute;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
 body{font:16px/1.4 Arial,sans-serif;background:#190f13;color:var(--paper);-webkit-text-size-adjust:100%;font-variant-numeric:tabular-nums}
 [hidden]{display:none!important}
-button,a,nav b{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font:700 1em Arial,sans-serif;color:inherit;border:none;cursor:pointer;background:none;padding:0;min-height:44px}
-:is(button,a,input):is(:focus-visible,.focused){outline:2px solid #fff3cc;outline-offset:2px}
+button,a{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font:700 1em Arial,sans-serif;color:inherit;border:none;cursor:pointer;background:none;padding:0;min-height:44px}
+:is(button,a,input):is(:focus-visible,.focused),.usingPad :is(button,a,input):focus{outline:2px solid #fff3cc;outline-offset:2px}
 @media(hover:hover){:is(button,a):hover{color:white;background-color:#e98a362f}}
 button:active,button.held{filter:brightness(1.24)}
 #home{background:linear-gradient(90deg,#190e10fa,#241114de 24%,#260e0e30 46%,transparent 62%),linear-gradient(0deg,#230e0d8c,transparent 40%),url('circus.webp') 65% 46% / cover no-repeat;display:flex;align-items:safe center;padding:var(--t) var(--r) var(--b) max(var(--l),5vw);overflow:auto}
-#bill{width:min(33vw,520px);font-size:clamp(15px,1.13vw,19px)}
+#bill{width:clamp(350px,33vw,520px);font-size:clamp(15px,1.13vw,19px)}
 .eyebrow,#best,#tip,#keys{text-transform:uppercase;letter-spacing:.14em;font:bold .77em/1.5 Arial;color:var(--gold)}
 .eyebrow{display:flex;align-items:center;gap:14px;letter-spacing:.19em}
 .mark{width:2.4em;height:1.2em;transform:skew(-24deg);background:repeating-linear-gradient(90deg,currentColor 0 24%,transparent 24% 36%)}
+#venue,.sectionLabel{display:flex;align-items:center;justify-content:space-between}
+#venue .eyebrow{text-shadow:0 1px 4px #17090a,0 0 10px #17090a}
+#otherSeries{gap:.6em;padding-inline:.95em;background:#2c1616ce;color:var(--paper);border:1px solid var(--line);font-size:.9em}
+#otherSeries span,nav a:after{font:normal 1.7em/.8 Arial;color:var(--gold)}
+#otherSeries:hover,nav a:hover,#extras button:hover{background:#703720}
 h1,h2{font-family:Georgia,'Times New Roman',serif;font-weight:normal;color:var(--gold);text-shadow:0 3px #702117,0 5px 16px #160d10a1;margin:.55em 0;letter-spacing:-.045em;line-height:.9}
-h1{font-size:min(6.6vw,102px);margin:.4em 0 .38em -.025em;text-transform:uppercase}
+h1{font-size:min(6.6vw,102px);margin:.28em 0 .34em -.025em;text-transform:uppercase}
 h1 span{display:block;color:var(--paper);font-size:.56em;letter-spacing:.24em;margin:0 0 .13em .04em}
-nav{display:grid;background:#2312168f;grid-template-columns:repeat(3,1fr);border-block:1px solid var(--line);margin-bottom:clamp(16px,3vh,36px)}
-nav a,nav b{font-size:.95em}
-nav b{color:var(--gold);cursor:default;border-bottom:3px solid;background:linear-gradient(0deg,#b8532060,transparent)}
+nav{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:1.3em}
+nav a{justify-content:space-between;padding-inline:.8em;background:#422320;border:1px solid var(--line);font-size:.95em}
+nav a:after{content:'›'}
+.sectionLabel{border-top:1px solid var(--line);padding-top:1em;margin-bottom:.75em;color:var(--gold);text-transform:uppercase;letter-spacing:.12em;font-size:.8em;font-weight:bold}
 .choices{display:grid;grid-template-columns:1.07fr repeat(3,1fr);gap:4px;align-items:center;margin:6px 0}
-.choices>span{font-size:.95em}
+.choices>span{font-size:.95em;font-weight:bold}
 .choices :is(button,strong),.row button{background-color:#3d2221e6;border:1px solid #c4854e57}
 .choices button{font-size:.92em}
 .choices button[aria-pressed=true]{color:#311815;background:var(--gold);border-color:var(--gold)}
@@ -28,22 +34,33 @@ nav b{color:var(--gold);cursor:default;border-bottom:3px solid;background:linear
 #entry .choices:first-child button{font:normal 27px/1 Arial;color:var(--gold)}
 #driver{display:flex;align-items:center;justify-content:center;gap:10px;min-height:44px}
 #driver:before{content:"";width:12px;height:15px;background-color:var(--team);clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%);box-shadow:inset 0 1px 1px #ffecad88}
-#best{margin:1.4em 0;color:#ffe7ba;letter-spacing:.08em}
+#best{font-size:1em;color:#ffe7ba;letter-spacing:.04em}
 button.primary{width:100%;font-size:1.03em;text-transform:uppercase;letter-spacing:.1em;min-height:54px;color:#fff4d1;background:linear-gradient(180deg,#c44328,#982718);border:1px solid #ec9d5a;box-shadow:inset 0 0 0 3px #912b1c, inset 0 0 0 4px #f19c4a77}
 button.primary:hover{filter:brightness(1.16)}
 #start{justify-content:space-between;padding:0 1.5em}
 #start span{font-size:1.3em}
-#extras{display:flex;justify-content:space-between;margin-top:5px}
-#extras button{font-size:.92em}
+#extras{display:flex;margin-top:6px;background:#24111591}
+#extras button{flex:1;font-size:.92em}
+#extras button+button{border-left:1px solid var(--line)}
 #tip,#keys{letter-spacing:.02em;font-weight:500;text-transform:none;font-size:.89em;color:#ffe9cc}
-#tip{margin-top:.55em}
+#tip{margin-top:.7em;text-align:center}
 #shade{display:grid;place-items:center;background:#190d10aa;padding:var(--t) var(--r) var(--b) var(--l)}
 section{width:min(100%,500px);background:linear-gradient(160deg,#351d1cfa,#1a1013fa);padding:clamp(16px,3.5vh,36px);border:1px solid #c18a53;box-shadow:0 10px 50px #190a0c80;max-height:100%;overflow:auto;overscroll-behavior:contain}
 h2{font-size:clamp(32px,6vh,49px);margin:.35em 0 .57em}
 p{color:#ffe8ca;margin:1em 0}
 .row{display:flex;gap:8px;margin-top:10px}
 .row>*{flex:1}
-.row+.primary{margin-top:16px}
+.row+.primary,#settings>.primary{margin-top:16px}
+#raceProgress{color:var(--paper);margin:-.4em 0 1.3em;font-size:.95em}
+#raceTools button{font-size:.9em}
+#exitLabel{margin:1.7em 0 .8em}
+#localPause button{background:none}
+#confirmLeave,#endRace,#quitRoom{color:#ffb69f}
+.topics{gap:0;border-bottom:1px solid var(--line);margin-bottom:1em}
+.topics button{background:transparent;color:#f6d4b7;font-size:.9em;border:0;border-bottom:3px solid transparent}
+.topics button[aria-pressed=true]{color:var(--gold);border-bottom-color:currentColor;background:linear-gradient(transparent,#bd501e4f)}
+@media(hover:hover){.topics button:hover,#launchers button:hover,.row button:hover,.choices button:hover,#buttons button:hover{filter:brightness(1.2)}}
+#visuals [data-controls],#mute{color:var(--gold)}
 #sliders label{display:grid;grid-template-columns:6em 1fr 3em;align-items:center;min-height:40px}
 #sliders output{text-align:right;color:var(--gold)}
 input{accent-color:#ffbf66;width:100%}
@@ -76,6 +93,8 @@ th{color:var(--gold)}
 #buttons{display:flex;gap:5px}
 #buttons button{width:46px;height:46px;border-top:none}
 #buttons svg{width:23px;stroke:currentColor;fill:none;stroke-width:2}
+#buttons :is(span,kbd){display:none}
+#buttons #pause{color:var(--gold)}
 #sound:not(.muted) #silent,#sound.muted #waves{display:none}
 #map{--base:clamp(148px,16vw,220px);width:min(100%,var(--base) * var(--map-size,1));justify-self:center;opacity:var(--map-alpha,1);filter:drop-shadow(0 2px 3px #4c1e1877)}
 #countdown,#announcement,#vitals,#keys{position:absolute;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap}
@@ -90,7 +109,19 @@ th{color:var(--gold)}
 #gauges span{width:clamp(85px,11vw,190px);height:8px;background:#76584e}
 #gauges i{display:block;transform-origin:left;height:100%;background:#ffc04e}
 #gauges #health{background:#ff7953}
-#keys{bottom:var(--b);padding:4px 12px;border:none}
+#keys{bottom:var(--b);padding:5px 12px;border:none}
+#keys span{display:inline-flex;align-items:center;gap:.45em}
+#keys span+span{margin-left:1em}
+#keys kbd,#buttons kbd{font:bold 12px/1 Arial;color:var(--gold);padding:3px 5px;border:1px solid var(--line);border-radius:3px;background:#1b0e10}
+@media(min-width:950px) and (orientation:landscape){
+ #hud:not(.touch) #buttons button{width:auto;padding-inline:10px;gap:7px;font-size:14px}
+ #hud:not(.touch) #buttons svg{width:18px}
+ #hud:not(.touch) #buttons :is(span,kbd):not(:empty){display:inline}
+ #hud:not(.touch) #pause{border:1px solid var(--gold)}
+}
+@media(min-width:1200px) and (orientation:landscape){
+ #hud:not(.touch) #map{position:absolute;left:50%;transform:translateX(-50%)}
+}
 .flank{position:absolute;top:48%;padding:6px 10px;color:var(--gold);font-size:.85em;font-weight:bold}
 #alertL{left:var(--l)}#alertR{right:var(--r)}
 /* Both rows share one measure, including actions that appear when dismounted. */
@@ -119,32 +150,29 @@ th{color:var(--gold)}
  #bill{width:min(100%,440px);font-size:clamp(14px,1.8vh,18px);padding-top:22vh}
  h1{font-size:min(18.4vw,10vh,87px);margin:.22em 0 .28em}
  h1 span{font-size:.46em}
- nav{margin-bottom:1.4vh}
- #best{margin:1em 0}
- #tip{margin:0}
+ #tip{margin-top:.55em}
  #map{--base:134px;position:absolute;left:50%;transform:translateX(-50%);top:54px}
  #announcement{top:calc(var(--t) + 119px)}
  #countdown{top:30%}
 }
 @media(max-height:720px){
  #bill{font-size:14px}
- #bill button,#bill nav a,#bill nav b,#driver{min-height:38px}
- #best{margin:.78em 0}
+ #bill button,#driver{min-height:40px}
  #bill #start{min-height:46px}
- #tip{margin:0}
- #extras{margin:0}
+ #tip{margin-top:.5em}
  section{font-size:14px}
 }
 @media(orientation:landscape) and (max-height:560px){
  #home{padding-block:max(7px,env(safe-area-inset-top)) max(7px,env(safe-area-inset-bottom));padding-left:max(4vw,env(safe-area-inset-left))}
  #bill{width:clamp(285px,43vw,400px);font-size:13px}
  #bill .eyebrow,#tip{display:none}
- h1{font-size:min(6.2vw,11vh);margin:0 0 1.5vh;white-space:nowrap}
- h1 span{display:inline;letter-spacing:.02em;font-size:.62em}
- nav{margin-bottom:1vh}
- #bill button,#bill nav a,#bill nav b,#driver{min-height:clamp(29px,9.3vh,40px)}
+ #venue{float:right}
+ #otherSeries{font-size:.87em;padding-inline:.6em}
+ h1{font-size:min(5.7vw,9vh,42px);margin:0 0 1vh;white-space:nowrap}
+ h1 span{display:block;letter-spacing:.2em;font-size:.48em}
+ #bill .sectionLabel{clear:both;padding-top:.6em;margin-bottom:.4em}
+ #bill button,#driver{min-height:clamp(30px,9.3vh,40px)}
  #bill #start{min-height:38px}
- #best{margin:.65em 0}
  #announcement{top:calc(var(--t) + 62px)}
  #map{--base:128px}
  .touch #vitals{font-size:12px;padding:.36em .6em;gap:.55em}
@@ -176,10 +204,11 @@ th{color:var(--gold)}
 
 /* Race selection and private rooms */
 #footStart,#room-footStart{grid-template-columns:1.07fr 1.5fr 1.5fr}
-#launchers{display:grid;grid-template-columns:1.05fr 1fr;gap:8px}
+#launchers{display:grid;grid-template-columns:1.05fr 1fr;gap:8px;margin-top:1em}
 #launchers #start{padding-inline:1em;gap:.35em;font-size:.94em}
 #multi,#joinRoom,[data-copy],#watchNext{background:#43221ef2;color:var(--gold);border:1px solid #de9e5e}
-#multi{font-size:1.03em}
+#multi{font-size:1.03em;flex-direction:column;gap:.18em}
+#multi small{font-size:.75em;font-weight:normal;color:var(--paper)}
 #lobby{width:min(100%,525px)}
 #lobby h2{margin-bottom:.42em}
 #or{display:flex;align-items:center;gap:12px;color:#e8c79d;font-size:.88em;margin:1.3em 0}
@@ -209,7 +238,11 @@ th{color:var(--gold)}
 #roster .vacant{color:#bf9883}
 button:disabled{cursor:default;opacity:.55}
 #guide b{color:var(--gold)}
-#guide>button{position:sticky;bottom:0}
+#guide{display:flex;flex-direction:column}
+#guide>*{flex:none}
+#guide>div[id]{flex:0 1 auto;overflow:auto;overscroll-behavior:contain;margin-bottom:1em;scrollbar-color:var(--line) transparent}
+#guide p:first-child{margin-top:0}
+#guide p:last-child{margin-bottom:0}
 #standings div.human{border-left:3px solid var(--tone)}
 
 /* On foot, the stick and action buttons take over the same thumb space. */
@@ -278,7 +311,7 @@ button:disabled{cursor:default;opacity:.55}
  #connection{min-height:1.5em}
 }
 @media(orientation:landscape) and (max-height:560px){
- #best{margin:.5em 0}
+ #launchers{margin-top:.5em}
  #bill .choices{margin:4px 0}
  #touch #stick{width:min(var(--pair),clamp(88px,26vh * var(--control-size,1),132px))}
  #hud:not(.touch) :is(#mountBox,#laurel){bottom:var(--b)}
@@ -290,6 +323,19 @@ button:disabled{cursor:default;opacity:.55}
  #paused h2{font-size:26px;margin:.35em 0}
  #paused .row,#onlinePause p{margin:.38em 0 0}
  #paused button{min-height:40px}
+ #raceProgress{margin:0 0 .6em}
+ #exitLabel{margin:.7em 0 .4em;padding-top:.6em}
+ #guide,#settings,#circuits{padding-block:9px}
+ :is(#guide,#settings,#circuits) .eyebrow{display:none}
+ :is(#guide,#settings,#circuits) h2{font-size:26px;margin:.15em 0 .25em}
+ :is(#guide,#settings,#circuits) :is(button,a){min-height:38px}
+ :is(#guide,#settings) .row{margin-top:6px}
+ :is(#guide,#settings) .topics,#guide>div[id]{margin-bottom:8px}
+ #settings>.primary{margin-top:8px}
+ #circuits p,nav{margin-block:.65em}
+ #sliders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,auto);grid-auto-flow:column;gap:0 18px}
+ #sliders label{grid-template-columns:4.8em minmax(0,1fr) 3em;min-height:34px}
+ #sliders input{min-width:0}
  #lobby h2{font-size:26px;margin:.28em 0}
  #lobby .eyebrow{font-size:10px}
  #lobby #roster{grid-template-columns:repeat(4,1fr);margin:.4em 0;gap:.32em}

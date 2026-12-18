@@ -206,6 +206,10 @@ const Controller=(()=>{
       shift(current,step)
       return
     }
+    if(typeof RaceNav!=='undefined'){
+      const next=RaceNav.adjacent(items,current,direction)
+      if(next){focus(next);return}
+    }
     const i=items.indexOf(current)
     focus(items[(i+step+items.length)%items.length])
   }

@@ -2,7 +2,7 @@
 // The wheel routes choices through the same buttons as the HUD. Keep the
 // original controls for sustained input (pedals, jump, fire, music, theft).
 const ActionWheel=(()=>{
-  let source='',choices=[],hover=-1,more=false,contact,pick,origin,repeatAt=0,stickMoved=false
+  let source='',choices=[],hover=-1,more=false,contact,pick,origin,repeatAt=0,stickMoved=false,keyAt=0,padMenu=false
   const panel=$('actionWheel'),trigger=$('actionBtn'),ring=$('actionRing')
   const available=()=>state==='run'&&!Garage.sheet&&!Cockpit.isOpen
   function action(id,title,key){
@@ -38,7 +38,7 @@ const ActionWheel=(()=>{
     const dec={title:'Zoom out',key:'−',run:()=>Cockpit.zoom(-5)}
     const reset={title:'Reset zoom',key:'100%',run:()=>Cockpit.zoom(0)}
     const mix={title:'Sound mix',key:'M',run:()=>Mixer.open()}
-    const extra={title:comet?'Stunts':'More',key:'›',submenu:true}
+    const extra={title:comet?'Stunts':'Activities',key:'›',submenu:true}
     let right=sound,left=reset,bottomRight=mix,bottomLeft=police||reset
     if(free){
       right=extra
@@ -71,8 +71,13 @@ const ActionWheel=(()=>{
     }
     return [view,inc,right,bottomRight,controls,bottomLeft,left,dec]
   }
-  // On a phone use recognizable controls in place of keyboard letters.
+  // Share the same symbols across devices, with keycaps on desktop.
   const marks={
+    '+':'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6M7 10h6M10 7v6',
+    '−':'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6M7 10h6',
+    '›':'M4 7h8M4 12h8M4 17h8M16 7l5 5-5 5',
+    '‹':'M14 5l-7 7 7 7',
+    pitBtn:'M4 20V5h11v15 M5 11h9m1 2h3v4h3V9l-3-3',
     '/':'M3 21h18M6 21V5l6-3 6 3v16M9 21v-8h6v8M10 7h4',
     cycleCam:'M3 6h12v12H3z M15 10l6-3v10l-6-3',
     sound:'M3 9h4l5-4v14l-5-4H3z M16 9q3 3 0 6 M19 6q6 6 0 12',
@@ -91,24 +96,34 @@ const ActionWheel=(()=>{
     stuntPark:'M2 18h20L17 6l-7 9-3-4z',
     useKit:'M3 9h5l9-4v14l-9-4H3z M20 10v4',
     I:'M3 6h7m4 0h7M3 12h12m4 0h2M3 18h2m4 0h12 M10 4v4m5 2v4M9 16v4',
-    M:'M5 9v6m5-12v18m5-15v12m5-9v6',
-    B:'M4 20V5h11v15 M5 11h9m1 2h3v4h3V9l-3-3'
+    M:'M5 9v6m5-12v18m5-15v12m5-9v6'
   }
   function draw(){
     choices=makeChoices()
     hover=-1;stickMoved=false
+    const mode=me.walk?.kart?(me.kart?.comet?'Comet':'Driving'):me.walk?'On foot':'Race'
+    $('wheelTitle').textContent=more?(mode==='Comet'?'Comet stunts':'Trackside activities'):mode+' actions'
+    $('wheelHelp').textContent=padMenu?'Stick or D-pad to choose  ·  '+(source==='pad'?'Release to use':'Confirm to use'):
+      source==='key'?'Aim or scroll  ·  Release Tab to use':'Click to use  ·  Scroll or use arrows, then Enter'
+    ring.setAttribute('aria-label',$('wheelTitle').textContent)
     ring.replaceChildren(...choices.map((a,i)=>{
       const button=document.createElement('button'),shortcut=document.createElement('b'),label=document.createElement('span')
       button.type='button'
       button.disabled=a.disabled||false
-      const mark=(touch||source==='pad')&&marks[a.id||a.key]
+      const mark=marks[a.id||a.key]
       if(mark){
         shortcut.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+mark+'"/></svg>'
+        if(!touch&&!padMenu&&!a.back&&!a.submenu&&a.key!=='SFX'){
+          const key=document.createElement('kbd')
+          key.textContent=a.key
+          button.append(key)
+        }
       }else shortcut.textContent=a.key
       label.textContent=a.title
       button.append(shortcut,label)
       button.dataset.slot=i
       button.onpointerenter=e=>{if(source==='tap'&&e.pointerType==='mouse')highlight(i)}
+      button.onpointerleave=e=>{if(source==='tap'&&e.pointerType==='mouse'&&hover===i)highlight(-1)}
       button.onclick=()=>choose(i)
       return button
     }))
@@ -118,7 +133,7 @@ const ActionWheel=(()=>{
   }
   function open(mode){
     if(!available()||source)return
-    source=mode;more=false;panel.hidden=false
+    source=mode;padMenu=mode==='pad';more=false;panel.hidden=false
     trigger.setAttribute('aria-expanded','true')
     draw()
   }
@@ -160,11 +175,19 @@ const ActionWheel=(()=>{
     for(let i=0;i<8;i++){j=(j+n+8)%8;if(!choices[j].disabled)break}
     highlight(j)
   }
+  // The same directional navigation as the menus, starting in the
+  // center. Scrolling or pressing Tab still goes around the ring.
+  function move(dir){
+    if(typeof RaceNav==='undefined')return step(dir===12||dir===14?-1:1)
+    const current=ring.children[hover]||$('wheelCancel')
+    const target=RaceNav.adjacent([...ring.children].filter(b=>!b.disabled),current,dir)
+    if(target)highlight(Number(target.dataset.slot))
+  }
   function pad(pressed,held,button,look,now){
     if(pressed.includes(button)&&source==='tap')source='pad'
     if(pressed.includes(button)&&!source)open('pad')
     if(!source)return false
-    if(pressed.includes(1)||pressed.includes(9)){close();return true}
+    if(pressed.includes(1)||pressed.includes(9)){back();return true}
     if(pressed.includes(0)){choose(hover);return true}
     if(source==='pad'&&!held.includes(button)){
       if(hover===-1&&!stickMoved&&!more&&me.walk&&!me.walk.kart&&!$('openGear').hidden){
@@ -174,10 +197,14 @@ const ActionWheel=(()=>{
     }
     const dir=held.find(i=>i>=12&&i<=15)
     if(dir!=null&&(pressed.includes(dir)||now>=repeatAt)){
-      step(dir===12||dir===14?-1:1);repeatAt=now+(pressed.includes(dir)?320:125)
+      move(dir);repeatAt=now+(pressed.includes(dir)?320:125)
     }
     if(Math.hypot(look.x,look.y)>.35){stickMoved=true;point(look.x,look.y)}
     return true
+  }
+  function back(){
+    if(more){more=false;draw()}
+    else close()
   }
   function init(){
     trigger.onpointerdown=e=>{
@@ -225,33 +252,46 @@ const ActionWheel=(()=>{
     }
     panel.addEventListener('touchstart',e=>{if(e.cancelable)e.preventDefault()},{passive:false})
     panel.onclick=e=>{if(e.target===panel)close()}
-    $('wheelCancel').onclick=()=>{
-      if(more){more=false;draw()}
-      else close()
-    }
+    $('wheelCancel').onclick=back
     window.addEventListener('resize',close)
+    const arrows=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight']
     window.addEventListener('keydown',e=>{
       if(!available()||e.ctrlKey||e.altKey||e.metaKey)return
       if(e.code==='Tab'){
         e.preventDefault();e.stopImmediatePropagation()
         if(!e.repeat){
-          if(!source)open('key')
+          if(!source){keyAt=performance.now();open('key')}
           else if(source!=='key')step(e.shiftKey?-1:1)
         }
-      }else if(source&&['Escape','Enter','ArrowUp','ArrowLeft','ArrowRight','ArrowDown'].includes(e.code)){
+      }else if(source&&(e.code==='Escape'||e.code==='Enter'||arrows.includes(e.code))){
         e.preventDefault();e.stopImmediatePropagation()
-        if(e.code==='Escape')close()
+        if(e.code==='Escape')back()
         else if(e.code==='Enter')choose(hover)
-        else step(e.code==='ArrowUp'||e.code==='ArrowLeft'?-1:1)
+        else move(12+arrows.indexOf(e.code))
+      }else if(source&&!e.repeat){
+        const key={Equal:'+',NumpadAdd:'+',Minus:'−',NumpadSubtract:'−',Slash:'/'}[e.code]||e.code.replace(/^Key/,'')
+        const slot=choices.findIndex(a=>a.key===key&&!a.disabled)
+        if(slot!==-1){e.preventDefault();e.stopImmediatePropagation();choose(slot)}
+      }else if(e.code==='Escape'&&gearOpen){
+        e.preventDefault();e.stopImmediatePropagation();setGear(false)
       }
     },true)
     window.addEventListener('keyup',e=>{
-      if(e.code==='Tab'&&source==='key'){e.preventDefault();choose(hover)}
+      if(e.code==='Tab'&&source==='key'){
+        e.preventDefault()
+        // A quick tap leaves the menu up for browsing. Holding Tab
+        // and releasing in the center still cancels the gesture.
+        if(hover===-1&&performance.now()-keyAt<300){source='tap';draw()}
+        else choose(hover)
+      }
     },true)
     window.addEventListener('pointermove',e=>{
       if(source==='key'&&e.pointerType==='mouse')point((e.clientX-origin.x)/origin.w,(e.clientY-origin.y)/origin.h,.15)
     })
     window.addEventListener('wheel',e=>{
+      // The equipment tray scrolls on short screens. Keep those wheel
+      // events away from the camera zoom listener.
+      if(!source&&gearOpen&&e.target.closest?.('#footButtons')){e.stopPropagation();return}
       if(!source||e.ctrlKey||e.metaKey||!e.deltaY)return
       e.preventDefault();e.stopImmediatePropagation();step(Math.sign(e.deltaY))
     },{capture:true,passive:false})

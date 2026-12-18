@@ -269,11 +269,12 @@ const Timing=(()=>{
       }
     }else if(solo){
       const paused=state==='paused',r=timed.result
+      if(paused)$('back').textContent='End session'
       if(!paused&&!me.d.out)$('title').innerHTML=r?.valid?(improvement?'NEW <em>BEST</em>':'<em>FINISH</em>'):'NO <em>TIME</em>'
       $('info').textContent=modes[mode][0].toUpperCase()+' / '+format(paused||me.d.out?
         Math.round(1000*(timed.started?clock-timed.start:0)):r?.ms)
       $('modeNotes').textContent=timed.dirty?'Invalid · '+timed.dirty:
-        paused&&mode==='hotlap'?'Clean laps save automatically. Choose Setup to end this session.':
+        paused&&mode==='hotlap'?'Clean laps save automatically. Choose End session when you’re done.':
         me.d.out?'Retired · This attempt did not count.':notice||modes[mode][1]
       if(!paused)$('start').innerHTML='Try again <span>➜</span>'
     }

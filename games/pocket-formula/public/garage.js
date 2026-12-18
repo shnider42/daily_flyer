@@ -77,7 +77,8 @@ const Garage=(()=>{
     buttons('podRack',spec.id,'model')
     $('podSpec').textContent=Math.round(spec.top*3.6)+' km/h cap   ·   '+(1/spec.drain).toFixed(1)+' s boost   ·   '+(.7+1/spec.regen).toFixed(1)+' s recharge'
   }
-  function modal(id=''){
+  function modal(id='',dismissAll=false){
+    if(typeof RaceNav!=='undefined')id=RaceNav.transition(openSheet,id,dismissAll)
     if(openSheet==='soundMix'&&id!==openSheet)Mixer.leave()
     openSheet=id
     if($('feats'))$('feats').hidden=id!=='feats'
@@ -118,6 +119,7 @@ const Garage=(()=>{
     }
     if(typeof Timing!=='undefined')Timing.menu()
     if(typeof RaceDesk!=='undefined')RaceDesk.refresh()
+    if(typeof RaceNav!=='undefined')RaceNav.refresh()
   }
   function buttons(id,current,attr){
     for(const b of $(id).querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset[attr]===String(current)))
@@ -333,7 +335,14 @@ const Garage=(()=>{
         $(id).append(b)
       }
     }
-    $('venue').onclick=()=>{if(state==='grid'){sync();modal('garage')}}
+    function openSetup(config){
+      if(state!=='grid')return
+      sync()
+      if(typeof RaceNav!=='undefined')RaceNav.setup(config)
+      modal('garage')
+    }
+    $('venue').onclick=()=>openSetup(false)
+    if($('configure'))$('configure').onclick=()=>openSetup(true)
     $('apply').onclick=()=>modal()
     $('rivals').onclick=()=>{
       $('opponents').replaceChildren(...cars.filter(c=>!c.human).map(c=>{

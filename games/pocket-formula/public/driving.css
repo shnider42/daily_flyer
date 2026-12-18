@@ -1,0 +1,239 @@
+/* Desktop instruments. Keep timing, pit and damage in one flow even when
+   the particular series, camera or room removes a row. */
+.gearHeading,#wheelTitle,#wheelHelp{display:none}
+#hud:not(.touch){
+  --ink:#09141df5;--slate:#192d3cf5;--rule:#7c9fb977;
+  --dial-type:clamp(13px,min(1.22vw,2.1vh),20px);
+  --tool-height:clamp(44px,6.4vh,58px);--dock-width:clamp(148px,13vw,210px);
+  --map-w:calc(clamp(78px,min(21vw,20vh),194px)*var(--map-size));
+  display:grid;grid-template-columns:min(38vw,calc(var(--dial-type)*15)) auto;
+  align-content:start;row-gap:4px;padding:var(--top) var(--right) var(--bottom) var(--left);
+}
+#hud:not(.touch) :is(#timing,#pitBtn,#splitPanel,#status,#netInfo){
+  position:static;grid-column:1;background:var(--ink);border-radius:4px;
+  font-variant-numeric:tabular-nums
+}
+#hud:not(.touch) #timing{
+  font-size:var(--dial-type);line-height:1.3;letter-spacing:.02em;
+  gap:.8em;padding:.7em .85em;border-left-width:.32em
+}
+#hud:not(.touch) #timing>div:last-child{border-left:1px solid var(--rule);padding-left:.8em;white-space:nowrap}
+#hud:not(.touch) #place{font-size:2.4em;letter-spacing:-.055em}
+#hud:not(.touch).retired #place{font-size:1.55em}
+#hud:not(.touch) #fieldSize{font-size:.96em;margin-left:.22em;color:#adc0cf}
+#hud:not(.touch) #lapText{color:#b5c5d0;font:800 .85em Arial;letter-spacing:.08em}
+#hud:not(.touch) #timer{color:#fff;font-size:1.17em;letter-spacing:0}
+#hud:not(.touch) #pitBtn{
+  font-size:var(--dial-type);padding:.43em .88em;gap:.55em;min-height:41px;border:1px solid var(--rule)
+}
+#hud:not(.touch) #rubber{height:1.7em;width:1.7em;font-size:.94em;line-height:1.45em}
+#hud:not(.touch) #boxLabel{margin-left:auto}
+#hud:not(.touch) #pitBtn:disabled{border-color:transparent}
+#hud:not(.touch) #pitBtn:disabled kbd{display:none}
+#hud:not(.touch) :is(#splitPanel,#status,#netInfo){font-size:calc(var(--dial-type)*.9)}
+#hud:not(.touch) #netInfo{overflow-wrap:anywhere;padding:.5em .8em}
+#hud:not(.touch) #status #carLabel{font-size:.82em}
+#hud:not(.touch) #fault{max-width:none}
+#hud:not(.touch) #monitor{width:2.5em}
+#hud:not(.touch) :is(#profile,#footStatus,#crewInfo,#eventLine,#raceRadio,#rolePanel){border-radius:4px;background-color:var(--ink)}
+#hud:not(.touch) #tools button,#hud:not(.touch) #actionBtn{
+  height:var(--tool-height);padding:0 .75em;border-radius:5px;
+  font-size:var(--dial-type);border:1px solid var(--rule);background:var(--ink)
+}
+#hud:not(.touch,.roleRemote) #tools :is(#pause,#cycleCam),#hud:not(.touch,.roleRemote,.walking) #tools #engine{
+  display:flex;align-items:center;justify-content:center;gap:.42em;flex-direction:row
+}
+#hud:not(.touch) #tools #camLabel{font-size:.85em;color:white}
+#hud:not(.touch) #tools strong{font-size:.87em;margin:0}
+#hud:not(.touch) #cycleCam svg{width:1.3em;height:auto;color:var(--lime)}
+#hud:not(.touch) #map{top:calc(var(--top) + var(--tool-height) + 5px);filter:drop-shadow(0 1px 4px #0006)}
+#hud:not(.touch) #profile{top:calc(var(--top) + var(--tool-height) + var(--map-w)*1.154 + 8px)}
+#hud:not(.touch) kbd{
+  font:bold clamp(11px,1vw,15px)/1.2 Arial;text-transform:none;letter-spacing:.01em;
+  color:#e1ecf4;background:#ffffff12;border:1px solid var(--rule);border-bottom-width:2px;
+  min-width:1.8em;text-align:center;padding:.17em .35em;border-radius:4px
+}
+body:has(#controllerBtn.connected) #hud :is(#tools,#pitBtn) kbd{display:none}
+#hud:not(.touch) #actionBtn{width:var(--dock-width);justify-content:space-between}
+#hud:not(.touch) #actionBtn svg{height:1.34em;width:1.34em}
+#hud:not(.touch) button:enabled:hover{filter:brightness(1.23);border-color:#fff}
+#hud:not(.touch) button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+
+/* Speed stays visible when stopped. Leave and resist share the secondary
+   button position above Actions, away from the throttle readout. */
+#hud:not(.touch) #speed{
+  left:50%;transform:translateX(-50%);bottom:var(--bottom);
+  padding:.2em .4em .27em;background:var(--ink);border-radius:5px;
+  font-size:calc(var(--dial-type)*2.6);line-height:1;letter-spacing:-.035em;min-width:4.5em;white-space:nowrap
+}
+#gameRoot #hud:not(.touch) #speed{visibility:visible}
+#hud:not(.touch).mounted:has(#loadout:not([hidden])) #speed{left:50%;transform:translateX(-50%)}
+#hud:not(.touch) #speed #gear{
+  color:#09141d;background:var(--lime);border:none;border-radius:3px;
+  min-width:1.18em;font-size:.63em;vertical-align:.15em;padding:.09em .2em
+}
+#hud:not(.touch) #speed #gear:empty{display:none}
+#hud:not(.touch) #speed small{font-size:.36em;letter-spacing:.03em}
+#hud:not(.touch) #chaosPower{font-size:.37em;margin-bottom:.25em;color:#91ebf6}
+#hud:not(.touch) #speed::before,#hud:not(.touch) #rpm{
+  content:"";display:block;height:.13em;border-radius:1px;background:#40515d
+}
+#hud:not(.touch) #speed::before{position:absolute;bottom:.27em;left:.4em;right:.4em}
+#hud:not(.touch) #rpm{margin-top:.15em}
+#hud:not(.touch) #speed:has(#padPedals:not([hidden]))::before{bottom:calc(.27em + 10px)}
+#hud:not(.touch) :is(#leaveCar,#resistTheft,#pullChute){
+  right:var(--right);left:auto;transform:none;bottom:calc(var(--bottom) + var(--tool-height) + 7px);
+  width:var(--dock-width);min-height:var(--tool-height);padding:.48em .3em;
+  font-size:var(--dial-type);background-color:var(--ink);border-radius:5px
+}
+#hud:not(.touch) :is(#leaveCar,#resistTheft){border-color:var(--rule);opacity:var(--control-alpha)}
+#hud:not(.touch) #resistTheft{border-color:#ff9754}
+#hud:not(.touch) :is(#callPolice,#loadout button){border-radius:5px}
+#hud:not(.touch) #loadout #nextWeapon{background:var(--ink)}
+
+/* On foot, put the currently usable controls where the speed was.
+   The gear shortcut and wheel stay in the same corner as driving. */
+#hud:not(.touch) #footStatus{
+  background:var(--ink);font-size:var(--dial-type);padding:.66em .85em;gap:.22em
+}
+#hud:not(.touch) :is(#carDistance,#crewScore){font-size:.88em}
+#hud:not(.touch) #crewInfo{max-width:38vw}
+#gameRoot #hud.walking:not(.gearOpen,.touch) #footButtons{
+  width:min(43vw,540px);
+  left:50%;right:auto;bottom:var(--bottom);translate:-50%;
+}
+#gameRoot #hud.walking:not(.gearOpen,.touch,.struck,.rebuilding) #footButtons{
+  display:flex;flex-wrap:wrap;justify-content:center
+}
+#gameRoot #hud.walking:not(.gearOpen,.touch) #footButtons button{
+  flex:0 1 auto;min-width:29%;padding:.48em .85em;font-size:var(--dial-type);
+  min-height:var(--tool-height);border-radius:5px
+}
+#gameRoot #hud.walking:not(.gearOpen,.touch) #footButtons small{font-size:.8em}
+#gameRoot #hud.walking:not(.gearOpen,.touch) #footButtons :is(#enterCar,#returnFoot):enabled{
+  color:#09141d;background:var(--lime)
+}
+#gameRoot #hud.walking #enterCar kbd{color:#0b1c20;border-color:#07141e77}
+#gameRoot #hud.walking #returnFoot:enabled small{color:#192d3c}
+#gameRoot #hud.walking:not(.gearOpen,.touch) #footButtons #dashFoot:enabled{background:var(--ink);border-color:var(--rule)}
+#gameRoot #hud:not(.gearOpen,.touch) #footButtons #openGear{
+  display:flex;position:absolute;bottom:calc(var(--tool-height) + 7px);
+  left:calc(50% + 50vw - var(--right) - var(--dock-width));width:var(--dock-width);
+  min-width:0;max-width:none;justify-content:center;flex-direction:column;
+  gap:1px;background:var(--ink);border:1px solid var(--rule);padding:.35em .22em
+}
+#gameRoot #hud:not(.gearOpen,.touch) #footButtons #openGear small{font-size:.73em}
+#hud:not(.touch).walking #actionBtn{bottom:var(--bottom)}
+#hud:not(.touch).walking #kartHelp{max-width:24vw;font-size:12px}
+#hud:not(.touch).walking #walkingHelp{max-width:24vw}
+#hud:not(.touch).walking:has(#footStatus:not([hidden])) #acknowledge{top:calc(var(--top) + 6em)}
+#hud:not(.touch).roleRemote #acknowledge{top:calc(var(--top) + var(--dial-type)*4.7)}
+#hud:not(.touch).roleRemote #tracksideMenu{top:calc(var(--top) + var(--dial-type)*4.7 + 50px)}
+#hud:not(.touch).walking.struck #tracksideMenu{top:calc(var(--top) + 6em)}
+
+/* A single tray groups equipment by use. Keep music performance controls
+   and the return button in the same place as the other equipment. */
+#gameRoot #hud.gearOpen:not(.touch) #footButtons{
+  right:var(--right);bottom:var(--bottom);width:min(390px,100vw - var(--left) - var(--right));
+  max-height:calc(100vh - var(--top) - var(--bottom) - var(--tool-height) - 12px);
+  overflow:auto;overscroll-behavior:contain;pointer-events:auto;
+  padding:10px;gap:6px;border-radius:6px;background:var(--ink);border:1px solid var(--rule);
+  z-index:3
+}
+#gameRoot #hud.gearOpen:not(.touch) #footButtons #gearTray{grid-template-columns:repeat(2,minmax(0,1fr))}
+#hud:not(.touch) #footButtons #gearTray:not(.performing) button{
+  color:#fff;background:var(--slate);border:1px solid var(--rule);border-radius:4px;box-shadow:none;min-height:48px
+}
+#hud:not(.touch) #footButtons #gearTray:not(.performing) button small{color:#b7cddc}
+#hud:not(.touch) #footButtons #gearTray button:disabled{opacity:.65}
+#hud:not(.touch) #footButtons #gearTray button:enabled:hover{border-color:var(--lime)}
+#hud:not(.touch) #footButtons #gearTray #startDrill{grid-column:1/-1;order:-1}
+#hud:not(.touch) #gearTray :is(#gearRescue,#sprayFire,#dragDriver){order:-2}
+#hud:not(.touch) #gearTray:not(.performing) .gearHeading{
+  display:flex;align-items:center;gap:8px;margin:6px 0 2px;grid-column:1/-1;
+  font:800 11px Arial;letter-spacing:.13em;color:var(--lime)
+}
+#hud:not(.touch) #gearTray .gearHeading:after{content:"";height:1px;background:var(--rule);flex:1}
+#hud:not(.touch) #footButtons #openGear[aria-expanded=true]{
+  position:sticky;top:-1px;z-index:1;background:#183848;border-radius:4px
+}
+
+/* Keep mouse, keyboard and controller directions identical to touch. */
+#hud:not(.touch) #actionWheel{
+  --dial:min(94vw,76vh,470px);
+  background:radial-gradient(circle,#07131edb 25%,#07131e77 80%)
+}
+#hud:not(.touch) #actionRing{border:1px solid #b2d4ec85;background:#07172270}
+#hud:not(.touch) #actionRing button{position:relative;border-radius:6px;background:var(--slate);border-color:#638499;gap:.5em}
+#hud:not(.touch) #actionRing button kbd{position:absolute;top:6px;right:6px;font-size:11px}
+#hud:not(.touch) #actionRing button:disabled{opacity:.65}
+#hud:not(.touch) #actionRing button.aimed:enabled{background:var(--lime);border-color:white}
+#hud:not(.touch) #actionRing button.aimed:enabled kbd{color:#09141d;border-color:#09141d80}
+#hud:not(.touch) #actionRing button b{font-size:1em}
+#hud:not(.touch) :is(#wheelTitle,#wheelHelp){
+  display:block;position:absolute;text-align:center;pointer-events:none;
+  background:var(--ink);border-radius:4px;padding:.5em .85em;line-height:1.1
+}
+#hud:not(.touch) #wheelTitle{
+  bottom:calc(50% + var(--dial)/2 + 10px);color:var(--lime);font:italic 900 18px Arial
+}
+#hud:not(.touch) #wheelHelp{
+  top:calc(50% + var(--dial)/2 + 10px);text-transform:none;color:#d7e6ed;font-size:14px
+}
+@media(max-width:950px),(max-height:620px){
+  #hud:not(.touch) :is(#tools,#actionRing) kbd{display:none}
+  #hud:not(.touch) #timing{gap:.45em;padding:.55em .65em}
+  #hud:not(.touch) #timing>div:last-child{padding-left:.45em}
+  #hud:not(.touch) #tools button{padding:0 .55em}
+  #hud:not(.touch) #actionWheel{--dial:min(94vw,90vh,410px)}
+  #hud:not(.touch) :is(#wheelTitle,#wheelHelp){display:none}
+  #hud:not(.touch).gearOpen #map{right:auto;left:var(--left);top:calc(var(--top) + 94px)}
+  #hud:not(.touch).walking #chaosActions{bottom:calc(var(--bottom) + 56px)}
+  #hud:not(.touch) #loadout button{width:14vw}
+  #hud:not(.touch) #loadout #useWeapon{width:9vw}
+}
+@media(max-width:700px){
+  #hud:not(.touch){--dock-width:122px;--left:8px;--right:8px;--top:8px;--bottom:8px}
+  #hud:not(.touch) #tools :is(#cycleCam,#engine){gap:3px;flex-direction:column}
+  #hud:not(.touch) #actionBtn{padding:0 8px;gap:4px}
+  #hud:not(.touch) #actionBtn svg{display:none}
+  #hud:not(.touch) #crewInfo{
+    top:calc(var(--top) + 90px);left:var(--left);transform:none;
+    max-width:calc(100vw - var(--map-w) - var(--left) - var(--right) - 8px)
+  }
+  #hud:not(.touch) :is(#eventLine,#raceRadio),
+  #hud.retired:not(.touch,.walking,.roleRemote) :is(#tracksideMenu,#acknowledge){
+    grid-column:1;position:static;transform:none;order:1;max-width:none
+  }
+  #gameRoot #hud.retired:not(.touch,.walking,.roleRemote):has(#tracksideMenu:not([hidden])) :is(#tracksideMenu,#acknowledge){
+    transform:none;font-size:12px;padding:4px;order:2
+  }
+  #hud:not(.touch).walking.retired #crewInfo{top:calc(var(--top) + 135px)}
+  #hud:not(.touch) #timing{font-size:11px}
+  #hud:not(.touch) #pitBtn{font-size:12px;padding-inline:6px;gap:5px}
+  #hud:not(.touch) #pitBtn kbd{display:none}
+  #hud:not(.touch) #speed{font-size:25px}
+  #hud:not(.touch) #chaosPower{font-size:10px}
+  #hud:not(.touch) #tools button{font-size:11px}
+  #hud:not(.touch).walking #chaosActions{bottom:var(--bottom)}
+  #gameRoot #hud:not(.touch,.gearOpen).walking #footButtons{width:min(39vw,100vw - var(--dock-width)*2 - 28px)}
+  #hud:not(.touch).walking :is(#kartHelp,#walkingHelp){display:none}
+  #hud:not(.touch) #loadout{flex-direction:column}
+  #hud:not(.touch) #loadout button,#hud:not(.touch) #loadout #useWeapon{width:min(100px,22vw);min-height:42px;font-size:12px}
+}
+@media(max-width:560px) and (orientation:portrait){
+  #hud:not(.touch).gearOpen #map{right:var(--right);left:auto;top:calc(var(--top) + var(--tool-height) + 4px)}
+  #gameRoot #hud.gearOpen:not(.touch) #footButtons{
+    max-height:calc(100vh - var(--map-w)*1.154 - var(--top) - var(--bottom) - var(--tool-height) - 12px)
+  }
+}
+@media(max-width:450px){
+  #hud:not(.touch){--dock-width:100px}
+  #hud:not(.touch) #actionBtn{padding:0 6px}
+  #hud:not(.touch) #speed{
+    min-width:0;width:calc(100vw - 220px);padding:.25em;font-size:22px;white-space:normal
+  }
+  #hud:not(.touch) #speed::before{left:.25em;right:.25em}
+  #hud:not(.touch) #chaosPower{white-space:normal}
+  #hud:not(.touch) #tools button{min-width:37px}
+}

@@ -25,7 +25,7 @@
   for(const k in opts.mix)if(Number.isFinite(saved.mix?.[k]))opts.mix[k]=clamp(saved.mix[k])
   const sound=new CircusAudio()
   let phase='home',dialog='',state,arena,count,acc,last,after,notice=0,noticePriority=0
-  let zoom=1,showMap=true,resumeOnClose=false
+  let zoom=Cockpit.magnification(100),showMap=true,resumeOnClose=false
   let touch=navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
   let pad=null,previous=[],usePad=false,padInput=null,impulse=0
   const keys=new Set(),pointers=new Map()
@@ -47,13 +47,14 @@
     }
     for(const b of all('#footStart button'))b.setAttribute('aria-pressed',String((b.dataset.value==='foot')===opts.footStart))
     const best=load(bestKey())
-    text('best','8 teams  /  '+(opts.laps*LENGTH/1000).toFixed(2)+' km  /  '+(best?'Best '+clock(best):'Solo race'))
+    text('best',(opts.laps*LENGTH/1000).toFixed(2)+' km  ·  '+(best?'Best '+clock(best):'8 teams'))
     text('detail','Detail · '+opts.detail)
     text('camera','View · '+opts.camera)
     text('gore','Blood · '+(opts.blood?'On':'Off'))
     text('shake','Shake · '+(opts.shake?'On':'Off'))
     $('sound').classList.toggle('muted',opts.muted||!opts.mix.master)
     $('sound').setAttribute('aria-pressed',String(!opts.muted&&!!opts.mix.master))
+    text('mute',opts.muted||!opts.mix.master?'Enable sound':'Mute sound')
     sound.setMix({...opts.mix,master:opts.muted?0:opts.mix.master})
     write('setup',opts)
   }
@@ -67,12 +68,21 @@
   })
   function hints(){
     $('hud').classList.toggle('touch',touch)
-    const drive=usePad?'Stick steer   ·   RT surge   ·   LT rein in   ·   LB / RB bash':
-      'A/D steer   ·   W surge   ·   S rein in   ·   Q/E bash'
-    const foot=usePad?'Stick run   ·   RT sprint   ·   A roll   ·   X board':'WASD run   ·   Shift sprint   ·   Space roll   ·   F board'
+    $('game').classList.toggle('usingPad',usePad)
+    const key=i=>PadInput.keyName(pad,i)
+    const drive=[[usePad?'Stick':'A/D','Steer'],[usePad?key(7):'W','Surge'],[usePad?key(6):'S','Rein in'],[usePad?key(4)+'/'+key(5):'Q/E','Bash']]
+    const foot=[[usePad?'Stick':'WASD','Run'],[usePad?key(7):'Shift','Sprint'],[usePad?key(0):'Space','Roll'],[usePad?key(2):'F','Board']]
     const riding=Cockpit.prefs.layout==='wide'?'Slide to steer. Push up to surge, down to rein in.':'Hold an arrow to steer. Bash a rival alongside you.'
-    text('tip',opts.footStart?touch?'Run forward to your team and tap Get in.':foot:touch?riding:drive)
-    text('keys',walking?foot:drive)
+    text('tip',touch?(opts.footStart?'Run forward to your team and tap Get in.':riding):
+      (opts.footStart?foot:drive).map(pair=>pair.join(' ')).join('  ·  '))
+    $('keys').replaceChildren(...(walking?foot:drive).map(([shortcut,label])=>{
+      const el=document.createElement('span'),kbd=document.createElement('kbd')
+      kbd.textContent=shortcut
+      el.append(kbd,label)
+      return el
+    }))
+    for(const [id,label] of Object.entries(usePad?{view:key(3),sound:'',controls:'D-pad →',pause:key(9)}:
+      {view:'C',sound:'M',controls:'I',pause:'Esc'}))$(id).querySelector('kbd').textContent=label
   }
   function resetStick(){
     stickId=null;stickX=stickY=0
@@ -89,6 +99,7 @@
     $('home').inert=$('hud').inert=!!id
     for(const el of all('#shade > section'))el.hidden=el.id!==id
     if(id)$(id).scrollTop=0
+    if(id==='guide')$('guide').querySelector('div[id]:not([hidden])').scrollTop=0
     document.activeElement?.blur()
     clear()
   }
@@ -291,7 +302,8 @@
     $('hud').hidden=false
     $('liveStatus').hidden=!shared
     $('onlinePause').hidden=$('sharedPause').hidden=!shared
-    $('localPause').hidden=shared
+    $('localPause').hidden=$('raceProgress').hidden=shared
+    text('exitLabel',shared?'Room actions':'Leave this race')
     text('pauseTitle',shared?'Race menu':'Race paused')
     $('pause').title=shared?'Race menu (Esc)':'Pause (Esc)'
     $('pause').setAttribute('aria-label',$('pause').title)
@@ -305,7 +317,7 @@
     if(shared){
       net.advance(null)
       $('retire').hidden=state.player.out||state.player.finished||count>0
-    }
+    }else text('raceProgress',[state.player.name,'Place '+$('place').textContent,$('lap').textContent,$('clock').textContent].join('  ·  '))
     phase='paused';sound.pause(true);panel('paused')
   }
   function resume(){
@@ -315,8 +327,12 @@
     if(net.room?.persistent)showMenu('lobby')
     else lobby()
   }
+  let opener
   function back(){
-    if(dialog==='settings'||dialog==='guide')panel(phase==='paused'?'paused':'')
+    if(['settings','guide','circuits'].includes(dialog)){
+      panel(phase==='paused'?'paused':'')
+      opener?.focus({preventScroll:true})
+    }
     else if(dialog==='roomOptions'||dialog==='confirm'&&phase==='home')panel('lobby')
     else if(dialog==='confirm')panel('paused')
     else if(phase==='paused')resume()
@@ -418,7 +434,7 @@
     if(phase==='race')say(opts.camera+' view')
   }
   function mute(){
-    opts.muted=!opts.muted
+    opts.muted=!opts.muted&&!!opts.mix.master
     if(!opts.muted&&!opts.mix.master){opts.mix.master=.78;refreshMix()}
     sound.unlock();apply()
   }
@@ -512,14 +528,14 @@
   function movementHint(p,target){
     const w=p.walk,spare=p.broken&&w.x>=CircusRace.RESERVE_X&&!w.stun&&!w.roll
     const available=CircusRace.canMount(p)||spare
-    const toggle=touch?'':(usePad?'X':'F')+' · '
+    const toggle=touch?'':(usePad?PadInput.keyName(pad,2):'F')+' · '
     text('mount',toggle+(p.stopping?'Cancel stop':!w?'Get out':p.broken?'Claim spare':'Get in'))
     $('mount').classList.toggle('available',!!available)
     $('mount').classList.toggle('wait',p.stopping)
     const blocked=!!(count>0||w&&!available)
     if($('mount').disabled!==blocked)$('mount').disabled=blocked
     $('recall').hidden=!w||p.runaway||p.broken||p.startRun||CircusRace.mountDistance(p)<=3.4
-    text('recall',(touch?'':(usePad?'B':'R')+' · ')+(w?.laurel?'Drop & return':'Return'))
+    text('recall',(touch?'':(usePad?PadInput.keyName(pad,1):'R')+' · ')+(w?.laurel?'Drop & return':'Return'))
     const hint=laurelHint(p,target)
     if(p.stopping)return 'Reining in…'
     if(!w)return ''
@@ -547,7 +563,7 @@
       const me=state.player
       text('yourResult',me.finished?'Finished #'+me.place:me.retired?'Retired':'Wrecked')
       text('watchName','Watching '+p.name)
-      text('watchNext',touch?'Next ›':usePad?'A · Next':'Tab · Next')
+      text('watchNext',touch?'Next ›':usePad?PadInput.keyName(pad,0)+' · Next':'Tab · Next')
     }
     if(shared){
       text('liveDetail',state.remaining<=60?Math.ceil(state.remaining)+'s left':p.name)
@@ -579,8 +595,8 @@
       const delta=r.s-p.s,d=delta-LENGTH*round(delta/LENGTH)
       if(d>4&&d<32&&abs(r.x-p.x)<3.9)obstacle=true
     }
-    text('alertL',ready&&left?'‹ '+(touch?'Bash':usePad?'LB':'Q'):'')
-    text('alertR',ready&&right?(touch?'Bash':usePad?'RB':'E')+' ›':'')
+    text('alertL',ready&&left?'‹ '+(touch?'Bash':usePad?PadInput.keyName(pad,4):'Q'):'')
+    text('alertR',ready&&right?(touch?'Bash':usePad?PadInput.keyName(pad,5):'E')+' ›':'')
     const hint=following||state.done?'':movementHint(p,target)
     if(target)repairHint=true
     if(!repairHint&&state.laurels&&!state.done&&!following&&!w&&!p.stopping&&p.hp<=70&&notice<=0&&!obstacle&&turn<STRAIGHT-37){
@@ -611,7 +627,19 @@
   }
   refreshMix()
   for(const b of all('[data-action]'))b.onclick=()=>({close:back,restart:shared?returnToRoom:()=>start(),home})[b.dataset.action]()
-  for(const b of all('[data-open]'))b.onclick=()=>panel(b.dataset.open)
+  for(const b of all('[data-open]'))b.onclick=()=>{
+    opener=usePad||b.matches(':focus-visible')?b:null
+    panel(b.dataset.open)
+    if(opener)$(dialog).querySelector('.topics [aria-pressed=true],nav a')?.focus()
+  }
+  for(const button of all('.topics button'))button.onclick=()=>{
+    for(const tab of button.parentElement.children){
+      tab.setAttribute('aria-pressed',String(tab===button))
+      $(tab.getAttribute('aria-controls')).hidden=tab!==button
+    }
+    button.closest('section').scrollTop=0
+    $(button.getAttribute('aria-controls')).scrollTop=0
+  }
   for(const b of all('[data-value]'))b.onclick=()=>{
     const key=b.parentElement.id
     opts[key]=key==='footStart'?b.dataset.value==='foot':key==='laps'?Number(b.dataset.value):b.dataset.value
@@ -627,7 +655,7 @@
   }
   $('gore').onclick=()=>{opts.blood=!opts.blood;apply()}
   $('shake').onclick=()=>{opts.shake=!opts.shake;apply()}
-  $('sound').onclick=mute
+  $('mute').onclick=$('sound').onclick=mute
   $('start').onclick=()=>start()
   $('pause').onclick=pause
   $('resume').onclick=resume
@@ -709,6 +737,13 @@
     if(e.repeat||e.defaultPrevented)return
     if(k==='Escape'||k==='KeyP'&&['race','paused'].includes(phase)){e.preventDefault();back();return}
     if(phase!=='race'){
+      const arrow=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].indexOf(k)
+      if(arrow!==-1&&document.activeElement.id!=='roomCode'){
+        e.preventDefault()
+        changeDevice(false,false)
+        padMenu([12+arrow])
+        return
+      }
       if(k==='Enter'&&document.activeElement===document.body){
         if(!dialog)start()
         else if(dialog==='paused')resume()
@@ -750,17 +785,38 @@
     if(!items.length)return
     const current=items.includes(document.activeElement)?document.activeElement:
       items.find(el=>el.classList.contains('primary'))||items[0]
-    let next=current
     if(!dir){
       if(current.id==='roomCode')current.focus()
       else if(current.type!=='range')current.click()
       return
     }
     const n=dir===12||dir===14?-1:1
-    if(current.type==='range'&&dir>=14){
-      current.value=Number(current.value)+5*n
-      current.oninput()
-    }else next=items[(items.indexOf(current)+n+items.length)%items.length]
+    if(current.type==='range'){
+      if(dir>=14){
+        current.value=Number(current.value)+5*n
+        current.oninput()
+      }else items[items.indexOf(current)+n]?.focus()
+      return
+    }
+    if(dialog==='guide'&&dir<14){
+      const article=root.querySelector('div[id]:not([hidden])'),before=article.scrollTop
+      article.scrollTop+=n*article.clientHeight*.6
+      if(article.scrollTop!==before)return
+    }
+    // Step across a row or choose the nearest column in the adjacent row.
+    const center=el=>{
+      const r=el.getBoundingClientRect()
+      return {x:r.left+r.width/2,y:r.top+r.height/2}
+    }
+    const {x,y}=center(current)
+    let next=current,score=Infinity
+    for(const item of items){
+      const c=center(item),dx=c.x-x,dy=c.y-y
+      const sameRow=abs(dy)<10
+      if(dir>=14?!sameRow||dx*n<=0:sameRow||dy*n<=0)continue
+      const distance=abs(dy)*20+abs(dx)
+      if(distance<score){score=distance;next=item}
+    }
     next.focus()
   }
   const profile=PadInput.profile(false),layout=PadInput.layout()
@@ -888,7 +944,7 @@
     },
     change(prefs){
       hints()
-      zoom=prefs.zoom/100
+      zoom=Cockpit.magnification(prefs.zoom)
       showMap=prefs.map
       if(!arena)return
       arena.zoom=zoom

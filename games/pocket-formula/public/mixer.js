@@ -118,7 +118,7 @@ const Mixer=(()=>{
     rows[key]={slider,title,out,wrap}
   }
   function open(){
-    if(Garage.sheet)return
+    if(Garage.sheet&&Garage.sheet!=='options')return
     opener=document.activeElement
     live=state==='run'&&(Online.active||!!me.d.out)
     if(!live)RaceAudio.silence()

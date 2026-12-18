@@ -76,15 +76,21 @@ const RaceDesk=(()=>{
   function refresh(){
     if(!ready)return
     const grid=state==='grid',chaos=grid?Garage.isChaos:mixedSeries
+    $('panel').classList.remove('resumeCup')
     if(grid&&Timing.footStart){event='standard';rules='casual';activities=true}
     const race=grid&&Timing.mode==='race'
-    $('raceChoices').hidden=!race&&!chaos
-    $('raceDesk').hidden=!race
+    $('raceChoices').hidden=!grid
+    $('raceDesk').hidden=!grid
     $('chaosRecords').hidden=!chaos
     report()
-    if(!race)return
+    if(!grid)return
     const o=options(),label=Meeting.labels[o.event]
-    $('raceDesk').textContent=names[o.rules]+' · '+label+'  ›'
+    const name=$('formats').querySelector('[aria-pressed=true]')?.textContent
+    $('raceDesk').textContent=race&&!Timing.footStart?label:name
+    const caption=document.createElement('small')
+    caption.textContent='Event · '+(race?(o.rules==='chaos'?'Chaos':names[o.rules]):'Solo')
+    $('raceDesk').prepend(caption)
+    if(!race)return
     $('setup').hidden=o.rules==='competitive'
     if(!o.footStart){
       $('info').textContent=$('info').textContent.replace(/ · MEDIUM DAMAGE$/, '')
@@ -94,6 +100,7 @@ const RaceDesk=(()=>{
     if(o.event==='championship'){
       const s=season({...Garage.options(),...o})
       $('start').textContent=(s.round?'Resume':'Start')+' cup · '+(s.round+1)+'/3 ➜'
+      $('panel').classList.toggle('resumeCup',!!s.round)
       if(s.round)$('info').textContent='NEXT · '+Garage.label(s.calendar[s.round]).toUpperCase()+' · '+o.laps+' LAP'+(o.laps===1?'':'S')
     }
   }
@@ -125,6 +132,7 @@ const RaceDesk=(()=>{
     b.onclick=run;group.append(b)
   }
   function open(title,meta){
+    $('formats').hidden=state!=='grid'
     $('meetingBody').replaceChildren()
     $('meetingTitle').textContent=title
     $('meetingMeta').textContent=meta
@@ -144,14 +152,15 @@ const RaceDesk=(()=>{
   }
   function format(){
     open('Race format',Garage.label(Garage.options().track))
-    const o=options(),group=section('Rules')
+    const o=options(),racing=Timing.mode==='race'&&!Timing.footStart
+    const group=section('Race rules')
     const ruleNotes={competitive:'Medium damage · No interference',casual:'Choose damage and activities',chaos:'Mixed grid · All activities'}
     group.classList.add('three')
     for(const [id,title] of Object.entries(names))button(group,id,title,ruleNotes[id],()=>{
       selectRule(id);format()
       $('desk-'+id).focus({preventScroll:true})
     },id===o.rules)
-    const events=section('Event')
+    const events=section('Race events')
     for(const [id,title] of Object.entries(Meeting.labels)){
       const note=id==='championship'?notes[id]+' '+Meeting.calendar(Garage.options().track).map(Garage.label).join(' → '):notes[id]
       button(events,id,title,note,()=>{
@@ -161,23 +170,28 @@ const RaceDesk=(()=>{
         event=id
         Timing.select('race')
         Garage.modal()
-      },id===o.event)
+      },racing&&id===o.event)
     }
-    if(o.rules==='casual')button(events,'activities','Trackside · '+(activities?'On':'Off'),
-      'On foot, support vehicles, marshal and pit crew.',()=>{
-        activities=!activities
-        if(!activities&&Timing.footStart)Timing.select('race')
-        store('trackside',activities?'on':'off')
-        Garage.refresh();format()
-        $('desk-activities').focus({preventScroll:true})
-      },activities)
+    if(o.rules==='casual'){
+      button(events,'activities','Trackside activities',
+        'On foot, support vehicles, marshal and pit crew.',()=>{
+          activities=!activities
+          if(!activities&&Timing.footStart)Timing.select('race')
+          store('trackside',activities?'on':'off')
+          Garage.refresh();format()
+          $('desk-activities').focus({preventScroll:true})
+        },activities)
+      const toggle=$('desk-activities')
+      toggle.setAttribute('aria-pressed',activities)
+      toggle.setAttribute('aria-label','Trackside activities')
+    }
     if(o.rules!=='chaos'){
-      const solo=section('Verified solo times')
+      const solo=section('Verified times')
       button(solo,'ghost','Ghost racing','Race your best, the leader or a shared challenge.',()=>{
         Garage.modal()
         Timing.select('hotlap');Timing.open()
       })
-      button(solo,'trial','Time Trial','Three clean laps against the clock.',()=>{Garage.modal();Timing.select('trial')})
+      button(solo,'boards','Leaderboards','Choose a circuit, series and timed event.',()=>{Garage.modal();Timing.open()})
     }
   }
   function trackside(){
@@ -286,6 +300,10 @@ const RaceDesk=(()=>{
     }
     refresh()
     $('raceDesk').onclick=format
+    for(const b of document.querySelectorAll('[data-format]')){
+      // Timing selects the mode first. Stay in the picker for further race choices.
+      b.addEventListener('click',()=>b.dataset.format==='race'?format():Garage.modal())
+    }
     $('meetingDone').onclick=()=>Garage.modal()
     $('chaosRecords').onclick=()=>FeatsUI.open()
     $('pullChute').onclick=()=>requestDuty('chute')

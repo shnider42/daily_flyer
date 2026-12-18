@@ -34,7 +34,7 @@ const ui={document:{getElementById:node,createElement:()=>node('buffer')},
   Path2D:class {lineTo(){} closePath(){}},devicePixelRatio:1,innerWidth:926,innerHeight:428,
   mixedSeries:false,me:{s:195,t:0,v:0,yaw:0,d:{out:''}},state:'run',angled:true,quality:'Low',cars:[],particles:[],
   time:()=>'',position:()=>1,Damage:{status:()=>''},count:-1,clock:0,retireTime:0,smoothing:35,colors:['red','blue','cyan','white','yellow','lime'],Garage:{hud:noop},Online:{ended:false}}
-const code=['track','roster','pit','terrain','skid','flags','helmet','foot','view'].map(name=>
+const code=['track','roster','pit','terrain','skid','flags','helmet','foot','cockpit','view'].map(name=>
   readFileSync(join(__dirname,'..','public',name+'.js'),'utf8')
 ).join('\n')
 const view=runInNewContext(code+'\n;({Terrain,camera,setCameraZoom,project,ground,point,sizeScreen,drawWorld,drawHud,drawMap,setTrack,length:()=>L,Roster,Pit})',ui)
@@ -346,7 +346,7 @@ test('scaled and offset touch controls leave the walking driver in the clear on 
   }
 })
 
-test('zoom changes every lens around its original setting, keeping the road and subjects in view',()=>{
+test('zoom scales every racing lens around the wider default while keeping the road and subjects in view',()=>{
   const car={s:2170,t:-3,v:90,yaw:0,d:{out:''}}
   ui.state='run';ui.quality='Auto';ui.smoothing=0
   view.setTrack('laguna')
@@ -366,11 +366,14 @@ test('zoom changes every lens around its original setting, keeping the road and 
         ui.tracksideMode=()=>walking&&mode
         view.setCameraZoom(100)
         const base=view.camera()
-        for(const zoom of [75,140,100]){
+        for(const zoom of [75,95,140,190,100]){
           view.setCameraZoom(zoom)
           const cam=view.camera()
           assert.ok(cam.radius<=(kart?116.001:200.001))
-          near(cam.k,base.k*zoom/100)
+          // Flat lenses cannot change perspective to bring distant
+          // corners back into the road cache. At speed they hit its edge.
+          const floor=mode==='flat'&&!walking?Math.hypot(w/2,cam.y)/200:0
+          near(cam.k,Math.max(floor,base.k*zoom/100))
           near(cam.rot,base.rot)
           const self=ui.me.kart||ui.me.walk||ui.me
           const anchor=view.ground(cam,view.point(self.s,self.t))

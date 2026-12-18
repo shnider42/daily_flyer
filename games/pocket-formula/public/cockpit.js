@@ -3,10 +3,12 @@
 // They never enter a race snapshot or change a driver's input profile.
 const Cockpit=(()=>{
   const key='pf.cockpit.1'
+  // One lens calibration for all cameras. The old 75% view is now 100%.
+  const zoomBasis=75
   const defaults={layout:'standard',wideTravel:100,zoom:100,controlSize:100,controlAlpha:90,
     hudAlpha:95,mapAlpha:95,mapSize:100,map:true,stats:true}
   const ranges={
-    zoom:['Camera zoom',75,140],wideTravel:['Steering width',60,100],controlSize:['Button size',85,120],
+    zoom:['Camera zoom',75,190],wideTravel:['Steering width',60,100],controlSize:['Button size',85,120],
     controlAlpha:['Button opacity',30,100],hudAlpha:['Display opacity',35,100],
     mapSize:['Map size',80,130],mapAlpha:['Map opacity',25,100]
   }
@@ -14,6 +16,11 @@ const Cockpit=(()=>{
   let wideAxes
   let prefs={...defaults},hooks,dialog,returnTo,repeatAt=0,lastWheel=0
   const byId=id=>document.getElementById('cp-'+id)
+  function magnification(percent){
+    const value=Number(percent),[,min,max]=ranges.zoom
+    const displayed=Number.isFinite(value)?Math.max(min,Math.min(max,value)):defaults.zoom
+    return displayed*zoomBasis/10000
+  }
   function read(){
     try{
       const saved=JSON.parse(localStorage.getItem(key))
@@ -22,7 +29,12 @@ const Cockpit=(()=>{
       if(Object.hasOwn(layouts,saved.layout))prefs.layout=saved.layout
       for(const [name,[,lo,hi]] of Object.entries(ranges)){
         const n=saved[name]
-        if(Number.isInteger(n)&&n%5===0&&n>=lo&&n<=hi)prefs[name]=n
+        if(!Number.isInteger(n)||n%5!==0||n<lo||n>hi)continue
+        // A controls-only save also stored 100. Adopt the new default for
+        // those players, but keep custom lenses at the closest slider step.
+        if(name==='zoom'&&saved.zoomBasis!==zoomBasis){
+          if(n!==100&&n<=140)prefs.zoom=5*Math.round(n*100/zoomBasis/5)
+        }else prefs[name]=n
       }
     }catch{}
   }
@@ -47,7 +59,7 @@ const Cockpit=(()=>{
     byId('wideOptions').hidden=prefs.layout!=='wide'
     byId('out').disabled=prefs.zoom<=ranges.zoom[1]
     byId('in').disabled=prefs.zoom>=ranges.zoom[2]
-    if(save)try{localStorage.setItem(key,JSON.stringify(prefs))}catch{}
+    if(save)try{localStorage.setItem(key,JSON.stringify({...prefs,zoomBasis}))}catch{}
     hooks.change(prefs)
   }
   function zoom(delta){
@@ -260,5 +272,5 @@ const Cockpit=(()=>{
     },{passive:false})
     apply(false)
   }
-  return {init,open,close,zoom,pad,bindWide,get isOpen(){return !!dialog?.open},get prefs(){return prefs}}
+  return {init,open,close,zoom,magnification,pad,bindWide,get isOpen(){return !!dialog?.open},get prefs(){return prefs}}
 })()

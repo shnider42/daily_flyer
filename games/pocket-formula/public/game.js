@@ -87,7 +87,7 @@ function cameraLabel(){
 }
 function cycleCamera(){
   if(typeof RolesUI!=='undefined'&&state==='run'&&RolesUI.camera(me))return
-  if(Garage.sheet)return
+  if(Garage.sheet&&Garage.sheet!=='options')return
   const side=tracksideMode()
   if(side){
     footView=tracksideViews[(tracksideViews.indexOf(side)+1)%tracksideViews.length]
@@ -552,7 +552,7 @@ function showMenu(next,keepRoom=false){
   if(typeof Cockpit!=='undefined'&&Cockpit.isOpen)Cockpit.close()
   const grid=next==='grid',paused=next==='paused'
   const online=Online.active
-  if(Garage.sheet)Garage.modal()
+  if(Garage.sheet)Garage.modal('',true)
   if(!paused){
     wasOnline=!grid&&online
     if(!Online.inRoom)Online.stop()
@@ -565,7 +565,7 @@ function showMenu(next,keepRoom=false){
   $('roomBar').hidden=grid||!Online.inRoom
   $('again').hidden=!paused||online
   $('back').hidden=!paused&&(grid||online)
-  $('back').textContent=paused&&online?(Online.inRoom?'Retire to room':'Leave race'):'Setup'
+  $('back').textContent=!paused?'Setup':online?(Online.inRoom?'Retire to room':'Leave race'):'Exit race'
   $('title').innerHTML=grid?'POCKET<br><em>FORMULA</em>':paused?(online?'OPTIONS':'PAUSED'):state==='retired'?'RETIRED':'FINISH <em>P'+position()+'</em>'
   if(!grid){
     const elapsed=time(me.finishTime||clock)
@@ -589,6 +589,7 @@ onkeydown=e=>{
     else Mixer.open()
     return
   }
+  if(typeof RaceNav!=='undefined'&&RaceNav.key(e))return
   if(Garage.sheet){
     if(e.code==='Escape'){e.preventDefault();Garage.back()}
     return
@@ -743,6 +744,7 @@ if(typeof Mixer!=='undefined')Mixer.init()
 if(typeof RolesUI!=='undefined')RolesUI.mount(requestDuty)
 showMenu('grid')
 if(typeof RaceDesk!=='undefined')RaceDesk.init()
+if(typeof RaceNav!=='undefined')RaceNav.init()
 Online.init()
 if(typeof ActionWheel!=='undefined')ActionWheel.init()
 if(typeof Controller!=='undefined')Controller.init()

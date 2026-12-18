@@ -1,0 +1,348 @@
+/* Race menu. All six series share the same selectors and start controls. */
+main{
+  --face:clamp(14px,1.18vw,21px);
+  --space:clamp(10px,1.9vh,24px);
+  --rule:#94b0c34d;
+  --slate:#192d3c;
+  background:linear-gradient(98deg,#07111b 5%,#07121df7 30%,#07121dba 45%,transparent 67%)
+}
+main #panel{
+  width:clamp(510px,42vw,800px);max-width:100%;font-size:var(--face);
+  padding:2px 3px;scrollbar-color:#648696 transparent;scrollbar-gutter:auto
+}
+main #panel #brand{font-size:.76em;line-height:1.45em;color:#d8e5eb;gap:1em}
+main #panel #brand i{height:1.22em;width:2.8em;margin-left:.2em}
+main #panel #title{
+  font:italic 1000 3.35em/.92 Arial;letter-spacing:-.065em;
+  margin:.2em 0 .46em;width:100%;transform:none
+}
+main #panel #title br{display:none}
+main #panel #title br+em:before{content:' '}
+#panel #series{
+  width:100%;max-width:none;grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:3px;margin:0 0 var(--space);font-size:.9em
+}
+#panel #series button{
+  display:flex;flex-direction:column;gap:.24em;white-space:nowrap;
+  font:bold 1em Arial;min-height:4.6em;background:#1b2e3be6;color:#dfebf4;
+  border-bottom:3px solid #7094a44d
+}
+#panel #series button svg{width:3.55em;height:1.5em;fill:currentColor}
+#panel #series button[data-series=chaos]{color:#91f1ff}
+#panel #series button[aria-pressed=true]{color:var(--lime);background:#2b3e48;border-color:currentColor}
+#panel #series small{display:none}
+#panel #chariotLink{width:100%;max-width:none;margin:0 0 var(--space)}
+#panel #venue{
+  --inset:1.35em;
+  position:relative;isolation:isolate;display:grid;grid-template-columns:auto 1fr;
+  align-content:end;justify-items:start;gap:.48em .65em;
+  font:bold 1em Arial;padding:1em var(--inset);min-height:clamp(120px,21vh,275px);
+  background:#152536;overflow:hidden
+}
+#panel #venueArt,#panel #venue:after{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2
+}
+#panel #venue:after{
+  content:'';z-index:-1;
+  background:linear-gradient(0deg,#05121bf2,transparent 85%),linear-gradient(81deg,#051420ab,transparent 74%,#09141d5c)
+}
+#panel #venue:before{width:1.55em;height:1em;box-shadow:0 0 0 1px #ffffff40}
+#venueMap{position:absolute;right:3%;width:21%;max-height:80%;object-fit:contain;top:50%;transform:translateY(-50%);filter:drop-shadow(0 2px 3px #020911a1)}
+#venueDistance{font:800 .88em Arial;letter-spacing:.09em;text-transform:uppercase;text-shadow:0 1px 3px #000}
+#trackName{grid-column:1/-1;max-width:80%;font:italic 900 2.02em/1 Arial;letter-spacing:-.04em}
+#panel #editRace{grid-column:1/-1;font:700 .93em Arial;letter-spacing:.015em;padding:0}
+#panel #raceChoices{
+  display:flex;gap:.36em;width:100%;max-width:none;margin:.36em 0 0;
+  flex-wrap:wrap
+}
+#panel #raceChoices button{
+  background:var(--slate);border:none;border-radius:0;position:relative;
+  padding:.78em 1.7em .83em 1em;min-height:3.95em;
+  font:800 1.05em/1.2 Arial;flex:1.14 1 0;color:white
+}
+#panel #raceChoices #configure{flex:1}
+#panel #raceChoices #machine{flex:.82}
+#raceChoices button:after{
+  content:'';position:absolute;right:.8em;top:50%;
+  width:.43em;height:.43em;border:solid var(--lime);border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg)
+}
+#raceChoices button small{
+  display:block;color:#bad0df;font:700 .7em/1.1 Arial;letter-spacing:.105em;
+  margin-bottom:.42em
+}
+main:not(.results) #panel #info{display:none}
+main #panel .actions{
+  display:flex;align-items:stretch;gap:.4em;max-width:none;
+  margin:calc(var(--space)*1.4) 0 var(--space)
+}
+main #panel .actions button{
+  min-height:3.7em;flex:1 1 auto;display:flex;justify-content:center;align-items:center;
+  width:auto;min-width:0;gap:.56em;padding:.35em .65em;clip-path:none;
+  background:#0b1823f2;border:1px solid #7390a370;
+  font:italic 800 1.02em Arial;letter-spacing:.01em
+}
+main #panel .actions #start{
+  font:italic 900 1.36em/1 Arial;background:var(--lime);color:#081016;
+  flex:2.2;min-height:2.9em;padding:0 1.02em;justify-content:space-between;
+  border:none;white-space:normal;text-align:left
+}
+main #panel .actions #start:focus-visible,main #panel .actions #start.padFocus{background:white}
+#panel #start span{font-style:normal;font-size:1.08em}
+main #panel #onlineBtn{display:grid;grid-template-columns:auto auto;align-content:center;gap:.12em .64em;text-align:left}
+#panel #onlineBtn svg{grid-row:span 2;width:1.55em}
+#panel #onlineBtn small{font:700 .68em Arial;letter-spacing:.12em;color:#bed1df;margin:0}
+#panel #quickLinks{
+  display:flex;align-items:stretch;gap:1px;border-top:1px solid var(--rule);
+  border-bottom:1px solid var(--rule)
+}
+#panel #quickLinks button{
+  display:flex;justify-content:center;align-items:center;flex:auto;
+  gap:.54em;color:#e8f1f6;font:700 1em Arial;border:none;width:auto;margin:0;
+  min-height:max(44px,3.4em);padding:.5em .14em;background:#09141d80
+}
+#quickLinks svg{width:1.27em;height:1.27em;color:var(--lime)}
+#quickLinks #controlsBtn span,#quickLinks #recordsBtn b,#quickLinks #recordHint{display:none}
+#panel #help{font:400 .88em/1.45 Arial;color:#adc0cb;text-align:center;margin:var(--space) 0 0}
+#panel #timedInfo{max-width:none;margin:0 0 var(--space);font:1em/1.35 Arial}
+#panel #recordLine{margin:.45em 0;font-size:1em}
+#panel #ghostControls{max-width:none}
+main.results #panel #title{font-size:4.4em;margin-bottom:.38em}
+main.results #panel #venue{min-height:0;display:flex;padding:0;gap:.68em;background:transparent}
+main.results #panel #venue :is(canvas,#venueDistance),main.results #panel #venue:after{display:none}
+main.results #panel #trackName{font-size:1.42em}
+main.results #panel #info{display:block;font:700 1em/1.4 monospace;margin:.7em 0 1.5em}
+main.results #panel #start{flex:1.8}
+main.results #report{padding:2em 0;max-width:46%;font-size:var(--face)}
+main.results #report h2{font-size:1.8em;line-height:1.1}
+main.results #report :is(p,li){font-size:1em}
+#overlay .sheet{--paper-ink:#09141d;background:var(--paper-ink);scrollbar-color:#506c7e transparent;scrollbar-width:thin}
+#overlay .sheet button{border-radius:3px}
+#overlay .sheet button:focus-visible{outline-offset:-2px}
+#overlay .navTitle,#meetingSheet header{
+  position:sticky;top:0;z-index:2;display:flex;align-items:center;
+  justify-content:space-between;gap:6px;background:var(--paper-ink);
+  box-shadow:0 -30px var(--paper-ink);margin:0 0 16px;padding:0 0 12px;
+  border-bottom:1px solid #3c5263
+}
+#overlay .navTitle h2,#overlay #meetingSheet h2{margin:0;font-size:25px;letter-spacing:-.035em}
+#overlay .navTitle>button,#meetingSheet header>button{width:auto;background:var(--lime);color:#07131c;font:italic 800 15px Arial;text-transform:uppercase;padding:0 1.2em}
+#overlay #options{width:min(490px,100%)}
+#options #settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 18px}
+#overlay #options #settings button{display:flex;align-items:center;justify-content:center;gap:6px;font:700 15px Arial;color:white;padding:10px 3px;min-height:52px}
+#settings button span,#options #settings strong{color:var(--lime)}
+#options #follow{display:flex;max-width:none;width:auto;font:700 15px Arial;flex-wrap:wrap;gap:5px;margin:0}
+#options #smoothingValue{margin-left:auto}
+#overlay #options #smoothing{order:3;flex:1 0 100%;touch-action:pan-x}
+#overlay #vehicles{width:min(580px,100%)}
+#vehicles :is(#chaosPicker,#podHangar){max-width:none;width:100%;margin:0}
+#vehicles #chaosPicker:not([hidden])+#podHangar{margin-top:18px}
+#vehicles #rides button{padding:6px 2px}
+#vehicles #podRack button{padding:6px 2px}
+#vehicles #podRack canvas{display:block}
+#vehicles #podSpec{font-size:13px;margin-top:9px}
+#overlay #garage{
+  display:block;width:min(820px,100%);scroll-padding:86px 0 12px;
+  max-height:min(100%,930px)
+}
+#setupViews{display:flex;gap:4px}
+#setupViews button{min-width:106px}
+#setupViews button[aria-pressed=true]{box-shadow:inset 0 -3px var(--lime);color:var(--lime);background:#253b48}
+#garage .postcard{max-height:clamp(116px,22vh,240px)}
+#garage #landscape{width:100%;max-height:inherit;object-fit:cover}
+#garage #trackChoice{grid-template-columns:repeat(4,minmax(0,1fr))}
+#garage #trackChoice button{padding:9px 5%;gap:6%}
+#garage #trackChoice canvas{width:29%}
+#garage #meeting{margin-bottom:12px}
+#garage #setup{margin:1.25em 0}
+#garage #levels,#garage #hint{width:100%;max-width:none}
+#garage #setupActions{position:static;background:none;box-shadow:none;padding:0}
+#garage #rivals{color:#e3f3ff}
+#overlay #meetingSheet{max-width:780px;width:min(100%,780px);scroll-padding-top:104px}
+#meetingSheet #formats{width:100%;max-width:none;margin:0 0 18px}
+#meetingSheet #formats button{padding:5px 2px;min-height:44px}
+#meetingSheet .legend{color:#c6dbe7;font-size:12px}
+#meetingSheet #meetingMeta{color:var(--lime);margin-bottom:4px;font-size:11px}
+#meetingSheet .deskGroup button{border-radius:2px}
+#meetingSheet .deskGroup button[aria-pressed=true]{background:#243744;box-shadow:inset 3px 0 var(--lime)}
+@media(hover:hover){
+  main #panel #quickLinks button:hover,main #panel #raceChoices button:hover,main #panel .actions button:hover,
+  #overlay .sheet button:not(:disabled):not(.primary):not([aria-pressed=true]):hover{background:#314a5b}
+  #panel #venue:enabled:hover{box-shadow:inset 0 0 0 2px var(--lime)}
+  main #panel .actions #start:hover{background:white}
+}
+@media(max-width:1080px){
+  main #panel{width:min(510px,55vw)}
+  main #panel #title{font-size:min(3.35em,5.25vw)}
+  #panel #series{font-size:clamp(11px,1.27vw,14px)}
+  #panel #raceChoices button{padding-left:.8em}
+}
+@media(orientation:portrait){
+  main:not(.results){
+    justify-content:center;align-items:flex-end;
+    background:linear-gradient(0deg,#07111b 15%,#07111bf7 50%,#07121daa 75%,#07121b15);
+    padding:var(--top) var(--right) max(var(--bottom),3vh) var(--left)
+  }
+  main #panel{width:min(100%,590px);--face:clamp(14px,3.6vw,17px)}
+  main.results #report{max-width:590px;padding:.25em 0}
+  main.results #panel #title{font-size:clamp(30px,11vw,64px)}
+  main:not(.results) #panel #title{font-size:min(9.9vw,60px);margin:.22em 0 .5em}
+  #panel #series{font-size:.91em}
+  #panel #venue{min-height:clamp(107px,16vh,180px)}
+  main #panel #help{font-size:.95em}
+  main #panel #brand{color:white;text-shadow:0 1px 4px black}
+}
+@media(max-width:700px){
+  #garage #trackChoice{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #garage #trackChoice button{font-size:14px}
+  #garage #trackChoice small{font-size:11px}
+  #overlay #vehicles #podRack button{display:flex;flex-direction:column;align-items:center}
+  #vehicles #podRack canvas{width:100%}
+  #vehicles #podRack strong{font-size:13px}
+  #vehicles #podRack small{font-size:11px}
+}
+@media(max-width:545px){
+  #overlay .sheet:is(#garage,#meetingSheet,#options,#vehicles){padding:12px}
+  #setupViews button{min-width:0;padding:8px}
+  #overlay .navTitle>button{font-size:14px;padding:0 11px}
+  #garage #trackChoice{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #garage #trackChoice button{min-height:52px}
+  #overlay #meetingSheet .deskGroup{gap:4px}
+  #meetingSheet header{gap:3px}
+  #meetingSheet #formats button{font-size:13px}
+  #meetingSheet #meetingMeta{font-size:10px}
+  #meetingSheet #meetingTitle{font-size:21px}
+  #overlay #options #settings button{font-size:14px;gap:4px;flex-wrap:wrap}
+  #panel #series{
+    grid-template-columns:repeat(3,minmax(0,1fr));font-size:clamp(11px,3.19vw,15px)
+  }
+  #panel #series button{flex-direction:row;gap:.27em;min-height:44px}
+  #panel #series button svg{width:2.65em}
+  #panel #venue{--inset:.9em;gap:.42em}
+  #panel #trackName{font-size:clamp(18px,6.1vw,28px)}
+  #panel #editRace{font-size:.9em}
+  #panel #raceChoices button{padding:.62em 1.3em .68em .64em;font-size:1em}
+  #panel #raceChoices button:after{right:.6em}
+  #panel #raceChoices:has(#machine:not([hidden])) button{font-size:clamp(12px,3.25vw,15px);padding-right:1.12em}
+  #raceChoices button small{font-size:.76em;letter-spacing:.055em}
+  #panel #quickLinks button{font-size:.9em;gap:.3em}
+  main #panel .actions #start{padding:0 .74em;font-size:1.17em;min-height:3.18em}
+  main #panel .actions button{font-size:.92em}
+  main #panel #onlineBtn{gap:.2em .44em;padding-inline:.85em}
+  #panel #quickLinks{margin:0}
+  #vehicles #rides button{font-size:11px}
+  #vehicles #rides small{display:none}
+  #vehicles #chaosPicker .legend{font-size:10px}
+  #vehicles #podRack button{min-width:0}
+}
+@media(orientation:portrait) and (max-height:725px){
+  main{--space:9px}
+  main:not(.results) #panel #title{font-size:min(9.25vw,6.1vh);margin:.2em 0 .38em}
+  #panel #venue{min-height:95px;padding-block:.7em}
+  main #panel #help{font-size:12px}
+  main.results #report{height:30vh}
+  main.results #closeup{max-height:30vh}
+  main.results #panel #info{margin-bottom:.6em}
+}
+@media(max-width:365px){
+  #panel #quickLinks button{font-size:12px}
+  #panel #quickLinks svg{width:14px}
+  #panel #series button svg{width:2.34em}
+  #panel #raceChoices:has(#machine:not([hidden])) button{padding:.65em .25em .65em .46em}
+  #raceChoices:has(#machine:not([hidden])) button:after{display:none}
+  #panel #onlineBtn svg{display:none}
+  main #panel #onlineBtn{grid-template-columns:1fr}
+  main #panel .actions #start{font-size:1.05em}
+  #setupViews button{font-size:13px;padding:7px}
+  #overlay #options #settings button{font-size:13px}
+  #overlay #vehicles #podRack small{font-size:10px}
+  #panel #raceChoices button{font-size:13px}
+}
+@media(orientation:landscape) and (max-height:630px){
+  main{--space:8px;--face:clamp(13px,1.55vw,15px)}
+  main #panel{width:clamp(430px,56vw,580px)}
+  main:not(.results) #panel #title{font-size:min(4.8vw,8.5vh);margin:.12em 0 .27em}
+  #panel #series{font-size:clamp(11px,1.45vw,14px)}
+  #panel #series button{min-height:44px;gap:1px}
+  #panel #venue{min-height:clamp(82px,18vh,116px);gap:.27em;padding-block:.58em}
+  #venueMap{width:16%}
+  #panel #trackName{font-size:1.64em}
+  #panel #raceChoices button{font-size:1em;padding-block:.54em;min-height:3.45em}
+  main #panel .actions{margin:var(--space) 0}
+  main #panel .actions #start{min-height:44px;font-size:1.25em}
+  main #panel .actions button{min-height:44px}
+  main #panel #quickLinks button{min-height:43px}
+  main #panel #help{font-size:12px;margin-top:6px}
+  main.results #panel{width:50%}
+  main.results #panel #title{font-size:min(5.8vw,11vh)}
+  main.results #panel #info{margin:.4em 0 1em}
+  main.results #report{padding:0;font-size:13px}
+  #overlay .sheet:is(#garage,#meetingSheet,#options,#vehicles){padding:10px 14px}
+  #overlay .navTitle,#meetingSheet header{padding-bottom:6px;margin-bottom:8px}
+  #overlay #meetingSheet #meetingMeta{display:none}
+  #overlay .navTitle h2,#overlay #meetingSheet h2{font-size:22px}
+  #garage .postcard{max-height:80px}
+}
+@media(orientation:landscape) and (max-height:475px){
+  main:not(.results){padding-top:max(8px,env(safe-area-inset-top));padding-bottom:max(8px,env(safe-area-inset-bottom))}
+  main #panel{--space:5px;width:min(66vw,520px)}
+  main #panel #help,main:not(.results) #panel #brand{display:none}
+  #panel #series button svg{width:3.1em}
+  #panel #venue{min-height:clamp(62px,18vh,86px);align-content:center;grid-template-columns:auto 1fr;gap:4px 9px}
+  #panel #venue #editRace{position:absolute;right:4%;bottom:.8em}
+  #panel #venueMap{width:13%;max-height:53%;right:5%;top:34%}
+  #panel #chariotLink{min-height:32px;font-size:12px;margin-bottom:4px}
+  #panel #chariotLink span{font-size:14px}
+  #panel #quickLinks button{font-size:13px}
+  main #panel #title{line-height:1}
+  main.results #panel .actions #start{font-size:1.05em}
+}
+@media(orientation:landscape) and (max-width:690px){
+  main #panel{width:74vw}
+  #panel #series{font-size:11px}
+  #panel #raceChoices button,#panel #quickLinks button{font-size:12px}
+  #panel #quickLinks button{gap:5px}
+  main.results #panel .actions button{font-size:11px;padding:4px}
+  main.results #panel #quickLinks button svg{display:none}
+  main.results #panel .actions #start{font-size:12px}
+  #panel #venue #editRace{font-size:11px}
+}
+
+#entryTag{margin-left:auto;max-width:54%;text-align:right;letter-spacing:.08em;overflow-wrap:anywhere}
+main:not(.results) #panel.resumeCup #info{display:block;color:var(--lime);font-size:1em;margin:1em 0}
+main #panel .actions #onlineBtn{flex:1.45 1 0}
+main #panel .actions :is(#again,#back){flex:1 1 0}
+main.results #panel .actions #start{flex:1.8 1 0}
+#panel #timedInfo:not([hidden])~#quickLinks #recordHint{display:inline;font-size:.8em;margin:0}
+#overlay #meetingSheet #desk-activities{
+  box-shadow:none;color:#f3f7fb;border:1px dashed #57707d;
+  background:#10222f;flex-direction:row;align-items:center;flex-wrap:wrap;justify-content:space-between
+}
+#meetingSheet #desk-activities:after{content:'Off';color:#bfd1dc;font-weight:800;text-transform:uppercase;font-size:12px}
+#meetingSheet #desk-activities[aria-pressed=true]:after{content:'On';color:var(--lime)}
+#meetingSheet #desk-activities small{order:2;width:100%}
+#lobby #roomSettings,#pitPlan #estimate{
+  background:#192d3c;padding:.82em 1em;border-left:3px solid var(--lime);
+  color:#edf5fb;font-weight:700;line-height:1.45
+}
+#overlay #pitPlan{width:min(100%,530px);scroll-padding-bottom:76px}
+#pitPlan .sheetActions{
+  position:sticky;bottom:0;background:var(--paper-ink);padding-top:9px;
+  box-shadow:0 26px var(--paper-ink)
+}
+#overlay #pitPlan #requestStop{flex:1.5}
+#overlay #boards{scroll-padding-block:84px}
+#boards header{position:sticky;top:0;z-index:1;background:var(--paper-ink);box-shadow:0 -28px var(--paper-ink);padding-bottom:6px}
+#boards #boardsDone{color:var(--lime)}
+@media(max-width:545px){
+  main #panel .actions #onlineBtn{flex:1.7 1 0;padding-inline:4px}
+  main.results #panel .actions button{padding-inline:.25em}
+  main.results #panel .actions #start{font-size:1.04em;justify-content:center}
+  main.results #panel #start span,#panel #timedInfo:not([hidden])~#quickLinks #recordHint{display:none}
+  #panel #brand{letter-spacing:.09em}
+}
+@media(max-width:365px){
+  main #panel .actions #onlineBtn{flex:1.65 1 0;font-size:12px}
+  main #panel .actions #start{padding-inline:8px}
+  #entryTag{font-size:.92em}
+  main.results #panel #quickLinks svg{display:none}
+}

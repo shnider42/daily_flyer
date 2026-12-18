@@ -3,10 +3,9 @@ const $=id=>document.getElementById(id),canvas=$('scene'),g=canvas.getContext('2
 let W,H,D,autoBudget=1750000,frameSum=0,samples=0,dirty=true
 // A preference in projection space, independent of device pixel ratio,
 // graphics quality, controls, physics and the circuit map.
-let cameraZoom=1
+let cameraZoom=.75
 function setCameraZoom(percent){
-  const value=Number(percent)
-  cameraZoom=Number.isFinite(value)?clamp(value,75,140)/100:1
+  cameraZoom=Cockpit.magnification(percent)
   dirty=true
 }
 function sizeScreen(){
@@ -790,7 +789,7 @@ function gearHud(w,key,locked){
   textAt('gearTitle',label(pad,'Z',open?'Back':w.instrument?'Jam':'Gear'))
   const info=typeof Rescue!=='undefined'?Rescue.prompt(me,cars):null
   textAt('gearTip',reviving?'Reviving':info?.revive?'Revive '+info.rescue:dragging?'Release driver':helped?'Stand up':w.instrument?
-    open?'Tap a pad or hold':'Solos & fills':open?'Trackside tools':'Comet · Rescue · Rocket')
+    open?'Tap a pad or hold':'Solos & fills':open?'Trackside tools':touch?'Comet · Rescue · Rocket':'Rescue · Stunts · Music')
   if(!open||!info)return info
   const solo=canDrill()
   $('gearTray').classList.toggle('soloOff',!solo)

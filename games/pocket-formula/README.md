@@ -2,9 +2,17 @@
 
 Formula, Stock, Bikes, Pods, circuit Chariots and Total Chaos all support solo play and private races for 2–4 drivers. The separate Circus Aurelia arena supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock defaults to 33 cars. Hosts can switch off AI for a private field of two to four cars in each circuit series. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [four-player pod measurements](test/worlds-performance.md), [four-player Chaos AI check](test/chaos-ai-performance.md), [performance measurements](PERFORMANCE.md), [four-player recovery tests](test/trackside-performance.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
 
+## Race menu
+
+Pick a series across the top. The illustrated circuit button opens all 14 tracks. **Race setup** opens the other tab for laps, grid, driver, starting tires and damage when those choices apply. **Vehicle** changes your ride in Total Chaos and **Chassis** opens the pod lineup. Start a race directly or choose Multiplayer to host or join a room.
+
+The main menu and pause screen both have **Controls** for zoom, touch layouts and HUD visibility, and **Settings** for camera, graphics, sound and steering or controller tuning. Use the arrows or D-pad to move between buttons. Escape or B / Circle goes back one level. On a paused solo run, **Resume** continues driving, **Restart** resets the run and **Exit race** returns to the grid.
+
+These are player-only controls. The UI does not change simulation inputs, AI behavior or leaderboard eligibility. See the [browser checks](test/navigation-browser.js) and [four-player display measurements](test/navigation-performance.md).
+
 ## Race formats
 
-Open **Casual · Grand Prix** above the circuit name to pick rules and an event. All six circuit series share the same track list. The Circus Aurelia arena keeps its own rules. Race format and private room settings are player choices. AI drivers follow the selected conditions.
+Select **Event** below the circuit to pick a mode, rules and race event. All six circuit series share the same track list. The Circus Aurelia arena keeps its own rules. Race format and private room settings are player choices. AI drivers follow the selected conditions.
 
 - **Competitive** fixes damage at Medium and disables trackside interference. Retired players can still spectate. Pick Hot Lap, Sprint or Time Trial for a verified leaderboard attempt.
 - **Casual** allows adjustable damage and a Trackside switch. Selecting **On foot** starts an ordinary race with activities enabled.
@@ -36,14 +44,14 @@ Open **Controls** in the setup or pause menu, press **I**, or choose it in **Act
 - **Wide steering** gives both thumbs proportional control. Start in the middle of the bottom slider to go straight. The further you slide toward either end, the harder you turn. Slide up on the right for more power or down to brake. In the arena, slide up to surge and down to rein in. Release either slider to center it without letting go of the other. On foot, the usual running stick takes over.
 - **Steering width** appears in Controls when you choose Wide steering. It defaults to 100% and shrinks toward the left down to 60% for shorter reaches. The endpoints always give full lock. Switching back to a compact layout restores your previous steering sensitivity and centering mode. Width and layout are saved in this browser and shared with the arena.
 - Change button size and opacity, display opacity, map size and map opacity independently. The **Track map** and **Extra details** switches are independent. Restore defaults resets this panel and leaves steering, bindings and audio alone.
-- The camera starts at **100%**. Choose **75–140%** on the slider. The widest views can limit zoom-out to keep the visible road within the renderer. Use **+**, **−** or the mouse wheel in play. **Backspace** restores 100%. In the arena use D-pad up/down for zoom, left to reset and right for Controls.
+- The camera starts at **100%**, the former 75% view. Choose **75–190%** on the slider. A saved old default of 100% gets the new default. Other saved zoom levels use the nearest five-point equivalent. The widest views can limit zoom-out to keep the visible road within the renderer. Use **+**, **−** or the mouse wheel in play. **Backspace** restores 100%. In the arena use D-pad up/down for zoom, left to reset and right for Controls.
 - On the circuit, the lime arrow follows you on foot, in a ride or as a passenger. Stunt Park switches to its own map with the next hoop in gold. In the arena, the map distinguishes your runner from your cart.
 
 ### Actions on the circuit
 
 Tap **Actions**, then tap a choice. You can also drag from the button to a choice and release. The controls for steering, pedals, movement and time-sensitive actions remain on the track. On foot, **Gear** opens the rescue, Comet and music controls. **More** includes the flag, helmet, ride, camera, ball and scooter. In a Comet, **Stunts** includes the park and eject. Camera and zoom stay on the top arc of the main wheel.
 
-Hold **Tab** and point with the mouse or scroll through actions, then release. **Escape** cancels. On a controller, hold **View** on Xbox or **Share** on PlayStation and aim with the look stick or step with the D-pad. Release to choose, or press B / Circle to cancel. The Actions button shows the available binding after a remap. Quick taps still toggle Gear on foot. Existing keyboard shortcuts work without the wheel. These interface changes are player preferences. They add no simulated action for AI drivers.
+Tap **Tab** to browse, use arrows or scroll, and press Enter to choose. You can also hold **Tab**, aim with the mouse and release. Desktop driving keeps position, lap, speed, camera, ignition and available pit actions in view. On foot, open **Gear** for rescue equipment, stunts or music. **Escape** cancels. On a controller, hold **View** on Xbox or **Share** on PlayStation and aim with the look stick or step with the D-pad. Release to choose, or press B / Circle to cancel. The Actions button shows the available binding after a remap. Quick taps still toggle Gear on foot. Existing keyboard shortcuts work without the wheel. These interface changes are player preferences. They add no simulated action for AI drivers.
 
 Use `node test/controls-browser.js` with Playwright installed for a local integration check. Set `CHROMIUM_PATH` to use an existing Chromium binary. The test reports cover [wide steering](test/wide-performance.md), [circuit controls](test/controls-performance.md) and [arena controls](test/arena-controls-performance.md).
 
@@ -55,7 +63,7 @@ Regular circuit rules apply. Stop and turn off the ignition to dismount. Riders 
 
 ### Choosing a pod
 
-Pick a chassis on the starting screen, in Race setup or in a multiplayer lobby. In Chaos, select Pod first. Each driver controls their own selection. Changing tracks, rematching or reconnecting keeps your choice. A stolen pod keeps its chassis, damage and energy. AI pilots use the same turbines, choose different opportunities to boost and hold back in traffic.
+Pick a chassis under **Chassis** on the starting screen, in Race setup or in a multiplayer lobby. In Chaos, select Pod first. Each driver controls their own selection. Changing tracks, rematching or reconnecting keeps your choice. A stolen pod keeps its chassis, damage and energy. AI pilots use the same turbines, choose different opportunities to boost and hold back in traffic.
 
 | Chassis | Speed cap | Full boost | Best use |
 |---|---:|---:|---|
@@ -178,7 +186,7 @@ Solo uses the browser's 90 Hz simulation. Online races run the same simulation o
 
 ## Solo timing and leaderboard
 
-Formula, Stock, Bikes, Pods and circuit Chariots can run any circuit in three timed modes. **Hot Lap** gives you a 150 m rolling approach and unlimited flying laps. The first crossing starts the clock. Pause and choose Setup when you are done. **Time Trial** measures three clean laps together from a standing start. **Sprint** measures one standing lap. Links can include `?series=stock&track=sonoma&mode=hotlap` or use `trial`, `sprint` or `race`.
+Formula, Stock, Bikes, Pods and circuit Chariots can run any circuit in three timed modes. **Hot Lap** gives you a 150 m rolling approach and unlimited flying laps. The first crossing starts the clock. Pause and choose **End session** when you are done. **Time Trial** measures three clean laps together from a standing start. **Sprint** measures one standing lap. Links can include `?series=stock&track=sonoma&mode=hotlap` or use `trial`, `sprint` or `race`.
 
 All five timed series use medium damage. Cars receive fresh medium tires each lap. Damage resets at the start of a flying lap. Wall contact, leaving the track or using the apron invalidates that attempt. Timing splits are taken at thirds of each lap, with the gap to your best clean run on this browser. A negative gap means you are ahead.
 
@@ -190,7 +198,7 @@ The race service hosts GET and POST on `/records`, `/records?verified=1` and `/f
 
 ## Circuits
 
-Open **Race setup** in any circuit series. All 14 tracks work in all six series, solo or online. The five single-class series keep the current track when switching between them. Chaos remembers its separate setup. To share a combination, include both `series` and `track` in the URL.
+Select **Change circuit** in any circuit series. All 14 tracks work in all six series, solo or online. The five single-class series keep the current track when switching between them. Chaos remembers its separate setup. To share a combination, include both `series` and `track` in the URL.
 
 - [Shard Canyon](https://dfe-pocket-formula.onrender.com/?series=pod&track=canyon&pod=tempest) winds through sandstone gates and fast open stretches under twin suns. Save a charge for the flats.
 - [Ion Foundry](https://dfe-pocket-formula.onrender.com/?series=pod&track=foundry&pod=dart) threads steel gantries and lava fields. Brake before the switchbacks. Both science fiction courses are original layouts.
@@ -222,7 +230,7 @@ Major incidents bring a nine-second full-course caution with an automatic 100 mp
 
 ## Desktop controller
 
-Connect a controller by USB or Bluetooth. Focus the game and press a button to wake it. Open **Controller** from the grid or pause menu. The steering and pedal bars show the actual commands after dead zones. Check that a resting stick reads zero and the triggers ramp up smoothly. If you start with the pad and the browser keeps audio suspended, click the game or press a key once.
+Connect a controller by USB or Bluetooth. Focus the game and press a button to wake it. Open **Settings → Controller** from the grid or pause menu. The steering and pedal bars show the actual commands after dead zones. Check that a resting stick reads zero and the triggers ramp up smoothly. If you start with the pad and the browser keeps audio suspended, click the game or press a key once.
 
 | Xbox | PlayStation | Driving | On foot |
 | --- | --- | --- | --- |
@@ -250,17 +258,17 @@ This uses the browser [standard gamepad mapping](https://www.w3.org/TR/gamepad/#
 
 ## Driving
 
-In the default layout use the left pad to steer. Adaptive mode centers under a thumb that lands near the middle. Slide sideways to turn, or tap the left or right arrow for a sharp turn. Release for straight wheels. On touchscreens, open **Steering** on the grid or in the pause menu to try the pad, tune sensitivity, or choose a fixed center. Slide your right thumb between Brake on the left and Accelerate on the right. Release both to coast. Brake takes priority if both are held. Arrow keys or WASD work on desktop. In Formula, five pairs of red lights illuminate one second apart, then go out together after a variable hold. You can rev on the grid. The car moves and the clock starts at lights out.
+In the default layout use the left pad to steer. Adaptive mode centers under a thumb that lands near the middle. Slide sideways to turn, or tap the left or right arrow for a sharp turn. Release for straight wheels. On touchscreens, open **Settings → Steering** on the grid or in the pause menu to try the pad, tune sensitivity, or choose a fixed center. Slide your right thumb between Brake on the left and Accelerate on the right. Release both to coast. Brake takes priority if both are held. Arrow keys or WASD work on desktop. In Formula, five pairs of red lights illuminate one second apart, then go out together after a variable hold. You can rev on the grid. The car moves and the clock starts at lights out.
 
 Tap **V10** or **V8**, or press **E** to switch the engine off and coast. Steering and braking still work. Tap again to restart. The crew controls ignition during automated pit stops. Each new race starts with the engine on. Switching off also quiets nearby idling cars while keeping pass-bys audible. After retirement the engine shuts down automatically and the button becomes **IDLE** for nearby engine noise. **SFX** controls all audio.
 
-Press **C**, use **RB** on Xbox or **R1** on PlayStation, or tap the camera icon to cycle **Angled → Chase → Onboard → Flat**. The same control is in the grid and pause menus. Angled is the default, Chase moves in behind the car, Onboard looks over the hood or Formula nose, and Flat shows a top-down view. The view is local and saved in this browser. The close views pull back after retirement. Use **Controller** to reassign the camera button.
+Press **C**, use **RB** on Xbox or **R1** on PlayStation, or tap the camera icon to cycle **Angled → Chase → Onboard → Flat**. You can also cycle cameras under **Settings** on the grid and pause screens. Angled is the default, Chase moves in behind the car, Onboard looks over the hood or Formula nose, and Flat shows a top-down view. The view is local and saved in this browser. The close views pull back after retirement. Use **Controller** to reassign the camera button.
 
 Pause with P, Escape or the pause button for a close-up of the car, current damage, camera and quality controls. Camera smoothing defaults to 35%. Increase it for a more gradual turn or choose 0% for instant tracking. Restart to clear the car. Setup returns to the grid to change damage level. Preferences are local to the browser.
 
 ## Sound
 
-Open **Sound** on the grid or pause menu. On track press **M** or, in a race vehicle, press **D-pad down**. Left and right on the D-pad change a slider by five percentage points. Choose **Mute** or **Sound on** in Actions to switch audio.
+Open **Settings → Sound** on the grid or pause menu. On track press **M** or, in a race vehicle, press **D-pad down**. Left and right on the D-pad change a slider by five percentage points. Choose **Mute** or **Sound on** in Actions to switch audio.
 
 **Master** and mute apply across the circuit games. This browser saves the other levels separately for Formula, Stock, Bikes, Pods and circuit Chariots. **Driver** emphasizes your car and tires. **Trackside** brings out passing and distant engines. **Night** softens loud effects, especially impacts. Adjust a channel to save a **Custom** mix. **Reset** restores the original channel levels for the current series and keeps your master and voice switches.
 

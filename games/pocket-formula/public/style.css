@@ -1083,30 +1083,11 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  main:not(.results){background:linear-gradient(#07111866,#09131af5 40%,#071118)}
 }
 
-/* Keep the menu's setup actions in stable rows with or without a gamepad. */
-#panel #settings{
- display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
- width:min(100%,425px);gap:4px;margin:10px 0 3px
-}
-#panel #settings button{
- display:flex;align-items:center;justify-content:center;gap:4px;
- grid-column:span 2;min-height:42px;padding:4px;
- background:#1a2b38;color:#e1eaf2;border-radius:3px;font:700 13px Arial
-}
-#panel #settings button:hover{background:#334755}
-#panel #settings button span,#panel #settings #controlsBtn{color:var(--lime)}
-#panel #settings:not(:has(#controllerBtn[hidden],#tune[hidden])) #controllerBtn svg{display:none}
-#panel #settings:has(#controllerBtn[hidden],#tune[hidden]) :is(#mixBtn,#controllerBtn,#tune){grid-column:span 3}
-#panel #settings:has(#controllerBtn[hidden]):has(#tune[hidden]) #mixBtn{grid-column:span 6}
 @media (max-width:440px),(orientation:landscape) and (max-width:850px){
- #panel #settings button{font-size:12px}
- #panel #settings :is(#angle,#quality){flex-direction:column;gap:1px}
- #panel #settings #controllerBtn svg{display:none}
  #panel #onlineBtn small{font-size:10px;white-space:nowrap;letter-spacing:0}
 }
 @media (orientation:landscape) and (max-height:530px){
  main:not(.results){background:linear-gradient(90deg,#071118f2 0%,#071118d4 52%,transparent 70%)}
- #panel #settings{margin-top:6px}
 }
 @media (orientation:portrait) and (max-height:700px){
  main:not(.results) #panel h1{font-size:min(9.1vw,6.6vh);margin:.3em 0}
