@@ -107,7 +107,7 @@ Choose **Chariots** from either car menu or open [Circus Aurelia](https://dfe-po
 
 **Multiplayer** opens a private room for 2–8 players. Set the rules on the title screen, then choose **Create room** and **Copy invite**. Friends can follow the link and press **Join room**, or enter the six-character code. If two players select the same driver, the later arrival gets the next available team. The host can start as soon as a second player joins. AI drives the remaining teams.
 
-Online menus release your controls while the race continues. Finish, wreck twice or choose **Retire & watch** to spectate. Leaving the race retires your driver permanently. The race ends when all human drivers finish or retire, at 60 seconds after the first human finish, or after 120 seconds plus 80 seconds per lap, whichever comes first. Create a fresh room for another run.
+Online menus release your controls while the race continues. Finish, wreck twice or choose **Retire & watch** to spectate. Choose **Return to room** to retire from this race and keep your seat. The race ends when all human drivers finish or retire, at 60 seconds after the first human finish, or after 120 seconds plus 80 seconds per lap, whichever comes first. The same room and invite are ready for the next race. See [Multiplayer](#multiplayer) for reconnects and host changes.
 
 The team gallops automatically. Steer toward the left wall for a shorter line on either turn. Rein in before entry to manage outward drift. Surge on the straights and release to restore stamina. Running out of stamina locks surge until the gauge recovers to 25%. Bash sideways when an opponent is alongside. Both teams take the consequences of an impact. Heavy collisions can break wheels, eject drivers and leave wrecks on the course for the rest of the race. Blood and screen shake can be switched off independently in Options.
 
@@ -360,9 +360,21 @@ The server runs the same decision code as solo races. Tactical state stays in th
 
 Choose **Multiplayer → Create room** and share the six-character code or use **Copy link**. Up to three friends can join. Each friend opens the invite and selects **Join**, or enters the code in Multiplayer. The host can start with two, three or four drivers. The host chooses the series, track, laps, grid size, start mode and damage. Each player picks a driver in **Race setup**. Car drivers can also choose tires. A duplicate choice gets a free teammate when possible, then another available car. The lobby shows each assigned number and applicable tires.
 
-For a private race without AI, select **Multiplayer → Players only · No AI → Create room**. The host sets this before creating the room. The field contains just the two, three or four players who joined. This also works with **On foot**. If all remaining drivers wreck, they have 30 seconds to get out. The room stays open while anyone is active on foot, subject to the normal two-hour room limit.
+For a private race without AI, select **Multiplayer → Players only · No AI → Create room**. The host can also change this between races. The field contains just the two, three or four players who joined. This also works with **On foot**. If all remaining drivers wreck, they have 30 seconds to get out. A circuit race can continue for up to two hours while someone is active on foot. The room stays open afterward.
 
-By default AI fills the rest of the grid. Four people on a six-car Formula grid race two AI drivers. The same room on a 22-car grid has 18 AI drivers. Stock has 33 cars in total. Online menus release your controls while the clock keeps running. The host leaving the lobby closes the room. After the start, anyone who disconnects retires and the others can keep racing, even if the host leaves. An active race supports no late joins or reconnections.
+By default AI fills the rest of the grid. Four people on a six-car Formula grid race two AI drivers. The same room on a 22-car grid has 18 AI drivers. Stock has 33 cars in total. Online menus release your controls while the clock keeps running.
+
+### Staying in a room
+
+The same six-character code works across races in Formula, Stock, Bikes, Pods, Total Chaos and Chariots. Tap the code during a race to share it. New arrivals during a race can wait for a place in the next lobby. They cannot take over a live driver. The host can change the setup between races within the current series. At least two connected drivers are needed to start.
+
+- **Return to room** keeps your seat for the next race. Returning early retires your driver for this race. The host can end a race for everyone. **Leave room** gives up your seat.
+- If the host leaves or drops, another connected driver becomes host. Reconnecting preserves your seat and the new host keeps control.
+- If your connection drops, go back to the same tab. The game retries automatically. Refreshing that tab also works when browser session storage is enabled. A private seat key stays in that tab, separate from the invite.
+- The server holds a disconnected seat for two minutes. Your controls go neutral and the others keep racing. If every racer drops, the race pauses until someone reconnects. Starting the next race with someone still away frees their seat.
+- If you lose your tab or your reservation expires, join with the same code for the next available place. Occupied lobbies have no timer. A room closes once everyone has left or their reservations have expired and nobody is waiting.
+
+### Race server
 
 The Render service runs one in-memory Node process on the same branch. It simulates each room independently at 90 Hz and publishes 22.5 updates per second. The browser requests compact changes between full snapshots. Structural breaks carry the time, impact pose and missing parts once in the compact stream. Each client reconstructs the trajectories at 90 Hz. A slow connection resumes with a fresh full snapshot. The server supports up to 88 cars across active rooms. Use Node 20 or newer. In `server/`, run `npm ci --omit=dev --ignore-scripts`, `npm test` and `npm start`. The default port is 10000 and the readiness endpoint is `/health`. For local clients, set the endpoint in `public/online.js` to your local server and use a localhost static preview. The public server can take time to wake after inactivity. An instance restart clears rooms.
 

@@ -85,12 +85,42 @@
     clear()
   }
   let shared=false,following=null,walking=false,repairHint=false
+  function status(message){
+    if(dialog==='lobby')text('connection',message)
+    else{
+      text('retryStatus',message)
+      $('retryStatus').hidden=false
+    }
+  }
   const net=new CircusOnline({
-    room:waiting,start,
-    status:message=>text('connection',message),
+    room:waiting,start,status,
+    lost(){
+      clear()
+      if(dialog==='confirm')back()
+      if(net.room)roomControls(net.room)
+      status('Reconnecting to your room…')
+    },
+    resumed(){
+      clear()
+      $('retryStatus').hidden=true
+      roomControls(net.room)
+      say('Reconnected',1.5,3)
+    },
+    presence(room){
+      if(room.phase==='waiting')return waiting(room)
+      if(net.host&&$('endRace').hidden)say('You are now the host',2,3)
+      roomControls(room)
+    },
     error(message,retry){
+      if(retry&&net.active){
+        if(dialog==='confirm')back()
+        if(phase==='race')return say(message,2,3)
+        status(message)
+        setTimeout(()=>{if(net.connected&&$('retryStatus').textContent===message)$('retryStatus').hidden=true},2500)
+        return
+      }
       if(retry)waiting(net.room)
-      else lobby(phase==='home'?$('roomCode').value:'')
+      else lobby($('roomCode').value)
       text('connection',message)
     },
     left(slot){
@@ -101,13 +131,18 @@
   function clearInvite(){
     if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search)
   }
-  function home(){
-    net.stop();shared=false;following=null
-    phase='home'
+  function showMenu(id){
+    shared=false;following=null;phase='home'
+    if(Cockpit.isOpen)Cockpit.close()
     sound.pause(true)
     $('home').hidden=false
     $('hud').hidden=true
-    panel();apply();hints()
+    panel(id)
+  }
+  function home(){
+    net.stop()
+    $('retryStatus').hidden=true
+    showMenu();apply();hints()
     clearInvite()
   }
   function rules({laps,difficulty,footStart}){
@@ -126,48 +161,104 @@
     $('roomCode').value=code
     if(code)$('joinRoom').focus()
   }
-  function connect(join){
+  function connect(join,resume=false){
     const code=join?$('roomCode').value.trim().toUpperCase():''
     if(join&&!/^[A-Z0-9]{6}$/.test(code)){
       text('connection','Enter the six characters from your invitation.')
       $('roomCode').focus();return
     }
-    sound.unlock()
+    if(!resume)sound.unlock()
     $('hostRoom').disabled=$('joinRoom').disabled=$('roomCode').disabled=true
-    net.connect(opts,code)
+    net.connect(opts,code,resume)
+  }
+  function roomControls(room){
+    const busy=!net.connected||net.syncing
+    const racing=room.phase==='waiting'
+    $('endRace').hidden=!room.persistent||!net.host
+    $('returnRoom').hidden=!room.persistent
+    $('endWaiting').hidden=!racing||!net.host
+    $('launch').hidden=!net.host||racing
+    $('launch').disabled=busy||net.players<2||net.launching
+    $('editRoom').hidden=!room.persistent||!net.host||racing
+    for(const id of ['retire','returnRoom','endRace','endWaiting','editRoom','saveRoom'])$(id).disabled=busy
   }
   function waiting(room){
-    const host=room.slot===0
+    const hash='#room='+room.code
+    if(location.hash!==hash)history.replaceState(null,'',hash)
+    $('roomCode').value=room.code
+    for(const id of ['invite','liveCode','pauseCode','resultCode'])text(id,room.code)
+    $('liveStatus').setAttribute('aria-label','Copy invite for room '+room.code)
+    roomControls(room)
+    if(room.phase==='race')return
+    $('retryStatus').hidden=true
+    const racing=room.phase==='waiting'
     $('roomSetup').hidden=true
     $('waiting').hidden=false
-    text('lobbyTitle','Race room')
-    text('invite',room.code)
+    text('lobbyTitle',racing?'Race in progress':'Race room')
     text('roomRules',rules(room))
-    text('leaveRoom',host?'Close room':'Leave room')
+    text('leaveRoom','Leave room')
     const order=[...room.teams,...teams.map((_,id)=>id).filter(id=>!room.teams.includes(id))]
     $('roster').replaceChildren(...order.map((id,i)=>{
       const row=document.createElement('div'),tag=document.createElement('small')
       row.style.setProperty('--tone',teams[id].color)
       row.textContent=teams[id].name
-      if(i===room.slot)row.className='mine'
-      if(i>=room.players)row.className='vacant'
-      tag.textContent=i===room.slot?(host?'Host · You':'You'):i===0?'Host':i>=room.players?'AI':'Player'
+      const vacant=i>=room.players||room.gone?.includes(i)
+      row.classList.toggle('mine',i===room.slot)
+      row.classList.toggle('vacant',!!vacant)
+      const role=i===(room.host??0)?'Host':''
+      tag.textContent=vacant?'AI':room.away?.includes(i)?'Away':
+        i===room.slot?(role?'Host · You':'You'):role||(racing?(room.waiting?.includes(i)?'Waiting':'Racing'):'Player')
       row.append(tag)
       return row
     }))
-    $('launch').hidden=!host
-    $('launch').disabled=room.players<2||net.launching
-    text('connection',room.players+'/8 players  ·  '+(!host?'Waiting for host':room.players<2?'Invite a friend to start':'Ready to race'))
+    text('connection',net.players+'/8 online  ·  '+(racing?'Waiting for the next race':
+      !net.host?'Waiting for host':net.players<2?'Invite a friend to start':
+      room.away?.length?'Starting frees the seats of away drivers.':'Ready to race'))
+    // A finish is followed immediately by the next lobby. Keep standings
+    // visible until this driver returns or the host starts the next race.
+    if(shared&&state.done&&phase!=='results')results()
+    if(phase==='results'||dialog==='lobby'||dialog==='roomOptions'&&net.host&&!racing)return
+    showMenu('lobby')
+  }
+  $('editRoom').onclick=()=>{
+    const choices=$('roomChoices')
+    choices.replaceChildren()
+    for(const key of ['footStart','laps','difficulty']){
+      const row=$(key).cloneNode(true)
+      row.id='room-'+key
+      const selected=key==='footStart'?(net.room.footStart?'foot':'mounted'):String(net.room[key])
+      for(const button of row.querySelectorAll('button')){
+        button.setAttribute('aria-pressed',button.dataset.value===selected)
+        button.onclick=()=>{
+          for(const item of row.querySelectorAll('button'))item.setAttribute('aria-pressed',item===button)
+        }
+      }
+      choices.append(row)
+    }
+    panel('roomOptions')
+  }
+  $('saveRoom').onclick=()=>{
+    const get=key=>$('room-'+key).querySelector('[aria-pressed=true]').dataset.value
+    if(net.host&&net.command('setup',{footStart:get('footStart')==='foot',laps:Number(get('laps')),difficulty:get('difficulty')}))
+      panel('lobby')
   }
   $('multi').onclick=()=>lobby()
   $('hostRoom').onclick=()=>connect(false)
   $('joinRoom').onclick=()=>connect(true)
   $('roomCode').oninput=e=>{e.target.value=e.target.value.toUpperCase().replace(/[^0-9A-Z]/g,'')}
   $('roomCode').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('joinRoom').click()}}
-  $('copyRoom').onclick=async()=>{
-    const url=location.origin+location.pathname+'#room='+net.room.code
-    try{await navigator.clipboard.writeText(url);text('connection','Invite link copied')}
-    catch{text('connection',url)}
+  for(const button of all('[data-copy],#liveStatus'))button.onclick=async()=>{
+    const {code}=net.room
+    const url=location.origin+location.pathname+'#room='+code
+    let message
+    try{await navigator.clipboard.writeText(url);message='Invite copied'}
+    catch{message='Link in address bar'}
+    if(net.room?.code!==code)return
+    if(button.id==='liveStatus')say(message,1.6,3)
+    else{
+      button.textContent=message
+      setTimeout(()=>{button.textContent='Copy invite'},2000)
+    }
   }
   $('launch').onclick=()=>{
     sound.unlock()
@@ -176,9 +267,12 @@
   $('leaveRoom').onclick=home
   function start(remote,initial=3){
     shared=!!remote
-    if(!shared)net.stop()
+    if(shared)roomControls(net.room)
+    else net.stop()
     following=null;walking=false;repairHint=false
-    panel();clearInvite()
+    panel()
+    $('retryStatus').hidden=true
+    if(!shared)clearInvite()
     sound.unlock();sound.pause(false)
     if(!arena)arena=new CircusArena($('arena'),opts)
     else arena.reset()
@@ -194,7 +288,7 @@
     $('pause').title=shared?'Race menu (Esc)':'Pause (Esc)'
     $('pause').setAttribute('aria-label',$('pause').title)
     text('announcement','')
-    sound.event({type:'countdown',count:Math.ceil(count)},state)
+    if(count>0)sound.event({type:'countdown',count:Math.ceil(count)},state)
     hints();display()
     arena.draw(state,0)
   }
@@ -209,28 +303,44 @@
   function resume(){
     panel();phase='race';sound.unlock();sound.pause(false);last=0
   }
+  function returnToRoom(){
+    if(net.room?.persistent)showMenu('lobby')
+    else lobby()
+  }
   function back(){
     if(dialog==='settings'||dialog==='guide')panel(phase==='paused'?'paused':'')
+    else if(dialog==='roomOptions'||dialog==='confirm'&&phase==='home')panel('lobby')
     else if(dialog==='confirm')panel('paused')
     else if(phase==='paused')resume()
+    else if(phase==='results'&&shared)returnToRoom()
+    else if(dialog==='lobby'&&net.room)leaveRoom()
     else if(phase==='results'||dialog==='lobby')home()
     else pause()
   }
-  function confirmExit(retire){
-    const label=retire?'Retire & watch':'Leave race'
+  function confirmExit(label,consequence,accept){
     text('confirmTitle',label+'?')
-    text('consequence',retire?'Your run ends here. You can follow the other drivers to the finish.':'You cannot rejoin this race after leaving.')
+    text('consequence',consequence)
     text('cancelLeave','Go back')
     text('confirmLeave',label)
-    $('confirmLeave').onclick=()=>{
-      if(!retire)return home()
-      resume();action='retire'
-    }
+    $('confirmLeave').onclick=accept
     panel('confirm')
   }
+  function leaveRoom(){
+    confirmExit('Leave room',net.host?'Another driver can take over as host. You give up your seat.':'You give up your seat in this room.',home)
+  }
   $('cancelLeave').onclick=back
-  $('retire').onclick=()=>confirmExit(true)
-  $('quitRoom').onclick=()=>confirmExit(false)
+  $('retire').onclick=()=>confirmExit('Retire & watch','Your run ends here. You can follow the other drivers to the finish.',()=>{
+    resume();action='retire'
+  })
+  $('quitRoom').onclick=leaveRoom
+  $('returnRoom').onclick=()=>{
+    const leave=()=>net.command('return')
+    if(state.player.out||state.player.finished)return leave()
+    confirmExit('Return to room','Your run ends here. You keep your seat for the next race.',leave)
+  }
+  $('endRace').onclick=$('endWaiting').onclick=()=>{
+    confirmExit('End race','Everyone returns to this room. The room code stays the same.',()=>net.command('end'))
+  }
   function watch(next=false){
     const p=state.player
     if(!shared||!(p.out||p.finished))return
@@ -254,7 +364,9 @@
     const p=state.player,best=load(bestKey())
     const record=!shared&&p.finished&&(!best||p.finishTime<best)
     if(record)write(bestKey(),p.finishTime)
-    text('raceAgain',shared?'Multiplayer':'Race again')
+    $('resultInvite').hidden=!shared
+    text('raceAgain',shared?'Return to room':'Race again')
+    text('resultExit',shared?'Leave room':'Race setup')
     const timedOut=state.expired&&p.retired&&p.wreckTime>=state.time-1/90
     text('verdict',p.name+'  /  '+(timedOut?'Time limit':p.out?'Out':record?'Personal best':p.finished?'Finish':'Time limit'))
     text('resultName',timedOut?'Time up':p.retired?'Retired':p.out?'Chariot destroyed':!p.finished?'Time up':p.place===1?'Victory':'Place '+p.place+' of 8')
@@ -430,7 +542,7 @@
       text('watchNext',touch?'Next ›':usePad?'A · Next':'Tab · Next')
     }
     if(shared){
-      text('liveStatus',p.name+' · '+(state.remaining<=60?Math.ceil(state.remaining)+'s left':'LIVE'))
+      text('liveDetail',state.remaining<=60?Math.ceil(state.remaining)+'s left':p.name)
     }
     text('lap','Lap '+min(state.laps,floor(p.s/LENGTH)+1)+' / '+state.laps)
     text('place',p.out?'Out':p.place+'/8')
@@ -490,7 +602,7 @@
     $('sliders').append(label)
   }
   refreshMix()
-  for(const b of all('[data-action]'))b.onclick=()=>({close:back,restart:shared?()=>lobby():()=>start(),home})[b.dataset.action]()
+  for(const b of all('[data-action]'))b.onclick=()=>({close:back,restart:shared?returnToRoom:()=>start(),home})[b.dataset.action]()
   for(const b of all('[data-open]'))b.onclick=()=>panel(b.dataset.open)
   for(const b of all('[data-value]'))b.onclick=()=>{
     const key=b.parentElement.id
@@ -779,7 +891,12 @@
   apply();hints()
   function openInvite(){
     const match=location.hash.match(/^#room=([a-z2-9]{6})$/i)
-    if(match&&phase==='home'&&!net.room)lobby(match[1].toUpperCase())
+    if(phase!=='home'||net.room)return
+    const invite=match?.[1].toUpperCase(),saved=net.saved
+    if(saved&&(!invite||invite===saved)){
+      lobby(saved)
+      connect(true,true)
+    }else if(invite)lobby(invite)
   }
   openInvite()
   window.addEventListener('hashchange',openInvite)

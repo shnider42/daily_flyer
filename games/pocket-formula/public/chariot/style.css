@@ -175,24 +175,33 @@ th{color:var(--gold)}
 }
 
 /* Race selection and private rooms */
-#footStart{grid-template-columns:1.07fr 1.5fr 1.5fr}
+#footStart,#room-footStart{grid-template-columns:1.07fr 1.5fr 1.5fr}
 #launchers{display:grid;grid-template-columns:1.05fr 1fr;gap:8px}
 #launchers #start{padding-inline:1em;gap:.35em;font-size:.94em}
-#multi,#joinRoom,#copyRoom,#watchNext{background:#43221ef2;color:var(--gold);border:1px solid #de9e5e}
+#multi,#joinRoom,[data-copy],#watchNext{background:#43221ef2;color:var(--gold);border:1px solid #de9e5e}
 #multi{font-size:1.03em}
 #lobby{width:min(100%,525px)}
 #lobby h2{margin-bottom:.42em}
 #or{display:flex;align-items:center;gap:12px;color:#e8c79d;font-size:.88em;margin:1.3em 0}
 #or::before,#or::after{content:"";height:1px;flex:1;background:var(--line)}
-#raceSummary,#roomRules{font-size:1em;color:#ffe9c6;margin:0 0 1em}
-#joinForm,#shareBar{display:flex;gap:12px;align-items:center}
+#raceSummary,#ruleBar{font-size:1em;color:#ffe9c6;margin:0 0 1em}
+#ruleBar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#editRoom,#endWaiting{color:var(--gold)}
+#endWaiting{width:100%;border:1px solid var(--line)}
+#retryStatus{position:absolute;left:50%;top:var(--t);transform:translateX(-50%);z-index:10;pointer-events:none;background:#291517;color:var(--gold);border:1px solid var(--line);padding:.55em .85em;width:max-content;max-width:95%;text-align:center}
+#shade[hidden]~#retryStatus{top:max(calc(var(--t) + 80px),16%)}
+#game:has(#retryStatus:not([hidden])) #announcement{display:none}
+#joinForm,.shareBar{display:flex;gap:12px;align-items:center}
 #roomCode{flex:1;min-width:0;height:50px;background:#1e1013;color:#fff1cc;font:bold 22px monospace;text-align:center;letter-spacing:.2em;text-transform:uppercase;border:1px solid var(--line);border-radius:0;user-select:text;-webkit-user-select:text}
 #roomCode::placeholder{color:#d2ac88;font-size:.73em}
-#joinRoom,#copyRoom{min-width:39%;min-height:50px}
+#joinRoom,[data-copy]{min-width:39%;min-height:50px}
+[data-copy]{padding:0 .48em}
+#paused .shareBar,#results .shareBar{margin-bottom:0;padding-block:.35em}
+#paused .shareBar strong,#results .shareBar strong{font-size:22px}
 #connection{font-size:.95em;min-height:2.8em;color:#ffdfb4;margin-bottom:.4em;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 #leaveRoom{color:var(--gold);width:100%;border-top:1px solid var(--line)}
-#shareBar{justify-content:space-between;border-block:1px solid var(--line);margin-bottom:1em;padding:.65em 0}
-#invite{color:#ffda8a;user-select:text;-webkit-user-select:text;font:bold clamp(24px,7vw,36px) monospace;letter-spacing:.12em}
+.shareBar{justify-content:space-between;border-block:1px solid var(--line);margin-bottom:1em;padding:.65em 0}
+.shareBar strong{color:#ffda8a;user-select:text;-webkit-user-select:text;font:bold clamp(24px,7vw,36px) monospace;letter-spacing:.12em}
 #roster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;gap:.4em;margin:1em 0}
 #roster div{display:flex;align-items:center;gap:.45em;padding:.48em .6em;background:#190f1370;border-left:4px solid var(--tone,#684538);font-size:.93em}
 #roster .mine{background:#743325;color:#ffe6a7;font-weight:bold}
@@ -205,7 +214,9 @@ button:disabled{cursor:default;opacity:.55}
 
 /* On foot, the stick and action buttons take over the same thumb space. */
 #liveStatus,#mountBox,#watch{position:absolute;color:var(--paper)}
-#liveStatus{left:var(--l);top:calc(var(--t) + 4.4em);background:#271417dd;padding:5px 8px;font-size:.82em}
+#liveStatus{left:var(--l);top:calc(var(--t) + 4.6em);background:#271417dd;padding:4px 8px;font-size:.82em;flex-direction:column;gap:2px}
+#liveCode{font:bold 1.12em monospace;color:var(--gold);letter-spacing:.06em}
+#liveDetail{font-weight:normal}
 #mountBox{display:flex;gap:6px;left:var(--l);bottom:var(--b)}
 #mountBox button{padding:0 14px;min-width:82px;border:1px solid #ffdc92;background:#2a1515da;font-size:.94em}
 #mountBox #mount.available{background:#ffcf73;color:#281214;border-color:#fff3c0;box-shadow:0 0 9px #e38024}
@@ -255,11 +266,16 @@ button:disabled{cursor:default;opacity:.55}
  #hud:not(.touch) #vitals{bottom:calc(var(--b) + 62px)}
  #hud:not(.touch) :is(#mountBox,#laurel){bottom:var(--b)}
  #liveStatus{font-size:.8em;max-width:31%;top:calc(var(--t) + 54px)}
+ #shade[hidden]~#retryStatus{top:calc(var(--t) + 120px)}
  #watch{gap:10px;font-size:14px}
 }
 @media(max-height:720px) and (orientation:portrait){
  #hud.touch #vitals{font-size:12px;gap:.6em;padding:.38em .6em}
  #bill{padding-top:10vh}
+ #lobby .eyebrow{font-size:10px;letter-spacing:.13em}
+ #lobby .shareBar,#lobby #ruleBar{margin-bottom:.35em}
+ #lobby #roster{margin:.6em 0}
+ #connection{min-height:1.5em}
 }
 @media(orientation:landscape) and (max-height:560px){
  #best{margin:.5em 0}
@@ -267,17 +283,23 @@ button:disabled{cursor:default;opacity:.55}
  #touch #stick{width:min(var(--pair),clamp(88px,26vh * var(--control-size,1),132px))}
  #hud:not(.touch) :is(#mountBox,#laurel){bottom:var(--b)}
  #liveStatus{font-size:11px;top:calc(var(--t) + 49px)}
- #lobby{width:min(96%,635px);padding:12px 20px}
+ #lobby{width:min(96%,635px);padding:8px 20px}
+ #ruleBar{margin-top:-3px}
+ #lobby #editRoom{min-height:32px;height:32px}
+ #paused{padding-block:10px}
+ #paused h2{font-size:26px;margin:.35em 0}
+ #paused .row,#onlinePause p{margin:.38em 0 0}
+ #paused button{min-height:40px}
  #lobby h2{font-size:26px;margin:.28em 0}
  #lobby .eyebrow{font-size:10px}
  #lobby #roster{grid-template-columns:repeat(4,1fr);margin:.4em 0;gap:.32em}
  #lobby #roster div{padding:.35em}
- #roomRules,#raceSummary{margin:0 0 .6em}
- #shareBar{margin-block:.36em;padding:.2em 0}
- #shareBar button,#lobby button,#roomCode{min-height:40px;height:40px}
+ #ruleBar,#raceSummary{margin:0 0 .6em}
+ .shareBar{margin-block:.36em;padding:.2em 0}
+ .shareBar button,#lobby button,#roomCode{min-height:40px;height:40px}
  #or{margin:.5em 0}
  #connection{margin:.55em 0;min-height:1.4em}
- #invite{font-size:24px}
+ .shareBar strong{font-size:24px}
 }
 @media(max-width:380px){
  #standings.laurels{font-size:12px}
@@ -289,7 +311,7 @@ button:disabled{cursor:default;opacity:.55}
 @media(max-width:340px){
  #hud #times{font-size:11px;white-space:nowrap;padding:.4em .32em}
  #raceBar{gap:2px}
- #liveStatus{max-width:17%;padding:4px}
+ #liveStatus{padding:4px}
 }
 @media(orientation:landscape) and (max-height:390px){
  #hud.walking #countdown{top:calc(var(--t) + 92px)}

@@ -508,6 +508,7 @@ function beginRace(){
 }
 let wasOnline=false
 function play(restart=false){
+  if(state!=='paused'&&Online.inRoom)return Online.returnToRoom()
   if(state!=='paused'&&wasOnline){showMenu('grid');return}
   if(state!=='paused'||restart){
     const options=Garage.options()
@@ -517,27 +518,32 @@ function play(restart=false){
   }
   beginRace()
 }
-function showMenu(next){
+function showMenu(next,keepRoom=false){
+  if(next==='grid'&&Online.inRoom&&!keepRoom)return Online.returnToRoom()
   if(typeof Cockpit!=='undefined'&&Cockpit.isOpen)Cockpit.close()
   const grid=next==='grid',paused=next==='paused'
   const online=Online.active
   if(Garage.sheet)Garage.modal()
-  if(!paused){wasOnline=!grid&&online;Online.stop()}
+  if(!paused){
+    wasOnline=!grid&&online
+    if(!Online.inRoom)Online.stop()
+  }
   if(grid)reset(level,Math.random,Garage.options())
   RaceAudio.silence()
   state=next;dirty=true;clearInput()
   menu.hidden=false;$('hud').hidden=true;menu.classList.toggle('results',!grid)
   $('report').hidden=grid;$('setup').hidden=!grid
+  $('roomBar').hidden=grid||!Online.inRoom
   $('again').hidden=!paused||online
   $('back').hidden=!paused&&(grid||online)
-  $('back').textContent=paused&&online?'Leave race':'Setup'
+  $('back').textContent=paused&&online?(Online.inRoom?'Retire to room':'Leave race'):'Setup'
   $('title').innerHTML=grid?'POCKET<br><em>FORMULA</em>':paused?(online?'OPTIONS':'PAUSED'):state==='retired'?'RETIRED':'FINISH <em>P'+position()+'</em>'
   if(!grid){
     const elapsed=time(me.finishTime||clock)
     $('info').textContent=paused&&online?'ONLINE  /  RACE CONTINUES':elapsed+'  /  '+(paused?'P'+position()+' OF '+cars.length:state==='retired'?(me.stock?(max(0,me.s)/1609.344).toFixed(2)+' MI':max(0,Math.round(me.s))+' M')+'  /  DNF':raceLaps+(raceLaps===1?' LAP':' LAPS'))
     carReport();menuArtDirty=true
   }
-  $('start').innerHTML=(grid?'Start race':paused?'Resume':online?'Setup':'Race again')+' <span>➜</span>'
+  $('start').innerHTML=(grid?'Start race':paused?'Resume':Online.inRoom?'Return to room':online?'Setup':'Race again')+' <span>➜</span>'
   settings();Garage.refresh()
 }
 function pause(){if(state==='run'&&!me.d?.out)showMenu('paused')}

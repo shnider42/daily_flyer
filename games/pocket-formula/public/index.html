@@ -8,7 +8,7 @@
 if(new URLSearchParams(location.search).get('series')==='chariot')location.replace('chariot.html')
 </script>
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=36">
+<link rel="stylesheet" href="style.css?v=37">
 <link rel="stylesheet" href="cockpit.css?v=36">
 <link rel="stylesheet" href="race-controls.css?v=36">
 </head>
@@ -57,6 +57,11 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
     </div>
     <button id="venue" aria-label="Race setup"><span id="trackName">Spa-Francorchamps</span><span id="editRace">Race setup ›</span></button>
     <p id="info">1 LAP &nbsp; / &nbsp; 22 CARS &nbsp; / &nbsp; 7.004 KM</p>
+    <div id="roomBar" hidden>
+      <button id="menuCode" title="Copy room code"></button>
+      <button id="endHeat" hidden>End for all</button>
+      <button id="exitRoom">Leave room</button>
+    </div>
     <div class="actions"><button id="start">Start race <span>➜</span></button><button id="onlineBtn">Multiplayer <small>2–4 players</small></button><button id="again" hidden>Restart</button><button id="back" hidden>Setup</button></div>
     <div id="timedInfo" hidden>
       <div id="modeNotes"></div>
@@ -171,6 +176,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
     <button id="wheelCancel">Cancel</button>
   </div>
   <div id="tools">
+    <button id="raceCode" hidden title="Copy room code">Room<strong id="hudCode"></strong></button>
     <button id="cycleCam" aria-keyshortcuts="C" title="Cycle camera (C)" aria-label="Cycle camera">
       <svg viewBox="0 0 24 16" width="21" height="14" fill="currentColor" aria-hidden="true"><path d="M2 1H13Q15 1 15 3V13Q15 15 13 15H2Q0 15 0 13V3Q0 1 2 1ZM17 5L23 2V14L17 11Z"/></svg>
       <span id="camLabel" aria-live="polite">Angle</span>
@@ -353,12 +359,26 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
     <div class="legend" id="driversHeading"><span id="seatCount"></span><span id="yourSeat"></span></div>
     <div id="seats" aria-live="polite"></div>
     <label id="chaosLobby" hidden>Your ride <select id="chaosPick" aria-label="Your Total Chaos ride"><option value="0">Formula</option><option value="1">Stock</option><option value="2">Chariot</option><option value="3">Pod</option><option value="4">Motorcycle</option></select></label>
-    <button class="primary" id="launch" hidden>Start race</button>
+    <div class="sheetActions" id="roomActions">
+      <button id="editRoom" aria-expanded="false" aria-controls="roomEditor" hidden>Race setup</button>
+      <button class="primary" id="launch" hidden>Start race</button>
+      <button id="endWaiting" hidden>End race for all</button>
+    </div>
+    <div id="roomEditor" hidden>
+      <label>Track<select id="roomTrack"></select></label>
+      <label>Laps<select id="roomLaps"></select></label>
+      <label>Damage<select id="roomLevel"></select></label>
+      <label>Grid size<select id="roomGrid"><option id="roomStockGrid" value="33">33</option></select></label>
+      <label class="check"><input type="checkbox" id="roomNoAI"> Players only</label>
+      <label class="check"><input type="checkbox" id="roomFoot"> On foot</label>
+      <div class="sheetActions"><button id="cancelRoom">Cancel</button><button class="primary" id="applyRoom">Apply</button></div>
+    </div>
   </div>
   <p id="roomMessage" role="status"></p>
   <button id="leaveRoom">Back</button>
  </section>
 </div>
+<div id="roomNotice" role="status" hidden></div>
 </div>
 <!-- Shared race simulation -->
 <script src="track.js?v=29"></script>
@@ -414,8 +434,9 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
 <script src="audio.js?v=35"></script>
 <script src="viewport.js?v=19"></script>
 <script src="paddock.js?v=19"></script>
-<script src="garage.js?v=36"></script>
-<script src="online.js?v=36"></script>
+<script src="garage.js?v=37"></script>
+<script src="room-link.js?v=37"></script>
+<script src="online.js?v=37"></script>
 <script src="gamepad.js?v=33"></script>
 <script src="rumble.js?v=19"></script>
 <script src="controller.js?v=36"></script>
@@ -426,5 +447,5 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
 <script src="stunt-park.js?v=36"></script>
 <script src="cockpit.js?v=36"></script>
 <script src="actions.js?v=36"></script>
-<script src="game.js?v=36"></script>
+<script src="game.js?v=37"></script>
 </body></html>

@@ -1,6 +1,6 @@
 'use strict'
 
-// A single authoritative race. Only held controls and numbered button
+// A room can run many authoritative races. Only held controls and numbered button
 // presses go upstream. The camera, sound and HUD share one stable view.
 globalThis.CircusOnline=(()=>{
   const endpoint='wss://dfe-pocket-formula-race.onrender.com/chariot'
@@ -56,14 +56,19 @@ globalThis.CircusOnline=(()=>{
     close(){
       clearTimeout(this.retry)
       clearTimeout(this.timeout)
-      clearInterval(this.timer)
       const ws=this.socket
       this.socket=null
       if(ws)ws.close()
     }
     stop(){
       this.close()
-      this.room=this.state=this.latest=this.previous=null
+      this.room=null
+      this.resetRace()
+    }
+    resetRace(){
+      clearInterval(this.timer)
+      this.state=this.latest=this.previous=null
+      this.syncing=false
       this.count=this.seq=this.actionSeq=this.latency=0
       this.lastSample=this.lastSend=-Infinity
       this.launching=false
@@ -72,6 +77,12 @@ globalThis.CircusOnline=(()=>{
       this.sent=new Map()
       this.ended=false
     }
+    get saved(){return globalThis.RoomLink?.saved(this.url)||''}
+    get host(){return this.room?.slot===(this.room?.host??0)}
+    get players(){
+      const r=this.room
+      return r.teams.filter((_,i)=>!r.away?.includes(i)&&!r.gone?.includes(i)).length
+    }
     get connected(){return !!this.room&&this.socket?.readyState===1}
     get active(){return !!this.state&&!this.ended}
 
@@ -79,11 +90,30 @@ globalThis.CircusOnline=(()=>{
       this.stop()
       this.callbacks.error?.(message,false)
     }
-    connect(opts,code=''){
+    connect(opts,code='',resume=false){
       this.stop()
       const {team,laps,difficulty}=opts
       const request=code?{type:'join',wire:1,team,code:code.trim().toUpperCase()}:
         {type:'create',wire:1,team,laps,difficulty,footStart:!!opts.footStart}
+      if(globalThis.RoomLink){
+        const link=this.socket=new RoomLink(this.url,{
+          status:message=>this.callbacks.status?.(message),
+          error:message=>this.fail(message),
+          message:m=>this.message(m),
+          lost:()=>{
+            // Discard taps and axes from the old connection. Resume with a
+            // neutral sample only after receiving the authoritative snapshot.
+            this.syncing=true
+            this.launching=false
+            this.held=neutral
+            this.pending.length=0
+            this.sent.clear()
+            this.callbacks.lost?.()
+          }
+        })
+        link.connect(resume?{type:'resume',code}:request)
+        return
+      }
       const deadline=performance.now()+85000
       const connect=()=>{
         let ws
@@ -104,38 +134,61 @@ globalThis.CircusOnline=(()=>{
           if(ws!==this.socket)return
           let m
           try{m=JSON.parse(e.data)}catch{return this.fail('Invalid race data. Reload the game.')}
-          if(m?.type==='room'){
-            clearTimeout(this.timeout)
-            if(this.active||!validRoom(m))return this.fail('Race server version changed. Reload the game.')
-            this.room=m
-            this.callbacks.room?.(m)
-          }else if(m?.type==='state')this.receive(m)
-          else if(m?.type==='left')this.callbacks.left?.(m.slot)
-          else if(m?.type==='error'){
-            if(m.retry&&this.room&&!this.active){
-              this.launching=false
-              this.callbacks.error?.(m.message,true)
-            }
-            else this.fail(m.message)
-          }
+          this.message(m)
         }
       }
       this.callbacks.status?.('Connecting… The server may take a minute to wake up.')
       connect()
     }
+    message(m){
+      if(m?.type==='room'){
+        clearTimeout(this.timeout)
+        if(!validRoom(m)||this.active&&!m.persistent)
+          return this.fail('Race server version changed. Reload the game.')
+        const racing=m.phase==='race'
+        if(!racing||m.round!==this.room?.round||this.ended)this.resetRace()
+        this.syncing=racing
+        this.room=m
+        this.callbacks.room?.(m)
+      }else if(m?.type==='state')this.receive(m)
+      else if(m?.type==='presence'&&this.room){
+        const {host,away,gone,waiting}=m
+        Object.assign(this.room,{host,away,gone,waiting})
+        this.callbacks.presence?.(this.room)
+      }else if(m?.type==='left')this.callbacks.left?.(m.slot)
+      else if(m?.type==='error'){
+        if(m.retry&&this.room){
+          this.launching=false
+          this.callbacks.error?.(m.message,true)
+        }else this.fail(m.message)
+      }
+    }
+    command(type,options={}){
+      if(!this.connected||this.syncing)return false
+      return this.socket.send(JSON.stringify({type,...options}))!==false
+    }
     start(){
-      if(this.launching||!this.connected||this.active||this.room.slot!==0||this.room.players<2)return false
-      this.launching=true
-      this.socket.send(JSON.stringify({type:'start'}))
-      return true
+      if(this.launching||!this.host||this.active||this.room.phase==='waiting'||this.players<2)return false
+      this.launching=this.command('start')
+      return this.launching
     }
     receive(m){
-      if(this.latest&&m.frame<=this.latest.frame)return
+      if(this.ended||this.room?.phase==='waiting'||!this.syncing&&this.latest&&m.frame<=this.latest.frame)return
       const racers=this.room&&decode(this.room,m.state)
       if(!racers||!Number.isFinite(m.count)||!Number.isFinite(m.state.time))
         return this.fail('Race data changed. Reload the game.')
       const now=performance.now(),{slot,teams}=this.room
-      const first=!this.state
+      const first=!this.state,resync=this.syncing
+      if(first||resync){
+        this.seq=max(0,m.ack?.[slot]??0)
+        this.actionSeq=max(0,m.actions?.[slot]??0)
+        this.latest=null
+        this.syncing=this.launching=false
+        if(this.room.persistent&&this.room.phase!=='race'){
+          this.room.phase='race'
+          this.room.round=m.round??this.room.round+1
+        }
+      }
       if(first){
         const field=CircusRace.teams.map((team,id)=>({...team,id}))
         this.state={racers:field,player:field[teams[slot]],events:[]}
@@ -149,6 +202,7 @@ globalThis.CircusOnline=(()=>{
 
       const {rows,events,...stats}=m.state
       const view=this.state
+      if(resync)view.events.length=0
       if(stats.laurels)stats.laurels=CircusRace.unpackLaurels(stats.laurels)
       Object.assign(view,stats)
       // Bound the backlog when a browser throttles rendering in a hidden tab.
@@ -167,19 +221,21 @@ globalThis.CircusOnline=(()=>{
       this.count=first?m.count:min(this.count,m.count)
       if(m.ended){
         view.done=this.ended=true
-        this.close()
+        clearInterval(this.timer)
+        if(!this.room.persistent)this.close()
       }else if(first){
         this.timer=setInterval(()=>{
           const now=performance.now()
-          if(now-this.latest.arrived>12000)this.fail('Race connection timed out. Please rejoin from a new room.')
+          if(!globalThis.RoomLink&&now-this.latest.arrived>12000)this.fail('Race connection timed out. Please rejoin from a new room.')
           else if(now-this.lastSend>=32)this.send(now)
         },35)
-        this.send(now)
       }
+      if((first||resync)&&!m.ended)this.send(now)
       if(first)this.callbacks.start?.(view,this.count)
+      else if(resync)this.callbacks.resumed?.()
     }
     send(now){
-      if(!this.active||!this.connected||this.socket.bufferedAmount>8192)return
+      if(!this.active||this.syncing||!this.connected||this.socket.bufferedAmount>8192)return
       // A sleeping or occluded tab may still run its networking timer.
       // Never let it keep a horse surging or an unattended runner moving.
       if(now-this.lastSample>350){this.held=neutral;this.pending.length=0}
@@ -193,7 +249,7 @@ globalThis.CircusOnline=(()=>{
       this.lastSend=now
     }
     advance(input,now=performance.now()){
-      if(!this.active)return this.count
+      if(!this.active||this.syncing||!this.connected)return this.count
       const a=this.previous,b=this.latest
       const elapsed=max(0,(now-b.arrived)/1000)
       this.count=b.count>0?min(this.count,max(.001,b.count-min(.06,elapsed))):0

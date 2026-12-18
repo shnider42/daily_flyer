@@ -12,7 +12,7 @@ const teams=[4,7,1,6,0,3,2,5]
 
 // Use the server's actual column order and input decoder with a controlled
 // clock. No WebSocket dependency or open port is required for the site build.
-function driver(){
+function driver(persistent=false){
   let now=0,nextTimer=1
   const sockets=[],timers=new Map(),errors=[],starts=[],left=[]
   function schedule(callback,ms,repeat=false){
@@ -39,9 +39,9 @@ function driver(){
     open(){this.readyState=1;this.onopen()}
     receive(packet){this.onmessage({data:JSON.stringify(packet)})}
     close(){if(this.readyState===3)return;this.readyState=3;this.onclose?.()}
-    seat(slot=0,count=8){
+    seat(slot=0,count=8,extra={}){
       const room={code:'AA222B',peers:[{slot}],options:{...opts,teams:teams.slice(0,count)}}
-      protocol.lobby(room,(p,m)=>this.receive(m))
+      protocol.lobby(room,(p,m)=>this.receive({...m,...extra}))
     }
     state(time,update={},extra={}){
       const rows=teams.map((_,id)=>{
@@ -56,6 +56,13 @@ function driver(){
   const clear=key=>timers.delete(key)
   const env=vm.createContext({CircusRace:Race,WebSocket:Socket,performance:{now:()=>now},
     setTimeout:schedule,clearTimeout:clear,setInterval:(fn,ms)=>schedule(fn,ms,true),clearInterval:clear})
+  if(persistent)env.RoomLink=class extends Socket{
+    static saved(){return 'AA222B'}
+    constructor(url,callbacks){super(url);this.callbacks=callbacks}
+    connect(packet){this.readyState=1;this.send(JSON.stringify(packet))}
+    drop(){this.readyState=0;this.callbacks.lost()}
+    receive(packet){this.readyState=1;this.callbacks.message(packet)}
+  }
   vm.runInContext(script,env)
   const net=new env.CircusOnline({
     error:(message,retry)=>errors.push({message,retry}),start:(view,count)=>starts.push({view,count}),
@@ -279,4 +286,65 @@ test('a client reconstructs the shared inventory and disables actions against ol
   assert.equal(Race.laurelTarget(net.state,net.state.player).ready,false)
   inventory(12,0)
   assert.equal(Race.laurelTarget(net.state,net.state.player),null)
+})
+
+
+test('a returning chariot starts at the server acknowledgements without replaying a stale tap',()=>{
+  const {net,sockets,tick,starts,errors}=driver(true)
+  net.connect(opts,net.saved,true)
+  const link=sockets[0]
+  assert.deepEqual(link.sent[0],{type:'resume',code:'AA222B'})
+  const room={persistent:true,phase:'race',host:1,round:3,away:[],gone:[]}
+  link.seat(1,2,room)
+  link.state(1,{s:5},{ack:[1,40],actions:[0,8]})
+  assert.equal(link.sent.at(-1).seq,41)
+  tick(25)
+  net.advance({push:1,action:'toggle'})
+  assert.equal(link.sent.at(-1).actionSeq,9)
+  const sent=link.sent.length
+  link.drop()
+  tick(15000)
+  net.advance({action:'retire'})
+  link.seat(1,2,room)
+  tick(300)
+  assert.equal(link.sent.length,sent)
+  link.state(1,{s:11},{ack:[1,62],actions:[0,9]})
+  assert.equal(starts.length,1)
+  assert.equal(net.state.player.s,11)
+  assert.equal(link.sent.at(-1).seq,63)
+  assert.equal(link.sent.at(-1).push,0)
+  assert.equal(link.sent.at(-1).action,null)
+  assert.equal(link.sent.at(-1).actionSeq,0)
+  tick(25)
+  net.advance({action:'roll'})
+  assert.equal(link.sent.at(-1).actionSeq,10)
+  assert.deepEqual(errors,[])
+})
+
+test('the new host can relaunch from the same chariot lobby with a clean race clock and inputs',()=>{
+  const {net,sockets,tick,starts,errors}=driver(true)
+  net.connect(opts,'AA222B')
+  const link=sockets[0],room={persistent:true,phase:'lobby',host:1,round:4,gone:[]}
+  link.seat(1,2,{...room,away:[0]})
+  assert.equal(net.start(),false)
+  link.seat(1,2,{...room,away:[]})
+  assert.ok(net.start())
+  link.state(4)
+  tick(25)
+  net.advance({action:'retire'})
+  assert.equal(link.sent.at(-1).actionSeq,1)
+  link.state(5,{out:true},{ended:true})
+  assert.ok(net.connected&&net.ended)
+  link.seat(1,2,{...room,round:5})
+  assert.ok(starts[0].view.done)
+  assert.equal(net.room.code,'AA222B')
+  assert.ok(net.start())
+  link.state(0,{s:0},{frame:0,count:3})
+  assert.equal(starts.length,2)
+  assert.equal(net.count,3)
+  assert.equal(net.actionSeq,0)
+  assert.equal(link.sent.at(-1).seq,1)
+  assert.equal(link.sent.at(-1).action,null)
+  assert.equal(sockets.length,1)
+  assert.deepEqual(errors,[])
 })

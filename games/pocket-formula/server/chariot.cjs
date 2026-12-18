@@ -16,6 +16,10 @@ const integer=v=>Number.isSafeInteger(v)&&v>=0
 const round=v=>Math.round(v*1000)/1000
 const short=v=>typeof v==='number'?round(v):v
 
+function validSettings({laps,difficulty,footStart=false}){
+  return typeof footStart==='boolean'&&[1,3,7].includes(laps)&&['easy','normal','hard'].includes(difficulty)
+}
+
 function open(peer,m,ms,rooms,inviteCode,problem) {
   if(m.wire!==1)return problem(peer,'Reload Pocket Chariots to join this race.')
   if(!integer(m.team)||m.team>=N)return problem(peer,'Choose a driver.')
@@ -23,7 +27,7 @@ function open(peer,m,ms,rooms,inviteCode,problem) {
   if(m.type==='create'){
     if(rooms.size>=16)return problem(peer,'All rooms are busy. Please try again soon.')
     const {laps,difficulty,footStart=false}=m
-    if(typeof footStart!=='boolean'||![1,3,7].includes(laps)||!['easy','normal','hard'].includes(difficulty))
+    if(!validSettings(m))
       return problem(peer,'Invalid chariot race settings.')
     r={chariot:true,code:inviteCode(rooms),peers:[],created:ms,frame:0,
       options:{laps,difficulty,footStart,teams:[],gridSize:N}}
@@ -50,7 +54,7 @@ function open(peer,m,ms,rooms,inviteCode,problem) {
 
 function lobby(r,send){
   const {teams,laps,difficulty,footStart}=r.options
-  for(const peer of r.peers)send(peer,{
+  for(const peer of r.peers)if(peer)send(peer,{
     type:'room',wire:1,code:r.code,slot:peer.slot,players:teams.length,
     teams,laps,difficulty,footStart,fields:FIELDS
   })
@@ -94,7 +98,7 @@ function input(peer,m,ms,problem){
 }
 
 function controls(peer,ms){
-  if(!peer)return {disconnected:true}
+  if(!peer||peer.waiting)return {disconnected:true}
   const axes=ms-peer.lastInput>450||peer.seq<0?{}:peer.input
   const pulse=peer.pulses.shift()
   if(!pulse)return axes
@@ -149,15 +153,15 @@ function race({teams,laps,difficulty,footStart}){
       }
     },
     ended:()=>state.done,
-    packet(){
+    packet(drainEvents=true){
       return {count:countdown/90,state:{
         time:state.time,laps,difficulty,foot:true,footStart,done:state.done,remaining:Math.max(0,round(deadline-state.time)),expired,
         rows:state.racers.map(row),wrecks:state.wrecks,
         loose:state.loose.map(f=>({id:f.id,horse:f.horse,side:f.side,age:round(f.age),s:round(f.s),
           x:round(f.x),speed:round(f.speed),vx:round(f.vx),z:short(f.z)})),
-        events:state.events.splice(0),laurels:inventory(state)
+        events:drainEvents?state.events.splice(0):[],laurels:inventory(state)
       }}
     }
   }
 }
-module.exports={open,lobby,detach,input,race}
+module.exports={validSettings,open,lobby,detach,input,race}

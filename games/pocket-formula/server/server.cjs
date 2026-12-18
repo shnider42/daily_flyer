@@ -10,6 +10,7 @@ const Roster = require('../public/roster.js')
 const { createBoards, LENGTHS } = require('./boards.cjs')
 
 const DT = 1 / 90
+const HOLD_MS = 120000
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const COMPOUNDS = ['soft','medium','hard']
 const LEVELS = ['basic','medium','hardcore']
@@ -173,10 +174,44 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     }
   }
   function problem(peer,message) {
-    send(peer,{type:'error',message})
+    send(peer,{type:'error',message,...(peer.room?.persistent?{retry:true}:{})})
     if(++peer.strikes>=6)peer.ws.close(1008,'Too many invalid requests')
   }
-  function lobby(r) {
+
+  // A code identifies the group. The separate random session identifies a
+  // particular seat and never appears in a roster, an invite or a snapshot.
+  const sessions=new Map()
+  const online=p=>!!p&&!p.awayUntil
+  const active=p=>online(p)&&!p.waiting
+  const slots=(r,match)=>r.peers.flatMap((p,i)=>match(p)?[i]:[])
+  function presence(r) {
+    return {host:r.host?.slot??-1,round:r.round,
+      away:slots(r,p=>p?.awayUntil),gone:slots(r,p=>!p),waiting:slots(r,p=>p?.waiting)}
+  }
+  function register(peer,m,r) {
+    if(m.session){
+      if(!r.persistent){
+        r.persistent=true
+        r.host=peer
+        r.round=0
+        r.queue=new Map()
+        r.configuredGridSize=r.options.gridSize
+      }
+      peer.session=m.session
+      sessions.set(peer.session,peer)
+      return changed(r)
+    }
+    lobby(r)
+  }
+  function lobby(r,only) {
+    const status=r.persistent?presence(r):null
+    function deliver(p,packet){
+      if(!online(p)||only&&p!==only)return
+      if(status)Object.assign(packet,status,{persistent:true,phase:p.waiting?'waiting':r.race?'race':'lobby',
+        configuredGridSize:r.configuredGridSize})
+      send(p,packet)
+    }
+    if(r.chariot)return Chariot.lobby(r,deliver)
     const players=r.peers.length
     // Only occupied seats count toward the active car budget. These IDs
     // and the grid size stay fixed once the lobby launches.
@@ -188,11 +223,139 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       room.drivers=[...room.drivers,null]
       room.compounds=[...room.compounds,null]
     }
-    for(const peer of r.peers)send(peer,{...room,slot:peer.slot})
+    for(const peer of r.peers)if(peer)deliver(peer,{...room,slot:peer.slot})
+  }
+  function clearInput(p,ms,reset=false) {
+    p.seq=-1
+    p.lastInput=ms
+    p.input=reset?neutral():{...neutral(),engineOff:!!p.input.engineOff,box:p.input.box,repair:p.input.repair}
+    if(p.chariot){
+      p.pulses=[]
+      if(reset)p.actionAck=0
+      p.queued=p.actionAck
+    }
+  }
+  function release(p) {
+    const r=p.room
+    sessions.delete(p.session)
+    r.peers[p.slot]=null
+    p.room=null
+  }
+  // Keep human IDs fixed during a heat. Compact the matching setup arrays
+  // only in the lobby, after any final results have been delivered.
+  function compact(r) {
+    const lists=r.chariot?[r.options.teams]:[r.options.compounds,r.options.drivers]
+    for(let i=r.peers.length-1;i>=0;i--)if(!r.peers[i]){
+      for(const list of lists)list.splice(i,1)
+      r.peers.splice(i,1)
+    }
+    r.peers.forEach((p,i)=>{p.slot=i})
+  }
+  function resetLobby(r){
+    r.race=r.previous=null
+    r.frame=0
+    delete r.options.players
+    for(const p of r.peers)if(p){
+      p.waiting=false
+      clearInput(p,now(),true)
+    }
+    if(r.peers.some(Boolean))changed(r)
+    else {compact(r);r.expiry=Infinity}
+    // Open the lobby to newcomers only after the final state goes to its
+    // original slots. Run normal admission again, including capacity checks.
+    for(const [peer,request] of r.queue){
+      unqueue(peer)
+      if(peer.ws.readyState===WebSocket.OPEN)handle(peer,request,now())
+    }
+    if(!r.peers.length)rooms.delete(r.code)
+  }
+  function unqueue(peer){
+    peer.pendingRoom?.queue.delete(peer)
+    peer.pendingRoom=null
+  }
+  function queue(peer,r,request){
+    for(const [prev,other] of r.queue)if(other.session===request.session){
+      unqueue(prev)
+      send(prev,{type:'replaced'})
+      prev.ws.close(4001,'Seat resumed')
+    }
+    peer.pendingRoom=r
+    r.queue.set(peer,request)
+    send(peer,{type:'queued',code:r.code})
+  }
+  function changed(r,resumed) {
+    if(!r.peers.some(Boolean)){
+      if(r.queue.size)return resetLobby(r)
+      rooms.delete(r.code)
+      return
+    }
+    if(!r.host?.room||!online(r.host))r.host=r.peers.find(online)
+    r.expiry=Math.min(...r.peers.map(p=>p?.awayUntil||Infinity))
+    if(!r.race){compact(r);return lobby(r)}
+    if(!r.peers.some(p=>p&&!p.waiting))return resetLobby(r)
+    const update={type:'presence',...presence(r)}
+    for(const p of r.peers)if(online(p)){
+      if(p===resumed||p.waiting)lobby(r,p)
+      else send(p,update)
+    }
+  }
+  function expire(r,ms) {
+    if(!r.persistent||ms<r.expiry)return
+    for(const p of r.peers)if(p?.awayUntil<=ms)release(p)
+    changed(r)
+  }
+  function resume(peer,m,old,code,ms) {
+    if(!old||old.chariot!==peer.chariot||m.type!=='create'&&old.room.code!==code)
+      return problem(peer,'Seat unavailable. Join with the same code when the lobby is open.')
+    const r=old.room
+    if(!r.peers.some(active))r.last=ms
+    // Transfer only seat state. Disconnect callbacks from a half-open socket
+    // must never remove the new owner or replay the previous controls.
+    Object.assign(peer,{session:old.session,room:r,slot:old.slot,waiting:old.waiting,
+      actionAck:old.actionAck,compact:old.compact,input:old.input})
+    clearInput(peer,ms)
+    old.room=null
+    r.peers[peer.slot]=peer
+    if(r.host===old)r.host=peer
+    sessions.set(peer.session,peer)
+    send(old,{type:'replaced'})
+    old.ws.close(4001,'Seat resumed')
+    changed(r,peer)
+    if(r.race&&!peer.waiting){
+      try{
+        const packet=r.chariot?r.race.packet(false):{state:r.race.snapshot()}
+        send(peer,{...stateHeader(r,false),...packet})
+        peer.resync=true
+      }catch(e){abort(r,e)}
+    }
+  }
+  function setup(peer,m,r) {
+    if(peer!==r.host||r.race)return problem(peer,'Only the host can change the lobby settings.')
+    const o=r.options
+    const {laps,footStart=false}=m
+    if(typeof footStart!=='boolean'||footStart&&!r.foot&&!r.chariot)return problem(peer,'Invalid on-foot start.')
+    if(r.chariot){
+      if(!Chariot.validSettings(m))return problem(peer,'Invalid chariot race settings.')
+      Object.assign(o,{laps,footStart,difficulty:m.difficulty})
+    }else{
+      const {track,level,noAI=false,gridSize=r.configuredGridSize}=m
+      if(!LAPS.includes(laps)||!LEVELS.includes(level)||!TRACKS.includes(track)||
+         typeof noAI!=='boolean'||noAI&&!r.extras||(o.series==='stock'?gridSize!==33:!GRIDS.includes(gridSize)))
+        return problem(peer,'Invalid race settings.')
+      r.configuredGridSize=gridSize
+      Object.assign(o,{track,level,laps,footStart,noAI,gridSize})
+    }
+    lobby(r)
   }
   function finish(r,error) {
     rooms.delete(r.code)
+    for(const peer of r.queue?.keys()||[]){
+      unqueue(peer)
+      send(peer,{type:'error',message:error||'Room closed.'})
+      peer.ws.close(1000,'Room closed')
+    }
     for(const peer of r.peers)if(peer){
+      if(peer.session)sessions.delete(peer.session)
       peer.room=null
       if(error)send(peer,{type:'error',message:error})
       peer.ws.close(1000,error?'Room closed':'Finished')
@@ -200,8 +363,15 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
   }
   function detach(peer) {
     if(!clients.delete(peer))return
+    unqueue(peer)
     const r=peer.room
     if(!r)return
+    if(r.persistent){
+      const ms=now()
+      peer.awayUntil=ms+HOLD_MS
+      clearInput(peer,ms)
+      return changed(r)
+    }
     r.peers[peer.slot]=null
     peer.room=null
     if(r.chariot)return Chariot.detach(r,peer.slot,rooms,send,finish)
@@ -217,13 +387,18 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       lobby(r)
     }
   }
-  function broadcast(r,ended=false) {
+  function stateHeader(r,ended) {
     const header={type:'state',frame:r.frame,ack:r.peers.map(p=>p?.seq??-1),ended}
     if(r.chariot)header.actions=r.peers.map(p=>p?.actionAck??0)
+    if(r.persistent)header.round=r.round
+    return header
+  }
+  function broadcast(r,ended=false) {
+    const header=stateHeader(r,ended)
     const packet=r.chariot?r.race.packet():{state:r.race.snapshot()}
     const state=packet.state
     let delta,full
-    for(const peer of r.peers)if(peer){
+    for(const peer of r.peers)if(active(peer)){
       // Never build a backlog. Resume a slow link with a fresh full snapshot
       // so it cannot miss a lost wheel, a pit order or the finish flag.
       if(peer.ws.bufferedAmount>524288){peer.ws.terminate();continue}
@@ -238,16 +413,39 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       peer.resync=false
     }
     r.previous=state
-    if(ended)finish(r)
+    if(ended)r.persistent?resetLobby(r):finish(r)
   }
   function handle(peer,m,ms) {
     if(!m||typeof m!=='object'||Array.isArray(m))return problem(peer,'Expected a message object.')
     let r=peer.room
-    if(m.type==='create'||m.type==='join'){
+    if(m.type==='ping')return send(peer,{type:'pong'})
+    if(peer.pendingRoom){
+      if(m.type!=='leave')return problem(peer,'Waiting for this race to finish.')
+      unqueue(peer)
+      return peer.ws.close(1000,'Cancelled')
+    }
+    if(m.type==='create'||m.type==='join'||m.type==='resume'){
       if(r)return problem(peer,'Already in a room.')
+      if(m.session!==undefined&&(typeof m.session!=='string'||!/^[a-f0-9]{64}$/.test(m.session)))
+        return problem(peer,'Invalid seat. Reload the game.')
+      const code=typeof m.code==='string'?m.code.trim().toUpperCase():''
+      const prior=sessions.get(m.session)
+      if(prior)expire(prior.room,ms)
+      if(m.type==='resume'||prior)return resume(peer,m,sessions.get(m.session),code,ms)
+      if(m.type==='join'){
+        const target=rooms.get(code)
+        if(target)expire(target,ms)
+        if(!rooms.has(code))return problem(peer,'Room not found. Check your code or ask the host for a new invite.')
+        if(!!target.persistent!==!!m.session)return problem(peer,'Different game versions. Reload the games to play together.')
+        if(target.persistent&&target.race){
+          if(!!target.chariot!==peer.chariot)return problem(peer,'Open the invite link to join the correct game.')
+          if(m.wait===true)return queue(peer,target,m)
+          return problem(peer,'Race in progress. Return in your original tab or join with this code after the race.')
+        }
+      }
       if(peer.chariot){
         const room=Chariot.open(peer,m,ms,rooms,inviteCode,problem)
-        if(room)Chariot.lobby(room,send)
+        if(room)register(peer,m,room)
         return
       }
       // The previous client has six fixed car slots and different driver IDs.
@@ -279,7 +477,6 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         rooms.set(r.code,r)
         peer.slot=0
       }else{
-        const code=typeof m.code==='string'?m.code.trim().toUpperCase():''
         r=rooms.get(code)
         if(!r||r.chariot||r.race)return problem(peer,'Room not found or already racing.')
         if(r.peers.length>=r.maxPlayers)return problem(peer,'Room full. All '+r.maxPlayers+' seats are taken.')
@@ -310,9 +507,26 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       }
       peer.compact=m.compact===true
       peer.room=r
-      return lobby(r)
+      return register(peer,m,r)
     }
     if(!r)return problem(peer,'Create or join a room first.')
+    if(r.persistent){
+      if(m.type==='leave'){
+        release(peer)
+        changed(r)
+        return peer.ws.close(1000,'Left room')
+      }
+      if(m.type==='setup')return setup(peer,m,r)
+      if(m.type==='end'){
+        if(peer!==r.host)return problem(peer,'Only the host can end the race.')
+        if(r.race)resetLobby(r)
+        return
+      }
+      if(m.type==='return'){
+        if(r.race){peer.waiting=true;changed(r)}
+        return
+      }
+    }
     if(m.type==='ride'&&!r.chariot&&r.options.series==='chaos'){
       // A simultaneous start wins over a late selection. Never rewrite a
       // running race, or trust a slot supplied by the selecting player.
@@ -322,14 +536,23 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       return lobby(r)
     }
     if(m.type==='start'){
-      if(!peer.slot&&!r.race&&r.peers.length<2&&(r.chariot||r.maxPlayers===MAX_PLAYERS))
+      const host=r.persistent?peer===r.host:peer.slot===0
+      const connected=r.peers.filter(online).length
+      if(host&&!r.race&&connected<2&&(r.persistent||r.chariot||r.maxPlayers===MAX_PLAYERS))
         return send(peer,{type:'error',retry:true,message:'Wait for at least one more driver.'})
-      if(peer.slot!==0||r.peers.length<2||r.race)return problem(peer,'The host can start with at least two drivers.')
+      if(!host||connected<2||r.race)return problem(peer,'The host can start with at least two drivers.')
       // Account for every simulated car, including 33-car stock grids.
-      let seats=r.options.gridSize
+      let seats=r.options.noAI?connected:r.options.gridSize
       for(const other of rooms.values())if(other.race)seats+=other.options.gridSize
       if(seats>88)return send(peer,{type:'error',retry:true,message:'The race server is busy. Please try again shortly.'})
       try{
+        if(r.persistent){
+          if(connected<r.peers.length){
+            for(const p of r.peers)if(!online(p))release(p)
+            changed(r)
+          }
+          r.round++
+        }
         if(r.maxPlayers===MAX_PLAYERS)r.options.players=r.peers.length
         r.race=r.chariot?Chariot.race(r.options):factory(r.options)
         r.started=r.last=now()
@@ -338,7 +561,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         broadcast(r)
       }catch(e){abort(r,e)}
     }else if(m.type==='input'){
-      if(!r.race)return
+      if(!r.race||peer.waiting)return
       if(r.chariot)return Chariot.input(peer,m,ms,problem)
       const input=control(m,r)
       if(!input)return problem(peer,'Invalid driver input.')
@@ -352,7 +575,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     const peer={ws,chariot,created:now(),seq:-1,input:neutral(),lastInput:0,alive:true,strikes:0,
       budget:100,updated:now()}
     clients.add(peer)
-    ws.on('pong',()=>{peer.alive=true})
+    ws.on('pong',()=>{peer.alive=true;peer.missed=0})
     ws.on('error',()=>ws.terminate())
     ws.on('close',()=>detach(peer))
     ws.on('message',(raw,binary)=>{
@@ -368,19 +591,23 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
   }
   function abort(r,e){
     console.error('Simulation stopped:',e.message)
-    finish(r,'The race could not continue. Create a new room.')
+    if(!r.persistent)return finish(r,'The race could not continue. Create a new room.')
+    resetLobby(r)
+    for(const p of r.peers)if(online(p))
+      send(p,{type:'error',retry:true,message:'This race stopped unexpectedly. Your room is still open.'})
   }
   function tick(){
     const ms=now()
     for(const r of rooms.values()){
-      if(!r.race)continue
-      if(ms-r.started>7200000){finish(r,'Race timed out.');continue}
+      expire(r,ms)
+      if(!r.race||r.persistent&&!r.peers.some(active))continue
+      if(ms-r.started>7200000){r.persistent?resetLobby(r):finish(r,'Race timed out.');continue}
       // 90 Hz physics, 22.5 Hz snapshots. Bound catch-up on server stalls.
       r.carry+=Math.max(0,Math.min(.25,(ms-r.last)*.001))
       r.last=ms
       if(r.carry<DT)continue
       const inputs=r.chariot?r.peers:r.peers.map(p=>{
-        if(!p)return neutral(true)
+        if(!p||p.waiting)return neutral(true)
         if(ms-p.lastInput>450)return {...p.input,turn:0,throttle:0,walkX:0,walkY:0,boost:false,jamHold:false,steal:false,fire:false,police:false,action:null,actionSeq:0}
         return {...p.input}
       })
@@ -399,12 +626,17 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
   }
   function heartbeat(){
     const ms=now()
-    for(const r of rooms.values())if(!r.race&&ms-r.created>600000)finish(r,'Lobby expired.')
+    for(const r of rooms.values()){
+      if(r.persistent)expire(r,ms)
+      else if(!r.race&&ms-r.created>600000)finish(r,'Lobby expired.')
+    }
     for(const peer of clients){
       if(peer.ws.readyState!==WebSocket.OPEN)continue
       // A suspended tab may still answer ping frames while the game is frozen.
-      if(!peer.alive||(!peer.room&&ms-peer.created>20000)||
-          (peer.room?.race&&ms-peer.lastInput>60000)){peer.ws.terminate();continue}
+      const unresponsive=!peer.alive&&(!peer.room?.persistent||peer.missed)
+      if(unresponsive||(!peer.room&&!peer.pendingRoom&&ms-peer.created>20000)||
+          (peer.room?.race&&!peer.waiting&&ms-peer.lastInput>60000)){peer.ws.terminate();continue}
+      peer.missed=!peer.alive
       peer.alive=false
       peer.ws.ping()
     }
@@ -415,6 +647,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     clearInterval(sim); clearInterval(ping)
     for(const peer of clients){peer.room=null;peer.ws.terminate()}
     rooms.clear()
+    sessions.clear()
     pool.close()
     return new Promise(resolve=>http.close(resolve))
   }

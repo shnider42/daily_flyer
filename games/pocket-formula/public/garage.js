@@ -290,7 +290,11 @@ const Garage=(()=>{
   }
   function back(){
     if(openSheet==='styles')modal('garage')
-    else if(openSheet==='lobby')Online.leave()
+    else if(openSheet==='lobby'){
+      // A stray tap on the backdrop mustn't give up a multiplayer seat.
+      if(Online.inRoom)Online.cancelEdit()
+      else Online.leave()
+    }
     else if(openSheet==='pitPlan')closePit()
     else modal()
   }
