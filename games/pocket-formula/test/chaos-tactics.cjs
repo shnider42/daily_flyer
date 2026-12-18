@@ -6,7 +6,7 @@ const read=n=>readFileSync(require.resolve('../public/'+n),'utf8')
 const block=read('index.html').split('<!-- Shared race simulation -->')[1].split('<!-- End shared race simulation -->')[0]
 const source=Array.from(block.matchAll(/src="([^"?]+)\?v=/g),m=>read(m[1])).join('\n;\n')
 const sim=new Function('module','Math',source+`
-  return {Combat,Police,ChaosTactics,Foot,Recovery,onlineRace,simulate,
+  return {Combat,Police,ChaosTactics,Foot,Recovery,Fleet,Stunts,Roles,onlineRace,simulate,
     get cars(){return cars},get L(){return L},green(t){clock=t;count=-1},
     tick(local){clock+=1/90;Combat.step(cars,1/90,null,local);Police.step(cars,1/90,null,local)}}
 `)(undefined,Object.assign(Object.create(Math),{random:()=>.57}))
@@ -123,5 +123,31 @@ test('formula and stock AI have no access to the Chaos loadout or police',()=>{
     const {cars,room}=stage(series)
     for(let i=0;i<12;i++)sim.simulate(1/90,0,0,null,{police:true,weapon:'mine',fire:true})
     for(const c of [...cars,...room.snapshot().cars])assert.ok(!c.combat&&!c.law&&!c.tactics&&!c.outing)
+  }
+})
+test('side activities never take a moving driver off the grid, and pursuit stays in Chaos',()=>{
+  const {Stunts,Roles,Fleet,Foot}=sim
+  const decisions=['invade','chute','marshal','pitCrew','roleUse','towTruck','safetyCar',
+    'ambulance','fireEngine','cruiser','bicycle','fleetUse']
+  const spectator=['commentator','rolePrev','roleNext','offDuty']
+  assert.deepEqual([...Stunts.actions,...Fleet.actions,...Roles.actions].sort(),
+    [...decisions,...spectator].sort(),'Classify new actions and exercise the AI decision or spectator exception')
+  for(const series of ['formula','stock','chaos']){
+    const {room,b,cars}=stage(series)
+    const send=action=>room.step(1/90,[{turn:0,throttle:0,action,actionSeq:(b.actionSeq||0)+1}])
+    for(const action of [...decisions,...spectator]){
+      send(action)
+      assert.ok(!b.walk&&!b.kart&&!b.role&&b.v>0,series+' '+action)
+    }
+    Object.assign(b,{v:0,u:0,engineOff:true})
+    assert.equal(Foot.startOnFoot(b,cars),'exit')
+    assert.equal(Stunts.canInvade(b),series==='chaos')
+    assert.ok(Stunts.canChute(b))
+    send('cruiser')
+    assert.equal(b.kart?.fleet,series==='chaos'?'cruiser':undefined)
+    if(series!=='chaos'){
+      send('invade')
+      assert.ok(!b.walk.invasion)
+    }
   }
 })

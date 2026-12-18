@@ -1,0 +1,69 @@
+#raceChoices{display:flex;gap:8px;max-width:510px;margin:3px 0 9px}
+#raceChoices button{border:1px solid #536475;border-radius:6px;min-height:38px;background:#142634da;padding:7px 11px;text-align:left;flex:1;font-size:14px;color:#edf5f8}
+#raceChoices #raceDesk{border-left:3px solid var(--lime)}
+#raceChoices #chaosRecords{flex:0 1 auto;color:var(--lime)}
+#cupReport{font-size:14px;line-height:1.55;white-space:pre-wrap;color:#e8f1f8;margin:10px 0}
+#meetingSheet{max-width:600px}
+#meetingSheet .deskGroup{display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr));margin:8px 0 15px}
+#meetingSheet .three{grid-template-columns:repeat(3,minmax(0,1fr))}
+#meetingSheet .deskGroup button{background:#1a2c3a;border:1px solid #374b5a;display:flex;flex-direction:column;justify-content:flex-start;text-align:left;gap:5px;color:white;border-radius:7px;padding:11px;font:700 15px/1.2 Arial;text-transform:none}
+#meetingSheet .deskGroup button[aria-pressed=true]{border-color:var(--lime);color:var(--lime);background:#273832}
+#meetingSheet .deskGroup small{color:#c0cdd7;font:500 13px/1.35 Arial;text-transform:none;letter-spacing:0}
+#meetingSheet .deskGroup button:disabled{opacity:.52}
+#meetingSheet .legend{font-size:11px;color:#aabeca}
+#meetingSheet header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+#meetingSheet header button{min-height:44px;padding:0 15px}
+#eventLine,#pullChute{position:absolute;left:50%;transform:translateX(-50%);background:#091621ed;border-radius:6px;font-weight:700}
+#eventLine{top:var(--top);color:#f9dd79;font-size:13px;padding:8px 12px;opacity:var(--hud-alpha);max-width:34vw;text-align:center}
+#pullChute{right:calc(var(--right) + 10px);left:auto;top:auto;bottom:calc(var(--bottom) + 112px);transform:none;min-height:44px;padding:0 14px;color:var(--lime);border:1px solid;pointer-events:auto;z-index:4}
+@media(max-width:980px){#eventLine{top:calc(var(--top) + 60px);max-width:42vw;font-size:12px;padding:5px 7px}}
+@media(max-width:520px){
+  #raceChoices{margin:3px 0 6px}
+  #raceChoices button{font-size:13px}
+  #meetingSheet .deskGroup button{font-size:14px;padding:9px}
+  #meetingSheet .three button{font-size:12px;padding:8px 5px}
+  #meetingSheet .deskGroup small{font-size:12px}
+  #eventLine{max-width:47vw}
+}
+@media(max-width:365px){
+  #meetingSheet .three{grid-template-columns:1fr}
+  #meetingSheet .three button{font-size:14px}
+}
+/* A visiting machine can now have both the pit button and a rig report.
+   Keep them in separate rows, even when the event message is dismissed. */
+#hud:not(.retired) #pitBtn:not([hidden])~#status.rig{top:calc(var(--top) + 101px)}
+#hud:not(.retired) #pitBtn:not([hidden])~#netInfo:not([hidden])~#status.rig{top:calc(var(--top) + 138px)}
+#eventLine{text-transform:none;font-variant-numeric:tabular-nums}
+@media(orientation:landscape){
+  #eventLine{top:var(--top)}
+  #hud:has(#caution:not([hidden]),#spotter:not([hidden])) #eventLine{top:calc(var(--top) + 62px)}
+}
+@media(orientation:landscape) and (max-width:740px){
+  #eventLine{max-width:32vw;font-size:11px}
+}
+@media(orientation:landscape) and (max-height:530px){
+  #hud:not(.retired) #pitBtn:not([hidden])~#status.rig,
+  #hud:not(.retired) #pitBtn:not([hidden])~#netInfo{top:calc(var(--top) + 80px)}
+  #hud:not(.retired) #pitBtn:not([hidden])~#netInfo:not([hidden])~#status.rig{top:calc(var(--top) + 115px)}
+}
+@media(orientation:portrait) and (max-width:680px){
+  #hud:has(#eventLine:not([hidden])){--event-top:calc(var(--top) + 100px)}
+  #hud:has(#pitBtn[hidden]){--event-top:calc(var(--top) + 61px)}
+  #hud #eventLine{
+    left:var(--left);top:var(--event-top);transform:none;padding:6px 8px;
+    max-width:calc(100% - var(--left) - var(--right) - var(--map-w) - 6px);
+    text-align:left;font-size:clamp(10px,3.1vw,12px)
+  }
+  #hud:not(.retired) #eventLine:not([hidden])~#netInfo,
+  #hud:not(.retired) #eventLine:not([hidden])~#status:not([hidden]){top:calc(var(--event-top) + 31px)}
+  #hud:not(.retired) #eventLine:not([hidden])~#netInfo:not([hidden])~#status:not([hidden]){top:calc(var(--event-top) + 69px)}
+  #hud:not(.retired) #eventLine:not([hidden])~#status :is(#monitor,#carLabel){display:none}
+}
+#cupReport .standings{display:flex;gap:5px;margin-top:5px;flex-wrap:wrap}
+#cupReport .standings div{padding:5px 8px;background:#192b39;border-radius:4px;font-size:12px;flex:1 0 auto}
+#cupReport .standings .mine{color:var(--lime);background:#29382e}
+#cupReport .standings b{display:block;font-variant-numeric:tabular-nums}
+#meetingSheet .deskGroup button:hover{border-color:#9aaebd}
+#meetingSheet #desk-escape:last-child{grid-column:1/-1}
+#meetingSheet [id^="desk-"]:focus-visible{outline:2px solid #fff}
+#meetingSheet button>*{pointer-events:none}

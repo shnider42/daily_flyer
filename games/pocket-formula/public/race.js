@@ -7,12 +7,18 @@ const stockOval=()=>stockSeries&&ovalCourse()
 let mixedSeries=false
 const guestRig=c=>c.kind==='chariot'||c.kind==='pod'||c.kind==='bike'
 let cars,me,clock,count,startDuration,particles,contacts,retireTime,impactPulse
-let timed=null
+let timed=null,raceEvent='standard',raceRules='casual',raceActivities=true
 function reset(level,random=Math.random,options={}){
   mixedSeries=options.series==='chaos'
   const mode=mixedSeries?'race':options.mode
   timed=!options.online&&['hotlap','trial','sprint'].includes(mode)?
     {mode,started:false,start:0,lapStart:0,splits:[],dirty:'',lapDirty:'',last:null,result:null}:null
+  if(timed)random=()=>.5
+  if(typeof Meeting!=='undefined')options={...options,...Meeting.rules({...options,level})}
+  raceRules=timed?'competitive':mixedSeries?'chaos':options.rules==='competitive'?'competitive':'casual'
+  raceActivities=!timed&&(mixedSeries||raceRules==='casual'&&options.activities!==false)
+  raceEvent=timed?'standard':options.event||'standard'
+  if(raceRules==='competitive')level='medium'
   raceLaps=[1,3,5,10].includes(options.laps)?options.laps:1
   setTrack(options.track)
   const stock=Roster.series(circuit,options.series)==='stock'
@@ -55,7 +61,7 @@ function reset(level,random=Math.random,options={}){
       c.t=side*3.15
       if(c.stock)Object.assign(c,{wake:0,suction:0,tow:0,pushed:false})
     }
-    if(guestRig(c))ChaosDrive.init(c,mixedSeries||c.kind==='chariot'&&!timed)
+    if(guestRig(c))ChaosDrive.init(c,mixedSeries||c.kind==='chariot'&&raceRules!=='competitive')
     Damage.init(c,level,random)
     if(guestRig(c)&&typeof Rig!=='undefined')Rig.init(c)
     else if(c.kind==='chariot')c.d.remaining=Infinity
@@ -72,7 +78,7 @@ function reset(level,random=Math.random,options={}){
     me.v=flying?(me.kind==='chariot'?18:oval?70:50):0
     me.t=0
   }else if(!stock)count=startDuration=5+random()*2
-  if(!timed&&options.footStart===true){
+  if(raceActivities&&options.footStart===true){
     // Offset the front pair towards the centre. Each runner has room
     // to spawn a kart and drive straight past the other parked cars.
     if(stock)Speedway.parade(startDuration)
@@ -87,6 +93,8 @@ function reset(level,random=Math.random,options={}){
   }
   if(mixedSeries&&typeof Police!=='undefined')Police.reset(cars)
   if(mixedSeries&&typeof ChaosTactics!=='undefined')ChaosTactics.reset(cars,startDuration)
+  if(typeof RaceEvents!=='undefined')RaceEvents.reset(options,cars)
+  if(typeof Feats!=='undefined')Feats.reset(options,cars)
   Skid.reset()
 }
 function litPairs(){
@@ -102,7 +110,7 @@ function roadGap(a,b){
   return d-L*Math.round(d/L)
 }
 function canBox(c){
-  return !timed&&!guestRig(c)&&raceLaps>1&&!c.walk&&!c.pit&&!c.d.out&&!c.finished&&c.s<(raceLaps-1)*L+Pit.open
+  return !timed&&(!guestRig(c)||raceEvent==='endurance'||raceEvent==='junkyard')&&raceLaps>1&&!c.walk&&!c.pit&&!c.d.out&&!c.finished&&c.s<(raceLaps-1)*L+Pit.open
 }
 function wingPart(c,type,zone){
   return c.stock&&type==='wing'?(zone==='front'?'bumper':'lip'):type
@@ -168,6 +176,7 @@ function hit(c,zone,side,severity,speed,wall=0,frontal=0,axle=0){
     d.fire=d.blast=false
     d.electric=d.engine=d.leak=0
   }
+  if(c.fleet==='bicycle')Fleet.pedalDamage(c)
   if(down&&!d.out)d.out='Driver hit'
   const mask=d.broken&~before
   if(mask){
@@ -317,7 +326,7 @@ function wallContact(c,side,limit){
 // can change direction far more quickly than a car can change lanes.
 function crossing(c,w,scale,now){
   const gap=roadGap(w,c)*scale
-  if(w.kart||w.safe||w.ride!=null||gap< -4||gap>max(46,30+2*c.v)){
+  if(w.kart||w.safe||w.chute&&w.z>3.5||w.ride!=null||gap< -4||gap>max(46,30+2*c.v)){
     c.sight?.delete(w)
     return
   }
@@ -737,7 +746,7 @@ const Speedway=(()=>{
     const p=at(c.s),scale=1-c.t*p.k,now=clock+retireTime
     const style=c.style,indy=circuit==='indy'
     const late=clamp(1-(raceLaps*L-c.s)/(.82*L),0,1)
-    const yellow=neutral()||c.yellowGap<Infinity||c.doubleGap<Infinity
+    const yellow=neutral()||c.yellowGap<Infinity||c.doubleGap<Infinity||typeof Fleet!=='undefined'&&Fleet.yellow()
     const wear=1-Strategy.life(c)
     const risk=style.attack+.51*late-.28*wear*style.care*(1-late)
     const bend=clamp(-p.k*290,0,1)
@@ -1055,7 +1064,7 @@ function traffic(c,p,grip,hill){
   if(stockOval())return recoveryControls(c,{turn:c.stockTurn??0,throttle:c.stockPedal??0},c.stockBack)
   const style=c.style,now=clock+retireTime
   const controlled=c.stock&&Speedway.neutral()
-  const yellow=controlled||c.yellowGap<Infinity||c.doubleGap<Infinity
+  const yellow=controlled||c.yellowGap<Infinity||c.doubleGap<Infinity||typeof Fleet!=='undefined'&&Fleet.yellow()
   const finalRun=c.s>(raceLaps-.35)*L
   const wear=1-Strategy.life(c)
   const save=finalRun?0:style.care*clamp((wear-.22)*1.8,0,1)
@@ -1394,10 +1403,12 @@ function drive(c,dt,turn,throttle,ability=false){
     const margin=Speedway.limit-c.v
     throttle=min(throttle,clamp(Speedway.resistance(c)/12+.5*margin,-.43,1))
   }
+  if(raceActivities&&typeof Fleet!=='undefined')throttle=Fleet.limit(c,throttle)
   if(c.engineOff)throttle=min(0,throttle)
   c.pedal=throttle
-  const rubber=Strategy.step(c,guestRig(c)?0:dt,throttle)
+  const rubber=Strategy.step(c,guestRig(c)&&!c.event?0:dt,throttle)
   const health=Damage.step(c,dt,throttle)
+  if(c.event)health.power*=RaceEvents.power(c,dt,throttle)
   if(c.d.out){
     if(c.skating){c.slide={along:c.skating.along,spin:c.skating.rate};c.skating=null}
     return
@@ -1706,7 +1717,8 @@ function collide(){
       const squeeze=!pass&&!fresh&&!a.c.skating&&!b.c.skating&&closing>2.5&&abs(a.x*nx+a.y*ny)<.4&&abs(b.x*nx+b.y*ny)<.4
       // In a mixed pair the kart has about 29% of the effective mass.
       // Apportion impulse, structural load and displacement consistently.
-      const mixed=kart&&!a.c.isKart,lightFirst=kart&&service
+      const mixed=kart&&!a.c.isKart&&(!b.c.fleet||b.c.fleet==='bicycle')
+      const lightFirst=kart&&service&&(!a.c.fleet||a.c.fleet==='bicycle')
       if(fresh&&b.c.isPolice&&axis.speed>4)Police.contact(b.c,a.c,axis.speed,nx,ny,cars)
       if(!service&&fresh&&!tandem&&typeof Temper!=='undefined')Temper.contact(a.c,b.c,axis.speed)
       // A pilot can bounce off their own parked car without damaging
@@ -1720,8 +1732,16 @@ function collide(){
       const massA=a.c.chaos?.motor?.mass??1,massB=b.c.chaos?.motor?.mass??1
       const loadA=uneven?(teamA?1.58:.42):mixed?.45:lightFirst?1.55:2*massB/(massA+massB)
       const loadB=2-loadA
+      // Credit only a moving driver's first hit. A parked or previously
+      // wrecked chassis cannot earn a point for being struck from behind.
+      const credit=mixedSeries&&fresh&&!tandem&&typeof Feats!=='undefined'
+      const outA=a.c.d.out,outB=b.c.d.out
+      const ramA=credit&&!fixedA&&!outA&&contactSpeed(a,nx,ny)>5
+      const ramB=credit&&!fixedB&&!outB&&contactSpeed(b,nx,ny)<-5
       if(!a.c.pit&&!a.c.hull&&!(b.c.comet&&a.c.id===b.c.ownerId))bump(a,axis.nx,axis.ny,dx,dy,axis.speed*loadA,fresh&&!tandem,fixedA,axis.frontal,squeeze)
       if(!b.c.pit&&!b.c.hull)bump(b,-axis.nx,-axis.ny,-dx,-dy,axis.speed*loadB,fresh&&!tandem,fixedB,axis.frontal,squeeze)
+      if(ramA&&!b.c.isPolice)Feats.impact(a.c,b.c,outB)
+      if(ramB&&!a.c.isPolice)Feats.impact(b.c,a.c,outA)
       if(fresh&&(teamA||teamB))ChaosDrive.contact(a.c,b.c,nx,ny)
       contacts.add(key)
       if(fixedA&&fixedB)continue
@@ -1849,13 +1869,14 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
   if(timed&&timed.mode!=='hotlap')timed.started=true
   if(!me.d.out||inputs)clock+=dt
   if(stockSeries&&!timed)Speedway.prepare(dt)
+  if(typeof RaceEvents!=='undefined')RaceEvents.step(cars,dt)
   if(mixedSeries)for(const c of cars)if(c.stock)Speedway.air(c)
   impactPulse=max(0,impactPulse-dt*2)
   for(const c of cars){
     c.impact=max(0,c.impact-dt*2)
     const input=c.human&&inputs?.[c.slot]
     if(input){
-      if(input.disconnected){c.kart=null;c.midway=null;if(!c.walk?.hit)c.walk=null}
+      if(input.disconnected){c.role=null;c.kart=null;c.midway=null;if(!c.walk?.hit)c.walk=null}
       if(input.disconnected&&!c.finished&&!c.d.out){
         c.d.out='Disconnected';c.pit=c.order=null;c.finished=true
         continue
@@ -1868,7 +1889,7 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
     }else drive(c,dt,turn,throttle,c===me&&local?.boost)
   }
   if(!timed){
-    for(const c of cars)if(c.stowedKart||c.stowedComet)Kart.reserves(c,dt)
+    for(const c of cars)if(c.stowedKart||c.stowedComet||c.stowedFleet)Kart.reserves(c,dt)
     for(const c of cars)if(c.kart)Kart.step(c,dt,!c.human?c.outing?.drive||{}:inputs?inputs[c.slot]||{}:{turn,throttle,boost:!!local?.boost})
     collide()
     if(typeof Freeride!=='undefined')Freeride.collide(cars)
@@ -1878,6 +1899,25 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
   // A driver on foot never scores laps, even by crossing the timing line.
   for(const c of cars)if(c.human&&!timed){
     const command=inputs?inputs[c.slot]:local
+    const action=command?.action
+    if(!c.finished&&action&&Number.isSafeInteger(command.actionSeq)&&command.actionSeq>(c.actionSeq??-1)){
+      if(typeof Roles!=='undefined'&&Roles.actions.includes(action)){
+        c.actionSeq=command.actionSeq
+        if(raceActivities||!['pitCrew','marshal'].includes(action))Roles.act(c,action,cars)
+      }else if(raceActivities&&typeof Fleet!=='undefined'&&Fleet.actions.includes(action)){
+        c.actionSeq=command.actionSeq
+        if(action!=='cruiser'||mixedSeries){
+          if(!c.walk&&c.d.out&&action!=='fleetUse'&&Foot.canExit(c))Foot.startOnFoot(c,cars)
+          Fleet.act(c,action,cars)
+          if(c.walk?.kart&&c.kart?.fleet)c.role=null
+        }
+      }
+    }
+    if(!raceActivities){
+      // A physical ejection still has to settle, even with actions disabled.
+      if(c.walk?.hit)Foot.step(c,dt,{},cars)
+      continue
+    }
     if(!c.finished&&(c.walk||command?.action)){
       const wasHit=c.walk?.hit
       const event=Foot.step(c,dt,command||{},cars)
@@ -1899,12 +1939,16 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
   if(mixedSeries&&typeof Police!=='undefined')Police.step(cars,dt,inputs,local)
   if(!timed&&typeof Rescue!=='undefined')Rescue.step(cars,dt,inputs)
   if(!timed&&typeof Recovery!=='undefined')Recovery.step(cars,dt)
-  if(!timed&&typeof Temper!=='undefined')Temper.step(cars,dt)
+  if(raceActivities&&typeof Fleet!=='undefined')Fleet.step(cars,dt)
+  if(raceActivities&&typeof Stunts!=='undefined')Stunts.step(cars,dt)
+  if(!timed&&typeof Roles!=='undefined')Roles.step(cars,dt)
+  if(raceActivities&&typeof Temper!=='undefined')Temper.step(cars,dt)
   if(!timed&&typeof Jam!=='undefined')Jam.step(cars,dt,inputs,local)
   if(!timed&&typeof Midway!=='undefined')Midway.step(cars,dt)
   particlesStep(dt)
   if(timed)scoreTimed(previous,dt)
   else for(const c of cars)score(c)
+  if(mixedSeries&&typeof Feats!=='undefined')Feats.step(cars,dt)
   Flags.step(vehicles(),clock+retireTime,L)
   if(inputs)return
   if(me.d.out){retireTime+=dt;return}
@@ -1921,7 +1965,7 @@ function onlineRace(options){
     if(!c.d.out)return false
     // With no AI left running, give a wrecked driver time to climb out.
     // Keep the session alive while anyone is playing or helping on foot.
-    if(c.human&&c.walk&&!c.rescue?.absent)return false
+    if(raceActivities&&c.human&&c.walk&&!c.rescue?.absent)return false
     if(options.noAI&&!c.rescue?.absent)return c.retired>=30
     return c.retired>=3.2
   }
@@ -1944,12 +1988,13 @@ function onlineRace(options){
             recovery:typeof Recovery!=='undefined'?Recovery.snapshot(c):null,
             rockets:typeof Rockets!=='undefined'?Rockets.snapshot(c):null
           }:{}),
+          ...(typeof Roles!=='undefined'&&c.human?{role:Roles.snapshot(c)}:{}),
           actionSeq:c.actionSeq??0,helmetThrown:!!c.helmetThrown,
           kart:c.kart?Kart.snapshot(c.kart,quant,damage):null,
           midway:c.midway?Midway.snapshot(c):null,
           crew:c.crew?{points:c.crew.points,runs:c.crew.runs,assists:c.crew.assists,
             hits:c.crew.hits,flags:c.crew.flags,best:c.crew.best,photos:c.crew.photos,sprint:c.crew.sprint,...(c.crew.kartBest?{kartBest:c.crew.kartBest}:{})}:null,
-          walk:w?{s:quant(w.s),t:quant(w.t),yaw:quant(w.yaw),z:quant(w.z),speed:quant(w.speed),
+          walk:w?{...(typeof Stunts!=='undefined'?Stunts.snapshot(w,quant):{}),s:quant(w.s),t:quant(w.t),yaw:quant(w.yaw),z:quant(w.z),speed:quant(w.speed),
             stride:quant(w.stride),jump:quant(w.jump||0),safe:!!w.safe,hit:!!w.hit,
             ...(c.outing?{outing:true}:{}),
             ...(w.theft?{theft:{...w.theft,age:quant(w.theft.age),resist:quant(w.theft.resist)}}:{}),
@@ -1974,6 +2019,8 @@ function onlineRace(options){
           helmet:h?{safe:h.safe,ready:Helmet.ready(h),s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
         }:{}
         return {id,...driver,
+          ...(c.event?{event:RaceEvents.snapshot(c)}:{}),
+          ...(mixedSeries&&typeof Feats!=='undefined'?Feats.snapshot(c):{}),
           ...((mixedSeries||c.rig)&&typeof Rig!=='undefined'?{rig:Rig.snapshot(c)}:{}),
           ...(mixedSeries&&c.law?{law:Police.snapshot(c)}:{}),
           ...(mixedSeries&&c.combat?{combat:Combat.snapshot(c)}:{}),
@@ -1984,7 +2031,7 @@ function onlineRace(options){
           rescue:typeof Rescue!=='undefined'?Rescue.snapshot(c):null,...(c.stock?{stock:true,tow:c.tow,pushed:c.pushed}:{}),sliding:!!c.skating,breaks:c.breaks,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
           reverse:!!c.reverse,pedal:quant(c.pedal||0),compound,gravel,completed,lastLap,bestLap,stops,finished,retired:quant(retired),
           finishTime,order,place:position(c),impact:quant(c.impact),wear:c.wear.map(quant),
-          pit:pit?{phase:pit.phase,box:pit.box,repair:pit.repair,remaining:quant(pit.remaining||0)}:null,
+          pit:pit?{...(pit.served?{served:true}:{}),...(pit.assisted?{assisted:true}:{}),phase:pit.phase,box:pit.box,repair:pit.repair,remaining:quant(pit.remaining||0)}:null,
           d:damage(d)}
       })
       return {clock:quant(clock),count:quant(count),startDuration,cars:grid,

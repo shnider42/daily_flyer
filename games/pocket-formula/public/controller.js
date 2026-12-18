@@ -418,6 +418,12 @@ const Controller=(()=>{
       callAt=null
       return
     }
+    if(me.role?.kind==='pitCrew'||me.role?.kind==='commentator'){
+      if(pressed.includes(14))$('rolePrev').click()
+      if(pressed.includes(15))$('roleNext').click()
+      if(pressed.includes(0))$('roleUse').click()
+      if(pressed.some(b=>[0,14,15].includes(b)))return
+    }
     radio(pressed,held,now)
     if(input.gas||input.brake||input.turn||input.walkX||input.walkY||input.look.x||input.look.y||pressed.length)active=true
     if(pressed.length)driving(pressed,now)

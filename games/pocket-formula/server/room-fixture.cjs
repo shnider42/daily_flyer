@@ -72,6 +72,7 @@ function gameClient(peer,options){
     window:{addEventListener(name,fn){if(name==='hashchange')onInvite=fn}},
     navigator:{clipboard:{writeText:async text=>{copied=text}}},
     CircusRace:require('../public/chariot/race.js'),
+    ...(options.event?{RaceDesk:{options:()=>({event:options.event,rules:options.rules,activities:options.activities}),syncRoom(){}}}:{}),
     Timing:{footStart:!!options.footStart},Garage:{modal(){},options:()=>options,label:t=>t,
       driverFor:series=>options[series+'Driver']??null,
       compoundFor:series=>options[series+'Tire'],

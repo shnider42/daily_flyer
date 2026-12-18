@@ -379,6 +379,12 @@ const Foot=(()=>{
       input=Rescue.motion(c,input,action,cars)
       action=input.action
     }
+    // Consume the same one-shot input as every other foot action. The
+    // launch may create a walker or detach the pilot from a Comet.
+    if(typeof Stunts!=='undefined'&&Stunts.actions.includes(action)){
+      Stunts.act(c,action,cars)
+      action=undefined
+    }
     if(action==='exit'&&canExit(c))return exit(c,cars)
     const w=c.walk
     if(!w){
@@ -398,6 +404,10 @@ const Foot=(()=>{
       return response
     }
     if(w.shield)w.shield=max(0,w.shield-dt)
+    if(w.chute){
+      TrackCrew.tick(c,dt,cars)
+      return Stunts.fly(c,dt,input,cars)
+    }
     if(w.kart){
       TrackCrew.tick(c,dt,cars)
       return Kart.action(c,action,cars,input)
@@ -479,8 +489,11 @@ const TrackCrew=(()=>{
     }
     return spot
   }
+  function scorecard(c){
+    return c.crew??={runs:0,assists:0,hits:0,points:0,flags:0,best:0,photos:0,sprint:0}
+  }
   function start(c,cars){
-    c.crew??={runs:0,assists:0,hits:0,points:0,flags:0,best:0,photos:0,sprint:0}
+    scorecard(c)
     c.album??=new Set()
     Object.assign(c.walk,{post:station(c,cars),kit:false,work:0,dash:0,flag:0,
       ride:null,hail:false,hailTime:0,camera:false,album:c.album,flash:0,shutter:0,
@@ -839,6 +852,6 @@ const TrackCrew=(()=>{
     award(c,far?5:3,far?'Long shot!':'Bullseye!')
     h.v*=-.27;h.u*=-.27;h.rise=1.65;h.spin=-15
   }
-  return {start,tick,act,cancel,leave,tell,award,points,distance,nearestPost,target,near,service,aim,strike,
+  return {start,scorecard,tick,act,cancel,leave,tell,award,points,distance,nearestPost,target,near,service,aim,strike,
     vacant,hail,canCollect,accept,travel,drop,photoTargets,glide,toyStep}
 })()

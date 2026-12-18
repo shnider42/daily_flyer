@@ -86,6 +86,7 @@ function cameraLabel(){
   $('cycleCam').setAttribute('aria-label',name+' view. Cycle camera (C)')
 }
 function cycleCamera(){
+  if(typeof RolesUI!=='undefined'&&state==='run'&&RolesUI.camera(me))return
   if(Garage.sheet)return
   const side=tracksideMode()
   if(side){
@@ -187,7 +188,14 @@ function awaitingComet(){
   const k=me.walk?.kart&&me.kart
   return !!(k?.comet&&(k.reboot||k.burst||k.pilot))
 }
+function requestDuty(action){
+  if(state!=='run'||Garage.sheet||count>0||Online.ended||me.finished||timed)return
+  if(Online.active)Online.action(action)
+  else footAction={action,actionSeq:(me.actionSeq||0)+1}
+}
 function requestAction(action,aim=null){
+  if(action==='use'&&me.walk?.kart&&me.kart?.fleet)return requestDuty('fleetUse')
+  if(typeof raceActivities!=='undefined'&&!raceActivities)return
   if(state!=='run'||Garage.sheet||count>0||Online.ended||me.walk?.gust||me.walk?.hit&&action!=='medic')return
   if(me.walk?.kart){
     const k=me.kart
@@ -531,12 +539,15 @@ function play(restart=false){
   if(state!=='paused'||restart){
     const options=Garage.options()
     if(typeof Timing!=='undefined'){options.mode=Timing.mode;options.footStart=Timing.footStart}
+    if(typeof RaceDesk!=='undefined')RaceDesk.prepare(options)
     reset(level,Math.random,options)
     if(typeof Timing!=='undefined')Timing.begin()
   }
   beginRace()
 }
 function showMenu(next,keepRoom=false){
+  if(typeof FeatsUI!=='undefined'&&(state==='run'||state==='paused'))FeatsUI.observe(me,circuit)
+  if(typeof RaceDesk!=='undefined')RaceDesk.stop(next)
   if(next==='grid'&&Online.inRoom&&!keepRoom)return Online.returnToRoom()
   if(typeof Cockpit!=='undefined'&&Cockpit.isOpen)Cockpit.close()
   const grid=next==='grid',paused=next==='paused'
@@ -629,7 +640,7 @@ onkeydown=e=>{
   if(e.code==='Space'&&state==='run'&&!me.walk&&me.kind&&guestRig(me)){
     e.preventDefault();keys.Space=1;return
   }
-  if(e.code==='KeyB'&&state==='run'&&!me.walk){if(!me.kind||!guestRig(me))Garage.selectPit();return}
+  if(e.code==='KeyB'&&state==='run'&&!me.walk){Garage.selectPit();return}
   if(e.code==='KeyE'&&state==='run'){toggleEngine();return}
   if(['KeyP','Escape'].includes(e.code)){if(state==='run')pause();else if(state==='paused')play();return}
   if((e.code==='Space'||e.code==='Enter')&&state!=='run'&&!['BUTTON','INPUT','SELECT'].includes(e.target.tagName)){e.preventDefault();play();return}
@@ -642,7 +653,7 @@ onkeyup=e=>{
 onblur=()=>{clearInput();pause()}
 document.onvisibilitychange=()=>{if(document.hidden){clearInput();pause()}}
 function controls(action){
-  if(typeof Cockpit!=='undefined'&&Cockpit.isOpen)return {turn:0,throttle:0,walkX:0,walkY:0,boost:false}
+  if(typeof RaceDesk!=='undefined'&&RaceDesk.busy||typeof Cockpit!=='undefined'&&Cockpit.isOpen)return {turn:0,throttle:0,walkX:0,walkY:0,boost:false}
   if(awaitingComet())return {turn:0,throttle:0,walkX:0,walkY:0,boost:false}
   const x=!!(keys.ArrowRight||keys.KeyD)-!!(keys.ArrowLeft||keys.KeyA)
   const y=!!(keys.ArrowUp||keys.KeyW)-!!(keys.ArrowDown||keys.KeyS)
@@ -682,7 +693,7 @@ function frame(now){
   if(typeof Controller!=='undefined')Controller.poll(now)
   const dt=max(0,(now-last)/1000);last=now
   if(Garage.sheet==='soundMix')Mixer.step(dt)
-  const editing=typeof Cockpit!=='undefined'&&Cockpit.isOpen
+  const editing=typeof RaceDesk!=='undefined'&&RaceDesk.busy||typeof Cockpit!=='undefined'&&Cockpit.isOpen
   const racing=state==='run'&&(!editing||Online.active)&&(!Garage.sheet||Online.active||Garage.sheet==='soundMix'&&me.d.out)
   if(racing){
     sampleFrame(dt)
@@ -697,7 +708,9 @@ function frame(now){
         // A flick changes direction for the flip itself, not every
         // physics tick in this frame.
         const input=footAction?.action==='flip'?controls('flip'):command
+        if(typeof Ghosts!=='undefined'&&timed)Ghosts.input(input)
         const finish=simulate(1/90,input.turn,input.throttle,null,footAction?{...input,...footAction}:input)
+        if(typeof Ghosts!=='undefined'&&timed)Ghosts.step()
         footAction=null
         carry-=1/90
         if(typeof Timing!=='undefined'&&timed?.result)Timing.score()
@@ -717,6 +730,7 @@ function frame(now){
       if(typeof Controller!=='undefined')Controller.feedback(me,impactPulse,dt)
       impactPulse=0
       drawHud(throttle)
+      if(typeof FeatsUI!=='undefined'&&mixedSeries)FeatsUI.observe(me,circuit)
     }
   }
   if(racing||dirty){drawWorld(clock+retireTime);dirty=false}
@@ -726,7 +740,10 @@ function frame(now){
 installRaceViewport();Garage.init()
 if(typeof Timing!=='undefined')Timing.init()
 if(typeof Mixer!=='undefined')Mixer.init()
-showMenu('grid');Online.init()
+if(typeof RolesUI!=='undefined')RolesUI.mount(requestDuty)
+showMenu('grid')
+if(typeof RaceDesk!=='undefined')RaceDesk.init()
+Online.init()
 if(typeof ActionWheel!=='undefined')ActionWheel.init()
 if(typeof Controller!=='undefined')Controller.init()
 requestAnimationFrame(frame)

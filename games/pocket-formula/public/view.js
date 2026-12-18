@@ -159,6 +159,7 @@ function walkingCamera(w,mode){
     y+=lift*(H*.69-y)
   }
   // Frame the service car and patient together while the medic approaches.
+  if(w.chute){k=min(k,W/23,H/32);shift*=.25;y=H*.65}
   const truck=w.hit&&me.recovery?.truck
   if(truck&&truck.stage!=='leave'){
     const blend=truck.stage==='drive'?min(1,truck.time*1.7):1
@@ -177,14 +178,15 @@ function walkingCamera(w,mode){
 }
 function camera(){
   const look=lookAround()
-  const sideMode=typeof tracksideMode==='function'&&tracksideMode()
-  if(me.walk&&!me.walk.kart&&state!=='grid'){
+  const focus=typeof RolesUI!=='undefined'&&state==='run'&&RolesUI.focus(me,cars)
+  const sideMode=focus?.mode||typeof tracksideMode==='function'&&tracksideMode()
+  if(!focus&&me.walk&&!me.walk.kart&&state!=='grid'){
     followedCar=null
     return walkingCamera(me.walk,sideMode)
   }
   const portrait=H>W,grid=state==='grid'
   const jp=grid&&circuit==='suzuka',it=grid&&circuit==='imola'
-  const car=me.walk?.kart&&me.kart&&!grid?me.kart:me
+  const car=focus?.car||(me.walk?.kart&&me.kart&&!grid?me.kart:me)
   const s=grid?(jp?-155:it?-89:car.s+20):car.s
   const comet=car.comet&&!grid
   const speed=clamp(car.v/(comet?58:car.isKart?38:90),0,1)
@@ -230,7 +232,7 @@ function camera(){
     const closeUp=mode==='chase'
     scale=min(W/((closeUp?13:18)+speed*5+room*.3),H/((closeUp?14:18)+speed*6+room))
     if(!tilted)scale*=.82
-    y=H*(portrait?.60:.66)
+    y=H*(portrait?.60:focus?.54:.66)
     if(portrait){
       const space=tracksideSpace()
       const clearance=space.top+scale*(2+1.12*sr*(car.z||0))
@@ -366,12 +368,14 @@ function drawWorld(t,cam){
   Terrain.move(cam,g,state!=='grid'&&(quality==='Low'||(quality==='Auto'&&autoBudget<1050000)))
   g.setTransform(D,0,0,D,0,0)
   Skid.draw(g,cam)
+  if(typeof EventArt!=='undefined')EventArt.gate(g,cam)
   const art=typeof CircuitArt!=='undefined'
   const mounted=cam.onboard>.52&&typeof Onboard!=='undefined'
   if(art)CircuitArt.draw(cam,t)
   if(me.kind&&typeof ChaosArt!=='undefined')ChaosArt.loose?.(g,cars,me,t,cam)
   if(chaosActive()&&typeof CombatArt!=='undefined')CombatArt.road(g,cars,me,t,cam)
   if(me.walk)DriverArt.trackside(g,cars,me,t,cam)
+  if(typeof Ghosts!=='undefined'&&timed)Ghosts.draw(g,t,cam)
   const visible=[],flying=[],field=typeof Kart==='undefined'?cars:Kart.field(cars,true)
   for(const c of field)if(c.breaks&&!(art&&CircuitArt.otherDeck(cam,c.s)))Wreckage.draw(g,cam,c,t,flying)
   for(const c of field){
@@ -407,6 +411,7 @@ function drawWorld(t,cam){
   }
   if(typeof DriverArt!=='undefined')DriverArt.actions?.(g,cars,me,t,cam)
   if(typeof RecoveryArt!=='undefined')RecoveryArt.actions(g,cars,me,t,cam)
+  if(typeof StuntArt!=='undefined')StuntArt.draw(g,cars,me,t,cam)
   if(typeof RocketArt!=='undefined')RocketArt.draw(g,cars,me,t,cam)
   if(chaosActive()&&typeof CombatArt!=='undefined')CombatArt.draw(g,cars,me,t,cam)
   if(chaosActive()&&typeof PoliceArt!=='undefined')PoliceArt.actions(g,cars,me,t,cam)
@@ -445,6 +450,7 @@ function drawWorld(t,cam){
   if(mounted)Onboard.draw(g,cam,me,t)
   if(art)CircuitArt.foreground(cam,t)
   if(typeof DriverArt!=='undefined')DriverArt.photo(g,cars,me,t,cam)
+  if(typeof EventArt!=='undefined')EventArt.draw(g,W,H)
 }
 const mini=$('map').getContext('2d')
 let outline,outlineTrack
@@ -485,7 +491,7 @@ function parkMap(k){
 }
 function drawMap(){
   mini.resetTransform();mini.clearRect(0,0,260,300)
-  const self=me.walk?.kart&&me.kart||me.walk||me
+  const self=typeof RolesUI!=='undefined'&&RolesUI.focus(me,cars)?.car||me.walk?.kart&&me.kart||me.walk||me
   if(self.park)return parkMap(self)
   // Rasterize the static circuit once. Only moving markers and live flags
   // have to be redrawn as the pack moves.
@@ -502,6 +508,7 @@ function drawMap(){
   }
   mini.drawImage(outline,0,0)
   const scale=mapFrame(mini)
+  if(typeof Ghosts!=='undefined'&&timed)Ghosts.map(mini,scale)
   for(const c of cars)if(c.hazard){
     mini.beginPath()
     for(let j=Flags.range(c.hazard);j>=0;j-=6){
@@ -526,6 +533,15 @@ function drawMap(){
       mini.fillStyle=c.walk.safe?'#83dcff':'#ffda35'
       mini.fillRect(w.x-r,w.y-r,2*r,2*r)
       mini.strokeStyle='#09131c';mini.strokeRect(w.x-r,w.y-r,2*r,2*r)
+    }
+  }
+  if(self.fleet){
+    const call=Fleet.dispatch(me,cars)
+    if(call){
+      const p=point(call.where.s,call.where.t)
+      mini.beginPath();mini.arc(p.x,p.y,158*scale,0,7)
+      mini.lineWidth=79*scale;mini.strokeStyle='#07111c';mini.stroke()
+      mini.lineWidth=44*scale;mini.strokeStyle='#63f9fc';mini.stroke()
     }
   }
   // The active driver stays above the pack. Their parked machine keeps
@@ -726,7 +742,7 @@ function flightHud(k,key,speed){
       const dist=TrackCrew.distance(k,b.kart)
       if(dist<nearest){friend=b;nearest=dist}
     }
-    if(friend)textAt('carDistance',targetLabel(friend.kart,(friend.kart.comet?'Comet ':'Kart ')+friend.number))
+    if(friend)textAt('carDistance',targetLabel(friend.kart,(friend.kart.fleet?Fleet.name(friend.kart)+' ':friend.kart.comet?'Comet ':'Kart ')+friend.number))
   }
   const side=k.t<0?-1:1
   const outside=!park&&air&&abs(k.t)>barrier(k.s,side)
@@ -860,7 +876,7 @@ function crewHud(w,key,locked,steal){
   const binding=(dir,k)=>key('car')?'D-pad '+dir:touch?'':k
   if(typeof Kart!=='undefined'){
     const k=me.kart,exit=w.kart,wait=Kart.waitForKart(me)
-    const nearby=k&&!k.comet&&!k.d.out&&TrackCrew.distance(w,k)<2.8
+    const nearby=k&&!k.comet&&!k.fleet&&!k.d.out&&TrackCrew.distance(w,k)<2.8
     const still=k&&!k.blaze&&!k.burst&&Kart.stopped(k)
     const label=exit?k.stopping?'Cancel exit':still?'Hop out':'Brake & exit':nearby?'Get back in':k?'Call kart':'Go-kart'
     const tip=w.safe?'Jump back':w.kit?'Hands full':wait?Math.ceil(wait)+'s':k&&!still?'Moving':nearby?'Kart':k?'Bring here':'Spawn'
@@ -880,12 +896,15 @@ function crewHud(w,key,locked,steal){
       textAt('where',name+' · '+speed)
       // A phone in portrait can fit only one lane in the chase view.
       // Rotate the arrow with the kart, not the road.
-      const other=closest(b=>b.kart?.occupied&&!b.kart.park&&b.kart)
-      if(other){
-        const x=other.kart.t-k.t,y=roadGap(other.kart,k)
+      const call=k.fleet&&Fleet.dispatch(me,cars)
+      const other=!call&&closest(b=>b.kart?.occupied&&!b.kart.park&&b.kart)
+      if(call||other){
+        const dest=call?call.where:other.kart
+        const x=dest.t-k.t,y=roadGap(dest,k)
         const bearing=atan2(y,x)+k.yaw
         const arrow='→↗↑↖←↙↓↘'[(Math.round(bearing*4/PI)+8)%8]
-        textAt('carDistance',arrow+(other.kart.comet?' Comet ':' Kart ')+other.number+' · '+Math.ceil(hypot(x,y))+' m')
+        const label=call?call.label:(other.kart.fleet?Fleet.name(other.kart):other.kart.comet?'Comet':'Kart')+' '+other.number
+        textAt('carDistance',arrow+' '+label+' · '+Math.ceil(hypot(x,y))+' m')
       }
       textAt('kartTip',[binding('↓','K'),k.d.out&&!still?'Wait for stop':k.stopping?'Braking':still?'On foot':'Auto stop'].filter(Boolean).join(' · '))
       textAt('crewTask',k.d.out?k.d.out:k.result?'200 m · '+seconds(k.result):'Kart dash · '+Math.ceil(left)+' m left')
@@ -960,7 +979,7 @@ function crewHud(w,key,locked,steal){
   if(steal){
     const attempt=w.theft,parked=steal.isKart?!cars[steal.ownerId]?.walk?.kart:!!steal.walk
     const off=steal.engineOff,team=steal.kind==='chariot',pod=steal.kind==='pod'
-    const machine=steal.isKart?(steal.comet?'Comet':'Kart'):steal.kind==='bike'?'Bike':team?'Chariot':pod?'Pod':steal.stock?'Stock':'Formula'
+    const machine=steal.isKart?(steal.fleet?Fleet.name(steal):steal.comet?'Comet':'Kart'):steal.kind==='bike'?'Bike':team?'Chariot':pod?'Pod':steal.stock?'Stock':'Formula'
     const stage=attempt?.phase
     const wire=team?'Take reins':pod?'Sync pod':'Hotwire'
     const step=stage==='wire'?wire:stage==='pull'?'Pull driver':stage?'Take ride':!parked?'Hijack':off?wire:'Steal'
@@ -1144,7 +1163,7 @@ function machineHud(){
   $('chaosBoost').hidden=!active||!touch
   if(!active)return false
   const team=me.kind==='chariot',bike=me.kind==='bike',move=team?'Surge':bike?'Wheelie':'Boost'
-  const contact=team&&!(typeof timed!=='undefined'&&timed)?'Bash':bike&&chaosActive()?'Kick':''
+  const contact=team&&!(typeof timed!=='undefined'&&timed)&&!(typeof raceRules!=='undefined'&&raceRules==='competitive')?'Bash':bike&&chaosActive()?'Kick':''
   const moves=contact?move+' / '+contact:move
   const name=me.bash&&contact?contact:me.winded?'Rest':touch||me.boosting?move:moves
   const key=typeof Controller!=='undefined'&&Controller.key?.('jump')||(touch?'':'Space')
@@ -1205,6 +1224,8 @@ function drawHud(throttle=0){
   trackside()
   policeHud()
   loadoutHud()
+  if(typeof RolesUI!=='undefined')RolesUI.draw(me,cars)
+  if(typeof RaceDesk!=='undefined')RaceDesk.hud()
   $('hud').classList.toggle('mounted',typeof cameraMode==='string'&&cameraMode==='onboard'&&!me.d.out&&!me.walk)
   if(!$('map').hidden)drawMap()
   $('profile').hidden=count>-.45||!!me.d.out||!!me.walk

@@ -56,10 +56,24 @@ const ActionWheel=(()=>{
       left=item('engine',me.kind==='chariot'?(me.engineOff?'Release':'Halt team'):me.engineOff?'Start engine':'Engine off','E')
       if(!$('pitBtn').hidden&&!$('pitBtn').disabled)bottomRight=item('pitBtn','Pit plan','B')
     }else if(w.hit)left=item('callMedic','Call medic','R')
+    if(typeof RaceDesk!=='undefined'&&!timed&&(raceActivities||me.d.out)){
+      const desk={title:'Trackside',key:'/',run:()=>RaceDesk.trackside()}
+      if(free||kart)bottomRight=desk
+      else if(!police)bottomLeft=desk
+      else right=desk
+      if(kart&&me.kart?.fleet)right=item('useKit',read('useText'),'E')
+      if(me.role&&me.role.kind!=='marshal'){
+        left=item('rolePrev','Previous','[')
+        right=item('roleNext','Next',']')
+        bottomRight=item('roleUse','Radio','Y')
+        bottomLeft=desk
+      }
+    }
     return [view,inc,right,bottomRight,controls,bottomLeft,left,dec]
   }
   // On a phone use recognizable controls in place of keyboard letters.
   const marks={
+    '/':'M3 21h18M6 21V5l6-3 6 3v16M9 21v-8h6v8M10 7h4',
     cycleCam:'M3 6h12v12H3z M15 10l6-3v10l-6-3',
     sound:'M3 9h4l5-4v14l-5-4H3z M16 9q3 3 0 6 M19 6q6 6 0 12',
     engine:'M12 2v10 M7 5a9 9 0 1 0 10 0',

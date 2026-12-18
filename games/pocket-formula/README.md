@@ -2,6 +2,32 @@
 
 Formula, Stock, Bikes, Pods, circuit Chariots and Total Chaos all support solo play and private races for 2–4 drivers. The separate Circus Aurelia arena supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock defaults to 33 cars. Hosts can switch off AI for a private field of two to four cars in each circuit series. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [four-player pod measurements](test/worlds-performance.md), [four-player Chaos AI check](test/chaos-ai-performance.md), [performance measurements](PERFORMANCE.md), [four-player recovery tests](test/trackside-performance.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
 
+## Race formats
+
+Open **Casual · Grand Prix** above the circuit name to pick rules and an event. All six circuit series share the same track list. The Circus Aurelia arena keeps its own rules. Race format and private room settings are player choices. AI drivers follow the selected conditions.
+
+- **Competitive** fixes damage at Medium and disables trackside interference. Retired players can still spectate. Pick Hot Lap, Sprint or Time Trial for a verified leaderboard attempt.
+- **Casual** allows adjustable damage and a Trackside switch. Selecting **On foot** starts an ordinary race with activities enabled.
+- **Total Chaos** mixes the classes, opens all activities and has [separate per-circuit records](test/feats.md) for escapes, flight distance, wrecks, rescues, active pursuit time and vehicle thefts. These are player-reported scores. The sharing setting also applies here. AI never posts a result.
+
+Choose [Endurance](https://dfe-pocket-formula.onrender.com/?series=pod&event=endurance) for changing weather, night racing and refueling over 3, 5 or 10 laps. [Junkyard Grand Prix](https://dfe-pocket-formula.onrender.com/?series=stock&event=junkyard) starts the grid with random damage. [The Great Escape](https://dfe-pocket-formula.onrender.com/?series=chaos&event=escape) is one lap with an escalating police pursuit. See the [event and strategy guide](test/events.md).
+
+### Championship
+
+Choose **Championship** to start a competitive three-round cup. The opening circuit is yours. The remaining rounds use the first two different circuits from Mugello, Suzuka and Spa. The first ten classified places earn 25, 18, 15, 12, 10, 8, 6, 4, 2 and 1 point. A DNF scores zero. A solo round classifies the remaining field by running order when you finish or accept retirement. The result screen shows the leaders and your score. To resume on the same browser, choose Championship with the same opening track, class, driver, pod, grid size and lap count.
+
+In a multiplayer cup the server scores human finishers by overall place when the heat ends. The room keeps its code, advances to the next track and shows each seat's total in the lobby. Reconnecting to a reserved seat preserves points. Replacement drivers start at zero. Ending a heat early cancels that round. Applying new race settings or starting another cup after the final clears the previous standings.
+
+### Trackside
+
+Use **Actions → Trackside**, the **/** shortcut or the Trackside button after retirement. In a solo game the picker pauses the action. An online race continues while the picker is open. To get a ride, stop and step out first or wait for the wreck to settle.
+
+- [Drive a service vehicle or single-rider bicycle](test/fleet.md). The safety car, tow truck, fire engine, ambulance and bicycle are available in Casual and Total Chaos. The police cruiser joins the fleet in Total Chaos. Tap the action beside **Hop out** or press **E**.
+- [Take a job after retirement](test/roles.md). Marshal, help a pit crew or follow the race as a commentator. Use **[** and **]** to change drivers, **C** to switch cameras and **Y** to send a report or prepare a stop. AI can volunteer to marshal or assist a stop. Choosing cameras and broadcasting commentary are human spectator controls.
+- [Launch a parachute or invade the track](test/stunts.md). Deploy from an airborne Comet or launch on foot. Steer toward a clear landing and flare close to the ground. In Total Chaos try to reach the orange target before security catches you. AI uses the same landing and crossing rules.
+
+Run `node test/meeting-browser.js` with Playwright installed for mobile and desktop navigation checks. See the [release performance checks](test/meeting-performance.md).
+
 ## Controls and view
 
 Open **Controls** in the setup or pause menu, press **I**, or choose it in **Actions** on the track. Chariots offers Controls from the arena HUD and Options. Your browser remembers these settings across all six games. A solo race pauses while you adjust the panel. Online, the race keeps moving and your controls go neutral.
@@ -158,7 +184,9 @@ All five timed series use medium damage. Cars receive fresh medium tires each la
 
 Open **Leaderboard** to browse any of the 210 boards, set your public driver name, or disable sharing for future runs. Each browser gets a random driver ID and alias. All drivers shows the fastest ten drivers plus your own rank. My runs stores the ten fastest clean attempts locally. Clearing browser storage gives you a new ID and removes local history. Previously posted times remain on the board. Public boards refresh every minute while open. If the server is asleep, the best pending time retries when you revisit its board with sharing enabled.
 
-The existing race server hosts GET and POST /records. It checks timing, splits, class, circuit, name and request volume. Times are client-measured and intended for casual competition. No full replay verification is performed. Existing installations with two or four classes use `server/records-worlds.sql` once. It widens the allowed tracks, classes and maximum Mountain Course chariot trial time while retaining current records. For a new installation, apply server/records.sql once to a Supabase database with the SHA-256 digest of a new random server secret substituted. Configure PF_SUPABASE_URL, PF_SUPABASE_KEY (publishable key) and PF_RECORDS_SECRET on the race server only. The private schema stores hashed driver IDs and best times separately from other apps. Absent configuration returns 503 and local times remain available.
+Choose **My best**, **Leader** or a linked rival to race a ghost. See [ghost racing and verification](test/ghosts.md). The verified board replays submitted control inputs at 90 Hz and compares the clean time and splits. A replay verifies a drive under the game's rules. It cannot prove who supplied the inputs. Verified racing lines are public. The Classic tab keeps older client-reported times separate.
+
+The race service hosts GET and POST on `/records`, `/records?verified=1` and `/feats`. Existing installations with two or four classes use `server/records-worlds.sql` once. It widens the allowed tracks, classes and maximum Mountain Course chariot trial time while retaining current records. For a new installation, apply server/records.sql once to a Supabase database with the SHA-256 digest of a new random server secret substituted. Add `server/records-ghost.sql` and `server/records-feats.sql` once for verified times and Chaos records. Configure PF_SUPABASE_URL, PF_SUPABASE_KEY (publishable key) and PF_RECORDS_SECRET on the race server only. The private schema stores hashed driver IDs and best times separately from other apps. Absent configuration returns 503 and local times remain available.
 
 ## Circuits
 
@@ -363,7 +391,9 @@ An off-center hit at speed can kick the rear out. The car keeps traveling on its
 
 Choose **Crash replays** beside Damage for eight Indianapolis examples using the race physics. Try the [Formula barrel roll](public/crash-test.html#rollover), [Stock roof slide](public/crash-test.html#roof-slide) or [kart fireball](public/crash-test.html#kart-fireball). [Head-on](public/crash-test.html#head-on) puts two cars on the same line at 160 mph each. [Fishtail](public/crash-test.html#fishtail) demonstrates a rear-quarter hit at 152 mph with a live rotation readout. Tap a preset to replay, drag the timeline for individual frames, or switch between quarter speed and full speed. The scenarios use repeatable impact angles and random draws so you can compare outcomes. They do not change race settings or join multiplayer rooms.
 
-Local yellow flags show the distance to an incident. The minimap highlights the approach and the hazard. Slow for a yellow and be prepared to stop for a double yellow. A short green signal clears the warning. AI drivers slow in the affected area and look for space around a blocked lane. Local flags are advisory. Formula has no automatic caution speed limit, overtaking penalties or safety car.
+Local yellow flags show the distance to an incident. The minimap highlights the approach and the hazard. Slow for a yellow and be prepared to stop for a double yellow. A short green signal clears the warning. AI drivers slow in the affected area and look for space around a blocked lane. Local flags are advisory. In Casual with trackside activities enabled and in Total Chaos, a driver in a safety car can also call a full-course yellow for up to 12 seconds. The field slows to the safety car’s pace. A shared cooldown prevents back-to-back calls.
+
+Open **Actions → Trackside** or press `/` on foot or after a wreck stops. Drive a safety car, tow truck, ambulance, fire engine or single-rider bicycle. Total Chaos also includes a police cruiser. Use the vehicle action or press `E`, then tap **Hop out** or press `K` to get out. See the [fleet guide](test/fleet.md) for dispatch ranges, crew points and AI decisions.
 
 ## Racing the field
 

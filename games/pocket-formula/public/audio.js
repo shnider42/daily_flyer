@@ -874,7 +874,15 @@ const RaceAudio=(()=>{
     const {pitch,level}=voice
     pitch.cancelScheduledValues(t)
     level.cancelScheduledValues(t)
-    if(kart){
+    if(kart==='bicycle'){
+      for(const delay of [0,.085]){
+        pitch.setTargetAtTime(1540,t+delay,.002)
+        level.setTargetAtTime(.085*gain,t+delay,.002)
+        level.setTargetAtTime(0,t+delay+.012,.076)
+      }
+      return
+    }
+    if(kart===true){
       // A tiny clown car. Two short chirps followed by a long droop.
       for(const [after,hz,tail,length] of [[0,500,669,.073],[.121,618,785,.081],[.235,571,164,.248]]){
         pitch.setTargetAtTime(hz,t+after,.003)
@@ -1633,7 +1641,7 @@ const RaceAudio=(()=>{
     }
   }
   function kartMotor(s,side,k,index,p,d,listener,ca,sa,set){
-    if(!k?.occupied||k.d.out||k.d.cut||k.engineOff||d>=240){
+    if(!k?.occupied||k.fleet==='bicycle'||k.d.out||k.d.cut||k.engineOff||d>=240){
       if(side.motor?.live){
         set(side.motor.level,0,.026)
         side.motor.live=false
@@ -1647,7 +1655,7 @@ const RaceAudio=(()=>{
     // The clutch flares before it grabs, then a single fixed ratio to
     // the rear axle. A hot engine breaks up as it reaches the rev limit.
     const rpm=max(2480+load*3620,11780*u)*(1+.021*sin(37*time)+damage*.046*sin(77*time))
-    let hz=rpm/(k.comet?89:60),gain=1
+    let hz=rpm/(k.fleet?116:k.comet?89:60),gain=1
     if(index){
       const dx=p.x-listener.x,dy=p.y-listener.y,dz=p.height-listener.height
       const ray=q=>max(-92,min(92,(dx*q.vx+dy*q.vy+dz*(q.vz||0))/max(1,d)))
@@ -1867,6 +1875,8 @@ const RaceAudio=(()=>{
       const d=k?Math.hypot(pos.x-listener.x,pos.y-listener.y,
         pos.height-listener.height+(park?0:(k.z||0)-(ear.z||0))):0
       kartMotor(s,side,k,i,pos,d,listener,ca,sa,set)
+      if(k?.beacon&&(k.fleet==='cruiser'||k.fleet==='ambulance'))patrol(s,side,[k],ear)
+      if(k?.beacon&&k.fleet==='fireEngine')spray=max(spray,clip(1-d/38)*clip(k.beacon*6))
       if(k?.comet||side.serial!=null)stunts(s,side,k,k===seat,pos,d,listener,ca,sa,set)
       if(k){
         if(k.comet&&k.boosting)jet=max(jet,clip(1-d/95)/(1+d/18))
@@ -1879,7 +1889,7 @@ const RaceAudio=(()=>{
       if(horn||side.horn?.last){
         const range=!i||!horn?0:k?.horn?d:distanceTo(ear,b.walk)
         const gain=clip(1-range/48)/(1+range*.045)
-        honk(side.horn??=s.hornVoice(),horn,s.ctx.currentTime,s.stock,gain,k?.horn)
+        honk(side.horn??=s.hornVoice(),horn,s.ctx.currentTime,s.stock,gain,k?.fleet||!!k?.horn)
       }
       if(b?.walk?.gust||side.gustPhase)fenceGust(s,side,b?.walk,ear,listener,ca,sa,set)
       if(b?.rockets||side.rocketPhase)rocket(s,side,b?.rockets,ear,listener,ca,sa,set)

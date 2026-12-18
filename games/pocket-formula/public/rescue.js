@@ -171,6 +171,7 @@ const Rescue=(()=>{
     if(!room||Foot.wall(body.s,side)-side*body.t>3.4)return
     release(c,cars)
     p.safe=true
+    if(typeof Feats!=='undefined')Feats.rescue(c,b)
     if(b.human){
       // Use the same rail vault and protected ledge as a regular runner.
       b.takeoff=side*body.t-Foot.wall(body.s,side)

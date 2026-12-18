@@ -36,6 +36,7 @@ const Combat=(()=>{
     const side=from.t>b.t?1:-1
     if(power>=1){
       hit(b,'side',side,1,45,0,.8)
+      if(typeof Feats!=='undefined')Feats.impact(owner,b)
       if(!b.walk){b.u-=side*7;b.v*=.52}
       return
     }
@@ -46,6 +47,7 @@ const Combat=(()=>{
     if(b.pelt>=.55){
       b.pelt-=.55
       hit(b,roadGap(b,from)>0?'rear':'front',side,.66,20,0,.45)
+      if(typeof Feats!=='undefined')Feats.impact(owner,b)
     }else b.d.body=min(.97,b.d.body+power*.21)
   }
   // Test the first intersection in the firing lane, including the rounded
@@ -142,7 +144,10 @@ const Combat=(()=>{
         h.pop=0
         const wheel=b.t<h.t?1:0
         if(b.kind==='pod'||b.comet){b.energy=0;b.boost=0;b.v*=.46}
-        else if(b.kind==='chariot'){hit(b,'side',wheel?1:-1,.62,12);b.v*=.73}
+        else if(b.kind==='chariot'){
+          hit(b,'side',wheel?1:-1,.62,12);b.v*=.73
+          if(typeof Feats!=='undefined')Feats.impact(c,b)
+        }
         else{
           b.d.tires[wheel]=max(.93,b.d.tires[wheel])
           b.d.tires[wheel+2]=max(.65,b.d.tires[wheel+2])

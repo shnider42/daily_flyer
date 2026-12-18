@@ -30,7 +30,7 @@ const Police=(()=>{
     const a=vehicle(c),law=c.law
     const block=role==='block',heli=role==='heli',tank=role==='tank'
     const side=(a.t<0?-1:1)*(role==='interceptor'?-1:1)
-    const advance=block?max(34,(a.v||0)*2.3):neutral?-28:heli?-14:tank?46:-25
+    const advance=block?max(34,(a.v||0)*2.3):neutral?-28:heli?-14:tank&&!law.escape?46:-25
     let s=a.s+advance,t
     // Never materialise a barricade on a player, crew or pile-up. Alternate
     // lanes before moving further away from the point of interception.
@@ -100,7 +100,10 @@ const Police=(()=>{
     }
     v.hp=max(0,v.hp-power*(v.role==='tank'?.38:v.role==='interceptor'?.8:1))
     v.impact=max(v.impact,power)
-    if(!v.hp)disable(v)
+    if(!v.hp){
+      disable(v)
+      if(typeof Feats!=='undefined')Feats.impact(c,v)
+    }
   }
   function contact(v,b,speed,nx,ny,cars){
     if(v.wreck>=0)return
@@ -119,6 +122,7 @@ const Police=(()=>{
   function fire(v,c,cars){
     const a=vehicle(c),src=v.officer||v,stars=c.law.stars
     const tank=v.role==='tank',heli=v.role==='heli',d=distance(src,a)
+    if(c.law.escape&&!c.walk&&(c.v<6||c.law.volley>0))return
     if(v.wait>0||stars<3||!visible(c,v)||d>(tank?46:heli?62:36)||a.shield||a.jump||a.hit||a.ride!=null)return
     // Give riders a chance to dodge. Long-range misses alternate sides.
     const serial=++v.round
@@ -129,7 +133,13 @@ const Police=(()=>{
     v.wait=tank?3.6:heli?1.65:2.85-stars*.23
     if(miss)return
     if(c.walk&&!c.walk.kart)Foot.knock(c,cars,src)
-    else if(!a.d.out)Combat.damage(a,tank?1:heli?.1:.14,v,src)
+    else if(!a.d.out){
+      // A compulsory pursuit lasts up to an entire mountain circuit.
+      // Give drivers room to dodge sustained fire, even on a slower ride.
+      if(c.law.escape&&!c.walk)c.law.volley=L/(12*max(17,c.v))
+      const power=c.law.escape?(tank?.19:heli?.055:.07):tank?1:heli?.1:.14
+      Combat.damage(a,power,v,src)
+    }
   }
   function tick(v,c,cars,dt){
     v.age+=dt
@@ -176,16 +186,29 @@ const Police=(()=>{
     for(const key of contacts)if(Math.floor(key/1048576)===v.id||key%1048576===v.id)contacts.delete(key)
   }
   function step(cars,dt,inputs,local){
+    // Pursue the front of the AI pack with the existing shared allocation
+    // of three units. Never spawn a full chase around every car on a grid.
+    let front
+    if(cars[0]?.law?.escape)for(const c of cars){
+      if(c.human||c.finished||c.d.out||c.walk||c.rescue?.absent)continue
+      if(!front||c.s>front.s)front=c
+    }
     for(const c of cars){
       const l=c.law
       if(!l)continue
+      if(l.escape>l.stars&&!c.finished&&!c.d.out&&!c.walk?.hit&&!c.rescue?.absent){
+        l.stars=l.escape;l.spawn=0
+        radio(l,levels[l.stars])
+      }
       const pressed=!!(c.human?(inputs?inputs[c.slot]:local):c.walk?c.outing?.drive:c.tactics?.input)?.police
       if(l.wait)l.wait=max(0,l.wait-dt)
+      if(l.blockWait)l.blockWait=max(0,l.blockWait-dt)
+      if(l.volley)l.volley=max(0,l.volley-dt)
       if(pressed&&!l.held)call(c,cars)
       l.held=pressed
       if(!l.units.length&&!l.stars&&!l.ttl)continue
       for(const key of ['ttl','spawn','lock'])l[key]=max(0,l[key]-dt)
-      if(c.finished||c.rescue?.absent){
+      if(c.finished||c.rescue?.absent||l.escape&&c.d.out&&!c.walk){
         for(const v of l.units)retire(v)
         l.units.length=l.stars=l.ttl=0;continue
       }
@@ -196,6 +219,7 @@ const Police=(()=>{
         // Breaking sight is fastest. Surviving without further offences
         // also lets a trapped driver eventually lose the pursuit.
         if(l.down>=2.5){l.stars=0;l.down=0;l.fade=0;l.seen=false;radio(l,'Pursuit ended')}
+        else if(l.escape>=l.stars)l.fade=0
         else{
           if(!l.seen||l.quiet>18)l.fade=max(0,l.fade-dt)
           else l.fade=10
@@ -205,10 +229,13 @@ const Police=(()=>{
             radio(l,l.stars?'Lost a star':'All clear')
           }
         }
-        if(l.stars&&!l.spawn&&!c.walk?.hit){
+        if(l.stars&&!l.spawn&&!c.walk?.hit&&(!l.escape||c.human||c===front)){
           for(const role in roles){
             if(roles[role]>l.stars||l.units.some(v=>v.role===role))continue
-            l.spawn=summon(c,role,cars)?.6:.35
+            if(l.escape&&role==='block'&&(l.blockWait||c.v<9||c.walk||L-c.s<max(50,c.v*2.5)))continue
+            const sent=summon(c,role,cars)
+            if(sent&&l.escape&&role==='block')l.blockWait=13
+            l.spawn=sent?.6:.35
             break
           }
         }

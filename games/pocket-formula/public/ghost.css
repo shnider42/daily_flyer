@@ -1,0 +1,19 @@
+/* Compact, thumb-sized controls live with the timed mode, outside the HUD. */
+#ghostControls{display:flex;align-items:center;gap:4px;margin-top:7px}
+#ghostControls span{margin-right:4px;font:italic 800 15px Arial;color:#9eeaff}
+#ghostControls button{flex:1;min-height:42px;border-radius:3px;background:#202e39;color:#dae6ed;font:700 14px Arial;border-bottom:3px solid transparent;padding:3px 0 0}
+#ghostControls button[aria-pressed=true]{background:#233e4c;border-color:#47ddff;color:#acffff}
+#ghostHint{margin:5px 0;color:#bad6e0;font:600 13px/1.3 Arial}
+#ghostHint:empty{display:none}
+#times.verified tr td{padding-block:0}
+#times .ghostDriver{padding:0 3px 0 0;min-height:44px;background:none;font:inherit;text-align:left;color:#8ce7ff;word-break:break-word}
+#times .ghostDriver:after{content:" ›";font-weight:900}
+#times .ghostDriver[aria-expanded=true]{color:white}
+#times .ghostActions{display:flex;gap:6px;padding:5px 0 8px}
+#times .ghostActions>*{flex:1;min-width:0}
+#times .ghostActions button:first-child:not(:only-child){background:#8ce7ff;color:#071119}
+#hud.solo #paceTarget{max-width:min(78vw,300px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:360px),(max-height:440px){
+ #ghostControls button{font-size:12px;min-height:38px}
+ #ghostHint{font-size:12px}
+}

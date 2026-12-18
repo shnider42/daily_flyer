@@ -167,6 +167,7 @@ const Recovery=(()=>{
   // so even a Basic room can lose its rescue crew.
   function hurt(v,power,owner){
     if(!v?.isMedic||power<=0||v.d.blast)return
+    const before=v.d.out
     const source=owner?.walk||owner||v
     const side=source.t>v.t?1:-1,zone=roadGap(source,v)<0?'rear':'front'
     hit(v,zone,side,min(1,power*1.7),power*61)
@@ -177,6 +178,7 @@ const Recovery=(()=>{
       v.d.engine=v.d.body=1
       v.retired=0
     }
+    if(typeof Feats!=='undefined')Feats.impact(owner,v,before)
   }
   // Keep the crew member out of grid scoring. Their collision response,
   // joint simulation and ground contact still use the runner's code.
@@ -296,7 +298,10 @@ const Recovery=(()=>{
   }
   function revive(c,cars){
     const r=c.recovery,w=c.walk,helper=cars[r.by]
-    if(helper)TrackCrew.award(helper,6,'Revived #'+c.number)
+    if(helper){
+      TrackCrew.award(helper,6,'Revived #'+c.number)
+      if(typeof Feats!=='undefined')Feats.rescue(helper,c)
+    }
     release(c,cars)
     r.queued=false
     if(r.truck)withdraw(r.truck)
@@ -313,6 +318,15 @@ const Recovery=(()=>{
     }
     const who=helper?'#'+helper.number:'Medic'
     TrackCrew.tell(c.walk,who+' got you up · 3 s '+(mixedSeries?'shield or until you fire':'protection'),3)
+  }
+  // An occupied ambulance can complete the same recovery at close
+  // range. Leave active hands-on care to the original helper.
+  function ambulance(c,b,cars){
+    if(!c.walk?.kart||c.kart?.fleet!=='ambulance'||!Kart.stopped(c.kart)||!down(b)||
+      b.walk.motion||b.recovery?.by!=null||distance(c.kart,b.walk)>6)return false
+    state(b).by=c.id
+    revive(b,cars)
+    return true
   }
   function step(cars,dt){
     field=cars
@@ -354,5 +368,5 @@ const Recovery=(()=>{
         ...(m.hit?{hit:true,roll:q(m.roll),fall:q(m.fall),tip:q(m.tip),twist:q(m.twist),bones:m.bones}:{}),
         ...(m.injury?{injury:q(m.injury)}:{})}:null}:null}
   }
-  return {route,nearest,reach,assist,interrupt,dispatch,step,snapshot,vehicles,hurt,hurtMedic}
+  return {route,nearest,reach,assist,ambulance,interrupt,dispatch,step,snapshot,vehicles,hurt,hurtMedic}
 })()

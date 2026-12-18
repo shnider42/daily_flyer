@@ -51,22 +51,38 @@ const LapRecords=(()=>{
         if(view.seq!==seq)return
         if(!Array.isArray(data.rows))throw Error('Bad response')
         if(entry){
+          view.warning=''
           if(readPending(b)?.ms===entry.ms)set('pending.'+key(b),'null')
         }
         view.rows=data.rows;view.personal=data.personal;view.loaded=true
-      }catch{if(view.seq===seq)view.error=true}
+      }catch(error){
+        if(view.seq===seq){
+          if(entry&&error?.rejected){
+            if(readPending(b)?.ms===entry.ms)set('pending.'+key(b),'null')
+            view.warning='Local only · replay did not verify'
+          }else view.error=true
+        }
+      }
       finally{
         if(view.seq===seq){view.loading=false;changed(b)}
       }
     }
-    function finish(b,result){
+    function finish(b,result,makeProof){
       if(!result.valid)return false
       const runs=history(b),best=!runs.length||result.ms<runs[0].ms
       // A private result stays private even if sharing is enabled later.
-      const pending=readPending(b)
-      const submit=shared()&&(!pending||result.ms<pending.ms)&&!runs.some(r=>r.shared&&r.ms<=result.ms)
+      const pending=readPending(b),view=status(b)
+      // An old or unverified local PB must never block a verified attempt.
+      // Keep input logs only with pending submissions, never in run history.
+      const beaten=makeProof?view.personal?.ms<=result.ms:runs.some(r=>r.shared&&r.ms<=result.ms)
+      let submit=shared()&&!beaten&&(!pending||result.ms<pending.ms||makeProof&&!pending.proof)
+      let proof
+      if(submit&&makeProof){
+        proof=makeProof()
+        if(!proof){submit=false;view.warning='Local only · restart to record a new replay'}
+      }
       const row={ms:result.ms,splits:result.splits,at:Date.now(),alias:alias(),shared:shared()}
-      if(submit)set('pending.'+key(b),JSON.stringify(row))
+      if(submit)set('pending.'+key(b),JSON.stringify({...row,proof}))
       runs.push(row)
       runs.sort((a,b)=>a.ms-b.ms)
       set(key(b),JSON.stringify(runs.slice(0,10)))

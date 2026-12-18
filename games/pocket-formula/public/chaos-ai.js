@@ -188,8 +188,14 @@ const ChaosAI=(()=>{
   }
   function pilot(c,a,cars,dt){
     const k=c.kart
+    if(k.blaze&&typeof Stunts!=='undefined'&&Stunts.canChute(c))return action('chute')
     if(k.stopping||k.burst||k.pilot)return {}
     if(k.d.out||k.blaze||a.age>23)return action(k.blaze?'eject':'kart')
+    if(k.fleet){
+      const use=Fleet.pilot(c,a,cars)
+      if(use)return action(use)
+      if(k.fleet==='towTruck'||a.worked&&!k.beacon&&k.fleet!=='bicycle')a.park??=rail(k)
+    }
     if(k.result||k.s-k.start>200||a.age>17)a.park??=rail(k)
     const park=a.park,edge=park||rail(k)
     const look=clamp(k.v*.7,6,20),curve=at(k.s+look).k
@@ -209,7 +215,7 @@ const ChaosAI=(()=>{
         speed=min(speed,max(0,(gap-4)*.85))
       }
     }
-    if(park&&abs(k.t-line)<1.1&&k.v<9)return action('kart')
+    if(park&&abs(k.t-line)<1.1&&k.v<9&&k.link==null)return action('kart')
     if(k.comet&&!park&&!a.served&&k.v>14&&!jump){
       a.served=true
       return action('fun')
@@ -289,6 +295,22 @@ const ChaosAI=(()=>{
     }
     return play(c,a,cars,dt)
   }
+  function glide(c,cars){
+    const w=c.walk,goal=w.chute.goal
+    const input={}
+    if(goal){
+      const p={s:goal.s,t:goal.t}
+      // With traffic approaching, abandon the pad for the shoulder.
+      if(w.z<4&&!clear(p,Combat.field(cars),.8)){
+        const side=sign(p.t)||1
+        p.t=side*(Foot.wall(p.s,side)-1)
+      }
+      input.walkX=clamp((p.t-w.t)*.45,-1,1)
+      input.walkY=clamp(roadGap(p,w)*.45,-1,1)
+    }
+    if(w.z<.92&&Stunts.canChute(c))input.action='chute'
+    return input
+  }
   function decide(c,a,cars,dt){
     const w=c.walk
     if(w.hit){
@@ -299,7 +321,9 @@ const ChaosAI=(()=>{
       }
       return {}
     }
+    if(w.chute)return glide(c,cars)
     if(w.jump||c.stagger||w.returning)return {}
+    if(w.invasion)return go(c,a,cars,dt,w.invasion,1)
     if(w.kart){delete a.toy;return pilot(c,a,cars,dt)}
     if(w.ride!=null){
       a.boarded??=a.age
@@ -338,6 +362,23 @@ const ChaosAI=(()=>{
       if(c.style.care>=.5&&!cars.some(b=>b.walk?.flag&&distance(w,b.walk)<100))
         return action('flag')
     }
+    if(!a.dispatch&&typeof Fleet!=='undefined'){
+      a.dispatch=true
+      if(clear(w,Combat.field(cars),.85)){
+        a.fleet=Fleet.volunteer(c,a,cars)
+        if(a.fleet){a.scoot=false;return action(a.fleet)}
+      }
+    }
+    // Only a few retired volunteers try a stunt. Give a live crossing
+    // or landing priority, leave the start alone, and never retry.
+    if(!a.stunt&&!c.role&&a.roll>.65&&!a.toy&&typeof Stunts!=='undefined'){
+      a.stunt=true
+      if(clock+retireTime>7&&!cars.some(b=>b.walk?.invasion||b.walk?.chute)&&
+        clear(w,Combat.field(cars),.7)){
+        if(a.roll>.725&&Stunts.canChute(c))return action('chute')
+        if(Stunts.canInvade(c))return action('invade')
+      }
+    }
     if(a.toy){
       const input=improvise(c,a,cars,dt)
       if(input)return input
@@ -374,6 +415,8 @@ const ChaosAI=(()=>{
         a.age+=dt
         a.drive=decide(c,a,cars,dt)
         if(a.drive.action)a.drive.actionSeq=(c.actionSeq||0)+1
+        if(a.drive.action&&typeof Fleet!=='undefined'&&Fleet.actions.includes(a.drive.action))
+          Fleet.act(c,a.drive.action,cars)
         if(Foot.step(c,dt,a.drive,cars)==='hit'&&!c.d.out){
           c.d.out='Driver hit';c.finishTime=clock
         }

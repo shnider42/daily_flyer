@@ -156,7 +156,11 @@ const Pursuit=(()=>{
     }
     p.wait=0;v.parked=false
     const dir=ds<0?-1:1
-    const ram=!foot&&stars>=3&&!heavy
+    // In Escape the pursuit cannot time out. A car pinned to the wall
+    // needs a clear route to rejoin before another ram is attempted.
+    // Stagger short attacks so two escorts cannot sustain a squeeze.
+    const attack=!c.law?.escape||along>13&&(v.age+v.id*3.7)%10<1.5
+    const ram=!foot&&stars>=3&&!heavy&&attack
     const spacing=foot?5.1:heavy?11:ram?-1:8
     const distance=abs(ds)-spacing
     const close=clamp(distance*(ram?1.4:.94),-9,stars?18+3*stars:15)

@@ -77,10 +77,11 @@ const Strategy = (() => {
     }
     const [fl,fr,rl,rr] = c.wear
     const front = loss(max(fl,fr)), rear = loss(max(rl,rr))
+    const weather = c.event?.fuel != null ? RaceEvents.grip(c) : 1
     return {
-      grip: tire.grip - .62*front - .38*rear,
-      braking: 1 + .85*(tire.grip-1) - .82*front - .18*rear,
-      traction: 1 + .74*(tire.grip-1) - rear
+      grip: weather * (tire.grip - .62*front - .38*rear),
+      braking: weather * (1 + .85*(tire.grip-1) - .82*front - .18*rear),
+      traction: weather * (1 + .74*(tire.grip-1) - rear)
     }
   }
 
@@ -102,6 +103,7 @@ const Strategy = (() => {
     if (terminal(c)) return 0
     // Four-tire stop with one stock crew working around the car.
     let seconds = c.stock ? 9.5 : 2.5
+    if (c.event) seconds += RaceEvents.stopTime(c)
     if (repair) {
       const d = c.d
       if (d.front > 0) seconds += 2 + 3*d.front
@@ -114,6 +116,7 @@ const Strategy = (() => {
 
   function service(c, compound, repair) {
     if (!fit(c, compound)) return false
+    if (c.event) RaceEvents.service(c)
     // The crew can change nose, wings and panels. The mechanical state,
     // electrical cut cycle and distance to the next fault stay untouched.
     if (repair) {
@@ -141,7 +144,12 @@ const Strategy = (() => {
     // otherwise imminent stop one lap earlier. Stay out on fresh tires.
     const yellow = c.stock && remaining >= 2 && typeof caution!=='undefined' && caution?.phase==='yellow'
     const extra = yellow ? compounds[c.compound].rate * lap / tireDistance() : 0
-    if (!urgent && life(c) >= next + extra + reserve) return null
+    const refuel = c.event && RaceEvents.needsStop(c)
+    // Careful drivers repair smaller bends early. Others nurse the
+    // first set until a tire stop unless more than a lap remains.
+    const salvage = c.event?.patch === -1 && repair &&
+      (wing > .33-.10*(c.style?.care??.5) || c.completed && remaining >= 2)
+    if (!urgent && !refuel && !salvage && life(c) >= next + extra + reserve) return null
     // Use a short soft run for the flag. On a longer race some drivers
     // prefer the pace of a medium stint, others run longer on hards.
     const distanceLeft = (laps * lap - c.s)/tireDistance()

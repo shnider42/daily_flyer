@@ -139,7 +139,7 @@ const DriverArt=(()=>{
   function trackside(g,cars,me,time,cam){
     if(!me.walk||me.walk.hit||me.walk.camera||me.walk.ride!=null)return
     if(me.walk.kart){
-      if(me.kart&&!me.kart.d.out)stripe(g,me.kart,cam)
+      if(me.kart&&!me.kart.fleet&&!me.kart.d.out)stripe(g,me.kart,cam)
       return
     }
     if(me.walk.scoot){

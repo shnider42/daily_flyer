@@ -1782,6 +1782,7 @@ const CarArt = (() => {
     const raised=view && view.cam.sr>0
     const {x,y}=raised?rise(view):{x:0,y:0}
     const roll=view&&c.breaks?.[0]?.roll&&typeof Damage!=='undefined'&&Damage.roll(c)
+    if(c.fleet)return FleetArt.draw(g,c,d,time,view,x,y,roll)
     if(c.comet)return comet(g,c,d,time,view,x,y,roll)
     if(c.isKart)return kart(g,c,d,time,view,x,y,roll)
     const atlas=skin(c,d,view)

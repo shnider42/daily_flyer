@@ -6,7 +6,7 @@ const Theft=(()=>{
   const {hypot,atan2,min,max}=Math
   const chassis=('vehicleId kind podModel stock number team teamIndex livery sourceNumber color accent engineOff '+
     's t yaw v u d compound wear tireSlip wallLock gravel gravelTime dust impact pedal steer retired '+
-    'rig breaks hazard slick pelt slide skating wake suction tow pushed energy drift bash cooldown boosting winded chaos').split(' ')
+    'rig event breaks hazard slick pelt slide skating wake suction tow pushed energy drift bash cooldown boosting winded chaos').split(' ')
   const now=()=>clock+retireTime
   const threat=(b,field,kart=!!b.walk?.kart)=>field.find(a=>{
     const job=a.walk?.theft

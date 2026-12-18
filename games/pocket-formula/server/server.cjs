@@ -7,6 +7,8 @@ const { WebSocketServer, WebSocket } = require('ws')
 const Chariot = require('./chariot.cjs')
 const CircusRace = require('../public/chariot/race.js')
 const Roster = require('../public/roster.js')
+const Meeting=require('../public/meeting.js')
+const {createFeats}=require('./feats.cjs')
 const { createBoards, LENGTHS } = require('./boards.cjs')
 
 const DT = 1 / 90
@@ -83,8 +85,9 @@ function incompatible(m,track,series) {
   }
 }
 
-const STUNTS = ['flip','eject','park']
-const EXTRAS = [...STUNTS,'lead1','lead2','lead3','lead4','spray','rescue','medic','rocket','guitar','drums','comet']
+const STUNTS = ['flip','eject','park','invade','chute']
+const TRACKSIDE=['towTruck','safetyCar','ambulance','fireEngine','cruiser','bicycle','fleetUse','marshal','pitCrew','commentator','rolePrev','roleNext','roleUse','offDuty']
+const EXTRAS = [...STUNTS,...TRACKSIDE,'lead1','lead2','lead3','lead4','spray','rescue','medic','rocket','guitar','drums','comet']
 const ACTIONS = new Set(['exit','jump','enter','throw','pickup','dash','use','flag','return','scoot','photo','ride','fun','kart',...EXTRAS])
 const WEAPONS = new Set(['pistol','machine','oil','spikes','mine'])
 function control(message,{foot,karts,extras,stunts,options}) {
@@ -103,6 +106,8 @@ function control(message,{foot,karts,extras,stunts,options}) {
       typeof jamHold!=='boolean'||(jamHold&&(!extras||!foot))||
       typeof boost!=='boolean'||(!extras&&(boost||EXTRAS.includes(action)))||
       (!stunts&&STUNTS.includes(action))||
+      (!chaos&&(action==='invade'||action==='cruiser'))||
+      (options.activities===false&&action&&!['commentator','roleNext','rolePrev','roleUse','offDuty'].includes(action))||
       (!karts&&(boost||action==='fun'||action==='kart'||action==='comet')) ||
       (!foot && (walkX || walkY || action || actionSeq)) ||
       (box!==null && !COMPOUNDS.includes(box)) || typeof repair!=='boolean') return null
@@ -148,10 +153,15 @@ function changes(state,previous) {
 function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), manual=false, boards }={}) {
   const rooms=new Map(), clients=new Set()
   const records=createBoards(boards)
+  const feats=createFeats(boards)
   const http=createServer((req,res)=>{
     res.setHeader('Cache-Control','no-store')
     res.setHeader('Content-Type','application/json')
     if(allowed(req.headers.origin))res.setHeader('Access-Control-Allow-Origin',req.headers.origin)
+    if(req.url==='/feats'||req.url.startsWith('/feats?')){
+      feats(req,res,allowed).catch(()=>res.destroy())
+      return
+    }
     if(req.url==='/records'||req.url.startsWith('/records?')){
       records(req,res,allowed).catch(()=>res.destroy())
     }else if((req.method==='GET'||req.method==='HEAD')&&['/','/health'].includes(req.url)){
@@ -221,7 +231,8 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     // Only occupied seats count toward the active car budget. These IDs
     // and the grid size stay fixed once the lobby launches.
     if(r.options.noAI)r.options.gridSize=players
-    const room={type:'room',code:r.code,...(r.worlds?{worlds:true}:{}),karts:r.karts,extras:r.extras,solos:r.extras,recovery:r.extras,stunts:r.stunts,players,maxPlayers:r.maxPlayers,
+    const cup=r.calendar?{stage:r.stage,calendar:r.calendar,points:r.peers.map(p=>p?.points||0)}:null
+    const room={...(cup?{cup}:{}),...(r.meeting?{meeting:true}:{}),type:'room',code:r.code,...(r.worlds?{worlds:true}:{}),karts:r.karts,extras:r.extras,solos:r.extras,recovery:r.extras,stunts:r.stunts,players,maxPlayers:r.maxPlayers,
       foot:r.foot,crew:r.foot,...(r.options.series==='chaos'?{chaos:true,theft:true,combat:true,police:true}:{}),...r.options}
     // Cached two-seat clients expect a vacant guest in the initial packet.
     if(r.maxPlayers===2&&players===1){
@@ -321,7 +332,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     // Transfer only seat state. Disconnect callbacks from a half-open socket
     // must never remove the new owner or replay the previous controls.
     Object.assign(peer,{session:old.session,room:r,slot:old.slot,waiting:old.waiting,
-      actionAck:old.actionAck,compact:old.compact,input:old.input})
+      points:old.points,actionAck:old.actionAck,compact:old.compact,input:old.input})
     clearInput(peer,ms)
     old.room=null
     r.peers[peer.slot]=peer
@@ -337,6 +348,14 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         peer.resync=true
       }catch(e){abort(r,e)}
     }
+  }
+  function meeting(r,m){
+    if(!r.meeting)return
+    const o=r.options
+    Object.assign(o,Meeting.rules({...o,event:m.event,rules:m.rules,activities:m.activities}))
+    r.calendar=o.event==='championship'?Meeting.calendar(o.track):null
+    r.stage=0
+    for(const p of r.peers)if(p)p.points=0
   }
   function setup(peer,m,r) {
     if(peer!==r.host||r.race)return problem(peer,'Only the host can change the lobby settings.')
@@ -354,6 +373,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       if(NEW_TRACKS.has(track)&&!r.worlds)return problem(peer,'Reload the game for the new tracks.')
       r.configuredGridSize=gridSize
       Object.assign(o,{track,level,laps,footStart,noAI,gridSize})
+      meeting(r,m)
     }
     lobby(r)
   }
@@ -423,6 +443,14 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       peer.resync=false
     }
     r.previous=state
+    if(ended&&r.calendar){
+      for(const p of r.peers)if(p){
+        const c=state.cars.at(-1-p.slot)
+        p.points=(p.points||0)+Meeting.points(c.place,c.finished&&!c.d.out)
+      }
+      r.stage++
+      r.options.track=r.calendar[r.stage%r.calendar.length]
+    }
     if(ended)r.persistent?resetLobby(r):finish(r)
   }
   function handle(peer,m,ms) {
@@ -482,9 +510,10 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(error)return problem(peer,error)
         if(series==='stock'?gridSize!==33:!GRIDS.includes(gridSize))return problem(peer,'Invalid race settings.')
         if(driver!==null&&!Roster.valid(driver,track,series))return problem(peer,'Unknown driver.')
-        r={worlds:m.worlds===true,code:inviteCode(rooms),peers:[peer],maxPlayers,created:ms,frame:0,foot,karts,extras,stunts,
+        r={meeting:m.meeting===true,worlds:m.worlds===true,code:inviteCode(rooms),peers:[peer],maxPlayers,created:ms,frame:0,foot,karts,extras,stunts,
           options:{laps,level,track,series,gridSize,...(podGrid(series)?{pods:[pod]}:{}),...(m.noAI?{noAI:true}:{}),
             ...(m.footStart?{footStart:true}:{}),compounds:[Roster.dedicated(series)?'medium':compound],drivers:[series==='chaos'?driver??0:driver]}}
+        meeting(r,m)
         rooms.set(r.code,r)
         peer.slot=0
       }else{
@@ -494,6 +523,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(maxPlayers!==r.maxPlayers)return problem(peer,maxPlayers===2?
           'Reload Pocket Formula to join a four-player room.':'Ask the host to reload Pocket Formula and create a new room.')
         const {track,series}=r.options
+        if(r.meeting&&m.meeting!==true)return problem(peer,'Reload Pocket Racing to join this event.')
         if(r.worlds&&m.worlds!==true)return problem(peer,'Reload Pocket Racing to join the updated room.')
         const error=incompatible(m,track,series)
         if(error)return problem(peer,error)
@@ -571,6 +601,10 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
             changed(r)
           }
           r.round++
+        }
+        if(r.calendar&&r.stage===r.calendar.length){
+          r.stage=0
+          for(const p of r.peers)p.points=0
         }
         if(r.maxPlayers===MAX_PLAYERS)r.options.players=r.peers.length
         r.race=r.chariot?Chariot.race(r.options):factory(r.options)

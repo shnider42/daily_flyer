@@ -1,5 +1,8 @@
 'use strict'
 const { createHash } = require('node:crypto')
+const { maxBytes,validPod,createVerifier } = require('./verify.cjs')
+const Ghosts = require('../public/ghosts.js')
+const ghostId = id => typeof id==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)
 
 // Same centerline lengths in metres as public/track.js.
 const LENGTHS = { spa:7004, laguna:3602, indy:4023, nord:20832, talladega:4281,
@@ -48,17 +51,25 @@ function budget(){
 }
 
 // Never forward extra database columns, driver hashes or RPC error bodies.
-function publicRow(row){
+function publicRow(row,verified){
   const {rank,alias,ms,mine}=row
   if(!Number.isSafeInteger(rank)||rank<1||!validAlias(alias)||
     !Number.isSafeInteger(ms)||ms<=0)throw new Error('Invalid result')
-  return {rank,alias,ms,mine:mine===true}
+  if(verified&&!ghostId(row.ghost))throw Error('Missing ghost')
+  return {rank,alias,ms,mine:mine===true,...(verified?{ghost:row.ghost}:{})}
 }
 
 function createBoards({env=process.env,fetchImpl=fetch}={}){
   const {PF_SUPABASE_URL:url,PF_SUPABASE_KEY:key,PF_RECORDS_SECRET:secret}=env
-  const accept=budget()
+  const accept=budget(),verify=createVerifier()
+  let uploads=0
   return async function records(req,res,allowed){
+    const upload=req.method==='POST'&&req.url==='/records?verified=1'
+    if(upload)uploads++
+    try{await request(req,res,allowed,upload&&uploads>4)}
+    finally{if(upload)uploads--}
+  }
+  async function request(req,res,allowed,busy){
     function fail(code,error){
       res.writeHead(code)
       res.end(JSON.stringify({error}))
@@ -79,31 +90,37 @@ function createBoards({env=process.env,fetchImpl=fetch}={}){
     const driver=token?createHash('sha256').update(token).digest('hex'):null
     if(!accept(driver,write))return fail(429,'Try again in a minute')
 
+    const query=new URL(req.url,'http://localhost').searchParams
+    const verified=query.get('verified')==='1'
+    const ghost=query.get('ghost')
+    if(busy)return fail(429,'Try again in a minute')
     let data
     if(write){
-      if(req.url!=='/records')return fail(400,'Unexpected query')
+      if(req.url!==(verified?'/records?verified=1':'/records'))return fail(400,'Unexpected query')
+      const limit=verified?maxBytes:MAX_BYTES
       if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')
         return fail(415,'Expected JSON')
       const tooLarge=()=>{
         res.setHeader('Connection','close')
         fail(413,'Entry too large')
       }
-      if(Number(req.headers['content-length'])>MAX_BYTES)return tooLarge()
-      const deadline=setTimeout(()=>req.destroy(),5000)
+      if(Number(req.headers['content-length'])>limit)return tooLarge()
+      const deadline=setTimeout(()=>req.destroy(),verified?18000:5000)
       try{
         const chunks=[]
         let total=0
         for await(const chunk of req.iterator({destroyOnReturn:false})){
           total+=chunk.length
-          if(total>MAX_BYTES)return tooLarge()
+          if(total>limit)return tooLarge()
           chunks.push(chunk)
         }
         data=JSON.parse(Buffer.concat(chunks).toString())
       }catch{return fail(400,'Invalid JSON')}
       finally{clearTimeout(deadline)}
     }else{
-      const query=new URL(req.url,'http://localhost').searchParams
-      if([...query.keys()].some(k=>!['track','series','mode'].includes(k)))return fail(400,'Unexpected query')
+      const fields=verified?['track','series','mode','verified','ghost']:['track','series','mode']
+      if([...query.keys()].some(k=>!fields.includes(k))||ghost!==null&&!ghostId(ghost))
+        return fail(400,'Unexpected query')
       data=Object.fromEntries(query)
     }
     if(!data||!validBoard(data))return fail(400,'Unknown leaderboard')
@@ -113,15 +130,27 @@ function createBoards({env=process.env,fetchImpl=fetch}={}){
     const unavailable=()=>fail(503,'Leaderboard unavailable')
     if(!url||!key||!secret)return unavailable()
     try{
-      const response=await fetchImpl(url.replace(/\/$/,'')+'/rest/v1/rpc/pf_records',{
+      const replay=verified&&write?await verify(data):null
+      if(verified&&write&&!replay)return fail(422,'Replay did not match the submitted time')
+      const rpc=verified?'pf_verified':'pf_records'
+      const response=await fetchImpl(url.replace(/\/$/,'')+'/rest/v1/rpc/'+rpc,{
         method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
         headers:{apikey:key,'Content-Type':'application/json'},
         body:JSON.stringify({p_secret:secret,p_series:data.series,p_track:data.track,p_mode:data.mode,
-          p_driver:driver,p_ms:write?data.ms:null,p_alias:alias})
+          p_driver:driver,p_ms:write?data.ms:null,p_alias:alias,...(verified?{p_replay:replay,p_ghost:ghost}:{})})
       })
       if(!response.ok){await response.body?.cancel();return unavailable()}
-      const {rows,personal}=await response.json()
-      res.end(JSON.stringify({rows:rows.map(publicRow),personal:personal?publicRow(personal):null}))
+      const result=await response.json()
+      if(ghost){
+        if(!result.replay)return fail(404,'Ghost unavailable')
+        const {alias,ms,replay:{frames,period,pod,splits}}=result
+        if(!validAlias(alias)||!validPod(data.series,pod)||!plausible({...data,ms,splits}))return unavailable()
+        const row={alias,ms,replay:{frames,period,pod,splits}}
+        Ghosts.playback(row)
+        return res.end(JSON.stringify(row))
+      }
+      const {rows,personal}=result
+      res.end(JSON.stringify({rows:rows.map(row=>publicRow(row,verified)),personal:personal?publicRow(personal,verified):null}))
     }catch{unavailable()}
   }
 }

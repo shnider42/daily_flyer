@@ -131,10 +131,13 @@ test('new room inputs require a decision about AI use and mode boundaries',()=>{
   const Combat=new Function(source+';return Combat')()
   const shared=['enter','exit','jump','return','dash','flag','use','ride','throw','pickup',
     'photo','scoot','fun','kart','comet','flip','eject','spray','rescue','medic','rocket',
-    'guitar','drums','lead1','lead2','lead3','lead4']
-  // AI racers stay in the race world even when a human takes a Comet
-  // into the separate practice area.
-  const playerOnly=['park']
+    'guitar','drums','lead1','lead2','lead3','lead4','invade','chute',
+    'marshal','pitCrew','roleUse','towTruck','safetyCar','ambulance','fireEngine',
+    'cruiser','bicycle','fleetUse']
+  // AI volunteers pick their own target and leave duty automatically.
+  // The broadcast microphone, spectator selection and private stunt
+  // park stay under player control.
+  const playerOnly=['park','commentator','rolePrev','roleNext','offDuty']
   assert.deepEqual(actions.slice().sort(),[...shared,...playerOnly].sort())
   assert.deepEqual(weapons.slice().sort(),Combat.tools.slice().sort())
 })

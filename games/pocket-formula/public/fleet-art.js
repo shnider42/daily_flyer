@@ -1,0 +1,221 @@
+'use strict'
+
+// The road is z=0. Extrude the roof, lamps, crane and rider along the
+// same projected vertical as the race cars, including in a side camera.
+const FleetArt=(()=>{
+  const {cos,sin,abs,min,max,PI}=Math
+  const ink='#09111b',rim='#95abbd',steel='#425266',glass='#21374d',white='#f4fafc'
+  const gold='#ffb625',med='#19baae',red='#f53a36',blue='#277dff',lime='#d9ff31'
+  function line(g,color,width,...points){
+    g.beginPath();g.lineWidth=width;g.strokeStyle=color
+    g.moveTo(...points[0])
+    for(let i=1;i<points.length;i++)g.lineTo(...points[i])
+    g.stroke()
+  }
+  function face(g,color,...points){
+    g.beginPath();g.fillStyle=color
+    g.moveTo(...points[0])
+    for(let i=1;i<points.length;i++)g.lineTo(...points[i])
+    g.closePath();g.fill()
+  }
+  function dot(g,color,r,p){
+    g.beginPath();g.fillStyle=color;g.arc(...p,r,0,2*PI);g.fill()
+  }
+  function shell(g,p,paint,side,w,a,b,h,z,bevel=.09){
+    const l=w-bevel
+    for(const d of [-1,1]){
+      face(g,side,p(d*w,a,h),p(d*w,b,h),p(d*l,b-bevel,z),p(d*l,a+bevel,z))
+      const edge=d>0?b:a
+      face(g,side,p(-w,edge,h),p(w,edge,h),p(l,edge-d*bevel,z),p(-l,edge-d*bevel,z))
+    }
+    face(g,paint,p(-l,a+bevel,z),p(l,a+bevel,z),p(l,b-bevel,z),p(-l,b-bevel,z))
+  }
+  function decal(g,p,label,v,h,color){
+    g.save()
+    g.translate(...p(0,v,h))
+    g.scale(.01,.01)
+    g.textAlign='center';g.textBaseline='middle'
+    g.font='900 italic 36px sans-serif'
+    g.fillStyle=color;g.fillText(label,0,0)
+    g.restore()
+  }
+  function beacon(g,p,u,t,y,h,amber){
+    line(g,ink,.29,p(-.7,y,h),p(.7,y,h))
+    for(const d of [-1,1]){
+      const color=amber?gold:d>0?red:blue
+      const lamp=p(.47*d,y,h+.08)
+      line(g,color,.19,p(.25*d,y,h+.07),p(.65*d,y,h+.07))
+      if((u.beacon||u.link!=null)&&sin(t*17)*d>0){
+        dot(g,color+'52',.68,lamp)
+        dot(g,color+'96',.36,lamp)
+        line(g,white,.11,p(.32*d,y,h+.08),p(.58*d,y,h+.08))
+      }
+    }
+  }
+  function bike(g,p,u,fine){
+    const paint=u.color||med,hi=u.accent||white,spin=u.crank||0
+    const lean=clamp(u.v*.11,0,1)*u.steer*.32
+    const seat=p(lean*.45,.2,.92),axle=p(0,.57,.35),fork=p(lean*.42,-.45,.85),hub=p(0,-.57,.35)
+    const crank=p(0,.05,.28)
+    line(g,'#030c1a68',.28,p(0,.8,0),p(0,-.8,0))
+    for(const end of [-1,1]){
+      const wheel=[],steer=end===1?0:-.5*u.steer
+      for(let i=0;i<=16;i++){
+        const a=i*PI/8,z=.35+.34*sin(a),v=.34*cos(a)
+        wheel.push(p(v*sin(steer)+lean*z*.34,.57*end+v*cos(steer),z))
+      }
+      line(g,ink,.098,...wheel)
+      if(fine){
+        line(g,rim,.027,...wheel)
+        for(let i=0;i<8;i+=2)line(g,steel,.019,wheel[i],wheel[i+8])
+      }
+    }
+    line(g,ink,.118,axle,seat,crank,axle)
+    line(g,paint,.063,axle,seat,crank,axle)
+    line(g,ink,.125,seat,fork,crank)
+    line(g,hi,.072,seat,fork,crank)
+    line(g,paint,.09,hub,fork)
+    line(g,ink,.115,p(lean*.45,.08,.93),p(lean*.45,.27,.93))
+    const bar=d=>p(d*.36+lean*.5,-.48+d*u.steer*.12,.89)
+    line(g,ink,.071,bar(-1),bar(1))
+    dot(g,rim,.094,crank)
+    if(!u.occupied)return
+    for(const d of [-1,1]){
+      const foot=p(.15*d,.05+d*sin(spin)*.18,.29+d*cos(spin)*.18)
+      const knee=p(.163*d+lean*.24,-.18+.083*d*sin(spin),.6+.12*d*cos(spin))
+      const shoulder=p(.2*d+lean,-.18,1.33)
+      line(g,ink,.176,seat,knee,foot)
+      line(g,paint,.123,seat,knee)
+      line(g,white,.083,knee,foot)
+      line(g,ink,.138,shoulder,bar(d))
+      line(g,hi,.089,shoulder,bar(d))
+      dot(g,ink,.08,bar(d))
+    }
+    const top=p(lean,-.18,1.34)
+    line(g,ink,.47,seat,top)
+    line(g,paint,.382,seat,top)
+    line(g,u.beacon?lime:hi,.08,p(lean*.75-.16,0,1.19),p(lean*.75+.16,0,1.19))
+    dot(g,ink,.223,p(lean,-.25,1.51))
+    dot(g,u.helmetThrown?'#c08259':hi,.177,p(lean,-.25,1.54))
+    line(g,glass,.106,p(lean-.105,-.35,1.55),p(lean+.105,-.35,1.55))
+  }
+  function draw(g,k,d,time,view,x,y,roll){
+    const type=k.fleet,model=Fleet.models[type],w=model.hull.width,b=model.hull.length
+    const truck=type==='towTruck',medic=type==='ambulance',fire=type==='fireEngine',pace=type==='safetyCar'
+    const van=truck||medic||fire,dead=!!d.out,fine=!view||view.center.k>=10
+    const body=dead?steel:truck?gold:fire?red:medic?white:pace?lime:'#17365f'
+    const trim=truck||pace?ink:medic?med:fire?white:gold
+    const shadow=dead?ink:truck?'#9a4218':fire?'#901e33':medic?'#9bafc6':pace?'#718321':ink
+    const angle=roll?.angle||0,cs=cos(angle),sn=sin(angle)
+    const mid=.5*model.height,lift=roll?max(roll.lift,abs(sn)*w+abs(cs)*mid-mid):0
+    function p(u,v,z){
+      const height=(z-mid)*cs-u*sn+mid+lift
+      return [u*cs+(z-mid)*sn+x*height,v+y*height]
+    }
+    g.save()
+    g.lineJoin=g.lineCap='round'
+    if(type==='bicycle'){
+      bike(g,p,k,fine)
+      g.restore()
+      return
+    }
+    g.fillStyle='#040d1d70'
+    g.fillRect(.15-w,.11-b,2*w,2*b)
+    const roof=van?1.94:1.29,deck=van?.99:.81
+    const start=van?-b+.31:-1.39,end=van?-.32:1.26
+    // Exposed tire shoulders, steer angle, wheel centres and brake lamps.
+    function wheels(j){
+      for(const e of [-1,1]){
+        const v=e*b*.64,turn=e===1?0:k.steer*.35
+        if(d.tires[(j>0?1:0)+(e===1?2:0)]===1)continue
+        const edge=a=>p(j*(w-.063)+a*sin(turn),v+a*cos(turn),.34)
+        line(g,ink,.324,edge(-.248),edge(.248))
+        if(fine)line(g,rim,.143,edge(-.11),edge(.11))
+      }
+    }
+    const near=x>0?-1:1
+    wheels(-near)
+    shell(g,p,body,shadow,w,-b,b,.18,deck)
+    for(const j of [-1,1]){
+      const edge=(v,h)=>p(j*(w-.035),v,h)
+      line(g,trim,.093,edge(-b+.23,.63),edge(b-.23,.63))
+      for(const e of [-1,1]){
+        const lights=e>0?k.pedal<0?'#ff7959':red:white
+        line(g,lights,.144,p(j*.48*w,e*(b-.08),deck-.08),p(j*.84*w,e*(b-.08),deck-.08))
+      }
+    }
+    shell(g,p,pace?ink:body,glass,w-.08,start,end,deck,roof,van?.15:.249)
+    for(const j of [-1,1]){
+      line(g,body,.083,p(j*(w-.09),end-.4,deck),p(j*(w-.27),end-.4,roof))
+      if(fine)line(g,'#8ad8ed',.052,p(j*.44,start+.05,deck+.03),p(j*.21,start+.16,roof-.15))
+    }
+    if(truck){
+      shell(g,p,steel,ink,w-.1,-.34,b-.21,deck,1.1)
+      for(const j of [-1,1]){
+        line(g,gold,.128,p(j*.82,0,1.12),p(j*.82,b-.38,1.12))
+        line(g,ink,.215,p(j*.49,.33,1.12),p(0,2.32,1.97))
+        line(g,rim,.083,p(j*.49,.33,1.12),p(0,2.32,1.97))
+      }
+      line(g,gold,.188,p(0,.48,1.15),p(0,2.37,2))
+      dot(g,ink,.153,p(0,2.37,2))
+      if(k.end){
+        const tip=p(k.end.x,k.end.y,.49)
+        line(g,ink,.117,p(0,2.37,2),tip)
+        line(g,gold,.052,p(0,2.37,2),tip)
+      }
+    }else if(van){
+      const h=model.height
+      shell(g,p,body,shadow,w-.02,-.38,b-.09,deck-.06,h)
+      for(const j of [-1,1]){
+        line(g,trim,.23,p(j*(w-.053),.02,1.36),p(j*(w-.053),b-.2,1.36))
+        line(g,glass,.329,p(j*.26,b-.145,1.58),p(j*.72,b-.145,1.58))
+      }
+      if(medic){
+        for(let i=0;i<3;i++){
+          const dx=.56*cos(i*PI/3),dy=.56*sin(i*PI/3)
+          line(g,blue,.191,p(-dx,1-dy,h+.01),p(dx,1+dy,h+.01))
+        }
+        line(g,white,.091,p(0,.67,h+.022),p(0,1.33,h+.022))
+      }else{
+        for(const j of [-1,1])line(g,ink,.092,p(.39*j,.76,h),p(.39*j,2.71,h))
+        for(let i=0;i<7;i++)line(g,rim,.071,p(-.4,.83+.3*i,h+.03),p(.4,.83+.3*i,h+.03))
+        dot(g,ink,.352,p(0,.23,h))
+        const a=k.end?Math.atan2(k.end.x,.23-k.end.y):0
+        const nozzle=p(.62*sin(a),.23-.62*cos(a),h+.32)
+        line(g,white,.18,p(0,.23,h+.04),nozzle)
+        if(k.end){
+          const tip=p(k.end.x,k.end.y,.66)
+          line(g,'#72cfff9e',.25,nozzle,tip)
+          line(g,white,.082,nozzle,tip)
+          dot(g,'#b6f4ff84',.73+.18*sin(time*35),tip)
+        }
+      }
+    }else if(pace){
+      for(const j of [-1,1])for(let i=0;i<3;i++)
+        line(g,ink,.148,p(.68*j,1.98-.25*i,deck+.03),p(0,1.66-.25*i,deck+.03))
+    }else{
+      face(g,gold,p(-.36,-1.96,deck),p(0,-2.12,deck),p(.36,-1.96,deck),p(0,-1.55,deck))
+      line(g,white,.19,p(-.67,.67,roof+.01),p(.67,.67,roof+.01))
+    }
+    if(fine){
+      // Split lower bumper, rear diffuser, corner reflectors and grille.
+      line(g,ink,.15,p(-w+.12,b-.015,.29),p(w-.12,b-.015,.29))
+      line(g,steel,.072,p(-w+.11,-b+.024,.44),p(w-.11,-b+.024,.44))
+      line(g,white,.13,p(-.22,b-.035,.54),p(.22,b-.035,.54))
+      for(const side of [-1,1]){
+        line(g,shadow,.068,p(.71*side,-b+.14,deck+.01),p(.62*side,start,deck+.01))
+        line(g,ink,.081,p(side*(w-.1),start+.18,deck+.05),p(side*(w+.08),start+.27,deck+.15))
+        dot(g,trim,.084,p(side*(w+.08),start+.27,deck+.17))
+        line(g,white,.042,p(side*(w-.31),start+.29,roof),p(side*(w-.31),end-.27,roof))
+      }
+      if(!dead&&!roll)decal(g,p,pace?'SC':truck?'TOW':fire?'FIRE':medic?'EMS':'PD',van?-.826:.236,roof+.02,
+        truck||medic?ink:white)
+    }
+    if(!dead)beacon(g,p,k,time,van?-1.31:-.25,roof+.048,truck||pace)
+    if(abs(x)>.12)wheels(near)
+    if(dead||d.body>.55)line(g,ink,.11,p(-.59,start,deck),p(.22,start+.31,roof),p(-.16,end-.27,roof))
+    if(cs<0)shell(g,p,steel,ink,w-.12,-b+.23,b-.23,.13,.04)
+    g.restore()
+  }
+  return {draw}
+})()

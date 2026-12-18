@@ -44,7 +44,10 @@ const Online=(()=>{
     const field=o.noAI?(o.players>=2?o.players+' drivers':'Players only')+' · No AI':
       o.players>=2?o.players+' drivers + '+(size-o.players)+' AI':size+' starters · AI fills the grid'
     const label=Roster.labels[Roster.series(o.track,o.series)]
-    return (o.footStart?'On foot · ':'')+Garage.label(o.track)+' · '+label+
+    const event=o.event&&typeof Meeting!=='undefined'?
+      (o.rules==='chaos'?'Chaos':o.rules==='competitive'?'Competitive':'Casual')+' · '+Meeting.labels[o.event]+
+      (o.cup?(o.cup.stage===3?' · Final standings':' · Round '+(o.cup.stage+1)+'/3'):'')+'\n':''
+    return event+(o.footStart?'On foot · ':'')+Garage.label(o.track)+' · '+label+
       ' · '+o.laps+(o.laps===1?' lap':' laps')+' · '+o.level+' damage\n'+field
   }
   function lobby(msg=''){
@@ -53,7 +56,7 @@ const Online=(()=>{
     Garage.modal('lobby')
     $('connect').hidden=false;$('waiting').hidden=true
     $('launch').disabled=false
-    const preview=()=>textAt('roomSettings',description({...Garage.options(),noAI:$('noAI').checked,
+    const preview=()=>textAt('roomSettings',description({...Garage.options(),...(typeof RaceDesk!=='undefined'?RaceDesk.options():{}),noAI:$('noAI').checked,
       footStart:typeof Timing!=='undefined'&&Timing.footStart})+' · Host sets the race.')
     $('noAI').onchange=preview
     preview()
@@ -67,6 +70,7 @@ const Online=(()=>{
   }
   function edit(){
     if(!host()||room.phase!=='lobby')return
+    if(typeof RaceDesk!=='undefined')RaceDesk.edit(room)
     $('roomTrack').value=room.track
     $('roomLevel').value=room.level
     $('roomLaps').value=room.laps
@@ -77,12 +81,13 @@ const Online=(()=>{
     $('roomGrid').disabled=room.series==='stock'||room.noAI
     $('roomActions').hidden=true
     $('roomEditor').hidden=false
+    if(typeof RaceDesk!=='undefined')RaceDesk.syncRoom()
     $('editRoom').setAttribute('aria-expanded','true')
     $('roomEditor').scrollIntoView({block:'nearest'})
   }
   function apply(){
     if(!host()||room.phase!=='lobby'||socket?.readyState!==1)return
-    socket.send(JSON.stringify({type:'setup',track:$('roomTrack').value,level:$('roomLevel').value,
+    socket.send(JSON.stringify({type:'setup',...(typeof RaceDesk!=='undefined'?RaceDesk.roomOptions():{}),track:$('roomTrack').value,level:$('roomLevel').value,
       laps:Number($('roomLaps').value),gridSize:room.series==='stock'?33:Number($('roomGrid').value),
       noAI:$('roomNoAI').checked,footStart:$('roomFoot').checked}))
     cancelEdit()
@@ -141,7 +146,7 @@ const Online=(()=>{
       const presence=room.gone?.includes(slot)?'  ·  Left':room.away?.includes(slot)?'  ·  Reconnecting':
         room.waiting?.includes(slot)?'  ·  Waiting':''
       const model=car.kind==='pod'?' · '+Roster.pod(car.podModel).name:''
-      return '#'+car.number+'  '+name+model+label+presence
+      return '#'+car.number+'  '+name+model+label+presence+(room.cup?' · '+room.cup.points[slot]+' pts':'')
     })
     $('connect').hidden=true;$('waiting').hidden=false
     $('chaosLobby').hidden=!chaos||waiting
@@ -188,6 +193,10 @@ const Online=(()=>{
     const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,singleClass:true,chaos:true,theft:true,combat:true,police:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     packet.worlds=true
+    if(typeof RaceDesk!=='undefined'){
+      packet.meeting=true
+      if(!joining)Object.assign(packet,RaceDesk.options())
+    }
     packet.pod=Garage.podModel??opts.pods?.[0]??'vector'
     if(!joining&&$('noAI').checked)packet.noAI=true
     if(!joining&&typeof Timing!=='undefined'&&Timing.footStart)packet.footStart=true
@@ -258,13 +267,13 @@ const Online=(()=>{
   // the simulation acknowledges that specific attempt, even if rejected.
   function action(name,aim){
     if(!started||!latest||final||state!=='run'||Garage.sheet||count>0||
-      me.finished||me.walk?.gust||me.walk?.hit&&name!=='medic'||socket?.readyState!==1)return
+      me.finished||me.walk?.gust||me.walk?.hit&&name!=='medic'&&!['commentator','offDuty','rolePrev','roleNext','roleUse'].includes(name)||socket?.readyState!==1)return
     if(pending){
       // Preserve a quick double jump or bailout until the launch arrives.
       // Discard it if the pilot has changed vehicles in the meantime.
       if(me.walk?.kart&&me.kart?.comet&&['jump','flip','eject','fun'].includes(pending.action)){
         if(name==='jump'&&pending.action==='jump')name='flip'
-        if(name==='eject'||name==='flip'&&queuedAction?.name!=='eject'){
+        if(name==='chute'||name==='eject'||name==='flip'&&queuedAction?.name!=='eject'){
           const {turn,throttle}=controls(name)
           queuedAction={name,serial:me.kart.serial,at:performance.now(),aim:name==='flip'?{turn,throttle}:null}
         }
@@ -391,7 +400,7 @@ const Online=(()=>{
       pending=queuedAction=null
       if(queued&&!packet.ended&&now-queued.at<400){
         const valid=queued.serial!=null?
-          self.walk?.kart&&self.kart?.serial===queued.serial&&self.kart.occupied:
+          self.walk?.kart&&self.kart?.serial===queued.serial&&(self.kart.occupied||queued.name==='chute'&&self.kart.pilot):
           self.walk?.instrument===queued.instrument
         if(valid)action(queued.name,queued.aim)
       }
@@ -568,6 +577,9 @@ const Online=(()=>{
     if(c.rescue?.by!=null)return 'rescued'
     if(c.rescue?.spray)return 'spraying'
     if(w.instrument)return w.phrase?(w.instrument==='guitar'?'solo':'fill'):w.instrument
+    if(w.kart&&c.kart?.fleet)return Fleet.name(c.kart)
+    if(w.chute)return 'gliding'
+    if(w.invasion)return 'invading'
     if(w.kart&&c.kart?.park)return 'stunt park'
     if(w.kart&&c.kart?.comet)return c.kart.z>.4?'flying':'Comet'
     if(w.kart)return compact?'kart':'go-karting'

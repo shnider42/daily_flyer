@@ -80,6 +80,8 @@ const Garage=(()=>{
   function modal(id=''){
     if(openSheet==='soundMix'&&id!==openSheet)Mixer.leave()
     openSheet=id
+    if($('feats'))$('feats').hidden=id!=='feats'
+    if($('meetingSheet'))$('meetingSheet').hidden=id!=='meetingSheet'
     for(const name of ['garage','styles','lobby','pitPlan','steeringSetup','controllerSetup','soundMix','boards'])$(name).hidden=id!==name
     $('overlay').hidden=!id
     menu.inert=!!id
@@ -115,6 +117,7 @@ const Garage=(()=>{
         ' / #'+car.number+' '+(mixed?car.name:car.team).toUpperCase()
     }
     if(typeof Timing!=='undefined')Timing.menu()
+    if(typeof RaceDesk!=='undefined')RaceDesk.refresh()
   }
   function buttons(id,current,attr){
     for(const b of $(id).querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset[attr]===String(current)))
@@ -147,6 +150,7 @@ const Garage=(()=>{
     $('tireNote').textContent=Strategy.compounds[tire].description+' depending on driving style.'
     const distance=v8?(laps*L/1609.344).toFixed(2)+' mi':(track==='nord'?'Nordschleife · ':'')+(laps*L/1000).toFixed(3)+' km'
     $('raceNote').textContent=distance+'  ·  '+(!car?'No pit stops':laps===1?'Sprint, no pit stops':'Pit calls available before the last lap')
+    if(typeof RaceDesk!=='undefined')RaceDesk.setup()
   }
   function update(){
     const {track,laps,tire}=race
@@ -220,9 +224,14 @@ const Garage=(()=>{
   }
   function estimate(){
     buttons('changes',change,'rubber')
-    $('changeNote').textContent=Strategy.compounds[change].description
+    const e=me.event
+    const endurance=e?.fuel!=null
+    const wet=change==='soft'?'Best in rain':change==='hard'?'Least wet grip':'Balanced in rain'
+    $('changeNote').textContent=Strategy.compounds[change].description+(endurance?' · '+wet:'')
     const lasting=Strategy.persistent(me)
+    const fuel=me.kind==='chariot'?'feed':'fuel'
     $('estimate').textContent=Strategy.serviceTime(me,$('repairs').checked).toFixed(1)+' s stationary · '+Math.round(100*Strategy.life(me))+'% tires left'+
+      (endurance?'\nIncludes '+RaceEvents.stopTime(me).toFixed(1)+' s for '+fuel+' and service · '+Math.ceil(e.fuel*100)+'% '+fuel+' left':'')+
       (lasting.length?'\nStays damaged · '+lasting.join(', '):'')
   }
   function closePit(){
@@ -236,7 +245,9 @@ const Garage=(()=>{
     change=order?.box||me.compound
     $('repairs').checked=order?.repair??true
     $('pitInfo').textContent='Auto entry on the '+(Pit.side<0?'left':'right')+'. The limiter holds '+
-      (me.stock?'55 mph':'80 km/h')+' until pit exit. Leave a gap or the crew may defer your stop. Mechanical faults stay with the car.'
+      (me.stock?'55 mph':'80 km/h')+' until pit exit. Leave a gap or the crew may defer your stop. '+
+      (me.event?.fuel!=null?(me.kind==='chariot'?'Each stop feeds and rests the team. ':'Each stop refuels and cools the drivetrain. '):'')+
+      'Mechanical faults stay with the car.'
     $('pitTitle').textContent='Lap '+lapOf(me)+' / '+raceLaps+'  ·  '+(Online.active?'Race continues':'Pit strategy')
     $('requestStop').textContent=me.s>0&&wrap(me.s)>L+Pit.open?'Box next lap':'Box this lap'
     estimate();modal('pitPlan')

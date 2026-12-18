@@ -74,7 +74,9 @@ const Rockets=(()=>{
       // One ordinary contact per car, even if the blast hangs over it.
       // This preserves the Basic caps and the existing kart/Comet rules.
       if(b===direct&&!b.human&&!b.d.out&&typeof Temper!=='undefined')Temper.provoke(b,owner)
+      const before=b.d.out
       bump(box,nx,ny,dx,dy,force,true,fixed)
+      if(typeof Feats!=='undefined')Feats.impact(owner,b,before)
     }
     for(const b of cars){
       if(exposed(b)&&TrackCrew.distance(b.walk,r)<=3.2)Foot.knock(b,cars,r)
