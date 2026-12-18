@@ -7,6 +7,8 @@ Formula, Stock, Bikes, Pods, circuit Chariots and Total Chaos all support solo p
 Open **Controls** in the setup or pause menu, press **I**, or choose it in **Actions** on the track. Chariots offers Controls from the arena HUD and Options. Your browser remembers these settings across all six games. A solo race pauses while you adjust the panel. Online, the race keeps moving and your controls go neutral.
 
 - **Side by side** puts the steering pad on the left. **Left pedals** swaps the thumb groups without reversing steering. **Stacked** puts the accelerator above the brake. You can slide between pedals while steering. On foot the movement pad follows the steering side.
+- **Wide steering** gives both thumbs proportional control. Start in the middle of the bottom slider to go straight. The further you slide toward either end, the harder you turn. Slide up on the right for more power or down to brake. In the arena, slide up to surge and down to rein in. Release either slider to center it without letting go of the other. On foot, the usual running stick takes over.
+- **Steering width** appears in Controls when you choose Wide steering. It defaults to 100% and shrinks toward the left down to 60% for shorter reaches. The endpoints always give full lock. Switching back to a compact layout restores your previous steering sensitivity and centering mode. Width and layout are saved in this browser and shared with the arena.
 - Change button size and opacity, display opacity, map size and map opacity independently. The **Track map** and **Extra details** switches are independent. Restore defaults resets this panel and leaves steering, bindings and audio alone.
 - The camera starts at **100%**. Choose **75–140%** on the slider. The widest views can limit zoom-out to keep the visible road within the renderer. Use **+**, **−** or the mouse wheel in play. **Backspace** restores 100%. In the arena use D-pad up/down for zoom, left to reset and right for Controls.
 - On the circuit, the lime arrow follows you on foot, in a ride or as a passenger. Stunt Park switches to its own map with the next hoop in gold. In the arena, the map distinguishes your runner from your cart.
@@ -17,7 +19,7 @@ Tap **Actions**, then tap a choice. You can also drag from the button to a choic
 
 Hold **Tab** and point with the mouse or scroll through actions, then release. **Escape** cancels. On a controller, hold **View** on Xbox or **Share** on PlayStation and aim with the look stick or step with the D-pad. Release to choose, or press B / Circle to cancel. The Actions button shows the available binding after a remap. Quick taps still toggle Gear on foot. Existing keyboard shortcuts work without the wheel. These interface changes are player preferences. They add no simulated action for AI drivers.
 
-Use `node test/controls-browser.js` with Playwright installed for a local integration check. Set `CHROMIUM_PATH` to use an existing Chromium binary. See the [circuit](test/controls-performance.md) and [arena](test/arena-controls-performance.md) measurements for the local room checks.
+Use `node test/controls-browser.js` with Playwright installed for a local integration check. Set `CHROMIUM_PATH` to use an existing Chromium binary. The test reports cover [wide steering](test/wide-performance.md), [circuit controls](test/controls-performance.md) and [arena controls](test/arena-controls-performance.md).
 
 ## Bikes and Pods
 

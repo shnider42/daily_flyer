@@ -205,3 +205,86 @@
   [data-layout=mirror] #hud.touch.walking:not(.karting) #chaosActions{bottom:var(--act-bottom);right:calc(var(--edge-r) + 115px)}
 }
 #actionRing button b svg{display:block;width:clamp(19px,6vmin,27px);height:auto;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;fill:none;margin:auto}
+
+:root{--wide-layout:1}
+/* In Wide steering the right thumb moves independently above the rail.
+   Leave the original walking stick and the contextual boost button intact. */
+[data-layout=wide] #hud.touch{
+  --rail-w:min(100% - var(--edge-l) - var(--edge-r),520px);
+  --rail-h:clamp(56px,calc(66px * var(--control-size)),80px);
+  --power-w:clamp(62px,calc(72px * var(--control-size)),88px);
+  --power-h:clamp(142px,calc(min(22vh,184px) * var(--control-size)),206px);
+  --power-bottom:calc(var(--base) + var(--rail-h) + 10px)
+}
+[data-layout=wide] #hud.touch:not(.walking),[data-layout=wide] #hud.touch.karting{
+  --act-bottom:var(--power-bottom)
+}
+[data-layout=wide] #hud.touch :is(#left,#accelerate,#brake){display:none}
+[data-layout=wide] #hud.touch .cp-axis{
+  --knob:clamp(40px,calc(46px * var(--control-size)),55px);
+  opacity:var(--control-alpha)
+}
+[data-layout=wide] #hud.touch .cp-axis.held{opacity:1}
+[data-layout=wide] #hud.touch #wideSteer{
+  left:var(--edge-l);bottom:var(--base);width:calc(var(--rail-w) * var(--wide-travel));height:var(--rail-h)
+}
+[data-layout=wide] #hud.touch #widePower{
+  right:var(--edge-r);bottom:var(--power-bottom);width:var(--power-w);height:var(--power-h)
+}
+[data-layout=wide] #hud.touch #pedals{
+  display:block;width:0;height:0;right:calc(var(--edge-r) + var(--power-w) + 9px);
+  bottom:calc(var(--power-bottom) + var(--power-h) - var(--aux-h))
+}
+[data-layout=wide] #hud.touch #pedals #chaosBoost{
+  right:0;bottom:0;width:clamp(76px,23vw,105px);max-width:none
+}
+[data-layout=wide] #gameRoot #hud.touch.karting:not(.gearOpen) #footButtons{
+  right:calc(var(--edge-r) + var(--power-w) + 9px);bottom:var(--power-bottom);
+  width:min(210px,100% - var(--edge-l) - var(--edge-r) - var(--power-w) - 92px)
+}
+@media(orientation:portrait){
+  [data-layout=wide] #hud.touch:not(.walking,.retired) :is(#speed,#leaveCar,#resistTheft){
+    left:calc(50% + (var(--edge-l) - var(--edge-r)) / 2);max-width:calc(100% - var(--edge-l) - var(--edge-r) - 2 * var(--power-w) - 14px);
+    white-space:nowrap
+  }
+  [data-layout=wide] #hud.touch #caution{right:calc(var(--edge-r) + var(--power-w) + 9px);bottom:calc(var(--power-bottom) + var(--power-h) + 7px)}
+  [data-layout=wide] #hud.touch.karting.blazing #chaosActions{bottom:calc(var(--power-bottom) + var(--aux-h) * 2 + 21px)}
+}
+@media(orientation:landscape){
+  [data-layout=wide] #hud.touch{
+    --rail-w:min(55vw,480px,100% - var(--edge-l) - var(--edge-r) - var(--power-w) - 148px);
+    --rail-h:clamp(51px,calc(min(16vh,66px) * var(--control-size)),77px);
+    --power-h:clamp(130px,calc(min(40vh,184px) * var(--control-size)),min(49vh,214px));
+    --power-bottom:var(--base);
+    --readout:calc((100% + var(--edge-l) + var(--rail-w) - var(--edge-r) - var(--power-w)) / 2)
+  }
+  [data-layout=wide] #hud.touch:not(.walking),[data-layout=wide] #hud.touch.karting{
+    --act-bottom:calc(var(--base) + var(--rail-h) + 9px)
+  }
+  [data-layout=wide] #hud.touch #speed,[data-layout=wide] #hud.touch #speed:has(#chaosPower:not([hidden])),
+  [data-layout=wide] #hud.touch:not(.retired) :is(#leaveCar,#resistTheft){
+    left:var(--readout);bottom:var(--base);max-width:134px;white-space:nowrap
+  }
+  [data-layout=wide] #hud.touch #pedals{
+    right:calc(100% - var(--readout));bottom:calc(var(--base) + clamp(66px,13vh,96px))
+  }
+  [data-layout=wide] #hud.touch #pedals #chaosBoost{transform:translateX(50%)}
+  [data-layout=wide] #gameRoot #hud.touch.karting:not(.gearOpen) #footButtons{
+    width:min(210px,100% - var(--edge-l) - var(--edge-r) - var(--power-w) - var(--rail-w) - 18px)
+  }
+}
+
+/* On a short portrait display, tuck Boost under Gas so even the largest
+   control size clears both the vehicle and Chaos equipment. */
+@media (orientation:portrait) and (max-height:760px),(orientation:portrait) and (max-width:365px){
+  [data-layout=wide] #hud.touch #pedals{
+    right:var(--edge-r);bottom:var(--power-bottom)
+  }
+  [data-layout=wide] #hud.touch #pedals #chaosBoost{
+    width:max(68px,var(--power-w));height:44px
+  }
+  [data-layout=wide] #hud.touch #pads:has(#chaosBoost:not([hidden])) #widePower{
+    bottom:calc(var(--power-bottom) + 51px)
+  }
+  [data-layout=wide] #hud.touch #caution{right:var(--edge-r);bottom:calc(var(--power-bottom) + var(--power-h) + 57px)}
+}

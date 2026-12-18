@@ -135,8 +135,11 @@ $('engine').onclick=toggleEngine
 const stick=$('left'),demo=$('testStick'),pedals=[$('accelerate'),$('brake')]
 let sensitivity=Number(pref('steerSensitivity','100')),adaptive=pref('steerMode','adaptive')!=='fixed'
 if(!Number.isFinite(sensitivity)||sensitivity<65||sensitivity>150)sensitivity=100
-$('tune').hidden=!touch
 function showTuning(){
+  const wide=typeof Cockpit!=='undefined'&&Cockpit.prefs.layout==='wide'
+  // The compact pads use finger-relative sensitivity. The wide rail
+  // always uses its entire visible width, adjusted in Controls instead.
+  $('tune').hidden=!touch||wide
   $('sensitivity').value=String(sensitivity)
   $('sensValue').textContent=sensitivity+'%'
   for(const el of document.querySelectorAll('[data-mode]')){
@@ -145,7 +148,8 @@ function showTuning(){
   $('steerNote').textContent=adaptive?
     'Rest your thumb near the middle, then slide left or right. Tap an arrow for a sharp turn.':
     'The middle of the pad is always straight ahead. Press either side to turn.'
-  $('help').textContent=touch?(adaptive?'Slide to steer  •  Hold brake to reverse':'Tap arrows to steer  •  Hold brake to reverse'):$('help').textContent
+  if(touch)$('help').textContent=wide?'Steer along the bottom  •  Slide up for gas, down to brake':
+    adaptive?'Slide to steer  •  Hold brake to reverse':'Tap arrows to steer  •  Hold brake to reverse'
 }
 function saveTuning(){
   clearInput()
@@ -401,7 +405,16 @@ function releaseControl(id){
     if(press.source.hasPointerCapture?.(id))press.source.releasePointerCapture(id)
   }catch{} // The OS may already have removed the pointer.
 }
+function canDriveTouch(){
+  if(state!=='run'||Garage.sheet)return false
+  return me.walk?me.walk.kart&&!me.walk.hit&&!Online.ended:!me.d?.out
+}
+const wideDrive=touch&&typeof Cockpit!=='undefined'?Cockpit.bindWide?.($('pads'),{
+  allowed:canDriveTouch,
+  change(x,y){steer=x;gas=y}
+}):null
 function clearInput(){
+  wideDrive?.clear()
   if(typeof ActionWheel!=='undefined')ActionWheel.close()
   if(typeof Controller!=='undefined')Controller.clear()
   theftPress=null
@@ -461,7 +474,7 @@ for(const el of [stick,demo,runPad,...pedals]){
     if(el===demo?Garage.sheet!=='steeringSetup':state!=='run'||Garage.sheet)return
     if(el===runPad){
       if(!me.walk||me.walk.kart||me.walk.hit||me.walk.gust)return
-    }else if(el!==demo&&(me.walk?!me.walk.kart||me.walk.hit||Online.ended:me.d?.out))return
+    }else if(el!==demo&&!canDriveTouch())return
     e.preventDefault()
     // A fresh press must always be able to replace a missing release.
     for(const [id,press] of contactsById){

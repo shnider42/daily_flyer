@@ -3,14 +3,15 @@
 // They never enter a race snapshot or change a driver's input profile.
 const Cockpit=(()=>{
   const key='pf.cockpit.1'
-  const defaults={layout:'standard',zoom:100,controlSize:100,controlAlpha:90,
+  const defaults={layout:'standard',wideTravel:100,zoom:100,controlSize:100,controlAlpha:90,
     hudAlpha:95,mapAlpha:95,mapSize:100,map:true,stats:true}
   const ranges={
-    zoom:['Camera zoom',75,140],controlSize:['Button size',85,120],
+    zoom:['Camera zoom',75,140],wideTravel:['Steering width',60,100],controlSize:['Button size',85,120],
     controlAlpha:['Button opacity',30,100],hudAlpha:['Display opacity',35,100],
     mapSize:['Map size',80,130],mapAlpha:['Map opacity',25,100]
   }
-  const layouts={standard:'Side by side',mirror:'Left pedals',stack:'Stacked'}
+  const layouts={standard:'Side by side',mirror:'Left pedals',stack:'Stacked',wide:'Wide steering'}
+  let wideAxes
   let prefs={...defaults},hooks,dialog,returnTo,repeatAt=0,lastWheel=0
   const byId=id=>document.getElementById('cp-'+id)
   function read(){
@@ -28,6 +29,7 @@ const Cockpit=(()=>{
   function apply(save=true){
     const root=document.documentElement
     root.dataset.layout=prefs.layout
+    if(wideAxes)for(const axis of wideAxes)axis.el.hidden=prefs.layout!=='wide'
     for(const name of ['map','stats']){
       root.dataset[name]=prefs[name]?'on':'off'
       const toggle=byId(name)
@@ -42,6 +44,7 @@ const Cockpit=(()=>{
       if(name==='mapAlpha'||name==='mapSize')byId(name).disabled=!prefs.map
       if(name!=='zoom')root.style.setProperty('--'+name.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),String(value/100))
     }
+    byId('wideOptions').hidden=prefs.layout!=='wide'
     byId('out').disabled=prefs.zoom<=ranges.zoom[1]
     byId('in').disabled=prefs.zoom>=ranges.zoom[2]
     if(save)try{localStorage.setItem(key,JSON.stringify(prefs))}catch{}
@@ -105,6 +108,89 @@ const Cockpit=(()=>{
       current.dispatchEvent(new Event('input'))
     }else items[(items.indexOf(current)+step+items.length)%items.length].focus()
   }
+  // Both race pages use the same two spring-return axes. Measure at
+  // contact start in CSS pixels, independent of canvas scale and DPR.
+  function bindWide(parent,{allowed,change,gas='Gas',brake='Brake'}){
+    const axes=wideAxes=[]
+    function publish(){change(axes[0].value,axes[1].value)}
+    function paint(axis,value){
+      const {el,thumb,fill,vertical,limit}=axis
+      axis.value=value
+      const distance=value*limit*(vertical?-1:1)
+      thumb.style.transform=vertical?'translateY('+distance+'px)':'translateX('+distance+'px)'
+      fill.style.transform=vertical?'scaleY('+-value+')':'scaleX('+value+')'
+      if(vertical){
+        el.classList.toggle('braking',value<0)
+        el.classList.toggle('powering',value>0)
+      }
+    }
+    function release(axis){
+      const {id,el}=axis
+      if(id===null)return
+      axis.id=null
+      el.classList.remove('held')
+      paint(axis,0)
+      publish()
+      try{if(el.hasPointerCapture(id))el.releasePointerCapture(id)}catch{}
+    }
+    function clear(){for(const axis of axes)release(axis)}
+    function move(axis,e){
+      if(e.pointerType==='mouse'&&!e.buttons)return release(axis)
+      const {vertical,center,scale,limit}=axis
+      const delta=(vertical?center-e.clientY:e.clientX-center)*scale
+      // A narrow detent lets a resting thumb coast or track straight.
+      // Full lock and full power coincide with the visible end stops.
+      const dead=Math.min(4,limit*.06)
+      const value=Math.sign(delta)*Math.min(1,Math.max(0,(Math.abs(delta)-dead)/(limit-dead)))
+      if(value!==axis.value){paint(axis,value);publish()}
+    }
+    for(const vertical of [false,true]){
+      const el=document.createElement('div')
+      el.id=vertical?'widePower':'wideSteer'
+      el.className='cp-axis'
+      el.hidden=true
+      el.setAttribute('role','group')
+      el.setAttribute('aria-label',vertical?'Slide up to '+(gas==='Gas'?'accelerate':gas.toLowerCase())+', down to '+brake.toLowerCase():'Slide left or right to steer')
+      const ends=[document.createElement('span'),document.createElement('span')]
+      if(vertical){ends[0].textContent=gas;ends[1].textContent=brake}
+      const thumb=document.createElement('b'),fill=document.createElement('i')
+      el.append(...ends,fill,thumb)
+      parent.append(el)
+      const axis={el,vertical,thumb,fill,id:null,value:0}
+      axes.push(axis)
+      el.oncontextmenu=e=>e.preventDefault()
+      el.onpointerdown=e=>{
+        if(prefs.layout!=='wide'||dialog?.open||!allowed()||e.pointerType==='mouse'&&e.button!==0)return
+        e.preventDefault()
+        // A new primary touch can also recover from a missed OS cancel.
+        for(const a of axes)if(a.id===e.pointerId||e.pointerType==='touch'&&e.isPrimary&&a.touch)release(a)
+        if(axis.id!==null)return
+        const r=el.getBoundingClientRect(),length=vertical?r.height:r.width
+        if(!length)return
+        const size=vertical?el.offsetHeight:el.offsetWidth
+        axis.id=e.pointerId
+        axis.touch=e.pointerType==='touch'
+        axis.center=vertical?r.top+length/2:r.left+length/2
+        axis.scale=size/length
+        axis.limit=Math.max(1,(size-thumb.offsetWidth)/2-5)
+        el.classList.add('held')
+        try{el.setPointerCapture(e.pointerId)}catch{} // Window listeners cover denied capture.
+        move(axis,e)
+      }
+      el.onlostpointercapture=e=>{if(axis.id===e.pointerId)release(axis)}
+    }
+    window.addEventListener('pointermove',e=>{
+      for(const a of axes)if(a.id===e.pointerId)move(a,e)
+    },true)
+    for(const type of ['pointerup','pointercancel'])window.addEventListener(type,e=>{
+      for(const a of axes)if(a.id===e.pointerId)release(a)
+    },true)
+    for(const type of ['touchstart','touchend','touchcancel'])window.addEventListener(type,e=>{
+      for(const a of axes)if(a.id!==null&&a.touch&&!Array.from(e.touches).some(t=>a.el.contains(t.target)))release(a)
+    },{capture:true,passive:true})
+    for(const type of ['resize','orientationchange','pagehide','blur'])window.addEventListener(type,clear)
+    return {clear}
+  }
   function range(name){
     const [label,lo,hi]=ranges[name]
     return '<label for="cp-'+name+'"><span>'+label+'</span><output id="cp-'+name+'Out"></output>'+
@@ -125,7 +211,11 @@ const Cockpit=(()=>{
           ${range('zoom')}
           <div class="cp-row"><button id="cp-out" aria-label="Zoom out">−</button><button id="cp-center">Reset 100%</button><button id="cp-in" aria-label="Zoom in">+</button></div>
           <div class="cp-section">Touch layout</div>
-          <div class="cp-row">${Object.entries(layouts).map(([id,label])=>'<button id="cp-'+id+'"><span class="cp-example" aria-hidden="true"><i></i><i></i><i></i></span>'+label+'</button>').join('')}</div>
+          <div class="cp-row cp-layouts">${Object.entries(layouts).map(([id,label])=>'<button id="cp-'+id+'"><span class="cp-example" aria-hidden="true"><i></i><i></i><i></i></span>'+label+'</button>').join('')}</div>
+          <div id="cp-wideOptions" hidden>
+            ${range('wideTravel')}
+            <p>Steer along the bottom. Slide up to ${options.arena?'surge and down to rein in':'accelerate and down to brake'}. Lift to center each slider.</p>
+          </div>
           ${range('controlSize')}${range('controlAlpha')}
         </div>
         <div>
@@ -141,6 +231,13 @@ const Cockpit=(()=>{
     const notice=document.createElement('div')
     notice.hidden=true;notice.id='cp-notice';notice.setAttribute('role','status')
     document.body.append(dialog,notice)
+    // Some CDN edges update the game, shared controls and styles at
+    // different times. Keep the old pads usable until all parts arrive.
+    const css=getComputedStyle(document.documentElement)
+    if(options.touch&&(!wideAxes||!css.getPropertyValue('--wide-axes')||!css.getPropertyValue('--wide-layout'))){
+      byId('wide').hidden=true
+      if(prefs.layout==='wide')prefs.layout='standard'
+    }
     for(const name of Object.keys(layouts))byId(name).onclick=()=>{prefs.layout=name;apply()}
     for(const name of ['stats','map'])byId(name).onclick=()=>{prefs[name]=!prefs[name];apply()}
     for(const name of Object.keys(ranges))byId(name).oninput=e=>{prefs[name]=Number(e.target.value);apply()}
@@ -163,5 +260,5 @@ const Cockpit=(()=>{
     },{passive:false})
     apply(false)
   }
-  return {init,open,close,zoom,pad,get isOpen(){return !!dialog?.open},get prefs(){return prefs}}
+  return {init,open,close,zoom,pad,bindWide,get isOpen(){return !!dialog?.open},get prefs(){return prefs}}
 })()

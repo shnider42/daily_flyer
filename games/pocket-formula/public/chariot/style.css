@@ -334,3 +334,59 @@ body #cockpit button{background:#422321;color:var(--paper);border-color:#996647}
 body #cockpit .cp-row button[aria-pressed=true]{background:#683321}
 body #cockpit :is(.cp-section,.cp-notes){color:#f5d9b8}
 body #cp-notice{background:#210f13eb;color:var(--gold)}
+
+:root{--wide-layout:1}
+/* Two independent analog axes for riding. Leave the on-foot groups alone. */
+#hud #touch :is(#wideSteer,#widePower){display:none}
+[data-layout=wide] #hud.touch:not(.walking){
+ --rail:clamp(54px,64px * var(--control-size),75px);
+ --grip:clamp(62px,72px * var(--control-size),86px);
+ --power-h:clamp(148px,21vh * var(--control-size),205px);
+ --free:calc(100vw - var(--l) - var(--r) - var(--grip) - 10px);
+ --bash-w:min(var(--pair),(var(--free) - 8px) * .65);
+ --above:calc(var(--rail) + 9px)
+}
+[data-layout=wide] #hud:not(.walking) #touch :is(#steering,[data-hold=push],[data-hold=brake]){display:none}
+[data-layout=wide] #hud.touch:not(.walking) #touch{height:var(--rail)}
+[data-layout=wide] #hud.touch:not(.walking) #touch :is(#wideSteer,#widePower){
+ display:block;--knob:min(var(--rail) - 8px,clamp(40px,46px * var(--control-size),54px))
+}
+[data-layout=wide] #hud.touch:not(.walking) #wideSteer{bottom:0;left:0;width:calc(min(100%,528px) * var(--wide-travel));height:100%}
+[data-layout=wide] #hud.touch:not(.walking) #widePower{
+ width:var(--grip);height:var(--power-h);bottom:var(--above);right:0
+}
+[data-layout=wide] #hud.touch:not(.walking) #whips{
+ position:absolute;right:calc(var(--grip) + 10px);width:var(--bash-w);bottom:var(--above)
+}
+[data-layout=wide] #hud.touch:not(.walking) #whips button{width:100%}
+[data-layout=wide] #hud.touch:not(.walking) #mountBox{
+ bottom:calc(var(--b) + var(--above));width:min(120px,var(--free) - var(--bash-w) - 8px)
+}
+[data-layout=wide] #hud.touch:not(.walking) #vitals{
+ left:calc(var(--l) + var(--free) * .5);bottom:calc(var(--b) + var(--above) + var(--pad-h) + 8px);
+ max-width:var(--free);justify-content:space-between;width:min(var(--free),340px);gap:6px
+}
+[data-layout=wide] #hud.touch:not(.walking) #gauges span{width:clamp(44px,var(--free) - 158px,126px)}
+[data-layout=wide] #hud.touch:not(.walking) .flank{
+ top:min(48%,100% - var(--b) - var(--above) - var(--power-h) - 38px)
+}
+@media(orientation:landscape){
+ [data-layout=wide] #hud.touch:not(.walking){
+  --rail:clamp(54px,min(16vh,68px) * var(--control-size),72px);
+  --power-h:clamp(148px,min(46vh,214px) * var(--control-size),216px);
+  --bash-w:min(var(--pair),var(--free) * .31)
+ }
+ [data-layout=wide] #hud.touch:not(.walking) #wideSteer{width:calc(min(60%,var(--free) - var(--bash-w) - 9px,528px) * var(--wide-travel))}
+ [data-layout=wide] #hud.touch:not(.walking) #widePower{bottom:0}
+ [data-layout=wide] #hud.touch:not(.walking) #whips{bottom:0}
+ [data-layout=wide] #hud.touch:not(.walking) #whips button{min-height:var(--rail)}
+ [data-layout=wide] #hud.touch:not(.walking) #mountBox{
+  left:auto;right:calc(var(--r) + var(--grip) + 10px);width:var(--bash-w)
+ }
+ [data-layout=wide] #hud.touch:not(.walking) #vitals{
+  bottom:calc(var(--b) + var(--above));left:var(--l);width:auto;transform:none
+ }
+ [data-layout=wide] #hud.touch:not(.walking) #gauges span{width:clamp(42px,10vw,160px)}
+ [data-layout=wide] #hud.touch:not(.walking) .flank{top:min(48%,100% - var(--b) - var(--above) - var(--pad-h) - 34px)}
+ [data-layout=wide] #hud.touch:not(.walking) #alertR{right:calc(var(--r) + var(--grip) + 12px)}
+}

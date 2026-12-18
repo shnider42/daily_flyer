@@ -59,12 +59,19 @@
   }
   let action=null,stickId=null,stickX=0,stickY=0
   const stick=$('stick')
+  let rein=0,pace=0
+  const wide=Cockpit.bindWide?.($('touch'),{
+    allowed:()=>touch&&phase==='race'&&!state.done&&!following&&!state.player.walk,
+    change(x,y){rein=x;pace=y},
+    gas:'Surge',brake:'Rein in'
+  })
   function hints(){
     $('hud').classList.toggle('touch',touch)
     const drive=usePad?'Stick steer   ·   RT surge   ·   LT rein in   ·   LB / RB bash':
       'A/D steer   ·   W surge   ·   S rein in   ·   Q/E bash'
     const foot=usePad?'Stick run   ·   RT sprint   ·   A roll   ·   X board':'WASD run   ·   Shift sprint   ·   Space roll   ·   F board'
-    text('tip',opts.footStart?touch?'Run forward to your team and tap Get in.':foot:touch?'Hold an arrow to steer. Bash a rival alongside you.':drive)
+    const riding=Cockpit.prefs.layout==='wide'?'Slide to steer. Push up to surge, down to rein in.':'Hold an arrow to steer. Bash a rival alongside you.'
+    text('tip',opts.footStart?touch?'Run forward to your team and tap Get in.':foot:touch?riding:drive)
     text('keys',walking?foot:drive)
   }
   function resetStick(){
@@ -73,6 +80,7 @@
   }
   function clear(){
     keys.clear();pointers.clear();impulse=0;padInput=null;action=null;resetStick()
+    wide?.clear()
     for(const b of all('.held'))b.classList.remove('held')
   }
   function panel(id=''){
@@ -527,7 +535,7 @@
   function display(){
     const p=following||state.player,w=p.walk,turn=p.s%(LENGTH/2),meter=w||p
     if(walking!==!!w){
-      walking=!!w;resetStick();pointers.clear()
+      walking=!!w;resetStick();pointers.clear();wide?.clear()
       for(const b of all('.held'))b.classList.remove('held')
       hints()
     }
@@ -625,6 +633,7 @@
   $('resume').onclick=resume
   function changeDevice(isPad,isTouch){
     if(usePad===isPad&&touch===isTouch)return
+    if(!isTouch)wide?.clear()
     usePad=isPad;touch=isTouch;hints()
   }
   window.addEventListener('pointerdown',e=>{
@@ -794,8 +803,9 @@
     const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')||holds.has('sprint')
     const onFoot=!!state.player.walk
     return {
-      steer:right-left||padInput?.turn||0,brake:brake?1:padInput?.brake||0,
-      push:(onFoot?sprint:push)?1:padInput?.gas||0,bash:impulse,action,
+      steer:right-left||rein||padInput?.turn||0,
+      brake:brake?1:max(0,-pace)||padInput?.brake||0,
+      push:(onFoot?sprint:push)?1:max(0,pace)||padInput?.gas||0,bash:impulse,action,
       walkX:right-left||stickX||padInput?.walkX||0,walkY:push-brake||stickY||padInput?.walkY||0
     }
   }
@@ -807,7 +817,7 @@
   window.addEventListener('blur',interrupted)
   window.addEventListener('pagehide',interrupted)
   document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupted()})
-  function resize(){if(arena){arena.resize();arena.draw(viewState(),0)}}
+  function resize(){wide?.clear();if(arena){arena.resize();arena.draw(viewState(),0)}}
   window.addEventListener('resize',resize)
   window.visualViewport?.addEventListener('resize',resize)
   const tick=1/90
@@ -877,6 +887,7 @@
       resumeOnClose=false
     },
     change(prefs){
+      hints()
       zoom=prefs.zoom/100
       showMap=prefs.map
       if(!arena)return

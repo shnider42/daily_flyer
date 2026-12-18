@@ -247,6 +247,7 @@ const ActionWheel=(()=>{
       beforeOpen:()=>{clearInput();RaceAudio.silence()},
       afterClose:()=>{clearInput();last=performance.now();dirty=true;if(state==='run'&&sfx)RaceAudio.unlock()},
       change:p=>{
+        if(touch)showTuning()
         setCameraZoom(p.zoom)
         $('map').hidden=!p.map
         dirty=true

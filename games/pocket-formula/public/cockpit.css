@@ -40,3 +40,59 @@
   #cockpit .cp-grid {grid-template-columns:1fr;gap:0;padding-inline:14px}
   #cockpit .cp-top {padding:8px 14px}
 }
+
+/* Keep the four previews equally legible on narrow phones. */
+#cockpit .cp-layouts{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#cockpit .cp-layouts button{flex-direction:row;gap:7px;padding:6px 3px;min-height:50px;font-size:13px}
+#cockpit .cp-layouts .cp-example{flex:none;width:46px;height:28px;padding:3px;gap:2px}
+#cockpit .cp-layouts i{width:8px;height:9px}
+#cockpit .cp-layouts i:first-child{width:16px}
+#cockpit #cp-stack i:last-child{margin-left:-10px;margin-bottom:10px;height:8px}
+#cockpit #cp-wide .cp-example{position:relative}
+#cockpit #cp-wide i:first-child{width:100%;height:6px;background:radial-gradient(circle,currentColor 2px,transparent 2.5px)}
+#cockpit #cp-wide i:nth-child(2){position:absolute;top:3px;right:4px;width:7px;height:11px;border-radius:6px}
+#cockpit #cp-wide i:last-child{display:none}
+#cockpit #cp-wideOptions p{margin:0 0 12px;color:#bcd1df;font:14px/1.32 Arial}
+@media(max-width:365px){
+  #cockpit .cp-layouts button{font-size:12px;gap:4px}
+  #cockpit .cp-layouts .cp-example{width:41px}
+}
+
+:root{--wide-axes:1}
+/* Spring-return sliders share geometry and input across both race pages. */
+html:not([data-layout=wide]) .cp-axis{display:none!important}
+.cp-axis{
+  --knob:46px;--accent:var(--lime,#ffda80);--rail-tip:calc(var(--knob)*.5 + 5px);
+  position:absolute;pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;
+  background:#08151fd1;border-radius:60px;box-shadow:inset 0 0 0 1.5px #e3f3ffa6,0 2px 6px #07131f45;
+  color:#fff;cursor:grab;isolation:isolate
+}
+.cp-axis.held{cursor:grabbing;box-shadow:inset 0 0 0 2px var(--accent)}
+.cp-axis>*{position:absolute;pointer-events:none}
+.cp-axis b{
+  width:var(--knob);height:var(--knob);left:calc(50% - var(--knob)*.5);top:calc(50% - var(--knob)*.5);
+  border-radius:50%;background:linear-gradient(#f5fbff,#b4cad9);box-shadow:inset 0 0 0 2px #fff,0 2px 6px #0007;
+  display:grid;place-items:center
+}
+.cp-axis.held b{background:var(--accent)}
+.cp-axis b:before{content:'';width:14px;height:17px;background:repeating-linear-gradient(90deg,#0c24358c 0 2px,transparent 2px 6px)}
+.cp-axis i{left:50%;top:50%;background:var(--accent);transform-origin:0 0;transform:scale(0);border-radius:8px}
+.cp-axis:before,.cp-axis:after{content:'';position:absolute;pointer-events:none;inset:50% var(--rail-tip) auto;height:3px;background:#7292a7;border-radius:6px;translate:0 -50%}
+.cp-axis:after{height:13px;background:repeating-linear-gradient(90deg,#d3ecff90 0 2px,transparent 2px 12.5%);border-radius:0}
+#wideSteer i{width:calc(50% - var(--rail-tip));height:5px;top:calc(50% - 2.5px)}
+#wideSteer span{width:10px;height:10px;top:50%;left:14px;transform:translateY(-50%) rotate(45deg);border-left:3px solid;border-bottom:3px solid;border-radius:1px}
+#wideSteer span:nth-child(2){left:auto;right:14px;transform:translateY(-50%) rotate(225deg)}
+#widePower:before{inset:var(--rail-tip) auto var(--rail-tip) 50%;width:3px;height:auto;translate:-50% 0;background:linear-gradient(var(--lime,#ffda80),#7796a9 50%,#ff8671)}
+#widePower:after{width:70%;height:2px;inset:50% auto auto 15%;background:#f5faff99}
+#widePower i{height:calc(50% - var(--rail-tip));width:5px;left:calc(50% - 2.5px)}
+#widePower.braking{--accent:#ff826c}
+#widePower b:before{transform:rotate(90deg)}
+#widePower span{top:11px;width:100%;text-align:center;text-transform:uppercase;letter-spacing:.02em;font:italic 900 12px/1 Arial;color:var(--lime,#ffd782)}
+#widePower span:nth-child(2){top:auto;bottom:11px;color:#ff9b85}
+
+#widePower.powering span:first-child,#widePower.braking span:nth-child(2){visibility:hidden}
+#widePower:is(.powering,.braking) b:before{
+  width:11px;height:11px;background:none;border-left:3px solid #0a1723;border-top:3px solid #0a1723;
+  transform:translateY(3px) rotate(45deg)
+}
+#widePower.braking b:before{transform:translateY(-3px) rotate(225deg)}

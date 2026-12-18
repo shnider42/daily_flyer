@@ -39,10 +39,13 @@ async function race(browser,url,touch){
   await page.evaluate(()=>{count=-1})
   return page
 }
+async function touchInput(p){
+  const cdp=await p.context().newCDPSession(p)
+  return (type,...points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map((pt,id)=>({id,...pt}))})
+}
 async function touchChecks(browser,base){
   const p=await race(browser,base+'?series=pod',true)
-  const cdp=await p.context().newCDPSession(p)
-  const fingers=(type,...points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map((pt,id)=>({...pt,id}))})
+  const fingers=await touchInput(p)
   for(const layout of ['standard','mirror','stack']){
     await p.tap('#actionBtn')
     await p.tap('#actionRing [data-slot="4"]')
@@ -57,10 +60,10 @@ async function touchChecks(browser,base){
     if(layout==='standard'){
       const actions=await center(p,'#actionBtn')
       await fingers('touchStart',stick,actions)
-      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[{...actions,id:1}]})
+      await fingers('touchEnd',{...actions,id:1})
       const camera=await center(p,'#actionRing [data-slot="0"]')
       await fingers('touchStart',stick,camera)
-      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[{...camera,id:1}]})
+      await fingers('touchEnd',{...camera,id:1})
       assert.ok(await p.evaluate(()=>cameraMode==='chase'&&!ActionWheel.isOpen&&controls().turn>.3))
     }
     await fingers('touchStart',stick,gas)
@@ -109,6 +112,102 @@ async function touchChecks(browser,base){
   assert.ok(await p.isVisible('#map'))
   await p.close()
 }
+async function wideChecks(browser,base){
+  const p=await race(browser,base+'?series=formula',true)
+  const fingers=await touchInput(p)
+  const read=()=>p.evaluate(()=>[controls().turn,controls().throttle])
+  const settings=async()=>{
+    await p.tap('#actionBtn')
+    await p.tap('#actionRing [data-slot="4"]')
+  }
+  await settings()
+  assert.equal(await p.isVisible('#cp-wideTravel'),false)
+  await p.tap('#cp-wide')
+  assert.equal(await p.inputValue('#cp-wideTravel'),'100')
+  await p.tap('#cp-done')
+  assert.equal(await p.isVisible('#left'),false)
+  assert.equal(await p.isVisible('#accelerate'),false)
+  let fullWidth
+  for(const {width,height} of [{width:390,height:844},{width:844,height:390}]){
+    await p.setViewportSize({width,height})
+    const bar=await p.locator('#wideSteer').boundingBox(),lever=await p.locator('#widePower').boundingBox()
+    assert.ok(bar&&lever)
+    if(width<height){
+      fullWidth=bar.width
+      assert.ok(bar.width>width*.8&&lever.y+lever.height<=bar.y)
+    }else assert.ok(bar.width>width*.44&&bar.x+bar.width<=lever.x)
+    const steer=await center(p,'#wideSteer'),power=await center(p,'#widePower')
+    await fingers('touchStart',steer)
+    await fingers('touchStart',steer,power)
+    assert.deepEqual(await read(),[0,0])
+
+    // 39 px is full lock on the standard pad. Check that both thumbs still
+    // have real travel and that drifting across the other axis has no effect.
+    const part={...power,y:power.y-lever.height*.15}
+    await fingers('touchMove',{...steer,x:steer.x+39},part)
+    const [turn,gas]=await read()
+    assert.ok(turn>.1&&turn<.4&&gas>.1&&gas<.75)
+    await fingers('touchMove',{x:steer.x+90,y:steer.y-80},{x:part.x-85,y:part.y})
+    const [more,held]=await read()
+    assert.ok(more>turn*2&&more<.85)
+    assert.equal(held,gas)
+    assert.ok((await center(p,'#wideSteer b')).x-steer.x>80)
+
+    const left={...steer,x:bar.x+6},up={...power,y:lever.y+6}
+    const right={...steer,x:bar.x+bar.width-6},down={...power,y:lever.y+lever.height-6}
+    await fingers('touchMove',left,up)
+    assert.deepEqual(await read(),[-1,1])
+    await fingers('touchMove',right,down)
+    assert.deepEqual(await read(),[1,-1])
+    await fingers('touchEnd',{...down,id:1})
+    assert.deepEqual(await read(),[1,0])
+    await fingers('touchCancel')
+    assert.deepEqual(await read(),[0,0])
+    assert.ok(Math.abs((await center(p,'#wideSteer b')).x-steer.x)<1)
+    assert.ok(Math.abs((await center(p,'#widePower b')).y-power.y)<1)
+  }
+
+  await p.setViewportSize({width:390,height:844})
+  await settings()
+  await p.locator('#cp-wideTravel').press('Home')
+  assert.equal(await p.inputValue('#cp-wideTravel'),'60')
+  await p.tap('#cp-done')
+  await p.reload()
+  await p.tap('#start')
+  const short=await p.locator('#wideSteer').boundingBox()
+  assert.ok(short&&short.width<fullWidth*.7)
+  await p.goto(base+'?series=formula&mode=foot')
+  await p.tap('#start')
+  await p.waitForSelector('#runPad')
+  assert.equal(await p.isVisible('#wideSteer'),false)
+  assert.equal(await p.isVisible('#widePower'),false)
+  await p.tap('#actionBtn')
+  await p.tap('#actionRing [data-slot="5"]')
+  await p.tap('#getComet')
+  await p.waitForSelector('#wideSteer')
+  assert.ok(await p.isVisible('#widePower'))
+  await settings()
+  await p.tap('#cp-standard')
+  assert.equal(await p.isVisible('#cp-wideTravel'),false)
+  await p.tap('#cp-done')
+  assert.ok(await p.isVisible('#left')&&await p.isVisible('#accelerate'))
+  assert.equal(await p.isVisible('#wideSteer'),false)
+
+  // A cached stylesheet during rollout must never leave a driver
+  // without pedals. Simulate the prior sheet without its wide styles.
+  await settings()
+  await p.tap('#cp-wide')
+  await p.tap('#cp-done')
+  await p.route('**/race-controls.css*',async route=>{
+    const css=await route.fetch()
+    await route.fulfill({response:css,body:(await css.text()).split(':root{--wide-layout')[0]})
+  })
+  await p.goto(base+'?series=pod')
+  await p.tap('#start')
+  assert.equal(await p.isVisible('#wideSteer'),false)
+  assert.ok(await p.isVisible('#left')&&await p.isVisible('#accelerate'))
+  await p.close()
+}
 async function desktopChecks(browser,base){
   const p=await race(browser,base+'?series=bike',false)
   await p.keyboard.down('Tab')
@@ -152,7 +251,9 @@ async function main(){
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--disable-gpu']})
   try{
     await touchChecks(browser,base)
+    await wideChecks(browser,base)
     await desktopChecks(browser,base)
+    await require('./wide-arena-browser.js')(browser,base,errors,touchInput,center)
     assert.deepEqual(errors,[])
     console.log('Touch, keyboard, mouse and gamepad controls passed.')
   }finally{await browser.close()}
