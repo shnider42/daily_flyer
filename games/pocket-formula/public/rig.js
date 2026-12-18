@@ -29,7 +29,7 @@ const Rig=(()=>{
       return
     }
   }
-  function cart(c,zone,side,load){
+  function cart(c,zone,side,load,timed){
     const r=c.rig,d=c.d,bit=side<0?1:2
     if(zone==='front'||load>=16&&zone==='side'){
       const lost=load>=34?4:load>=19?2:load>=9?1:0
@@ -39,7 +39,11 @@ const Rig=(()=>{
       r.wheels&=~bit
       part(c,'wheel',side)
     }
-    if(load>=18&&!c.walk&&!r.throw)r.throw={yaw:c.yaw,speed:c.v,tries:0}
+    // Timed laps have no runner input or rescue. An ejection ends this run.
+    if(load>=18&&!c.walk&&!r.throw){
+      if(timed)d.out='Driver thrown'
+      else r.throw={yaw:c.yaw,speed:c.v,tries:0}
+    }
     if(!r.horses)d.out='Team broke loose'
     else if(!r.wheels)d.out='Axle collapsed'
     else if(load>=35||d.body>=1)d.out='Cart splintered'
@@ -62,18 +66,19 @@ const Rig=(()=>{
     else if(load>=24||d.body>=1)d.out='Pod ruptured'
     if(broken(c)){d.fire=true;d.blast=load>=31}
   }
-  function impact(c,zone,side,severity,speed){
+  function impact(c,zone,side,severity,speed,timed=false){
     const d=c.d
     if(broken(c)||speed<1.4)return
     const team=c.kind==='chariot'
-    const load=speed*(d.level==='basic'?.94:d.level==='hardcore'?1.16:1)
+    const armour=c.chaos?.motor?.armour??1
+    const load=speed*(d.level==='basic'?.94:d.level==='hardcore'?1.16:1)/armour
     // A frontal snag acts on the harness. A blow at the axle can take
     // exactly one wheel without releasing a horse or dismounting the rider.
     d.body=min(1,d.body+max(0,load-2)/(team?39:27))
     if(zone!=='side')d[zone]=min(.99,d[zone]+load/42)
     c.impact=max(c.impact,severity)
     if(c===me)impactPulse=max(impactPulse,severity)
-    if(team)cart(c,zone,side,load)
+    if(team)cart(c,zone,side,load,timed)
     else turbine(c,zone,side,load)
     if(broken(c)&&!c.walk){
       c.slide={along:c.skating?.along??(c.reverse?-1:1)*c.v*cos(c.yaw),spin:side*min(4,load*.082)}

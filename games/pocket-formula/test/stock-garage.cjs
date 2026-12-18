@@ -77,7 +77,7 @@ test('Total Chaos offers all five machines, available grids and tracks without a
   const prefs={...saved}
   const {$,app,click,requests,location}=game(prefs,'https://example.test/?series=chaos&mode=trial#room=ABCDEF')
   assert.ok(app.Garage.isChaos)
-  assert.deepEqual(app.Garage.options(),{series:'chaos',track:'spa',laps:1,drivers:[3],compounds:['medium'],level:'medium',gridSize:12})
+  assert.deepEqual(app.Garage.options(),{series:'chaos',track:'spa',laps:1,drivers:[3],pods:['vector'],compounds:['medium'],level:'medium',gridSize:12})
   assert.equal(app.Timing.mode,'race')
   assert.deepEqual($('formats').children.filter(b=>!b.hidden).map(b=>b.dataset.format),['race','foot'])
   assert.ok($('recordsBtn').hidden&&!$('chaosPicker').hidden&&!$('onlineBtn').hidden)
@@ -195,7 +195,7 @@ test('changing circuits keeps the selected series, and changing series keeps the
   const {app,click,$}=game(prefs)
   $('venue').onclick()
   const choices=$('trackChoice').children.map(b=>b.dataset.track)
-  assert.deepEqual(choices.sort(),['imola','indy','laguna','monaco','nord','sonoma','spa','suzuka','talladega'])
+  assert.deepEqual(choices.sort(),['canyon','foundry','imola','indy','isleman','laguna','lemans','monaco','mugello','nord','sonoma','spa','suzuka','talladega'])
   for(const track of choices){
     for(const series of ['formula','stock']){
       click('series',series)
@@ -260,7 +260,7 @@ test('Sonoma’s postcard shows the chosen grid and every track has a circuit ou
   }
 })
 
-for(const series of ['bike','pod'])test(series+' · dedicated setup, timed boards and stored seats survive series changes',()=>{
+for(const series of ['bike','pod','chariot'])test(series+' · dedicated setup, timed boards and stored seats survive series changes',()=>{
   const prefs={'pf.grid':'6','pf.driverNumber':'16'}
   const {$,app,click,requests}=game(prefs,'https://example.test/?series='+series+'&track=monaco')
   assert.equal(app.Garage.options().track,'monaco')
@@ -293,4 +293,44 @@ for(const series of ['bike','pod'])test(series+' · dedicated setup, timed board
   assert.equal(app.cars.length,22)
   assert.equal(app.Garage.options().drivers[0],5)
   assert.deepEqual(game(prefs).app.Garage.options(),app.Garage.options())
+})
+
+test('pod links, model buttons and setup select follow a driver into Chaos and back',()=>{
+  const prefs={}
+  const {app,click,$,location}=game(prefs,'https://example.test/?series=pod&track=foundry&pod=hammer#room=ABCDEF')
+  assert.equal(app.me.podModel,'hammer')
+  assert.equal($('podRack').children.length,4)
+  click('podRack','tempest')
+  assert.equal($('podSelect').value,'tempest')
+  assert.equal(location.hash,'#room=ABCDEF')
+  assert.equal(location.searchParams.has('pod'),false)
+  assert.equal(game(prefs,location.href).app.me.podModel,'tempest')
+  $('podSelect').onchange({target:{value:'dart'}})
+  assert.equal(app.me.podModel,'dart')
+  click('series','chaos')
+  assert.equal(app.me.podModel,'dart')
+  click('rides',4)
+  assert.equal($('podHangar').hidden,true)
+  click('rides',3)
+  assert.equal($('podHangar').hidden,false)
+  click('podRack','hammer')
+  click('series','pod')
+  assert.equal(app.me.podModel,'hammer')
+  assert.equal(app.Garage.options().track,'foundry')
+  assert.equal(game(prefs).app.me.podModel,'hammer')
+})
+
+test('every new circuit supports all five single-class grids and mixed races',()=>{
+  const {app,click}=game()
+  for(const series of ['formula','stock','bike','chariot','pod','chaos']){
+    click('series',series)
+    for(const track of ['canyon','foundry','isleman','mugello','lemans']){
+      click('trackChoice',track)
+      const o=app.Garage.options()
+      assert.deepEqual([o.series,o.track],[series,track])
+      assert.equal(app.cars.length,o.gridSize)
+      const kinds=new Set(app.cars.map(c=>c.kind||(c.stock?'stock':'formula')))
+      assert.deepEqual(kinds,new Set(series==='chaos'?['formula','stock','chariot','pod','bike']:[series]))
+    }
+  }
 })

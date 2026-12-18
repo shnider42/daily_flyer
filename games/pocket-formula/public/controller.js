@@ -5,7 +5,7 @@ const Controller=(()=>{
   const Input=PadInput
   const load=key=>{try{return JSON.parse(pref(key,'null'))}catch{return null}}
   const save=(key,obj)=>store(key,JSON.stringify(obj))
-  const series=()=>me.kind==='bike'||me.kind==='pod'?me.kind:me.stock?'stock':'formula'
+  const series=()=>me.kind==='bike'||me.kind==='pod'||me.kind==='chariot'?me.kind:me.stock?'stock':'formula'
   const profiles={}
   const profile=()=>profiles[series()]
   const layoutKey=()=>pad&&pad.mapping!=='standard'?'pad.raw':Input.playstation(pad)?'pad.ps':'pad.xbox'
@@ -67,7 +67,7 @@ const Controller=(()=>{
     }
   }
   function syncPanel(){
-    $('padProfile').textContent=me.kind==='bike'?'Bikes':me.kind==='pod'?'Pods':me.stock?'Stock cars':'Formula'
+    $('padProfile').textContent=me.kind==='bike'?'Bikes':me.kind==='pod'?'Pods':me.kind==='chariot'?'Chariots':me.stock?'Stock cars':'Formula'
     for(const key of Object.keys(tuning)){
       const {slider,out}=controls[key]
       slider.value=profile()[key]
@@ -437,7 +437,7 @@ const Controller=(()=>{
     }
   }
   function init(){
-    for(const name of ['formula','stock','bike','pod'])profiles[name]=Input.profile(name==='stock',load('pad.'+name))
+    for(const name of ['formula','stock','bike','pod','chariot'])profiles[name]=Input.profile(name==='stock',load('pad.'+name))
     help=$('help').textContent;failed=!navigator.getGamepads
     initPanel();status()
     window.addEventListener('gamepaddisconnected',e=>{if(e.gamepad.index===pad?.index)disconnect()})

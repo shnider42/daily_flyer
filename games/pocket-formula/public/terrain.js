@@ -312,16 +312,18 @@ const Terrain=(()=>{
   }
   function gravelTrap(lo,hi,side){
     // A bed tapers to the same barrier the simulation uses.
+    const cinders=course==='foundry'
     for(const [a,b,bank] of gravelBeds){
       if(bank!==side||(wrap(a-lo)>hi-lo&&wrap(lo-a)>b-a))continue
       g.beginPath()
       for(let i=a;i<=b;i+=2){let p=point(i,side*9.5);g.lineTo(p.x,p.y)}
       for(let i=b;i>=a;i-=2){let p=point(i,side*(barrier(i,side)-.4));g.lineTo(p.x,p.y)}
-      g.closePath();g.fillStyle=dry?'#e0c395':'#c8a77a';g.fill()
+      g.closePath();g.fillStyle=cinders?'#91606b':course==='canyon'?'#f8bb71':dry?'#e0c395':'#c8a77a';g.fill()
       seed=a
       for(let i=a;i<b;i++){
         local(i)
-        for(let j=0;j<17;j++)box(rnd(),side*(9.6+rnd()*(2.4+depth(i,side))),.18+rnd()*.36,.15,rnd()<.5?'#96775199':'#f5deac99')
+        for(let j=0;j<17;j++)box(rnd(),side*(9.6+rnd()*(2.4+depth(i,side))),.18+rnd()*.36,.15,
+          cinders?(rnd()<.5?'#39254399':'#ffc98099'):rnd()<.5?'#96775199':'#f5deac99')
         g.restore()
       }
     }
@@ -389,7 +391,7 @@ const Terrain=(()=>{
     },x,y)
   }
   function terrace(i){
-    const italy=course==='imola'
+    const italy=course==='imola'||course==='mugello'
     const shirts=italy?['#da2928','#af1d18','#fd4538','#ffb348','#f6f4d8','#1b3850','#d6201d']:
       ['#efefec','#be3035','#f5eeee','#285380','#fac049','#212f45','#f0f7f6']
     stamp(course+'seats'+(i/6%6),6.35,15,()=>{
@@ -414,6 +416,14 @@ const Terrain=(()=>{
       if(italy){
         box(-2.65,0,1.7,3.47,'#158559')
         box(.8,0,1.7,3.47,'#e62c34')
+      }else if(course==='lemans'){
+        box(-2.65,0,1.7,3.47,'#246bbb');box(.8,0,1.7,3.47,'#e62c34')
+      }else if(course==='isleman'){
+        box(-2.65,0,5.15,3.47,'#c9232f')
+        for(let n=0;n<3;n++){
+          g.save();g.translate(0,1.72);g.rotate(2*PI*n/3)
+          box(-.19,0,.38,1,'#ffefce');box(-.17,.7,1.14,.32,'#ffefce');g.restore()
+        }
       }else if(course==='monaco')box(-2.65,0,5.15,1.74,'#d61f39')
       else if(course==='sonoma'){
         for(let j=0;j<7;j++)box(-2.65,j*.53,5.15,.27,'#bb2c3b')
@@ -1007,6 +1017,249 @@ const Terrain=(()=>{
       }
     }
   }
+  // Whole-lap paintings would be especially expensive on the Mountain
+  // Course. Keep these venues on the same moving 552 m tile as the others.
+  const scenery={
+    isleman:{title:'ISLE OF MAN',ground:'#708249',asphalt:'#3c4348',curb:'#eee9d9',accent:'#cf3637'},
+    mugello:{title:'MUGELLO',ground:'#a2ab51',asphalt:'#3c444b',curb:'#fffbda',accent:'#e33431'},
+    lemans:{title:'LE MANS',ground:'#567641',asphalt:'#353d47',curb:'#f8d649',accent:'#2777b9'},
+    canyon:{title:'SHARD CANYON',ground:'#e39c57',asphalt:'#87513e',curb:'#fff0b8',accent:'#1ce9fb'},
+    foundry:{title:'ION FOUNDRY',ground:'#f45121',asphalt:'#282636',curb:'#ff8a39',accent:'#fc5241'}
+  }
+  // Stamp a few seeded variants in *world* coordinates so dunes, glowing
+  // lava channels and pasture lines stay fixed as the camera turns.
+  function landscape(){
+    const foundry=course==='foundry',desert=course==='canyon',w=48
+    for(let x=Math.floor((center.x-span/2)/w);x*w<center.x+span/2;x++){
+      for(let y=Math.floor((center.y-span/2)/w);y*w<center.y+span/2;y++){
+        stamp(course+'field'+((x+3*y)&3),w,w,()=>{
+          if(foundry){
+            for(let i=0;i<44;i++){
+              const a=rnd()*48-24,b=rnd()*48-24
+              poly(i%3?'#ff9b2c':'#ffdb50',a-4,b,a+4,b-3,a+10,b-2,a+4,b-2)
+            }
+            for(let k=-2;k<=2;k++)for(let j=-2;j<=2;j++){
+              if(rnd()<.2)continue
+              const a=j*9+2*rnd(),b=k*9+2*rnd(),r=3+4*rnd()
+              poly('#aa3141',a-r,b,a-r*.6,b-r,a+r*.7,b-r,a+r,b,a+r*.4,b+r,a-r*.7,b+r*.6)
+              poly('#391e36',a-r,b-1,a-r*.5,b-r,a+r*.7,b-r,a+r,b-1,a+r*.4,b+r*.7,a-r*.6,b+r*.5)
+              poly('#66314b',a-r,b-1,a-r*.5,b-r,a+r*.7,b-r,a-r*.4,b-r*.6)
+            }
+          }else if(desert){
+            for(let i=0;i<9;i++){
+              const a=rnd()*30-15,b=rnd()*38-19
+              poly('#ca6d4166',a-17,b+4,a-1,b-3,a+12,b-5,a+20,b-4,a+1,b)
+              poly('#ffdb807d',a-17,b+4,a-1,b-3,a+12,b-5,a-1,b-4)
+            }
+          }else{
+            for(let i=-24;i<24;i+=8)box(i,-24,4,48,'#e3eb9617')
+          }
+          for(let i=0;i<170;i++)box(48*rnd()-24,48*rnd()-24,rnd()*1.2+.3,.1+rnd()*.26,i%3?'#ffd88767':'#33143042')
+        },(x+.5)*w,(y+.5)*w)
+      }
+    }
+  }
+  function outcrop(i,side,offset){
+    local(i,side*(barrier(i,side)+offset))
+    g.scale(.96+rnd()*.56,side*(.6+rnd()*.66))
+    stamp('mesa'+(i/6&7),32,30,()=>{
+      const shelf=[]
+      for(let j=0;j<12;j++){
+        const a=j*PI/6,d=.61+rnd()*.38
+        shelf.push([cos(a)*d*14,sin(a)*d*10])
+      }
+      const cap=shelf.map(([x,y])=>[x*.84-1,y*.58+4])
+      poly('#47212c65',...shelf.flatMap(([x,y])=>[x+2,y-5]))
+      for(let k=0;k<12;k++){
+        const n=(k+1)%12
+        poly(['#ae4735','#c95a39','#7a363a','#a44735'][k%4],...shelf[k],...shelf[n],...cap[n],...cap[k])
+        poly('#eb8442',...cap[k],...cap[n],cap[n][0],cap[n][1]-1.6,cap[k][0],cap[k][1]-.8)
+      }
+      poly('#f79c4d',...cap.flat())
+      poly('#ffbd65',...cap.slice(4,10).flat(),-3,6)
+      for(let j=0;j<9;j++)box(rnd()*9-5,rnd()*3+3,rnd()*1.9,.42,'#bc5b3145')
+    })
+    g.restore()
+  }
+  function machinery(i,side){
+    const coil=i>=650&&i<1750,smelter=i>=2600&&i<3600,turbine=i>=3600&&i<4800
+    local(i,side*(barrier(i,side)+8));g.scale(1,side)
+    if(coil){
+      stamp('flux',18.5,11,()=>{
+        for(const y of [-2,2]){
+          box(-9.3,y-1.9,18.6,4.3,'#130e1e')
+          box(-9.3,y-1.8,18.6,3.4,'#523e61')
+          box(-9.3,y-1.3,18.6,1,'#907193')
+          box(-9.3,y-.5,18.6,.3,'#f7946b')
+          for(const x of [-4,4]){
+            box(x-1,y-2,2,4.1,'#21192e');box(x,y-2,.46,4,'#68eff3')
+          }
+        }
+      })
+    }else{
+      stamp(turbine?'fan':smelter?'smelter':'reactor',16,16,()=>{
+        box(-6,-6,13,13,'#44192a');box(-7,-7,13.5,13.5,'#423850')
+        box(-7,-7,13.5,.46,'#a2637a')
+        for(let j=0;j<8;j++)box(-5.9,-4+j,.84,.51,j%2?'#ffa33c':'#fc6c30')
+        dot(0,0,5.5,'#67506a');dot(0,0,5.1,'#170f21')
+        dot(0,0,4.6,turbine?'#791e32':'#ff602c');dot(0,0,4,smelter?'#ffce59':'#2e223c')
+        for(let j=0;j<12;j++){
+          g.rotate(PI/6)
+          if(turbine)poly('#9a7589',0,0,4,-1.65,4.37,-.6,3.86,.13)
+          else box(3.85,-.5,1.18,.84,'#492b40')
+        }
+        dot(0,0,smelter?2.56:1.58,smelter?'#fff2ab':'#100f22')
+        if(!smelter)dot(0,0,.98,turbine?'#847295':'#7af8f5')
+      })
+    }
+    g.restore()
+  }
+  function grassland(i,side,village,mountain){
+    const tuscany=course==='mugello',sarthe=course==='lemans'
+    local(i,side*(barrier(i,side)+2.8));g.scale(1,side)
+    if(village){
+      box(-3.5,-2.5,7,5,'#cfc2a5')
+      if(i%18===0)villa(0,9,true)
+    }else if(mountain){
+      // Moorland with purple heather and broken grey scree.
+      stamp('moor'+(i/6&3),15,30,()=>{
+        for(let j=0;j<55;j++){
+          const x=rnd()*11-5,y=rnd()*26-13
+          dot(x,y,1+rnd()*.91,'#4d452c4d')
+          dot(x-.36,y-.51,.82+rnd()*.69,['#a18a3e','#798043','#ad7b80','#94647c','#90895d'][j%5])
+        }
+      },0,14)
+    }else if(tuscany){
+      garden(0,1,'cypress')
+      if(i%12===0)garden(0,11+rnd()*6,'olive')
+      if(i%108===0)villa(0,23,false)
+    }else{
+      if(sarthe)forest(1)
+      else{
+        if(i%12===0)garden(0,3+rnd()*4,'oak')
+        if(i%24===0)garden(0,15+rnd()*12,'oak')
+      }
+    }
+    g.restore()
+  }
+  const islandVillage=i=>i>L-3300||i<2200||
+    abs(i-27470)>22&&[4700,8400,12300,22100,27200,31100,38000].some(x=>abs(i-x)<470)
+  function ballaugh(){
+    // Follow the hump in the road profile. The parapets sit on top of
+    // the usual stone walls, beyond the two edges of the drivable area.
+    local(27470)
+    seed=27470
+    for(const [ink,r] of [['#473c38',11],['#8b8966',10],['#215259',7],['#47868a',5]]){
+      poly(ink,-r-13,-80,r-13,-80,r+2,0,r+4,80,-r+4,80,-r-3,0)
+    }
+    for(let j=0;j<65;j++){
+      const y=rnd()*120-60,x=rnd()*7-3.5+y*(y<0?.16:.05)
+      box(x,y,.18,rnd()*3+.44,'#b3e2cdb3')
+    }
+    g.restore()
+    for(const side of [-1,1]){
+      trace(27456,27484,side*12.64,3.2,'#2f353a')
+      trace(27456,27484,side*12.64,2.6,'#9c9685')
+    }
+  }
+  function paintVenue(lo,hi){
+    const {title,asphalt,curb,accent}=scenery[course]
+    const isle=course==='isleman',tuscany=course==='mugello',sarthe=course==='lemans'
+    const canyon=course==='canyon',foundry=course==='foundry',space=canyon||foundry
+    landscape()
+    repeats(lo,hi,i=>{
+      const s=wrap(i+L/2)-L/2
+      const village=isle&&islandVillage(i)
+      const mountain=isle&&i>=39500&&i<55500
+      for(const side of [-1,1]){
+        seed=i*87211+side*1973
+        if(side===Pit.side&&s>=Pit.open-12&&s<Pit.exit+12)continue
+        if(!space&&(abs(s)<174||tuscany&&(abs(i-820)<122||abs(i-3300)<134)||sarthe&&abs(i-7100)<92)){
+          local(i,side*(barrier(i,side)+1.35));g.scale(1,side);terrace(i);g.restore()
+        }else if(canyon){
+          const narrow=i>=5200&&i<6200||i>=800&&i<2000
+          if(i%12===0)outcrop(i,side,narrow?7:10+rnd()*14)
+          if(i%18===0)outcrop(i,side,34+rnd()*12)
+        }else if(foundry){
+          if(i%18===0&&(i<1750||i>2600&&i<4800||i%36===0))machinery(i,side)
+        }else grassland(i,side,village,mountain)
+      }
+    })
+    if(isle&&wrap(27470-lo)<=hi-lo)ballaugh()
+    // Re-establish a clean verge inside both collision rails before laying
+    // aggregate and striping. Never project a decorative obstacle onto it.
+    trace(lo,hi,0,25.4,foundry?'#3e3046':canyon?'#cd7744':sarthe?'#77883d':tuscany?'#689543':'#688347')
+    for(const side of [-1,1]){
+      gravelTrap(lo,hi,side)
+      const rail=i=>side*barrier(i,side)
+      if(isle){
+        trace(lo,hi,rail,1.3,'#423d33')
+        repeats(lo,hi,i=>{
+          local(i,rail(i))
+          stamp('stone',6.1,1.14,()=>{
+            for(let j=0;j<8;j++)box(-3+j*.75,-.55,.68,.75+rnd()*.38,j%2?'#aba79b':'#86867e')
+          },3,0);g.restore()
+        })
+      }else if(space){
+        trace(lo,hi,rail,1.37,foundry?'#100e1e':'#4e2634')
+        trace(lo,hi,i=>rail(i)+.34*side,.32,foundry?'#947496':'#f59943')
+        trace(lo,hi,i=>rail(i)-.36*side,.22,accent)
+      }else armco(lo,hi,side)
+    }
+    if(tuscany)trace(lo,hi,0,21.8,'#038560')
+    trace(lo,hi,0,isle?17.45:19.42,space?'#1d1929':curb)
+    trace(lo,hi,0,16.26,space?curb:'#fff9df')
+    trace(lo,hi,0,15.82,asphalt)
+    if(foundry){
+      // Ribbed steel bridge deck and cable runs beside both wheel paths.
+      for(const d of [-6,-4,4,6])trace(lo,hi,d,.13,'#524557')
+      for(const side of [-1,1])trace(lo,hi,side*8.88,1.12,'#a04c38')
+    }else if(canyon){
+      for(let j=0;j<13;j++)trace(lo,hi,j*1.2-7.2,.6,j%2?'#ffcd8a0c':'#51173311')
+    }else if(sarthe||isle)for(const d of [-.16,.16])trace(lo,hi,d,.095,'#ebe4c16b')
+    for(const d of [-3.3,-1.3,1.3,3.3])trace(lo,hi,d,1.15,'#090b1819')
+    repeats(lo,hi,(i,len)=>{
+      if(foundry){
+        local(i)
+        box(0,-7.88,.11,15.76,'#0c1018');box(.11,-7.88,.07,15.76,'#655669')
+        g.restore()
+      }else if(isle||sarthe&&i>1590&&i<9600)trace(i,i+min(len,2.7),0,.2,'#faf4d8')
+      for(const side of [-1,1]){
+        const rail=side*barrier(i,side)
+        if(space){
+          local(i);g.scale(1,side)
+          box(0,8.59,4.4,.49,accent)
+          box(0,8.74,3.6,.16,'#fff8d5')
+          box(0,abs(rail)-.19,1.86,.38,curb)
+          if(i%36===0||abs(at(i).k)>.005){
+            for(let j=0;j<2;j++)
+              poly(j?accent:curb,j*1.65,7.42,j*1.65+.9,7.42,j*1.65+1.54,6.51,j*1.65+.64,6.51)
+          }
+          g.restore()
+        }else if(!isle||abs(at(i).k)>.0018){
+          trace(i,i+min(len,3),side*(isle?8.4:8.87),isle?.61:1.42,accent,1)
+        }
+        if(isle&&i%24===0){
+          local(i,rail);box(-.23,-.8,.46,1.6,'#ffe28b');box(-.2,-.47,.4,.94,'#cb313d');g.restore()
+        }
+      }
+    })
+    if(lo<12&&hi>=0){
+      local(0);lettering(title,6,0,1.74,space?'#fff8e7dc':'#fffdecae');g.restore()
+    }
+    // Signs use the same section changes as the elevation display.
+    for(const [s,name] of worldTracks[course].sections){
+      if(wrap(s-lo)>hi-lo)continue
+      const side=abs(s)<215?-Pit.side:at(s+46).k<0?1:-1
+      local(s,side*(barrier(s,side)+3))
+      const w=max(6,name.length*.75)
+      box(-w,-1.52,w*2,3.04,'#172338');box(-w,-1.6,w*2,.21,accent)
+      box(-w,1.32,w*2,.2,curb)
+      g.scale(.03,.034);g.font='italic 900 64px Arial';g.textAlign='center';g.textBaseline='middle'
+      g.fillStyle='#fffbe8';g.fillText(name.toUpperCase(),0,0,(w*2-1)/.03)
+      g.restore()
+    }
+  }
   function worldRoad(lo,hi){
     const city=course==='monaco',japan=course==='suzuka'
     const wine=course==='sonoma'
@@ -1368,6 +1621,7 @@ const Terrain=(()=>{
     speedwaySign(0,-19.8,'TALLADEGA')
   }
   function background(){
+    if(scenery[course])return scenery[course].ground
     return course==='sonoma'?'#ceb16c':dry?'#b5a36f':course==='indy'?'#4b793d':course==='talladega'?'#548643':course==='nord'?'#31583b':
       course==='monaco'?'#c3af9b':course==='imola'?'#728747':course==='suzuka'?'#639047':'#426f40'
   }
@@ -1379,7 +1633,8 @@ const Terrain=(()=>{
     g.setTransform(1,0,0,1,0,0);box(0,0,size,size,background())
     g.setTransform(ppm,0,0,ppm,size/2-center.x*ppm,size/2-center.y*ppm)
     g.lineJoin='round'
-    if(course==='indy')oval(lo,hi)
+    if(scenery[course])paintVenue(lo,hi)
+    else if(course==='indy')oval(lo,hi)
     else if(course==='talladega')talladega(lo,hi)
     else if(course==='monaco'||course==='imola'||course==='suzuka'||course==='sonoma')worldRoad(lo,hi)
     else roadCourse(lo,hi)
@@ -1513,5 +1768,5 @@ const Terrain=(()=>{
     const x=(center.x-cam.p.x-span/2)*cam.k,y=(center.y-cam.p.y-span/2)*cam.k
     canvas.style.transform='translate('+cam.x+'px,'+cam.y+'px) perspective('+cam.f+'px) rotateX('+cam.pitch+'rad) rotate('+cam.rot+'rad) translate('+x+'px,'+y+'px) scale('+cam.k/ppm+')'
   }
-  return {move,invalidate(){tile=undefined}}
+  return {move,islandVillage,invalidate(){tile=undefined}}
 })()

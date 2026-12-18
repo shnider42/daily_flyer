@@ -1,6 +1,6 @@
 # DFE Pocket Racing
 
-Formula, Stock, Bikes and Pods support solo play and private races for 2–4 drivers. Chariots supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock defaults to 33 cars. Hosts can switch off AI for a private field of two to four cars in each circuit series. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [four-player Chaos AI check](test/chaos-ai-performance.md), [performance measurements](PERFORMANCE.md), [four-player recovery tests](test/trackside-performance.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
+Formula, Stock, Bikes, Pods, circuit Chariots and Total Chaos all support solo play and private races for 2–4 drivers. The separate Circus Aurelia arena supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock defaults to 33 cars. Hosts can switch off AI for a private field of two to four cars in each circuit series. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [four-player pod measurements](test/worlds-performance.md), [four-player Chaos AI check](test/chaos-ai-performance.md), [performance measurements](PERFORMANCE.md), [four-player recovery tests](test/trackside-performance.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
 
 ## Controls and view
 
@@ -21,9 +21,22 @@ Use `node test/controls-browser.js` with Playwright installed for a local integr
 
 ## Bikes and Pods
 
-[Pocket Bikes](https://dfe-pocket-formula.onrender.com/?series=bike) and [Pocket Pods](https://dfe-pocket-formula.onrender.com/?series=pod) each support all nine circuits, 6, 12 or 22 starters, on-foot starts, three timed formats and 2–4-player rooms. The default field is 12. On straights, hold **Space**, the controller jump button or **Wheelie** / **Boost**. Ease off before turning. AI drivers use the same energy limits and account for traffic.
+[Pocket Bikes](https://dfe-pocket-formula.onrender.com/?series=bike) and [Pocket Pods](https://dfe-pocket-formula.onrender.com/?series=pod) each support all 14 circuits, 6, 12 or 22 starters, on-foot starts, three timed formats and 2–4-player rooms. The default field is 12. On straights, hold **Space**, the controller jump button or **Wheelie** / **Boost**. Ease off before turning. AI drivers use the same energy limits and account for traffic.
 
 Regular circuit rules apply. Stop and turn off the ignition to dismount. Riders can be thrown by impacts, and pod turbines can fail. There are no pit stops for these classes. Bike kicks, police, vehicle theft, firearms, oil and traps stay in Total Chaos. Existing Formula and Stock trackside activities remain available.
+
+### Choosing a pod
+
+Pick a chassis on the starting screen, in Race setup or in a multiplayer lobby. In Chaos, select Pod first. Each driver controls their own selection. Changing tracks, rematching or reconnecting keeps your choice. A stolen pod keeps its chassis, damage and energy. AI pilots use the same turbines, choose different opportunities to boost and hold back in traffic.
+
+| Chassis | Speed cap | Full boost | Best use |
+|---|---:|---:|---|
+| Vector | 450 km/h | 3.6 s | Forgiving balance through a mix of bends and straights |
+| Dart | 410 km/h | 2.9 s | Late braking, quick direction changes and fast recharge |
+| Hammer | 425 km/h | 5.0 s | Reinforced turbines and sustained boost, with longer braking distances |
+| Tempest | 497 km/h | 2.5 s | Maximum straight-line speed with a long wait for a full recharge |
+
+The garage shows rounded caps and recharge time from empty, including the 0.7 s delay after boosting. Braking speeds up recharge. All four compete on the same pod leaderboard. Add `&pod=vector`, `&pod=dart`, `&pod=hammer` or `&pod=tempest` to a pod race link to suggest a starting model.
 
 ### Backing out of trouble
 
@@ -33,7 +46,7 @@ Drivers check for gaps on both sides of stopped traffic. If a car is too close t
 
 ## Total Chaos
 
-[Total Chaos](https://dfe-pocket-formula.onrender.com/?series=chaos) puts five classes on a single starting grid. Choose any of the nine circuits, a race or on-foot start, and 6, 12 or 22 starters. The default field has 12. There are no class handicaps or separate podiums. All drivers use the same lights, lap counter, barriers and local yellow flags. Mixed times stay off the Formula and Stock leaderboards.
+[Total Chaos](https://dfe-pocket-formula.onrender.com/?series=chaos) puts five classes on a single starting grid. Choose any of the 14 circuits, a race or on-foot start, and 6, 12 or 22 starters. The default field has 12. There are no class handicaps or separate podiums. All drivers use the same lights, lap counter, barriers and local yellow flags. Mixed times stay off the Formula and Stock leaderboards.
 
 | Ride | How to play |
 | --- | --- |
@@ -63,7 +76,7 @@ A chariot gallops at about 18 m/s and sprints at 26 m/s on flat ground. It absor
 
 A rider can go flying while the team runs on for up to 3.75 seconds. It can still collide with traffic but cannot earn an unattended lap. Get revived, then return to the stopped cart or find another ride. In the standalone chariot arena, harness and wheel damage also affect racing and remounting.
 
-A healthy pod can cruise at 105 m/s and boost to 125 m/s. Each turbine has its own health. Lose one and the pod pulls to that side and loses boost. Lose both and the pod is out. Chariots and hovering pods leave no tire marks.
+The balanced Vector can reach 125 m/s under boost. Each turbine has its own health. Lose one and the pod pulls to that side and loses boost. Lose both and the pod is out. Chariots and hovering pods leave no tire marks.
 
 ### Weapons and road hazards
 
@@ -99,11 +112,13 @@ The previous machine stays on the circuit. Its new owner can return to it, take 
 
 ### Keeping the classes together
 
-Formula, Stock and Chaos run the same race, camera, audio, on-foot and multiplayer code. The shared simulation block in `public/index.html` also supplies the room server's module list. Add shared simulation scripts to that block once and keep browser-only rendering and controls after it. Keep changes to the horse team in the common harness in `public/chariot/race.js`, the renderer in `public/chariot/teams.js` and sounds in `public/chariot/audio.js`. Both games load those sources. The circuit adapter in `public/chaos-drive.js` scales the gallop for longer tracks and adds the pod and motorcycle drivetrains. New rules tied to a particular venue, new controls or a new vehicle class still need an explicit circuit integration. Review [the Pocket Racing development notes](AGENTS.md) for AI behavior, mode boundaries and regression coverage. The integration checks in `test/chaos.cjs` and `server/server.test.cjs` cover the shared scripts and private rooms.
+All six circuit series run the same race, camera, audio, on-foot and multiplayer code. The shared simulation block in `public/index.html` also supplies the room server's module list. Add shared simulation scripts to that block once and keep browser-only rendering and controls after it. Keep changes to the horse team in the common harness in `public/chariot/race.js`, the renderer in `public/chariot/teams.js` and sounds in `public/chariot/audio.js`. Both games load those sources. The circuit adapter in `public/chaos-drive.js` scales the gallop for longer tracks and adds the pod and motorcycle drivetrains. New rules tied to a particular venue, new controls or a new vehicle class still need an explicit circuit integration. Review [the Pocket Racing development notes](AGENTS.md) for AI behavior, mode boundaries and regression coverage. The integration checks in `test/chaos.cjs` and `server/server.test.cjs` cover the shared scripts and private rooms.
 
 ## Pocket Chariots
 
-Choose **Chariots** from either car menu or open [Circus Aurelia](https://dfe-pocket-formula.onrender.com/chariot.html). The series also accepts `?series=chariot`. Choose one of eight drivers, 1, 3 or 7 laps, and Novice, Fierce or Ruthless opponents. **Mounted** starts on the chariot. **Foot start** sends all eight drivers running for their teams at the horn. Run forward until the gold wheel turns green, then board. Best solo times are saved in this browser separately for each start, length and difficulty. Public timing boards are for the car series.
+Select [Chariots](https://dfe-pocket-formula.onrender.com/?series=chariot&track=mugello) to race the arena stables on the full circuit calendar. Choose 6, 12 or 22 starters, or a players-only room. Surge to accelerate and steer into an opponent to bash. Rest your team between surges. Timed runs disable bashing.
+
+For the original eight-team venue, choose **Circus Aurelia** from the Chariots menu or open [the arena](https://dfe-pocket-formula.onrender.com/chariot.html). Choose one of eight drivers, 1, 3 or 7 laps, and Novice, Fierce or Ruthless opponents. **Mounted** starts on the chariot. **Foot start** sends all eight drivers running for their teams at the horn. Run forward until the gold wheel turns green, then board. Best solo times are saved in this browser separately for each start, length and difficulty. The arena keeps its own local records.
 
 **Multiplayer** opens a private room for 2–8 players. Set the rules on the title screen, then choose **Create room** and **Copy invite**. Friends can follow the link and press **Join room**, or enter the six-character code. If two players select the same driver, the later arrival gets the next available team. The host can start as soon as a second player joins. AI drives the remaining teams.
 
@@ -135,22 +150,28 @@ Solo uses the browser's 90 Hz simulation. Online races run the same simulation o
 
 ## Solo timing and leaderboard
 
-Formula, Stock, Bikes and Pods can run any circuit in three timed modes. **Hot Lap** gives you a 150 m rolling approach and unlimited flying laps. The first crossing starts the clock. Pause and choose Setup when you are done. **Time Trial** measures three clean laps together from a standing start. **Sprint** measures one standing lap. Links can include `?series=stock&track=sonoma&mode=hotlap` or use `trial`, `sprint` or `race`.
+Formula, Stock, Bikes, Pods and circuit Chariots can run any circuit in three timed modes. **Hot Lap** gives you a 150 m rolling approach and unlimited flying laps. The first crossing starts the clock. Pause and choose Setup when you are done. **Time Trial** measures three clean laps together from a standing start. **Sprint** measures one standing lap. Links can include `?series=stock&track=sonoma&mode=hotlap` or use `trial`, `sprint` or `race`.
 
-All four series use medium damage. Cars receive fresh medium tires each lap. Damage resets at the start of a flying lap. Wall contact, leaving the track or using the apron invalidates that attempt. Timing splits are taken at thirds of each lap, with the gap to your best clean run on this browser. A negative gap means you are ahead.
+All five timed series use medium damage. Cars receive fresh medium tires each lap. Damage resets at the start of a flying lap. Wall contact, leaving the track or using the apron invalidates that attempt. Timing splits are taken at thirds of each lap, with the gap to your best clean run on this browser. A negative gap means you are ahead.
 
-Open **Leaderboard** to browse any of the 108 boards, set your public driver name, or disable sharing for future runs. Each browser gets a random driver ID and alias. All drivers shows the fastest ten drivers plus your own rank. My runs stores the ten fastest clean attempts locally. Clearing browser storage gives you a new ID and removes local history. Previously posted times remain on the board. Public boards refresh every minute while open. If the server is asleep, the best pending time retries when you revisit its board with sharing enabled.
+Open **Leaderboard** to browse any of the 210 boards, set your public driver name, or disable sharing for future runs. Each browser gets a random driver ID and alias. All drivers shows the fastest ten drivers plus your own rank. My runs stores the ten fastest clean attempts locally. Clearing browser storage gives you a new ID and removes local history. Previously posted times remain on the board. Public boards refresh every minute while open. If the server is asleep, the best pending time retries when you revisit its board with sharing enabled.
 
-The existing race server hosts GET and POST /records. It checks timing, splits, class, circuit, name and request volume. Times are client-measured and intended for casual competition. No full replay verification is performed. Existing installations with the two-class constraint use `server/records-bike-pod.sql` once. For a new installation, apply server/records.sql once to a Supabase database with the SHA-256 digest of a new random server secret substituted. Configure PF_SUPABASE_URL, PF_SUPABASE_KEY (publishable key) and PF_RECORDS_SECRET on the race server only. The private schema stores hashed driver IDs and best times separately from other apps. Absent configuration returns 503 and local times remain available.
+The existing race server hosts GET and POST /records. It checks timing, splits, class, circuit, name and request volume. Times are client-measured and intended for casual competition. No full replay verification is performed. Existing installations with two or four classes use `server/records-worlds.sql` once. It widens the allowed tracks, classes and maximum Mountain Course chariot trial time while retaining current records. For a new installation, apply server/records.sql once to a Supabase database with the SHA-256 digest of a new random server secret substituted. Configure PF_SUPABASE_URL, PF_SUPABASE_KEY (publishable key) and PF_RECORDS_SECRET on the race server only. The private schema stores hashed driver IDs and best times separately from other apps. Absent configuration returns 503 and local times remain available.
 
 ## Circuits
 
-Choose **Formula** or **Stock cars** on the grid, then open **Race setup**. Both series can race all nine circuits in solo and multiplayer. Switching series keeps the circuit on screen. Each series remembers its own driver, tire and race length. To share a specific combination, include both `series` and `track` in the URL.
+Open **Race setup** in any circuit series. All 14 tracks work in all six series, solo or online. The five single-class series keep the current track when switching between them. Chaos remembers its separate setup. To share a combination, include both `series` and `track` in the URL.
+
+- [Shard Canyon](https://dfe-pocket-formula.onrender.com/?series=pod&track=canyon&pod=tempest) winds through sandstone gates and fast open stretches under twin suns. Save a charge for the flats.
+- [Ion Foundry](https://dfe-pocket-formula.onrender.com/?series=pod&track=foundry&pod=dart) threads steel gantries and lava fields. Brake before the switchbacks. Both science fiction courses are original layouts.
+- [Isle of Man TT](https://dfe-pocket-formula.onrender.com/?series=bike&track=isleman) follows the [Mountain Course](https://www.iomttraces.com/visit/spectating/the-mountain-course-spectator-guide/) from Douglas through villages, over the mountain and back to town. At 60.725 km, even one lap is a long ride.
+- [Mugello](https://dfe-pocket-formula.onrender.com/?series=bike&track=mugello) brings the [Italian MotoGP circuit](https://www.mugellocircuit.it/en/the-track) to the shared calendar. Look for the tricolour bridge and the braking zone into San Donato. Turn directions were checked against the same Bacinger reference as Spa.
+- [Le Mans](https://dfe-pocket-formula.onrender.com/?series=stock&track=lemans) uses the long [Circuit de la Sarthe](https://www.24h-lemans.com/en/news/explore-the-24-hours-of-le-mans-circuit-turn-by-turn-60679) layout. Watch for the tire bridge, two chicanes on the Mulsanne Straight and the Porsche Curves.
 
 - [Suzuka](https://dfe-pocket-formula.onrender.com/?series=formula&track=suzuka) has a moving Ferris wheel, blossom-lined Esses and a figure eight. Cars, drivers and debris on the bridge stay separate from the traffic below. On the return leg, carry speed toward 130R and brake for the final chicane.
 - [Imola](https://dfe-pocket-formula.onrender.com/?series=formula&track=imola) runs past the red timing tower, riverside stands and hillside villas. Follow the tricolor kerbs at Tamburello, climb through Acque Minerali and watch for the downhill braking zone at Rivazza. The pits are on the left.
 - [Monaco](https://dfe-pocket-formula.onrender.com/?series=formula&track=monaco) climbs away from the harbor and winds back down through the hairpin. Listen for the engine echo under the amber tunnel lights. Brake for the chicane as the daylight returns, then follow the yachts and pool around the waterfront.
-- [Sonoma Raceway](https://dfe-pocket-formula.onrender.com/?series=stock&track=sonoma) runs a 1.99-mile arcade version of the NASCAR Chute layout in both series. The scoring tower near Turn 1 shows the first six cars. Crest Turn 3a, follow the Chute downhill and brake early for Turn 7. The Esses lead to the tight right at Calamity Corner.
+- [Sonoma Raceway](https://dfe-pocket-formula.onrender.com/?series=stock&track=sonoma) runs a 1.99-mile arcade version of the NASCAR Chute layout. The scoring tower near Turn 1 shows the first six cars. Crest Turn 3a, follow the Chute downhill and brake early for Turn 7. The Esses lead to the tight right at Calamity Corner.
 - Spa, Laguna Seca, the Nürburgring Nordschleife, Indianapolis Oval and Talladega complete the calendar.
 
 These tracks use hand-shaped arcade layouts. Corner radii, barriers and pit approaches allow room for both types of cars, including a wider turn at Monaco’s hairpin. The angled camera shows the trackside landmarks. The flat camera keeps the same elevation and grip model.
@@ -193,7 +214,7 @@ Connect a controller by USB or Bluetooth. Focus the game and press a button to w
 
 Use the D-pad to move through controls. Left and right adjust sliders and the driver selector. A selects and B goes back. On track, release both triggers to coast. Brake takes priority when both triggers are held. The bars beneath the tachometer show brake pressure on the left and throttle on the right. The right stick recenters on release and works even after retirement.
 
-The controller page saves steering, trigger and vibration settings separately for each series in this browser. Formula responds more quickly near center. Stock cars have a gentler curve with more damping at speed. Both retain full lock and soften damping during slides. For a linear steering demand, set sensitivity to 100% and curve and damping to zero. Raise the stick dead zone just enough to remove drift. **Reset tuning** restores this series. **Reset layout** restores the buttons and stick assignments for this controller layout in both series. Select a button row and press a replacement to swap assignments. Menu navigation stays fixed.
+The controller page saves steering, trigger and vibration settings separately for each series in this browser. Formula responds more quickly near center. Stock cars have a gentler curve with more damping at speed. Both retain full lock and soften damping during slides. For a linear steering demand, set sensitivity to 100% and curve and damping to zero. Raise the stick dead zone just enough to remove drift. **Reset tuning** restores this series. **Reset layout** restores the buttons and stick assignments for this controller layout. Select a button row and press a replacement to swap assignments. Menu navigation stays fixed.
 
 This uses the browser [standard gamepad mapping](https://www.w3.org/TR/gamepad/#remapping). Input quality and vibration depend on the device and browser. A driver that only supplies pressed or released values cannot supply partial pressure. The game can also learn extra full-range trigger axes on some nonstandard layouts. Use **Test vibration** if available. An active pad disconnect pauses a solo drive. Online races continue with neutral controller input. After switching windows, return the sticks and triggers to neutral before driving again.
 
@@ -211,7 +232,7 @@ Pause with P, Escape or the pause button for a close-up of the car, current dama
 
 Open **Sound** on the grid or pause menu. On track press **M** or, in a race vehicle, press **D-pad down**. Left and right on the D-pad change a slider by five percentage points. Choose **Mute** or **Sound on** in Actions to switch audio.
 
-**Master** and mute apply across the circuit games. This browser saves the other levels separately for Formula, Stock, Bikes and Pods. **Driver** emphasizes your car and tires. **Trackside** brings out passing and distant engines. **Night** softens loud effects, especially impacts. Adjust a channel to save a **Custom** mix. **Reset** restores the original channel levels for the current series and keeps your master and voice switches.
+**Master** and mute apply across the circuit games. This browser saves the other levels separately for Formula, Stock, Bikes, Pods and circuit Chariots. **Driver** emphasizes your car and tires. **Trackside** brings out passing and distant engines. **Night** softens loud effects, especially impacts. Adjust a channel to save a **Custom** mix. **Reset** restores the original channel levels for the current series and keeps your master and voice switches.
 
 Use **Track ambience** to adjust grandstands, trees, river water and harbor sounds. The engine reflections follow your position in the tunnel or under the bridge.
 
@@ -360,7 +381,7 @@ The server runs the same decision code as solo races. Tactical state stays in th
 
 Choose **Multiplayer → Create room** and share the six-character code or use **Copy link**. Up to three friends can join. Each friend opens the invite and selects **Join**, or enters the code in Multiplayer. The host can start with two, three or four drivers. The host chooses the series, track, laps, grid size, start mode and damage. Each player picks a driver in **Race setup**. Car drivers can also choose tires. A duplicate choice gets a free teammate when possible, then another available car. The lobby shows each assigned number and applicable tires.
 
-For a private race without AI, select **Multiplayer → Players only · No AI → Create room**. The host can also change this between races. The field contains just the two, three or four players who joined. This also works with **On foot**. If all remaining drivers wreck, they have 30 seconds to get out. A circuit race can continue for up to two hours while someone is active on foot. The room stays open afterward.
+For a private race without AI, select **Multiplayer → Players only · No AI → Create room**. The host can also change this between races. The field contains just the two, three or four players who joined. This also works with **On foot**. If all remaining drivers wreck, they have 30 seconds to get out. The usual two-hour circuit race limit extends for long events based on race distance, with extra time for chariots and mixed grids. The room stays open afterward.
 
 By default AI fills the rest of the grid. Four people on a six-car Formula grid race two AI drivers. The same room on a 22-car grid has 18 AI drivers. Stock has 33 cars in total. Online menus release your controls while the clock keeps running.
 

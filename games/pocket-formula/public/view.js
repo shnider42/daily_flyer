@@ -368,7 +368,6 @@ function drawWorld(t,cam){
   Skid.draw(g,cam)
   const art=typeof CircuitArt!=='undefined'
   const mounted=cam.onboard>.52&&typeof Onboard!=='undefined'
-  if(mounted)Onboard.distance(g,cam)
   if(art)CircuitArt.draw(cam,t)
   if(me.kind&&typeof ChaosArt!=='undefined')ChaosArt.loose?.(g,cars,me,t,cam)
   if(chaosActive()&&typeof CombatArt!=='undefined')CombatArt.road(g,cars,me,t,cam)
@@ -434,6 +433,14 @@ function drawWorld(t,cam){
       g.fillStyle='#d6ac77';g.fillRect(-.45,-.8,.15,.18)
     }else CarArt.debris(g,p)
     g.globalAlpha=1
+  }
+  // The horizon fades the distant traffic too. Drawing sky directly on
+  // the road texture places the leading vehicles above the skyline.
+  const horizon=state!=='grid'&&cam.pitch&&!cam.walking&&(circuit==='canyon'||circuit==='foundry')
+  if((mounted||horizon)&&typeof Onboard!=='undefined'){
+    g.save();g.setTransform(D,0,0,D,0,0)
+    Onboard.distance(g,cam)
+    g.restore()
   }
   if(mounted)Onboard.draw(g,cam,me,t)
   if(art)CircuitArt.foreground(cam,t)
@@ -1137,11 +1144,12 @@ function machineHud(){
   $('chaosBoost').hidden=!active||!touch
   if(!active)return false
   const team=me.kind==='chariot',bike=me.kind==='bike',move=team?'Surge':bike?'Wheelie':'Boost'
-  const kick=bike&&chaosActive()
-  const name=me.bash&&chaosActive()?(bike?'Kick':'Bash'):me.winded?'Rest':kick&&!touch&&!me.boosting?'Wheelie / Kick':move
+  const contact=team&&!(typeof timed!=='undefined'&&timed)?'Bash':bike&&chaosActive()?'Kick':''
+  const moves=contact?move+' / '+contact:move
+  const name=me.bash&&contact?contact:me.winded?'Rest':touch||me.boosting?move:moves
   const key=typeof Controller!=='undefined'&&Controller.key?.('jump')||(touch?'':'Space')
   textAt('chaosPower',name+' '+Math.round(100*me.energy)+'%'+(key?' · '+key:''))
-  textAt('chaosBoost',team?'Surge / Bash':kick?'Wheelie / Kick':move)
+  textAt('chaosBoost',moves)
   return true
 }
 const unitNames={patrol:'Patrol',interceptor:'Interceptor',tank:'Tank',block:'Roadblock',heli:'Helicopter'}

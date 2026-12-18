@@ -11,6 +11,11 @@ const chaosLevels={
   medium:'Hard hits cost speed and control. A major crash can end your race.',
   hardcore:'Full damage. Lost wheels, broken harnesses and turbine failures.'
 }
+const harnessLevels={
+  basic:'Light damage. Rest the horses between surges.',
+  medium:'Wheel and harness damage can slow your team. Avoid side impacts.',
+  hardcore:'Lose wheels, horses or your seat in a hard crash.'
+}
 const bikeLevels={
   basic:'Light damage. A high-speed hit can throw you off your bike.',
   medium:'Punctures and impact damage. Wheelies make it easier to lose your seat.',
@@ -53,7 +58,7 @@ function time(seconds=clock){let n=Math.floor(seconds*100);return Math.floor(n/6
 function settings(){
   if(typeof Mixer!=='undefined')Mixer.apply()
   for(const b of document.querySelectorAll('[data-level]'))b.setAttribute('aria-pressed',String(level===b.dataset.level))
-  $('hint').textContent=(mixedSeries?chaosLevels:me.kind==='bike'?bikeLevels:me.kind==='pod'?podLevels:me.stock?stockLevels:levels)[level]
+  $('hint').textContent=(mixedSeries?chaosLevels:me.kind==='chariot'?harnessLevels:me.kind==='bike'?bikeLevels:me.kind==='pod'?podLevels:me.stock?stockLevels:levels)[level]
   cameraLabel()
   $('quality').querySelector('strong').textContent=quality
   $('soundState').textContent=sfx?'ON':'OFF'

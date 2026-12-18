@@ -38,7 +38,10 @@ test('record boards match all simulation lengths',()=>{
   const source=readFileSync(join(__dirname,'../public/track.js'),'utf8')
   const length=new Function(source+';return name=>{setTrack(name);return [circuit,L]}')()
   for(const [name,meters] of Object.entries(LENGTHS))assert.deepEqual(length(name),[name,meters])
-  assert.equal(Object.keys(LENGTHS).length,9)
+  const index=readFileSync(join(__dirname,'../public/index.html'),'utf8')
+  const picker=Array.from(index.matchAll(/button data-track="([^"]+)"/g),m=>m[1])
+  assert.equal(picker.length,14)
+  assert.deepEqual(picker.sort(),Object.keys(LENGTHS).sort())
 })
 
 test('preflight accepts game origin and X-Driver, rejects unrelated sites',async t=>{
@@ -143,4 +146,14 @@ test('bike and pod records have their own boards and only pods exceed car sector
   for(const series of ['stock','formula','bike','chaos'])
     assert.equal((await post({...fast,series})).status,400)
   assert.equal((await post({...fast,series:'pod',splits:[5000,14000,30000]})).status,400)
+})
+
+test('an Isle of Man trial can exceed two hours with a chariot, while other records keep the normal cap',async t=>{
+  const {post}=await setup(t)
+  const trial={...lap,track:'isleman',series:'chariot',mode:'trial',ms:9900000,
+    splits:Array.from({length:9},(_,i)=>(i+1)*1100000)}
+  assert.equal((await post(trial)).status,200)
+  assert.equal((await post({...trial,series:'stock'})).status,400)
+  assert.equal((await post({...trial,track:'mugello'})).status,400)
+  assert.equal((await post({...trial,series:'chaos'})).status,400)
 })

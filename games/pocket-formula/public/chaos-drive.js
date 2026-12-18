@@ -18,6 +18,11 @@ const ChaosDrive=(()=>{
     c.boosting=c.winded=false
     c.chaos={allowContact,stamina:100,winded:false,bash:0,cooldown:0,stun:0,
       left:0,right:0,think:0,rush:false,rest:0}
+    // The drive and its tuning move together if a player steals a pod.
+    if(c.podModel)c.chaos.motor=Roster.pod(c.podModel)
+    // Spread the first surge across the grid. This never delays steering
+    // or normal acceleration, and has no effect on a moving handover.
+    if(!c.human&&c.kind!=='bike')c.chaos.launch=(c.id*13%17)*.03
   }
 
   function damaged(c){
@@ -48,10 +53,21 @@ const ChaosDrive=(()=>{
     return 0
   }
 
+  // Above car speeds, allow a 55 m reaction margin plus enough room to
+  // brake back to 80 m/s before the normal corner approach begins.
+  function runway(c){
+    const braking=(c.v*c.v-80*80)/(2*c.chaos.motor.brake)
+    return at(c.s+max(190,55+braking)).safe>72
+  }
+
   // A boost raises speed enough to dip the pace controller's throttle
   // below the starting threshold. Use separate on/off thresholds and a
   // short recovery so that feedback can't flicker the boost at 90 Hz.
   function decide(c,r,dt,turn,gas){
+    if(r.launch){
+      r.launch=c.v>8?0:max(0,r.launch-dt)
+      if(r.launch)return 0
+    }
     const attack=c.style?.attack??.5,care=c.style?.care??.5
     const safe=gas>.28&&abs(turn)<(c.kind==='bike'?.3:.5)&&
       !(c.doubleGap<130||c.yellowGap<95||c.gravel||c.slick||c.impact>.2||c.reverse||damaged(c))
@@ -63,8 +79,16 @@ const ChaosDrive=(()=>{
     const ahead=at(c.s+max(18,c.v*.85))
     const side=r.allowContact?challenge(c,attack,care):0
     if(side)r.rest=.6+.22*care
-    const push=!r.rest&&ahead.safe>max(34,c.v+2+4*care)&&
-      (r.rush?c.energy>.1+.15*care:gas>.72&&c.energy>.77-.23*attack)
+    // Track pace notes top out at car speeds. Only open the turbines
+    // beyond them if there is also room to brake for the following bend.
+    const m=r.motor
+    const clear=m&&ahead.safe>78&&abs(ahead.k)<.001&&runway(c)
+    // Fast-recharging pods can afford a shorter burst. A Tempest pilot
+    // saves the boost for a clear straight before opening both turbines.
+    // Budget one second of thrust against two seconds of recharging.
+    const reserve=.77-.23*attack+(m?m.drain-2*m.regen-.02:0)
+    const push=!r.rest&&(ahead.safe>max(34,c.v+2+4*care)||clear)&&
+      (r.rush?c.energy>.1+.15*care:gas>.72&&c.energy>reserve&&(m?.id!=='tempest'||clear))
     if(r.rush&&!push)r.rest=max(r.rest,.42+.34*care)
     r.rush=push
     return side
@@ -111,40 +135,42 @@ const ChaosDrive=(()=>{
 
   function pod(c,r,dt,turn,gas,brake,power,grip,boost){
     c.cooldown=max(0,c.cooldown-dt)
+    const m=r.motor
     const mask=c.rig?.engines??3,health=c.rig?.integrity
     const left=mask&1?clamp(health?.[0]??1,0,1):0
     const right=mask&2?clamp(health?.[1]??1,0,1):0
     const pair=left>0&&right>0
     c.boosting=pair&&boost&&!c.winded&&c.energy>0
     if(c.boosting){
-      c.energy=max(0,c.energy-dt*.28)
+      c.energy=max(0,c.energy-dt*(m?.drain??.28))
       c.cooldown=.7
       if(!c.energy){c.boosting=false;c.winded=true}
     }else if(!c.cooldown){
-      c.energy=min(1,c.energy+dt*(brake?.23:.13))
+      c.energy=min(1,c.energy+dt*((m?.regen??.13)+(brake?.10:0)))
       if(c.energy>=.28)c.winded=false
     }
     // Differential thrust banks into turns. The inside turbine spins
     // down first, leaving residual yaw and outward drift on release.
     const demand=c.boosting?1:gas
     if(!power||brake)r.left=r.right=0
-    const spool=min(1,dt*(c.human?5:10))
+    const response=m?.response??1,spool=min(1,dt*response*(c.human?5:10))
     r.left=left?r.left+(demand*left*(1-.35*max(0,-turn))-r.left)*spool:0
     r.right=right?r.right+(demand*right*(1-.35*max(0,turn))-r.right)*spool:0
-    // Two intact turbines balance drag at 105 m/s. One turbine loses
-    // the boost circuit and spends part of its thrust countering yaw.
-    const thrust=power*(9.55*(r.left+r.right)*(pair?1:.65)+(c.boosting?12*min(left,right):0))
-    const drag=.82+(pair?.00165:.00201)*c.v*c.v
-    c.v=clamp(c.v+dt*(thrust-drag-23*brake),0,125)
+    // The original Vector balances thrust and drag at 105 m/s. One
+    // turbine loses boost and spends thrust countering the damaged side.
+    const surge=c.boosting?12*(m?.boost??1)*min(left,right):0
+    const thrust=power*(9.55*(m?.thrust??1)*(r.left+r.right)*(pair?1:.65)+surge)
+    const drag=.82+(pair?.00165:.00201)*(m?.drag??1)*c.v*c.v
+    c.v=clamp(c.v+dt*(thrust-drag-(m?.brake??23)*brake),0,m?.top??125)
     const bias=.33*(left-right)*min(1,(r.left+r.right)*power)
     const bank=clamp(turn+bias,-1,1)
-    c.drift+=(bank-c.drift)*min(1,dt*(brake?14:5))
+    c.drift+=(bank-c.drift)*min(1,dt*response*(brake?14:5))
     if(c.human&&!c.skating){
       // Carry the sideways velocity through the existing slip integrator.
       c.u-=dt*27*c.drift*min(1,c.v/40)*cos(c.yaw)
       turn=clamp(.64*bank+.36*c.drift+.26*(r.left-r.right),-1,1)
     }else turn=clamp(turn+.25*bias,-1,1)
-    return {turn,grip:grip*(!pair?.83:c.boosting?.91:1.03)}
+    return {turn,grip:grip*(m?.grip??1)*(!pair?.83:c.boosting?.91:1.03)}
   }
 
   function step(c,dt,turn,throttle,power,grip,ability){
@@ -187,5 +213,5 @@ const ChaosDrive=(()=>{
       cooldown:round(c.cooldown*100)/100,drift:round(c.drift*100)/100,
       boosting:active&&c.boosting,bash:active?round(c.bash*100)/100:0}
   }
-  return {init,step,contact,snapshot}
+  return {init,step,contact,snapshot,runway}
 })()

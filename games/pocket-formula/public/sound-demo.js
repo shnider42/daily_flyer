@@ -12,15 +12,16 @@ const SoundDemo=(()=>{
   function car(id,stock,t){
     return {id,stock,s:0,t,v:0,yaw:0,pedal:0,d:{engine:0,drive:0,out:''}}
   }
-  function start(stock,kind){
+  function start(stock,kind,podModel){
     RaceAudio.silence()
     RaceAudio.unlock()
     listener=car(-1,!!stock,-6.5)
     listener.slot=0
     if(kind)listener.kind=kind
+    if(kind==='pod')listener.podModel=podModel
     traffic=arrival.map((_,i)=>{
       const rival=car(i,!!stock,i%2?1.8:-2)
-      rival.v=76-i*1.2
+      rival.v=(kind==='chariot'?23:76)-i*1.2
       rival.slot=i+1
       if(kind)rival.kind=kind
       rival.pedal=.9
@@ -37,6 +38,7 @@ const SoundDemo=(()=>{
     // A brief launch, lift and braking zone. Cross the contact point
     // once per lap even if the display skips a frame.
     c.v=Math.max(0,Math.min((time-.4)*14,(7.6-time)*26))
+    if(c.kind==='chariot')c.v*=.34
     c.pedal=time<.4?.23:time<5?1:time<7.6?-.77:0
     c.spotter=!c.stock?'':time<1.1?'Green flag':time>=2.3&&time<4?'Three wide':time>=4&&time<5?'Clear':''
     c.tireSlip=Math.max(0,Math.min(.57,(time-5.35)*2.3,(6.75-time)*1.3))
@@ -62,9 +64,10 @@ const SoundDemo=(()=>{
       }else rival.walk=null
       rival.s=(time-arrival[i])*rival.v
     }
-    const grid=c.kind==='bike'?'bikes':c.kind==='pod'?'pods':'cars'
-    cue=time<5.35?(c.kind==='bike'?'Twin upshifts':c.kind==='pod'?'Turbine spool':c.stock?'V8 upshifts':'V10 upshifts'):
-      time<6.55?'Tire squeal':time<7.6?'Light contact':
+    const team=c.kind==='chariot',hover=c.kind==='pod'
+    const grid=team?'teams':c.kind==='bike'?'bikes':c.kind==='pod'?'pods':'cars'
+    cue=time<5.35?(team?'Galloping team':c.kind==='bike'?'Twin upshifts':c.kind==='pod'?'Turbine spool':c.stock?'V8 upshifts':'V10 upshifts'):
+      time<6.55?(team?'Slowing team':hover?'Spooling down':'Tire squeal'):time<7.6?'Light contact':
       time<10.2?'Pit crew':time<12?'Distant '+grid:time<16?grid[0].toUpperCase()+grid.slice(1)+' passing':
       time<18?'Guitar solo':time<20?'Drum fill':time<22?'Duet':'Duet fading'
     RaceAudio.update(c,dt,c.pedal,impact,true,traffic)

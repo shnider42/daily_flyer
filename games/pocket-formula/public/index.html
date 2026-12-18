@@ -4,11 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#09121a">
-<script>
-if(new URLSearchParams(location.search).get('series')==='chariot')location.replace('chariot.html')
-</script>
 <title>Pocket Formula • DFE</title>
-<link rel="stylesheet" href="style.css?v=37">
+<link rel="stylesheet" href="style.css?v=38">
 <link rel="stylesheet" href="cockpit.css?v=36">
 <link rel="stylesheet" href="race-controls.css?v=36">
 </head>
@@ -22,7 +19,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
     <div id="series" role="group" aria-label="Racing series">
       <button data-series="formula" aria-pressed="true">Formula</button>
       <button data-series="stock" aria-pressed="false">Stock cars <small>Experimental</small></button>
-      <button id="chariotLink" onclick="location.assign('chariot.html')">Chariots</button>
+      <button data-series="chariot" aria-pressed="false">Chariots</button>
       <button data-series="bike" aria-pressed="false">Bikes</button>
       <button data-series="pod" aria-pressed="false">Pods</button>
       <button data-series="chaos" aria-pressed="false">Total Chaos</button>
@@ -51,6 +48,11 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
           Bike<small>Kick</small>
         </button>
       </div>
+    </div>
+    <button id="chariotLink" hidden onclick="location.assign('chariot.html')"><span>Circus Aurelia</span> Classic arena · 2–8 players ›</button>
+    <div id="podHangar" hidden>
+      <div id="podRack" role="group" aria-label="Pod chassis"></div>
+      <div id="podSpec" aria-live="polite"></div>
     </div>
     <div id="formats" role="group" aria-label="Drive mode">
       <button data-format="race">Race</button><button data-format="foot">On foot</button><button data-format="hotlap">Hot Lap</button><button data-format="trial">Time Trial</button><button data-format="sprint">Sprint</button>
@@ -209,7 +211,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
      <button id="boardsDone">Done</button></header>
    <div id="recordFilters">
      <select id="recordTrack" aria-label="Circuit"></select>
-     <select id="recordSeries" aria-label="Series"><option value="formula">Formula</option><option value="stock">Stock cars</option><option value="bike">Bikes</option><option value="pod">Pods</option></select>
+     <select id="recordSeries" aria-label="Series"><option value="formula">Formula</option><option value="stock">Stock cars</option><option value="bike">Bikes</option><option value="pod">Pods</option><option value="chariot">Chariots</option></select>
      <select id="recordFormat" aria-label="Timed mode"><option value="hotlap">Hot Lap</option><option value="trial">Time Trial</option><option value="sprint">Sprint</option></select>
    </div>
    <p id="boardRule"></p>
@@ -241,7 +243,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
    <button data-mix="night">Night</button>
   </div>
   <div id="mixGroups">
-   <div><h3>Your car</h3><div id="mixCar"></div></div>
+   <div><h3>Your ride</h3><div id="mixCar"></div></div>
    <div><h3>Track sounds</h3><div id="mixTrack"></div></div>
   </div>
   <div id="mixRadio" hidden><div id="mixVoice"></div><button id="mixVoiceToggle" aria-label="Spotter voice"></button></div>
@@ -298,6 +300,11 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
       <div><h2 id="circuitName">Spa-Francorchamps</h2><span id="region"></span></div>
     </div>
     <div class="choices" id="trackChoice" role="group" aria-label="Circuit">
+      <button data-track="canyon"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Shard Canyon<small>6.850 km</small></span></button>
+      <button data-track="foundry"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Ion Foundry<small>5.390 km</small></span></button>
+      <button data-track="isleman"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Isle of Man TT<small>37.73 mi</small></span></button>
+      <button data-track="mugello"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Mugello<small>5.245 km</small></span></button>
+      <button data-track="lemans"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Le Mans<small>13.626 km</small></span></button>
       <button data-track="spa"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Spa<small>7.004 km</small></span></button>
       <button data-track="laguna"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Laguna Seca<small>3.602 km</small></span></button>
       <button data-track="suzuka"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Suzuka<small>5.807 km</small></span></button>
@@ -322,6 +329,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
   </div>
   <label for="driver"><span id="driverLabel">Driver</span> <small id="rosterName">2026 starting roster</small></label>
   <select id="driver"></select>
+  <label id="podChoice" hidden>Pod chassis<select id="podSelect"></select></label>
   <p id="rideNote" hidden></p>
   <div class="raceOnly" id="startingTires"><h2>Starting tires</h2>
   <div id="tires" class="choices"></div><p id="tireNote"></p></div>
@@ -359,6 +367,7 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
     <div class="legend" id="driversHeading"><span id="seatCount"></span><span id="yourSeat"></span></div>
     <div id="seats" aria-live="polite"></div>
     <label id="chaosLobby" hidden>Your ride <select id="chaosPick" aria-label="Your Total Chaos ride"><option value="0">Formula</option><option value="1">Stock</option><option value="2">Chariot</option><option value="3">Pod</option><option value="4">Motorcycle</option></select></label>
+    <label id="podLobby" hidden>Your pod <select id="roomPod" aria-label="Your pod chassis"></select></label>
     <div class="sheetActions" id="roomActions">
       <button id="editRoom" aria-expanded="false" aria-controls="roomEditor" hidden>Race setup</button>
       <button class="primary" id="launch" hidden>Start race</button>
@@ -381,9 +390,9 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
 <div id="roomNotice" role="status" hidden></div>
 </div>
 <!-- Shared race simulation -->
-<script src="track.js?v=29"></script>
+<script src="track.js?v=38"></script>
 <script src="chariot/race.js?v=34"></script>
-<script src="roster.js?v=36"></script>
+<script src="roster.js?v=38"></script>
 <script src="damage.js?v=34"></script>
 <script src="skid.js?v=35"></script>
 <script src="strategy.js?v=19"></script>
@@ -402,23 +411,23 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
 <script src="rockets.js?v=36"></script>
 <script src="music.js?v=35"></script>
 <script src="bike.js?v=33"></script>
-<script src="chaos-drive.js?v=36"></script>
-<script src="theft.js?v=36"></script>
+<script src="chaos-drive.js?v=38"></script>
+<script src="theft.js?v=38"></script>
 <script src="theft-ai.js?v=35"></script>
 <script src="combat.js?v=36"></script>
 <script src="pursuit.js?v=33"></script>
 <script src="police.js?v=35"></script>
-<script src="rig.js?v=35"></script>
+<script src="rig.js?v=38"></script>
 <script src="chaos-ai.js?v=35"></script>
 <script src="chaos-tactics.js?v=35"></script>
-<script src="race.js?v=36"></script>
+<script src="race.js?v=38"></script>
 <!-- End shared race simulation -->
-<script src="terrain.js?v=27"></script>
+<script src="terrain.js?v=38"></script>
 <script src="cars.js?v=26"></script>
 <script src="wreckage.js?v=22"></script>
-<script src="view.js?v=36"></script>
-<script src="landmarks.js?v=36"></script>
-<script src="onboard.js?v=19"></script>
+<script src="view.js?v=38"></script>
+<script src="landmarks.js?v=38"></script>
+<script src="onboard.js?v=38"></script>
 <script src="loose-gear.js?v=26"></script>
 <script src="driver.js?v=32"></script>
 <script src="recovery-art.js?v=35"></script>
@@ -429,23 +438,23 @@ if(new URLSearchParams(location.search).get('series')==='chariot')location.repla
 <script src="police-art.js?v=33"></script>
 <script src="combat-art.js?v=32"></script>
 <script src="bike-art.js?v=32"></script>
-<script src="chaos-art.js?v=34"></script>
+<script src="chaos-art.js?v=38"></script>
 <script src="chariot/audio.js?v=34"></script>
-<script src="audio.js?v=35"></script>
+<script src="audio.js?v=38"></script>
 <script src="viewport.js?v=19"></script>
-<script src="paddock.js?v=19"></script>
-<script src="garage.js?v=37"></script>
+<script src="paddock.js?v=38"></script>
+<script src="garage.js?v=38"></script>
 <script src="room-link.js?v=37"></script>
-<script src="online.js?v=37"></script>
+<script src="online.js?v=38"></script>
 <script src="gamepad.js?v=33"></script>
 <script src="rumble.js?v=19"></script>
-<script src="controller.js?v=36"></script>
-<script src="sound-demo.js?v=36"></script>
-<script src="mixer.js?v=36"></script>
+<script src="controller.js?v=38"></script>
+<script src="sound-demo.js?v=38"></script>
+<script src="mixer.js?v=38"></script>
 <script src="records.js?v=19"></script>
 <script src="timing.js?v=36"></script>
 <script src="stunt-park.js?v=36"></script>
 <script src="cockpit.js?v=36"></script>
 <script src="actions.js?v=36"></script>
-<script src="game.js?v=37"></script>
+<script src="game.js?v=38"></script>
 </body></html>

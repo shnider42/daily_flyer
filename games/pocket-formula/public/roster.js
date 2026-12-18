@@ -137,10 +137,43 @@ const Roster=(()=>{
     if(!seats.includes(stockHome))field.push(stockHome)
     return field.concat(seats)
   }
+  // Each chassis shares the twin-engine model, including one-sided
+  // damage. Top speed and braking use m/s and m/s², charge rates are
+  // fractions of a full tank per second. Other coefficients are relative
+  // to the original Vector, including collision mass and damage resistance.
+  const pods=[
+    {id:'vector',name:'Vector',tag:'Balanced',note:'Predictable banking and steady boost for a mix of bends and straights.',
+      top:125,brake:23,grip:1,response:1,thrust:1,drag:1,boost:1,drain:.28,regen:.13,armour:1,mass:1},
+    {id:'dart',name:'Dart',tag:'Agile',note:'Sharp turns and fast recharge reward short bursts, but the light frame dents easily.',
+      top:114,brake:27,grip:1.13,response:1.45,thrust:1.09,drag:1.29,boost:.88,drain:.34,regen:.21,armour:.86,mass:.82},
+    {id:'hammer',name:'Hammer',tag:'Armored',note:'Reinforced turbines and long boosts carry a heavy frame that needs earlier braking.',
+      top:118,brake:19,grip:.92,response:.78,thrust:.9,drag:.98,boost:.91,drain:.20,regen:.11,armour:1.32,mass:1.28},
+    {id:'tempest',name:'Tempest',tag:'Top speed',note:'Save the strongest boost for long straights. It drains quickly and recharges slowly.',
+      top:138,brake:22,grip:.94,response:.91,thrust:1.02,drag:.91,boost:1.49,drain:.4,regen:.10,armour:.93,mass:.96}
+  ]
+  const motors=new Map(pods.map(spec=>[spec.id,spec]))
+  const pod=id=>motors.get(id)||pods[0]
+  // Never add a player's choice to a shared driver template. Rival pods
+  // rotate through the other machines before repeating a player's pick.
+  function fitPods(field,players,choices){
+    const chosen=new Set()
+    for(let slot=0;slot<players;slot++){
+      const i=field.length-1-slot,c=field[i]
+      if(c.kind!=='pod')continue
+      const podModel=pod(choices?.[slot]).id
+      field[i]={...c,podModel}
+      chosen.add(podModel)
+    }
+    const order=pods.filter(p=>!chosen.has(p.id)).concat(pods.filter(p=>chosen.has(p.id)))
+    let next=0
+    for(let i=0;i<field.length-players;i++)if(field[i].kind==='pod')
+      field[i]={...field[i],podModel:order[next++%order.length].id}
+    return field
+  }
   // Single-class bikes and pods share racecraft profiles and a fictional
   // championship roster. The kind selects a drivetrain, never a ruleset.
-  const dedicated=series=>series==='bike'||series==='pod'
-  const labels={formula:'Formula',stock:'Stock cars',bike:'Bikes',pod:'Pods',chaos:'Total Chaos'}
+  const dedicated=series=>series==='bike'||series==='pod'||series==='chariot'
+  const labels={formula:'Formula',stock:'Stock cars',bike:'Bikes',pod:'Pods',chariot:'Chariots',chaos:'Total Chaos'}
   const seriesIds=Object.keys(labels)
   const squads=[
     ['Redline','Inez Cruz','Ezra Green'],['Seabird','Sol Alves','Cleo Shen'],
@@ -160,6 +193,21 @@ const Roster=(()=>{
         style:{...a,note:note+' '+method}}
     })
     oneMake[kind]={list,home:{...home,kind,name:kind==='bike'?'Rider 42':'Pilot 42'}}
+  }
+  // Several drivers can race for the same arena stable on larger grids.
+  // Stable colors and horses stay consistent between both venues.
+  const reins=['Maro','Sabina','Orso','Livia','Aulus','Juno','Titus','Flavia','Lucan','Marcia','Linus',
+    'Gaia','Dorian','Drusa','Remus','Viola','Brutus','Julia','Florus','Nona','Pavo','Octavia']
+  oneMake.chariot={
+    home:{...home,...chariot(0),kind:'chariot',name:'Driver 42'},
+    list:entries.map(({number},i)=>{
+      const team=chariot((i+1)%8),stable=stables[team.teamIndex],profile=styles[number]
+      const attack=(profile.attack+(stable?.aggression??.5))/2
+      const defend=(profile.defend+(stable?.nerve??.5))/2
+      const move=attack>.65?'Bashes when teams draw level.':attack<.4?'Avoids wheel contact.':'Surges into clear gaps.'
+      const line=defend>.6?'Guards the inside.':'Leaves room for a wider exit.'
+      return {...team,number,kind:'chariot',name:reins[i],style:{...profile,attack,defend,note:move+' '+line}}
+    })
   }
   const entrants=id=>dedicated(id)?oneMake[id].list:id==='stock'?stockEntries:id==='chaos'?chaosEntries:entries
   const local=id=>dedicated(id)?oneMake[id].home:id==='stock'?stockHome:home
@@ -225,8 +273,9 @@ const Roster=(()=>{
   }
   // Assign seats in join order, from the back of the grid. Adding a
   // guest must never change an earlier driver's assigned car.
-  function grid(drivers=[],gridSize,track,choice,playersOnly=0){
-    if(choice==='chaos')return chaosGrid(drivers,gridSize,playersOnly)
+  function grid(drivers=[],gridSize,track,choice,playersOnly=0,podChoices){
+    const n=Math.min(maxPlayers,Math.max(1,playersOnly||drivers.length))
+    if(choice==='chaos')return fitPods(chaosGrid(drivers,gridSize,playersOnly),n,podChoices)
     const id=series(track,choice),stock=id==='stock'
     const pool=entrants(id),custom=local(id)
     const select=id=>valid(id,track,choice)?pool[id]:custom
@@ -249,9 +298,10 @@ const Roster=(()=>{
     }
     // Resolve duplicates from the normal roster first. A small private
     // field then contains just the occupied seats, with no placeholder cars.
-    return playersOnly?field.slice(-playersOnly):field
+    if(playersOnly)field=field.slice(-playersOnly)
+    return id==='pod'?fitPods(field,n,podChoices):field
   }
-  return {maxPlayers,dedicated,labels,seriesIds,entrants,local,home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles,chaosEntries}
+  return {maxPlayers,pods,pod,dedicated,labels,seriesIds,entrants,local,home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles,chaosEntries}
 })()
 
 if(typeof module!=='undefined'&&module.exports)module.exports=Roster

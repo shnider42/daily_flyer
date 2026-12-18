@@ -17,6 +17,9 @@ const LEVELS = ['basic','medium','hardcore']
 const LAPS = [1,3,5,10]
 const CLASSIC_TRACKS = ['spa','laguna','indy','nord','talladega']
 const TRACKS = Object.keys(LENGTHS)
+const NEW_TRACKS = new Set(['isleman','lemans','mugello','canyon','foundry'])
+const validPod = id=>Roster.pods.some(spec=>spec.id===id)
+const podGrid = series=>series==='chaos'||series==='pod'
 const GRIDS = [6,12,22]
 const MAX_PLAYERS = Roster.maxPlayers
 const HOST = 'https://dfe-pocket-formula.onrender.com'
@@ -62,9 +65,11 @@ function neutral(disconnected=false) {
 // The old stock flag advertises support for the larger grid. The series
 // field independently identifies a garage and support for the new circuits.
 function incompatible(m,track,series) {
+  if((NEW_TRACKS.has(track)||series==='chariot')&&m.worlds!==true)
+    return 'Reload Pocket Racing for the new circuits and classes.'
   if(Roster.dedicated(series)&&(m.singleClass!==true||m.maxPlayers!==MAX_PLAYERS||
       m.foot!==true||m.karts!==true||m.extras!==true||m.stunts!==true))
-    return 'Reload Pocket Racing to join this '+(series==='bike'?'bike':'pod')+' race.'
+    return 'Reload Pocket Racing to join this '+series+' race.'
   if(series==='chaos'&&(m.chaos!==true||m.theft!==true||m.combat!==true||m.police!==true||m.maxPlayers!==MAX_PLAYERS||m.foot!==true||
       m.karts!==true||m.extras!==true||m.stunts!==true))
     return 'Reload Pocket Formula to join Total Chaos.'
@@ -216,7 +221,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     // Only occupied seats count toward the active car budget. These IDs
     // and the grid size stay fixed once the lobby launches.
     if(r.options.noAI)r.options.gridSize=players
-    const room={type:'room',code:r.code,karts:r.karts,extras:r.extras,solos:r.extras,recovery:r.extras,stunts:r.stunts,players,maxPlayers:r.maxPlayers,
+    const room={type:'room',code:r.code,...(r.worlds?{worlds:true}:{}),karts:r.karts,extras:r.extras,solos:r.extras,recovery:r.extras,stunts:r.stunts,players,maxPlayers:r.maxPlayers,
       foot:r.foot,crew:r.foot,...(r.options.series==='chaos'?{chaos:true,theft:true,combat:true,police:true}:{}),...r.options}
     // Cached two-seat clients expect a vacant guest in the initial packet.
     if(r.maxPlayers===2&&players===1){
@@ -243,8 +248,12 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
   }
   // Keep human IDs fixed during a heat. Compact the matching setup arrays
   // only in the lobby, after any final results have been delivered.
+  function seatLists(r) {
+    const o=r.options
+    return r.chariot?[o.teams]:o.pods?[o.compounds,o.drivers,o.pods]:[o.compounds,o.drivers]
+  }
   function compact(r) {
-    const lists=r.chariot?[r.options.teams]:[r.options.compounds,r.options.drivers]
+    const lists=seatLists(r)
     for(let i=r.peers.length-1;i>=0;i--)if(!r.peers[i]){
       for(const list of lists)list.splice(i,1)
       r.peers.splice(i,1)
@@ -342,6 +351,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       if(!LAPS.includes(laps)||!LEVELS.includes(level)||!TRACKS.includes(track)||
          typeof noAI!=='boolean'||noAI&&!r.extras||(o.series==='stock'?gridSize!==33:!GRIDS.includes(gridSize)))
         return problem(peer,'Invalid race settings.')
+      if(NEW_TRACKS.has(track)&&!r.worlds)return problem(peer,'Reload the game for the new tracks.')
       r.configuredGridSize=gridSize
       Object.assign(o,{track,level,laps,footStart,noAI,gridSize})
     }
@@ -382,7 +392,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     }
     else if(!peer.slot)finish(r,'The host left the room.')
     else {
-      for(const list of [r.peers,r.options.compounds,r.options.drivers])list.splice(peer.slot,1)
+      for(const list of [r.peers,...seatLists(r)])list.splice(peer.slot,1)
       r.peers.forEach((p,i)=>{p.slot=i})
       lobby(r)
     }
@@ -455,7 +465,8 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       const {maxPlayers=2}=m
       if(maxPlayers!==2&&maxPlayers!==MAX_PLAYERS)return problem(peer,'Invalid room capacity.')
       if(m.series!==undefined&&!Roster.seriesIds.includes(m.series))return problem(peer,'Unknown racing series.')
-      const {compound='medium',driver=null,foot=false}=m
+      const {compound='medium',driver=null,foot=false,pod='vector'}=m
+      if(!validPod(pod))return problem(peer,'Unknown pod model.')
       const karts=foot&&m.karts===true,extras=m.extras===true,stunts=karts&&extras&&m.stunts===true
       if(typeof foot!=='boolean')return problem(peer,'Invalid room settings.')
       if(!COMPOUNDS.includes(compound))return problem(peer,'Unknown tire compound.')
@@ -471,8 +482,8 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(error)return problem(peer,error)
         if(series==='stock'?gridSize!==33:!GRIDS.includes(gridSize))return problem(peer,'Invalid race settings.')
         if(driver!==null&&!Roster.valid(driver,track,series))return problem(peer,'Unknown driver.')
-        r={code:inviteCode(rooms),peers:[peer],maxPlayers,created:ms,frame:0,foot,karts,extras,stunts,
-          options:{laps,level,track,series,gridSize,...(m.noAI?{noAI:true}:{}),
+        r={worlds:m.worlds===true,code:inviteCode(rooms),peers:[peer],maxPlayers,created:ms,frame:0,foot,karts,extras,stunts,
+          options:{laps,level,track,series,gridSize,...(podGrid(series)?{pods:[pod]}:{}),...(m.noAI?{noAI:true}:{}),
             ...(m.footStart?{footStart:true}:{}),compounds:[Roster.dedicated(series)?'medium':compound],drivers:[series==='chaos'?driver??0:driver]}}
         rooms.set(r.code,r)
         peer.slot=0
@@ -483,6 +494,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(maxPlayers!==r.maxPlayers)return problem(peer,maxPlayers===2?
           'Reload Pocket Formula to join a four-player room.':'Ask the host to reload Pocket Formula and create a new room.')
         const {track,series}=r.options
+        if(r.worlds&&m.worlds!==true)return problem(peer,'Reload Pocket Racing to join the updated room.')
         const error=incompatible(m,track,series)
         if(error)return problem(peer,error)
         // Do not put an invisible runner on an older driver's track.
@@ -503,6 +515,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         peer.slot=r.peers.length
         r.peers.push(peer)
         r.options.compounds.push(Roster.dedicated(series)?'medium':tire)
+        if(r.options.pods)r.options.pods.push(pod)
         r.options.drivers.push(series==='chaos'?seat??0:seat)
       }
       peer.compact=m.compact===true
@@ -526,6 +539,12 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(r.race){peer.waiting=true;changed(r)}
         return
       }
+    }
+    if(m.type==='pod'&&r.options.pods){
+      if(r.race)return
+      if(!validPod(m.pod))return problem(peer,'Unknown pod model.')
+      r.options.pods[peer.slot]=m.pod
+      return lobby(r)
     }
     if(m.type==='ride'&&!r.chariot&&r.options.series==='chaos'){
       // A simultaneous start wins over a late selection. Never rewrite a
@@ -556,6 +575,11 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(r.maxPlayers===MAX_PLAYERS)r.options.players=r.peers.length
         r.race=r.chariot?Chariot.race(r.options):factory(r.options)
         r.started=r.last=now()
+        // Ten mountain laps cover over 600 km. Allow even a harness team
+        // to finish, while keeping the normal two-hour limit for short races.
+        const pace=r.options.series==='chariot'||r.options.series==='chaos'?12:28
+        const metres=(LENGTHS[r.options.track]||0)*r.options.laps
+        r.timeLimit=Math.max(7200000,Math.ceil(metres*1000/pace))
         for(const p of r.peers)p.lastInput=r.started
         r.carry=0
         broadcast(r)
@@ -601,7 +625,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     for(const r of rooms.values()){
       expire(r,ms)
       if(!r.race||r.persistent&&!r.peers.some(active))continue
-      if(ms-r.started>7200000){r.persistent?resetLobby(r):finish(r,'Race timed out.');continue}
+      if(ms-r.started>r.timeLimit){r.persistent?resetLobby(r):finish(r,'Race timed out.');continue}
       // 90 Hz physics, 22.5 Hz snapshots. Bound catch-up on server stalls.
       r.carry+=Math.max(0,Math.min(.25,(ms-r.last)*.001))
       r.last=ms

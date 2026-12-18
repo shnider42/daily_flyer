@@ -139,7 +139,61 @@ const Landmark=(()=>{
     }
     g.restore()
   }
-  return {brush,wheel,tower,palm,yacht,pylon}
+  // 103-unit silhouettes shared with the venue posters. The tall facets
+  // stay legible at the small sizes used beyond the road's vanishing line.
+  function hoodoo(g){
+    const {poly,line}=brush(g)
+    poly('#7b3840',-38,0,-26,-17,-22,-59,-18,-64,-16,-90,-19,-97,8,-103,22,-97,20,-72,27,-63,25,-33,37,0)
+    poly('#bb5340',-36,0,-24,-17,-22,-59,-18,-65,-16,-90,9,-95,4,-62,11,-53,5,-32,12,-5)
+    poly('#eb8048',-36,0,-24,-17,-22,-59,-18,-65,-16,-90,-9,-95,-8,-69,-15,-54,-9,-44,-12,-20)
+    poly('#ffb960',-19,-97,8,-103,22,-97,17,-93,-16,-89)
+    poly('#ca6941',-22,-56,-16,-65,20,-71,27,-63,4,-60)
+    poly('#f6a55a',-22,-56,-16,-65,20,-71,-2,-64)
+    poly('#a7493d',-15,-2,-9,-27,-2,-36,12,-41,15,-15,26,-2)
+    poly('#dc7643',-15,-2,-9,-27,-2,-36,12,-41,5,-34,0,-12)
+    poly('#f7a052',-15,-2,-9,-27,-2,-36,1,-32)
+    for(const y of [-81,-77,-52,-47,-16,-11])line('#6234496e',1.4,y< -60?-16:-22,y,5,y-1,y< -60?19:24,y-4)
+  }
+  function spire(g){
+    const {poly,line,box,ellipse}=brush(g)
+    const steel='#1e1934',light='#ffb54e',neon='#71efff'
+    poly(steel,-10,0,-8,-45,0,-64,9,-45,11,0)
+    box(-6,-42,4,42,'#625277');box(0,-42,1,42,'#f56245')
+    line(steel,2,-13,-62,-13,-103);line(steel,2,8,-67,8,-92)
+    ellipse(-13,-103,2,2,'#ff6256')
+    poly('#24243e',-25,-63,-16,-81,14,-81,24,-62,11,-48,-11,-48)
+    poly('#635879',-25,-63,-16,-81,14,-81,8,-68,-5,-54)
+    poly('#b398ab',-25,-63,-16,-81,-9,-80,-16,-63)
+    ellipse(0,-63,26,6,steel);ellipse(0,-64,26,4,neon);ellipse(0,-66,26,4,'#282744')
+    for(let i=0;i<8;i++)box(i*4-16,-73,2,3,light)
+    for(const y of [-40,-33]){
+      ellipse(0,y,11,2,'#d24133');ellipse(0,y,8,1,light)
+    }
+  }
+  function cottage(g){
+    const {poly,box}=brush(g)
+    box(-66,-66,132,66,'#f1e0be');box(39,-66,27,66,'#c8af96')
+    box(-56,-101,11,20,'#785e50');box(-58,-103,15,4,'#c28c72')
+    poly('#283948',-73,-61,-52,-93,47,-93,73,-61)
+    poly('#526877',-72,-62,-52,-93,27,-93,40,-62)
+    for(let y=-86;y<-61;y+=6)box(-52-(y+86)*.56,y,83+(y+86),1,'#738189')
+    box(-73,-63,146,4,'#293337')
+    box(-16,-31,21,31,'#135650');box(-17,-33,23,4,'#faf5db')
+    for(const x of [-58,-32,-6,20,48])for(const y of [-52,-26]){
+      if(x===-6&&y===-26)continue
+      box(x,y,12,18,'#293541');box(x,y,6,8,'#69909d')
+      box(x+5,y,1,18,'#eee8d2');box(x,y+8,12,1,'#eee8d2')
+      box(x-2,y+17,16,2,'#fbf3d4')
+    }
+  }
+  function cypress(g){
+    const {poly,box}=brush(g)
+    box(-2,-29,4,29,'#53392b')
+    poly('#153b36',-8,-12,-13,-26,-8,-73,-1,-103,6,-85,13,-46,10,-17,2,-9)
+    poly('#2b623e',-8,-12,-13,-26,-8,-73,-1,-103,5,-57,-1,-19)
+    poly('#699649',-12,-31,-8,-73,-1,-103,0,-79,-5,-64,-5,-51)
+  }
+  return {brush,wheel,tower,palm,yacht,pylon,hoodoo,spire,cottage,cypress}
 })()
 
 // World-space track furniture. Anchor every sprite, bridge corner and
@@ -147,6 +201,12 @@ const Landmark=(()=>{
 const CircuitArt=(()=>{
   const {box,disc,poly,ellipse,line}=Landmark.brush(g)
   const routes={
+    isleman:{flags:[[-248,178,-1],[27100,27380,-1],[37800,38140,1],[49670,49980,-1]]},
+    mugello:{flags:[[-172,120,-1],[710,916,-1],[2510,2780,1],[3180,3380,-1],[4470,4700,1]],spans:[275]},
+    lemans:{flags:[[-240,186,-1],[440,620,1],[1370,1660,-1],[6940,7200,1],[9370,9610,1],[12900,13240,-1]],
+      wheel:[[-120,-31,24]],spans:[650]},
+    canyon:{flags:[],spans:[-44,265,985,1420,1940,2320,2990,3570,4170,4810,5210,5580,5730,5900,6190]},
+    foundry:{flags:[],spans:[-42,210,450,910,1130,1400,1690,1930,2260,2540,2860,3250,3540,3900,4300,4610,4880]},
     sonoma:{pylon:[[227,-17,23.5]],flags:[[-228,144,-1],[372,475,-1],
       [695,795,-1],[1332,1488,-1],[2388,2538,-1],[2694,2862,-1]]},
     suzuka:{wheel:[[-148,-21,24]],flags:[[-206,-125,-1],[20,144,-1],[569,730,-1],[1056,1220,1],
@@ -175,6 +235,11 @@ const CircuitArt=(()=>{
       const x=j*.211,y=wave(x),Y=wave(x+.216)
       const c=kind==='imola'?(phase%3===1?'#e4272f':['#039258','#fffde2','#e32838'][Math.floor(j/3)]):'#fffdf5'
       poly(c,x,y,x+.22,Y,x+.22,Y+1.19,x,y+1.19)
+      if(kind==='lemans'||kind==='mugello'){
+        const band=Math.floor(j/3)
+        if(band!==1)poly(band?'#e4313a':kind==='lemans'?'#1962ad':'#078451',x,y,x+.22,Y,x+.22,Y+1.19,x,y+1.19)
+      }
+      if(kind==='isleman')poly('#d22232',x,y,x+.22,Y,x+.22,Y+1.19,x,y+1.19)
       if(kind==='sonoma'){
         for(let n=0;n<7;n++){
           const a=n*.182
@@ -188,6 +253,13 @@ const CircuitArt=(()=>{
       if(kind==='monaco')poly('#e52a3f',x,y,x+.22,Y,x+.22,Y+.6,x,y+.6)
       if(y>Y)poly('#08253825',x,y,x+.22,Y,x+.22,Y+1.19,x,y+1.19)
     }
+    if(kind==='isleman'){
+      g.translate(.94,wave(.94)+.6)
+      for(let i=0;i<3;i++){
+        line('#ffead1',.13,0,0,0,.32,.29,.28)
+        g.rotate(2*PI/3)
+      }
+    }
     if(kind==='suzuka')disc(.94,wave(.94)+.62,.36,'#cc1742')
   }
   function furniture(cam,t,s,route){
@@ -200,6 +272,7 @@ const CircuitArt=(()=>{
       list.push({p,h,type,atS,u})
     }
     for(const kind of ['wheel','tower','palm','pylon'])for(const entry of route[kind]||[])add(...entry,kind)
+    if(route.spans||circuit==='isleman')roadside(s,radius,add)
     for(const [a,b,side] of route.flags){
       const center=s>L/2&&a<0?s-L:s
       if(center<a-radius||center>b+radius)continue
@@ -213,7 +286,7 @@ const CircuitArt=(()=>{
       g.scale(scale,scale)
       // Low trees and towers on the inside of a bend fade when the
       // player looks across them with the free camera.
-      const wide=type==='wheel'?.49:type==='tower'?.24:.31
+      const wide=type==='wheel'?.49:type==='tower'?.24:type==='cottage'?.72:type==='hoodoo'?.4:.31
       const clear=abs(p.x-cam.x)/scale-wide*h
       if(clear<3&&abs(u)>8)g.globalAlpha=.26+.74*clamp(clear/3,0,1)
       ellipse(.14*h,0,.23*h,.05*h,'#07192540',.2)
@@ -221,11 +294,118 @@ const CircuitArt=(()=>{
       else{
         const unit=h/(type==='wheel'?236:type==='tower'?221:103)
         g.scale(unit,unit)
+        if(type==='spire')g.translate(0,-8-2*sin(t*2+atS))
         if(type==='pylon'){
           const order=cars.filter(c=>!c.d.out).sort((a,b)=>a.finished&&b.finished?a.place-b.place:
             a.finished?-1:b.finished?1:b.s-a.s)
           Landmark.pylon(g,order)
         }else Landmark[type](g,type==='wheel'?t:atS)
+      }
+      g.restore()
+    }
+  }
+  // Repeating landmarks are anchored to lap distance. Restrict placement
+  // to the visible slice, including the portion just behind the finish.
+  function roadside(s,radius,add){
+    const isle=circuit==='isleman',canyon=circuit==='canyon',foundry=circuit==='foundry'
+    const step=isle?36:canyon?24:foundry?42:30
+    for(let lap=-L;lap<=L;lap+=L){
+      const first=max(0,Math.ceil((s-radius-lap)/step)*step)
+      const last=min(L-1,s+radius-lap)
+      for(let i=first;i<=last;i+=step){
+        const sign=i/step%2?1:-1
+        const d=barrier(i,sign)
+        const n=sin(i*1.309)
+        const home=i<222||i>L-260
+        if(home&&sign===Pit.side)continue
+        if(canyon){
+          const close=i>=5200&&i<6200||i>=800&&i<2000
+          if(i%192===0)add(i,sign*(d+2),12,'spire')
+          else add(i,sign*(d+6+4*n),close?20+n*5:12+n*4,'hoodoo')
+          if(close)add(i+8,-sign*(barrier(i+8,-sign)+3),15+n*6,'hoodoo')
+        }else if(foundry){
+          add(i,sign*(d+2),14+4*n,'spire')
+          if(!home&&i%168===0)add(i,-sign*(barrier(i,-sign)+2),14+4*n,'spire')
+        }else if(isle){
+          if(!home&&Terrain.islandVillage(i))add(i,sign*(d+5),8+1.2*n,'cottage')
+          if(!home&&i%180===0)add(i,sign*(d+1),4,'flag')
+        }else if(circuit==='mugello'&&!home){
+          add(i,sign*(d+2),9+n*2,'cypress')
+          add(i+5,sign*(barrier(i+5,sign)+2),8+n*2,'cypress')
+        }
+      }
+    }
+  }
+
+  // The spans are decorative and anchored beyond the contact rails. Fade
+  // the overhead portion as it passes the camera so the braking zone and
+  // the car stay readable. Distant traffic passes under the bridge.
+  function span(cam,s,route,t){
+    for(const atS of route.spans){
+      const gap=abs(wrap(s-atS+L/2)-L/2)
+      if(gap>cam.radius+18||gap<=9)continue
+      const p=ground(cam,point(atS)),a=ground(cam,point(atS,-1)),b=ground(cam,point(atS,1))
+      if(!p||!a||!b||p.z<.6||p.y<0||p.y>=cam.y||abs(p.x-W*.5)>W*.5+24*p.k)continue
+      const dx=(b.x-a.x)*.5,dy=(b.y-a.y)*.5
+      if(abs(dx)<p.k*.33)continue
+      g.save()
+      g.globalAlpha=clamp((gap-9)/21,0,1)*clamp((abs(dx)/p.k-.33)*2,0,1)
+      g.translate(p.x,p.y)
+      g.transform(dx,dy,0,p.k*cam.sr,0,0)
+      const width=max(barrier(atS,-1),barrier(atS,1))+1
+      g.scale(width/14,1)
+      if(circuit==='canyon'){
+        // A weathered opening with an offset cap and alternating strata.
+        for(const side of [-1,1]){
+          g.save();g.scale(side,1)
+          poly('#79363c',0,-11,6,-10,10,-9,14,-5,14,0,23,0,21,-11,19,-16,10,-18,-.2,-17)
+          poly('#b55237',-.04,-12,7,-11,13,-9,18,-1,21,0,18,-13,10,-17,-.04,-17)
+          poly('#ef8944',-.04,-15,9,-14,12,-15,20,-10,19,-16,10,-18,-.04,-17)
+          poly('#ffd17c',-.04,-16,12,-16,19,-15,10,-18,-.04,-17)
+          poly('#ed8244',13,-9,18,-11,22,-6,20,-8,16,-7)
+          line('#ffbd7154',.26,0,-13.2,8,-13,15,-11.3)
+          g.restore()
+        }
+        // Inlaid survey beacon in the keystone of each arch.
+        poly('#743238',-1.47,-14,0,-17.8,1.47,-14,0,-10.6)
+        poly('#16223a',-1.17,-14,0,-17.32,1.17,-14,0,-11.14)
+        poly('#45ecff',-.79,-14,0,-16.53,.79,-14,0,-11.92)
+        poly('#d1fdfd',-.79,-14,0,-16.53,0,-11.92)
+      }else if(circuit==='foundry'){
+        for(const side of [-1,1]){
+          g.save();g.scale(side,1)
+          poly('#1b1728',13,0,13,-6,8,-10,.0,-10,0,-13,10,-13,16,-8,16,0)
+          poly('#615572',13,-7,9,-10,0,-10,0,-11.5,10,-11.5,15,-7)
+          line('#ff8751',.33,14.6,-1,14.6,-6.6,9.3,-12.3,0,-12.3)
+          for(let j=0;j<5;j++)box(1.6+j*1.34,-11.3,.87,.93,
+            j===Math.floor(t*7)%5?'#fffdea':'#31dae3')
+          g.restore()
+        }
+        poly('#342941',-1.8,-11.6,0,-14,1.8,-11.6,0,-9.2)
+        disc(0,-11.6,.8,'#ff6936');disc(0,-11.6,.5,'#fff4b2')
+      }else{
+        const tire=circuit==='lemans'
+        if(tire){
+          // Steel footbridge with a tyre arch above the spectator walkway.
+          g.beginPath();g.arc(0,4.2,18,PI*1.19,PI*1.81)
+          g.lineWidth=3.6;g.strokeStyle='#151b24';g.stroke()
+          for(let j=-12;j<=12;j++){
+            const a=j*.078
+            line('#3a424d',.59,sin(a)*18.5,4.2-cos(a)*18.5,sin(a+.018)*19.7,4.2-cos(a+.018)*19.7)
+          }
+        }
+        for(const side of [-1,1]){
+          box(side*14-1,-8,2,8,'#262d36')
+          box(side*14-.5,-8,.7,8,'#8e9aa5')
+        }
+        box(-16,-10.5,32,3.6,'#1c2636')
+        box(-16,-10.3,32,2.8,tire?'#f9cb30':'#fff8ec')
+        if(!tire){
+          box(-16,-10.3,8,2.8,'#209561');box(8,-10.3,8,2.8,'#df3535')
+        }
+        g.scale(dx<0?-.03:.03,.03)
+        g.fillStyle='#172535';g.font='italic 900 70px Arial';g.textBaseline='middle';g.textAlign='center'
+        g.fillText(tire?'LE MANS':'MUGELLO',0,-294)
       }
       g.restore()
     }
@@ -368,11 +548,13 @@ const CircuitArt=(()=>{
   function foreground(cam,t){
     if(!cam.pitch)return
     const s=wrap(cam.s)
+    const route=routes[circuit]
     const below=circuit==='suzuka'&&abs(s-2580)<215
     const inside=circuit==='monaco'&&s>1516&&s<1926
-    if(!below&&!inside)return
+    if(!below&&!inside&&!route?.spans)return
     g.save();g.setTransform(D,0,0,D,0,0)
-    if(below)cross(cam,s,t)
+    if(route?.spans)span(cam,s,route,t)
+    else if(below)cross(cam,s,t)
     else glow(s)
     g.restore()
   }

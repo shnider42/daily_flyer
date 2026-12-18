@@ -6,7 +6,7 @@ const Online=(()=>{
   const {maxPlayers}=Roster
   let socket,room,sequence=0,sendLoop,started=false,order=null
   let latest,previous,arrived,final=false,latency=0,localInput=null
-  let actionSeq=0,pending=null,queuedAction=null,pendingRide=null,noticeTimer,returning=false,starting=false
+  let actionSeq=0,pending=null,queuedAction=null,pendingRide=null,pendingPod=null,noticeTimer,returning=false,starting=false
   const sent=new Map(),slideFrames=new Map(),departed=new Set()
   const status=msg=>textAt('roomMessage',msg)
   const host=()=>room?.slot===(room?.host??0)
@@ -27,7 +27,7 @@ const Online=(()=>{
     const ws=socket
     socket=room=null
     clearFrames()
-    started=final=returning=starting=false;pendingRide=null;departed.clear()
+    started=final=returning=starting=false;pendingRide=pendingPod=null;departed.clear()
     $('raceCode').hidden=$('roomBar').hidden=true
     notice('')
     if(ws)ws.close()
@@ -35,7 +35,7 @@ const Online=(()=>{
   function leave(){
     stop()
     // A confirmed lobby switch may have changed our saved grid preview.
-    if(state!=='grid'||Garage.options().series==='chaos')showMenu('grid')
+    if(state!=='grid'||['chaos','pod'].includes(Garage.options().series))showMenu('grid')
     else{Garage.modal();RaceAudio.silence()}
     if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search)
   }
@@ -119,7 +119,7 @@ const Online=(()=>{
       const hash='#room='+room.code
       if(location.hash!==hash)history.replaceState(null,'',location.pathname+location.search+hash)
       $('code').value=room.code
-      $('chaosPick').disabled=$('editRoom').disabled=$('applyRoom').disabled=false
+      $('roomPod').disabled=$('chaosPick').disabled=$('editRoom').disabled=$('applyRoom').disabled=false
       notice('')
       updateButtons()
       if(room.phase==='race')return // The next message is a full snapshot.
@@ -133,14 +133,15 @@ const Online=(()=>{
       returning=false
     }
     const chaos=room.series==='chaos',waiting=room.phase==='waiting'
-    const grid=Roster.grid(room.drivers,room.gridSize,room.track,room.series,room.noAI?room.players:0)
+    const grid=Roster.grid(room.drivers,room.gridSize,room.track,room.series,room.noAI?room.players:0,room.pods)
     const seats=room.drivers.map((_,slot)=>{
       const car=grid.at(-1-slot)
       const name=chaos||Roster.dedicated(room.series)?car.name:(car.number==='42'?car.team:car.name)+'  ·  '+room.compounds[slot]
       const label=slot===(room.host??0)?'  ·  Host':''
       const presence=room.gone?.includes(slot)?'  ·  Left':room.away?.includes(slot)?'  ·  Reconnecting':
         room.waiting?.includes(slot)?'  ·  Waiting':''
-      return '#'+car.number+'  '+name+label+presence
+      const model=car.kind==='pod'?' · '+Roster.pod(car.podModel).name:''
+      return '#'+car.number+'  '+name+model+label+presence
     })
     $('connect').hidden=true;$('waiting').hidden=false
     $('chaosLobby').hidden=!chaos||waiting
@@ -154,6 +155,15 @@ const Online=(()=>{
       }
       $('chaosPick').value=String(pendingRide??selected)
     }
+    // A model is a per-seat preference, independent of the shared track.
+    // Even in Chaos, changing ride and changing model are separate commands.
+    const selected=room.pods?.[room.slot]
+    if(pendingPod===selected&&pendingPod){
+      Garage.rememberPod?.(selected)
+      pendingPod=null
+    }
+    $('podLobby').hidden=!selected||waiting||grid.at(-1-room.slot).kind!=='pod'
+    $('roomPod').value=pendingPod??selected??'vector'
     textAt('roomSettings',description(room))
     textAt('invite',room.code)
     textAt('seatCount',present()+' / '+maxPlayers+' drivers')
@@ -177,6 +187,8 @@ const Online=(()=>{
     const opts=Garage.options()
     const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,singleClass:true,chaos:true,theft:true,combat:true,police:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
+    packet.worlds=true
+    packet.pod=Garage.podModel??opts.pods?.[0]??'vector'
     if(!joining&&$('noAI').checked)packet.noAI=true
     if(!joining&&typeof Timing!=='undefined'&&Timing.footStart)packet.footStart=true
     if(joining){
@@ -223,9 +235,9 @@ const Online=(()=>{
         lost(){
           clearFrames()
           clearInput()
-          pendingRide=null;returning=starting=false
+          pendingRide=pendingPod=null;returning=starting=false
           $('launch').disabled=true
-          $('chaosPick').disabled=$('editRoom').disabled=$('applyRoom').disabled=true
+          $('roomPod').disabled=$('chaosPick').disabled=$('editRoom').disabled=$('applyRoom').disabled=true
         }})
       socket.connect(packet)
       return
@@ -435,7 +447,7 @@ const Online=(()=>{
       if(transfer&&!guestRig(next))clearSpecials(c)
       Object.assign(c,next)
       if(transfer){colors[c.id]=c.color;c.tireSlip=0}
-      if(c===me&&!next.pit&&!transfer&&!((room.theft||next.kind==='bike')&&next.walk))c.engineOff=engineOff
+      if(c===me&&!next.pit&&!transfer&&!((room.theft||guestRig(next))&&next.walk))c.engineOff=engineOff
       c.d=Object.assign(d,next.d)
       // Small, short-lived objects use at most 50 ms of prediction. Never
       // write render offsets into a previous or compact baseline snapshot.
@@ -588,6 +600,13 @@ const Online=(()=>{
       if(!Roster.valid(driver,room.track,'chaos')||driver===(pendingRide??room.drivers[room.slot]))return
       pendingRide=driver
       socket.send(JSON.stringify({type:'ride',driver}))
+    }
+    $('roomPod').onchange=()=>{
+      if(!room?.pods||room.phase!=='lobby'||socket?.readyState!==1)return
+      const pod=$('roomPod').value
+      if(Roster.pod(pod).id!==pod||pod===(pendingPod??room.pods[room.slot]))return
+      pendingPod=pod
+      socket.send(JSON.stringify({type:'pod',pod}))
     }
     $('launch').onclick=()=>{
       if(!host()||present()<2||$('launch').disabled||socket?.readyState!==1)return

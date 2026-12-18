@@ -1,7 +1,13 @@
 'use strict'
 const Garage=(()=>{
   let setups,race,change,voice,openSheet='',lastPit=null
+  let podModel
   const venues={
+    canyon:['Shard Canyon','Shard Canyon','Kestrel Reach · Twin suns','Thread the sandstone gates. Bank early through the narrows and boost on the open flats.'],
+    foundry:['Ion Foundry','Ion Foundry','Vesper Rift · Smelting district','Brake before the switchbacks. Keep your eyes on the kerbs as the road crosses the lava fields.'],
+    isleman:['Isle of Man TT','Mountain Course','Isle of Man · 37.73 miles','Follow the hedgerows out of Douglas and save your concentration for the exposed mountain climb after Ramsey.'],
+    mugello:['Mugello','Italian MotoGP','Tuscany, Italy','Use the whole front straight. Brake in time for San Donato, then link the fast changes of direction.'],
+    lemans:['Le Mans','Circuit de la Sarthe','Sarthe, France','Look for both chicanes on the Mulsanne Straight. Keep a smooth line through the Porsche Curves.'],
     spa:['Spa-Francorchamps','Belgian GP','Ardennes forest','Climb through Eau Rouge and over the crest at Raidillon.'],
     laguna:['Laguna Seca','California','Monterey hills','Brake before the blind drop into the Corkscrew.'],
     indy:['Indianapolis Oval','Indianapolis','The Brickyard','Four banked turns linked by two long straights and two short chutes.'],
@@ -25,6 +31,7 @@ const Garage=(()=>{
     pod:'Fastest and fragile. Boost on straights. Lose a turbine and you’ll have to fight the pull.'
   }
   const racingNotes={
+    chariot:'Hold Surge for speed. Steer into a rival to bash. Ease off to recover your team’s stamina.',
     bike:'Hold Wheelie on a straight for extra speed. Release before turning to regain grip.',
     pod:'Hold Boost on a straight. Ease off to recharge. Losing a turbine disables boost.'
   }
@@ -34,7 +41,41 @@ const Garage=(()=>{
   const compoundFor=series=>setupFor(series).tire
   function options(){
     const {laps,track,gridSize,tire,driver}=race
-    return {series:seriesName(),laps,track,level,gridSize,compounds:[tire],drivers:[driver]}
+    return {series:seriesName(),laps,track,level,gridSize,compounds:[tire],drivers:[driver],
+      ...(entry().kind==='pod'?{pods:[podModel]}:{})}
+  }
+  function rememberPod(id){
+    podModel=Roster.pod(id).id
+    store('pod.model',podModel)
+  }
+  function choosePod(id){
+    if(state!=='grid'||podModel===id||entry().kind!=='pod')return
+    podModel=Roster.pod(id).id
+    update()
+  }
+  function buildHangar(){
+    for(const spec of Roster.pods){
+      const b=document.createElement('button'),canvas=document.createElement('canvas')
+      const name=document.createElement('strong'),tag=document.createElement('small')
+      name.textContent=spec.name;tag.textContent=spec.tag
+      canvas.width=200;canvas.height=148
+      canvas.setAttribute('aria-hidden','true')
+      if(typeof ChaosArt!=='undefined')ChaosArt.podPreview(canvas.getContext('2d'),spec.id,undefined,undefined,200,148)
+      b.dataset.model=spec.id
+      b.title=spec.note
+      b.onclick=()=>choosePod(spec.id)
+      b.append(canvas,name,tag)
+      $('podRack').append(b)
+      for(const select of ['podSelect','roomPod'])$(select).add(new Option(spec.name+' · '+spec.tag,spec.id))
+    }
+    $('podSelect').onchange=e=>choosePod(e.target.value)
+  }
+  function hangar(show){
+    $('podHangar').hidden=!show
+    if(!show)return
+    const spec=Roster.pod(podModel)
+    buttons('podRack',spec.id,'model')
+    $('podSpec').textContent=Math.round(spec.top*3.6)+' km/h cap   ·   '+(1/spec.drain).toFixed(1)+' s boost   ·   '+(.7+1/spec.regen).toFixed(1)+' s recharge'
   }
   function modal(id=''){
     if(openSheet==='soundMix'&&id!==openSheet)Mixer.leave()
@@ -49,7 +90,9 @@ const Garage=(()=>{
     const grid=state==='grid',v8=!!me.stock,mixed=grid?isChaos():mixedSeries
     const series=grid?seriesName():mixed?'chaos':me.kind||(v8?'stock':'formula')
     const title=v8?'Stock':Roster.labels[series]
-    if(grid&&mixed)globalThis.CircusAudio?.warmTeam?.()
+    if(grid&&(mixed||series==='chariot'))globalThis.CircusAudio?.warmTeam?.()
+    $('chariotLink').hidden=!grid||series!=='chariot'
+    hangar(grid&&entry().kind==='pod')
     $('gameRoot').classList.toggle('stock',v8&&!mixed)
     $('gameRoot').classList.toggle('chaos',mixed)
     $('gameRoot').setAttribute('data-class',series)
@@ -90,11 +133,14 @@ const Garage=(()=>{
     $('gridSizes').hidden=v8
     for(const b of $('gridSizes').querySelectorAll('button'))b.textContent=b.dataset.grid+(mixed?' racers':car?' cars':' '+Roster.labels[series].toLowerCase())
     $('driverLabel').textContent=mixed?'Your ride':kind==='bike'?'Rider':kind==='pod'?'Pilot':'Driver'
+    $('podChoice').hidden=kind!=='pod'
+    $('podSelect').value=podModel
     $('startingTires').hidden=!car
     $('rideNote').hidden=!mixed&&car
-    if(mixed||!car)$('rideNote').textContent=mixed?rideNotes[kind]:racingNotes[kind]
+    if(mixed||!car)$('rideNote').textContent=kind==='pod'?Roster.pod(podModel).note+' '+racingNotes.pod:
+      mixed?rideNotes[kind]:racingNotes[kind]
     $('spotterVoice').hidden=!v8
-    $('rosterName').textContent=mixed?'Mixed grid':v8?'Stock car roster':kind==='bike'||kind==='pod'?'Circuit series':'2026 starting roster'
+    $('rosterName').textContent=mixed?'Mixed grid':v8?'Stock car roster':Roster.dedicated(kind)?'Circuit series':'2026 starting roster'
     buttons('trackChoice',track,'track');buttons('lengths',laps,'laps');buttons('gridSizes',gridSize,'grid');buttons('tires',tire,'rubber')
     $('driver').value=driver===null?'':String(driver)
     $('driver').style.borderLeft='5px solid '+entry().color
@@ -106,6 +152,12 @@ const Garage=(()=>{
     const {track,laps,tire}=race
     const key=seriesName()==='formula'?'':seriesName()+'.'
     store('series',seriesName())
+    if(entry().kind==='pod')rememberPod(podModel)
+    if(location.search.includes('pod=')){
+      const url=new URL(location.href)
+      url.searchParams.delete('pod')
+      history.replaceState(null,'',url.pathname+url.search+url.hash)
+    }
     store(key+'laps',String(laps));store(key+'compound',tire)
     if(isChaos()){
       store('chaos.track',track)
@@ -145,7 +197,8 @@ const Garage=(()=>{
     // should preserve the local selection and any multiplayer room hash.
     if(location.search){
       const url=new URL(location.href)
-      if(url.searchParams.has('series')||url.searchParams.has('track')||crossing){
+      if(url.searchParams.has('series')||url.searchParams.has('track')||url.searchParams.has('pod')||crossing){
+        url.searchParams.delete('pod')
         if(crossing)url.searchParams.delete('mode')
         url.searchParams.delete('series')
         url.searchParams.delete('track')
@@ -202,7 +255,7 @@ const Garage=(()=>{
     const tire=pref(key+'compound','medium')
     const number=pref(key+'driverNumber','')
     const id=v8||dedicated?Roster.entrants(series).findIndex(c=>c.number===number):Roster.saved(number,pref('driver','dfe'))
-    const lastTrack=pref('track','spa')
+    const lastTrack=pref('track',series==='pod'?'canyon':series==='bike'?'mugello':'spa')
     const track=pref(series+'Track',v8?'talladega':!dedicated&&lastTrack==='talladega'?'spa':lastTrack)
     const size=Number(pref(key+'grid',dedicated?'12':'22'))
     return {series,
@@ -235,6 +288,8 @@ const Garage=(()=>{
   function init(){
     setups=Object.fromEntries(Roster.seriesIds.map(id=>[id,id==='chaos'?savedChaos():savedSetup(id)]))
     const params=new URLSearchParams(location.search),track=params.get('track'),series=params.get('series')
+    podModel=Roster.pod(params.get('pod')||pref('pod.model','vector')).id
+    buildHangar()
     const legacy=pref('track','')==='talladega'?'stock':'formula'
     race=setupFor(Roster.seriesIds.includes(series)?series:pref('series',legacy))
     if(isChaos())restoreDamage()
@@ -275,6 +330,7 @@ const Garage=(()=>{
         const entry=document.createElement('div'),name=document.createElement('strong')
         num.style.color=c.color;num.textContent='#'+c.number
         name.textContent=c.name+' · '+(isChaos()?Roster.chaosEntries.find(v=>v.kind===c.kind).name:c.team)
+        if(c.kind==='pod')name.textContent+=' · '+Roster.pod(c.podModel).name
         entry.append(name,c.style?.note||rideNotes[c.kind]);row.append(num,entry)
         return row
       }))
@@ -334,5 +390,5 @@ const Garage=(()=>{
     if(clock<me.released)return 'Take control'
     return ''
   }
-  return {init,options,rememberRide,get isChaos(){return isChaos()},select:(series,track)=>choose(track,setupFor(series)),setVoice,get voice(){return voice},driverFor,compoundFor,refresh,hud,modal,back,selectPit,label,get sheet(){return openSheet}}
+  return {init,options,rememberRide,rememberPod,get podModel(){return podModel},get isChaos(){return isChaos()},select:(series,track)=>choose(track,setupFor(series)),setVoice,get voice(){return voice},driverFor,compoundFor,refresh,hud,modal,back,selectPit,label,get sheet(){return openSheet}}
 })()

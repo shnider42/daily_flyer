@@ -3,10 +3,40 @@
 // in frame for judging gaps and show damage on the same side as the impact.
 const Onboard=(()=>{
   const {box,line,disc,poly,ellipse}=Landmark.brush(g)
+  function rim(cam){
+    const desert=circuit==='canyon'
+    const h=H*.068
+    const sky=g.createLinearGradient(0,0,0,h*2.1)
+    const shades=desert?['#cb5257','#ffac65','#ffd993','#ffb56a00']:['#261940','#753155','#ff7150','#fa494500']
+    for(let i=0;i<4;i++)sky.addColorStop([0,.22,.42,1][i],shades[i])
+    box(0,0,W,h*2.1,sky)
+    if(desert){
+      const x=W*(.47+.08*sin(cam.rot)),r=min(h*.28,W*.039)
+      disc(x,h*.42,r*1.35,'#fffad856');disc(x,h*.42,r,'#fff7c2')
+      disc(x+2.3*r,h*.25,r*.57,'#ffd6ad')
+    }else{
+      for(let j=0;j<34;j++){
+        const x=W*(.5+.5*sin(3.07*j+cam.rot*.12)),y=h*(.35+.31*sin(37*j))
+        disc(x,y,j%3?.7:1.2,'#fbdab8')
+      }
+    }
+    for(let layer=0;layer<2;layer++){
+      const points=[]
+      for(let i=0;i<=72;i++){
+        const a=i/72*1.4-cam.rot+layer*.43
+        const y=.21+.1*sin(14*a)+.04*sin(67*a)+.05*cos(25*a)
+        const x=i*W/72
+        const cut=desert?max(0,min(.38,1.2*cos(a*33)-.62)):max(0,.25*cos(a*81))
+        points.push(x,h*(1-(y+cut)*(layer?.6:1)))
+      }
+      poly(desert?(layer?'#9a4941aa':'#c96448b5'):(layer?'#331e3ce0':'#6b2844bc'),0,h,...points,W,h)
+    }
+  }
   function distance(g,cam){
     const road=at(cam.s)
     if(road.tunnel||road.underpass)return
-    const dry=circuit==='sonoma'||circuit==='laguna'
+    if(circuit==='canyon'||circuit==='foundry')return rim(cam)
+    const dry=circuit==='sonoma'||circuit==='laguna'||circuit==='mugello'
     const hills=circuit!=='indy'&&circuit!=='talladega'
     const skyline=H*.058
     g.save()

@@ -9,7 +9,7 @@ const Mixer=(()=>{
     night:{engine:42,gearbox:20,tires:42,wind:24,near:44,far:30,impact:20,trackside:32,music:32,spotter:52}
   }
   const profiles={},rows={}
-  const series=()=>me.kind==='bike'||me.kind==='pod'?me.kind:me.stock?'stock':'formula'
+  const series=()=>Roster.dedicated(me.kind)?me.kind:me.stock?'stock':'formula'
   const profile=()=>profiles[series()]
   const values=()=>profile().choice==='custom'?profile().custom:presets[profile().choice]
   const valid=n=>Number.isInteger(n)&&n>=0&&n<=100
@@ -61,11 +61,13 @@ const Mixer=(()=>{
   }
   function show(){
     const mix=values()
-    const bike=me.kind==='bike',pod=me.kind==='pod'
-    $('mixSeries').textContent=bike?'Bikes · Twin':pod?'Pods · Turbines':me.stock?'Stock cars · V8':'Formula · V10'
-    rows.engine.title.textContent=bike?'Twin engine':pod?'Turbines':me.stock?'V8 engine':'V10 engine'
-    rows.near.title.textContent=bike?'Nearby bikes':pod?'Nearby pods':'Nearby cars'
-    rows.far.title.textContent=bike?'Distant bikes':pod?'Distant pods':'Distant cars'
+    const bike=me.kind==='bike',pod=me.kind==='pod',team=me.kind==='chariot'
+    $('mixSeries').textContent=bike?'Bikes · Twin':pod?'Pods · '+Roster.pod(me.podModel).name:team?'Chariots · Team':me.stock?'Stock cars · V8':'Formula · V10'
+    rows.engine.title.textContent=bike?'Twin engine':pod?'Turbines':team?'Hooves & wheels':me.stock?'V8 engine':'V10 engine'
+    rows.near.title.textContent=bike?'Nearby bikes':pod?'Nearby pods':team?'Nearby teams':'Nearby cars'
+    rows.far.title.textContent=bike?'Distant bikes':pod?'Distant pods':team?'Distant teams':'Distant cars'
+    rows.gearbox.wrap.hidden=team||pod
+    rows.tires.title.textContent=team||pod?'Gravel':'Tires & gravel'
     $('mixRadio').hidden=!me.stock
     for(const b of $('mixChoices').querySelectorAll('button'))b.setAttribute('aria-pressed',String(profile().choice===b.dataset.mix))
     paint('master',sfx?master:0)
@@ -113,7 +115,7 @@ const Mixer=(()=>{
     slider.oninput=()=>change(key,Number(slider.value))
     wrap.append(title,slider,out)
     $(parent).append(wrap)
-    rows[key]={slider,title,out}
+    rows[key]={slider,title,out,wrap}
   }
   function open(){
     if(Garage.sheet)return
@@ -141,7 +143,7 @@ const Mixer=(()=>{
     cue()
   }
   function init(){
-    for(const name of ['formula','stock','bike','pod'])profiles[name]=read(name)
+    for(const name of ['formula','stock','bike','pod','chariot'])profiles[name]=read(name)
     const volume=Number(pref('mix.master','100'))
     if(valid(volume)&&volume>0)master=volume
     row('mixVolume','master','Master')
@@ -171,7 +173,7 @@ const Mixer=(()=>{
     $('mixPreview').onclick=()=>{
       if(!sfx||live)return
       if(SoundDemo.playing)SoundDemo.stop()
-      else SoundDemo.start(!!me.stock,me.kind==='bike'||me.kind==='pod'?me.kind:undefined)
+      else SoundDemo.start(!!me.stock,Roster.dedicated(me.kind)?me.kind:undefined,me.podModel)
       transport()
     }
     const stopPreview=()=>{

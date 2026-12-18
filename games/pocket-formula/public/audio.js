@@ -233,8 +233,22 @@ const RaceAudio=(()=>{
   }
   function venue(){
     if(typeof circuit==='undefined'||typeof at!=='function'||typeof wrap!=='function')return null
-    return circuit==='monaco'||circuit==='suzuka'||circuit==='imola'||circuit==='sonoma'?circuit:null
+    return Object.hasOwn(stands,circuit)?circuit:null
   }
+  // Rotor speeds, blade harmonics and the pressure rise under boost.
+  // Both the pilot and trackside pass-bys use these same voicings.
+  const turbines={
+    vector:{idle:74,rise:180,boost:91,lag:.093,beat:1,air:.27,
+      partials:[0,.69,.3,.06,.12,.035,.025,.26,.08,0,0,.06,0,0,.09]},
+    dart:{idle:108,rise:237,boost:107,lag:.052,beat:1.29,air:.18,
+      partials:[0,.85,.11,.02,.05,.17,0,.033,.07,.055,.012,.06]},
+    hammer:{idle:55,rise:127,boost:64,lag:.137,beat:.62,air:.34,
+      partials:[0,.81,.65,.44,.09,.23,.28,.1,.04,.018,.05,.042,.025,0,.055,.04]},
+    tempest:{idle:91,rise:201,boost:144,lag:.075,beat:1.68,air:.29,
+      partials:[0,.64,.05,.24,.33,.025,.09,.05,.22,.038,.012,.08,.054]}
+  }
+  const rotorFor=c=>Object.hasOwn(turbines,c.podModel)?turbines[c.podModel]:turbines.vector
+  const turbineHz=(voice,speed,load,boost)=>voice.idle+voice.rise*clip(speed/90)+28*clip(load)+(boost?voice.boost:0)
   function build(ctx,stock,place,chaos){
     const bus=ctx.createGain()
     const faders={},levels=[]
@@ -394,8 +408,16 @@ const RaceAudio=(()=>{
     // A mixed field still gets five passing voices. The road engines and
     // turbines reuse each slot's oscillator, filter, panner and air rush.
     const other=chaos?exhaust(ctx,!stock):null
-    const turbine=chaos?ctx.createPeriodicWave(new Float32Array(15),
-      new Float32Array([0,.69,.3,.06,.12,.035,.025,.26,.08,0,0,.06,0,0,.09])):null
+    // A pod-to-pod swap changes the waveform on existing oscillators.
+    // Cache each spectrum once per graph, even in a 22-pod field.
+    const blades=new Map()
+    function turbine(profile){
+      if(!blades.has(profile)){
+        const amplitudes=new Float32Array(profile.partials)
+        blades.set(profile,ctx.createPeriodicWave(new Float32Array(amplitudes.length),amplitudes))
+      }
+      return blades.get(profile)
+    }
     // A close pair of pulses gives the bike a raspy, uneven twin note.
     const twin=chaos?ctx.createPeriodicWave(new Float32Array(18),
       new Float32Array([0,.52,.73,-.14,.36,.12,-.08,.21,.11,-.17,.05,.09,.13,0,-.05,.08,0,.04])):null
@@ -429,28 +451,29 @@ const RaceAudio=(()=>{
       src.start(0,.321)
       return {level,rate:src.playbackRate,pan:pan?.pan}
     }
-    function nacelles(){
+    function nacelles(profile){
       return [-1,1].map(side=>{
         const rotor=sourceNode(ctx.createOscillator()),pan=ctx.createStereoPanner?.()
         if(pan){pan.pan.value=side*.46;pan.connect(exhaustBus)}
-        rotor.setPeriodicWave(turbine)
+        rotor.setPeriodicWave(turbine(profile))
         const gain=voice(rotor,null,0,0,pan||exhaustBus)
         rotor.start()
-        return {gain,pitch:rotor.frequency,side}
+        return {gain,pitch:rotor.frequency,side,profile,rotor}
       })
     }
-    function swap(v,kind,set){
-      if(v.kind===kind)return
+    function swap(v,b,set){
+      const kind=b.kind,profile=kind==='pod'?rotorFor(b):null
+      if(v.kind===kind&&(!profile||v.profile===profile))return
       const pod=kind==='pod',horses=kind==='chariot',v8=kind==='stock',bike=kind==='bike'
       if(horses)v.team??=team(v.pass,v.index)
-      else v.engine.setPeriodicWave(pod?turbine:bike?twin:v8===stock?wave:other)
+      else v.engine.setPeriodicWave(pod?turbine(profile):bike?twin:v8===stock?wave:other)
       set(v.tone,horses?0:pod?.85:bike?1.26:v8?1.04:.86,.01)
       set(v.throat,horses||pod||bike?0:v8?2:2.25,.01)
       if(!horses&&v.team){
         set(v.team.hoof.gain,0,.01)
         set(v.team.wheel.gain,0,.01)
       }
-      v.kind=kind
+      v.kind=kind;v.profile=profile
     }
     // The rest of a superspeedway pack blends into two bands of distant
     // roar. Reuse the noise loop and keep the five individual pass-bys.
@@ -612,20 +635,22 @@ const RaceAudio=(()=>{
       room.crowdPan=group?.pan;room.landPan=land?.pan
       room.crowd=voice(noise,'bandpass',515,2.85,group||trackside)
       room.cheer=voice(noise,'bandpass',1040,4.2,group||trackside)
-      room.wash=voice(noise,'lowpass',place==='monaco'?480:860,-2.4,land||trackside)
-      room.rustle=voice(noise,'bandpass',place==='monaco'?1530:2950,.95,land||trackside)
+      const foundry=place==='foundry',canyon=place==='canyon'
+      room.wash=voice(noise,'lowpass',place==='monaco'?480:foundry?350:canyon?680:860,-2.4,land||trackside)
+      room.rustle=voice(noise,'bandpass',place==='monaco'?1530:foundry?4200:canyon?1900:2950,.95,land||trackside)
       // One quiet local accent. A boat's two low notes, a pair of fan
       // horns, or a resonant drum, grouped with the appropriate scenery.
       const horn=sourceNode(ctx.createOscillator())
-      const harmonics=place==='monaco'?[0,0,0,1,.76,.07,.46,.03,.28,.17]:
+      const harmonics=foundry?[0,.5,.69,.07,.11,.5,.02,.1,0,0,0,.15]:
+        canyon?[0,1,0,.14,0,.01]:place==='monaco'?[0,0,0,1,.76,.07,.46,.03,.28,.17]:
         place==='imola'?[0,0,0,0,1,.6,0,0,.47,.05,.33,.05,.18]:[0,1,.45,.12,.19,.04]
       horn.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(harmonics.length),new Float32Array(harmonics)))
-      room.accent=voice(horn,null,0,0,(place==='monaco'?land:group)||trackside)
+      room.accent=voice(horn,null,0,0,(place==='monaco'||canyon||foundry?land:group)||trackside)
       room.note=horn.frequency;horn.start()
       if(room.tail)levels.push(room.tail)
     }
     for(const v of [motor,box,rumble,noise,thud])v.start()
-    return {ctx,stock,chaos,swap,team,strayVoice,nacelles,receiver,dispose,faders,levels,room,pack,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
+    return {ctx,stock,chaos,swap,team,strayVoice,nacelles,turbine,receiver,dispose,faders,levels,room,pack,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
       kartVoice,bikeVoice,midwayVoices,patrolVoice,impactVoice,chime:()=>toyTone('sine',2460),sides,aiEvents:[],hornVoice,lockVoice,musician,effects,blast,flame,grind,
       broken:new Map(),crush,snap,clatter,ring:ring.frequency,wheels,shutter,
       burn:pulses.playbackRate,bark,chest,colour:collector.frequency,tire,rubber,resonance:squeal.frequency,master:bus.gain,motor:motor.frequency,gate:intake.frequency,
@@ -636,6 +661,12 @@ const RaceAudio=(()=>{
   // Signed side and extent of the spectator banks, in lap metres. Fade
   // across the lap seam so a runner can turn back past the finish line.
   const stands={
+    isleman:[[-410,300,-1],[4510,4810,1],[8180,8620,-1],[12190,12400,1],[21900,22400,-1],
+      [27080,27430,1],[30860,31150,-1],[37650,38250,1],[57100,57310,-1]],
+    mugello:[[-174,174,1],[700,940,-1],[3160,3430,1]],
+    lemans:[[-300,170,-1],[526,700,1],[6980,7220,-1],[9450,9600,1],[13010,13270,1]],
+    canyon:[[-242,230,-1]],
+    foundry:[[-185,242,1]],
     sonoma:[[-245,170,-1],[384,501,-1],[1310,1490,-1],[2705,2885,-1]],
     suzuka:[[-252,184,-1],[450,1090,-1],[1240,1450,-1],[2680,2980,-1],[5120,5555,-1]],
     imola:[[-252,184,1],[636,902,1],[1670,1900,-1],[2820,3130,-1],[3950,4450,1]],
@@ -674,12 +705,49 @@ const RaceAudio=(()=>{
     if(room.landPan)set(room.landPan,face*(water?(italy?.55:-.62)*water:.34*sin(position*.017)),.23)
     set(room.crowd,fans*.17,.18)
     set(room.cheer,fans*(.088+.029*sin(t*11.2)),.13)
-    // Slow water surges, breeze in the trees and wind over tea fields.
+    // Exposure and reflection follow the course even on foot. The same
+    // two noise beds and one accent keep the audio graph fixed in size.
     const air=(1-roof)*(.70+.18*sin(t*1.34)+.12*cos(t*3.1))
-    set(room.wash,air*(.015+water*.054),.2)
-    const leaves=italy?.015:.009+.007*max(zone(1180,1670,150),zone(2800,4460,180))
-    set(room.rustle,air*(monaco?.027*water:leaves),.15)
-    if(monaco){
+    let echo=monaco?1.52:.67,wash=.015+water*.054
+    let leaves=monaco?.027*water:italy?.015:.009+.007*max(zone(1180,1670,150),zone(2800,4460,180))
+    if(room.place==='canyon'){
+      // Narrow cuts reflect the field. Up on the plateau a slow,
+      // pitching whistle follows the gusts, panned across the valley.
+      const walls=max(zone(800,2000,210),zone(5200,6200,210))
+      const plateau=zone(3100,4200,420)
+      echo=.51+1.2*walls
+      wash=.03+.025*plateau
+      leaves=.016+.026*plateau
+      set(room.note,298+64*sin(t*.86)+16*sin(t*3.5),.13)
+      set(room.accent,.007*air*air*(.19+plateau),.22)
+    }else if(room.place==='foundry'){
+      // Follow each pump stroke through the steam pipes, then the slower
+      // furnace rumble and the rising blade passage on the descent.
+      const pipes=zone(650,1750,130),furnaces=zone(2600,3600,210),fans=zone(3600,4800,160)
+      const stroke=exp(-4*(t%1.37)),fan=.5+.5*sin(19*t)
+      echo=1.26+.41*pipes
+      wash=.065+.056*furnaces
+      leaves=.009+.066*pipes*stroke+.022*fans*fan
+      set(room.note,63+4*stroke+fans*(54+21*fan),.05)
+      set(room.accent,.012+.017*furnaces+.013*fans*fan,.06)
+    }else if(room.place==='isleman'){
+      const mountain=zone(39500,55500,1300),bell=(t+3.4)%9.3
+      echo=.42+.48*crowd
+      wash=.018+.057*mountain
+      leaves=.011+.023*mountain
+      set(room.note,746+120*(bell%.31),.036)
+      set(room.accent,.012*fans*(bell<.83?exp(-13*(bell%.31)):0),.035)
+    }else if(room.place==='lemans'){
+      const chicane=zone(12900,13400,180),call=(t+1.2)%13
+      echo=.66+chicane*.54
+      leaves=.008+.01*zone(1620,12230,840)
+      set(room.note,call<.37?187:232,.025)
+      set(room.accent,.012*fans*(call<.31||call>.42&&call<1.16?1:0),.05)
+    }else if(room.place==='mugello'){
+      const drum=(t+1.8)%12,pulse=exp(-13*(drum%.36))
+      set(room.note,87+52*pulse,.023)
+      set(room.accent,.023*fans*(drum<2.53?pulse:0),.029)
+    }else if(monaco){
       const call=(t+6.3)%25.7
       set(room.note,43+.18*sin(t*5))
       set(room.accent,.013*water*(1-roof)*clip(call*5)*clip((1.65-call)*3),.09)
@@ -697,10 +765,12 @@ const RaceAudio=(()=>{
       set(room.note,109+43*pulse,.025)
       set(room.accent,.019*fans*(beat<2.6?pulse:0),.025)
     }
+    set(room.wash,air*wash,.2)
+    set(room.rustle,air*leaves,.15)
     // Round the change over a few metres at the portal, letting the tail
     // spill out behind the car as it emerges into the harbour.
     const enclosed=(cover(car.s-6)+2*roof+cover(car.s+6))/4
-    if(room.early)set(room.early,(monaco?1.52:.67)+crowd*.58+enclosed*1.45,.038)
+    if(room.early)set(room.early,echo+crowd*.58+enclosed*1.45,.038)
     if(room.tail)set(room.tail,.93*enclosed,roof?.033:.092)
     return enclosed
   }
@@ -1603,7 +1673,6 @@ const RaceAudio=(()=>{
     s.bump.setTargetAtTime(blast?31:53,t+.01,.037)
   }
   const special=c=>c.kind==='pod'||c.kind==='chariot'
-  const turbineHz=(speed,load,boost)=>74+180*clip(speed/90)+28*clip(load)+(boost?91:0)
   const thrust=(rig,i)=>((rig?.engines??3)&(1<<i))?clip(rig?.integrity?.[i]??1):0
   const pairCount=bits=>(bits&1)+((bits>>1)&1)
   function gallop(team,speed,b,gain,doppler,set){
@@ -1644,18 +1713,24 @@ const RaceAudio=(()=>{
     }
     let jet=0
     if(pod||s.pair){
-      const hz=turbineHz(c.v,pedal,c.boosting)
+      const profile=rotorFor(c),hz=turbineHz(profile,c.v,pedal,c.boosting)
       // Let the two turbines spool up at slightly different rates, then
       // beat against one another as thrust builds.
-      for(const v of s.pair??=s.nacelles()){
+      for(const v of s.pair??=s.nacelles(profile)){
+        if(pod&&v.profile!==profile){
+          v.rotor.setPeriodicWave(s.turbine(profile))
+          v.profile=profile
+        }
         const inside=clip(v.side*(c.drift||0)),health=pod?thrust(c.rig,v.side<0?0:1):0
         const flutter=(1-health)*(.08*sin(s.elapsed*41)-.14)
         jet+=health*.5
-        set(v.pitch,health?hz*(1-inside*.14+flutter)+v.side*(1.8+3.4*clip(pedal)+.73*sin(s.elapsed*4)):31,.093+v.side*.016)
+        const beat=profile.beat*(1.8+3.4*clip(pedal)+.73*sin(s.elapsed*4))
+        set(v.pitch,health?hz*(1-inside*.14+flutter)+v.side*beat:31,profile.lag+v.side*.016)
         set(v.gain,health*(.051+.036*clip(pedal)+(c.boosting?.047:0))*(1-inside*.29),.034)
       }
+      return jet*(.045+.069*clip(pedal)+(c.boosting?profile.air:0))
     }
-    return jet*(.045+.069*clip(pedal)+(c.boosting?.27:0))
+    return 0
   }
   // Keep the strongest five sources in a fixed pool. Stopped cars can't
   // drown out a distant group, and a silent engine can still skid.
@@ -1904,7 +1979,7 @@ const RaceAudio=(()=>{
         v.revs.t=id*.37
         v.tune=.993+(id*.00371)%.015
       }
-      if(s.chaos)s.swap(v,b.kind,set)
+      if(s.chaos)s.swap(v,b,set)
       const power=special(b)?1:revs(v.revs,p.speed,dt,p.pedal,b.d,b.pit,!pick.voice)
       const dx=p.x-listener.x,dy=p.y-listener.y
       const along=(dx*listener.vx+dy*listener.vy)/max(1,d)
@@ -1912,7 +1987,7 @@ const RaceAudio=(()=>{
       const doppler=(343+max(-92,min(92,along)))/(343+max(-92,min(92,away)))
       const shift=doppler*v.tune
       if(b.kind==='chariot')gallop(v.team,p.speed,b,3.9,shift,set)
-      else if(b.kind==='pod')set(v.freq,turbineHz(p.speed,p.pedal,b.boosting)*shift,.062)
+      else if(b.kind==='pod')set(v.freq,turbineHz(v.profile||rotorFor(b),p.speed,p.pedal,b.boosting)*shift,.062)
       else if(b.kind==='bike')set(v.freq,twinHz(v.revs.rpm,b.boosting)*shift,.021)
       else{
         const hz=v.revs.rpm/120*shift

@@ -1225,3 +1225,83 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
  #roomEditor select{padding-inline:6px}
  #roomEditor .sheetActions{grid-column:3/-1}
 }
+
+/* Pod selection uses the same chassis drawing and numbers as the race. */
+#podHangar{width:min(100%,425px);margin:0 0 12px}
+#podRack{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+#podRack button{
+ --paint:#83ddff;display:grid;justify-items:center;align-content:end;gap:2px;
+ padding:2px 0 7px;background:linear-gradient(165deg,#23384a,#0b1b29);
+ border:1px solid #385060;border-bottom:3px solid #385060;border-radius:4px
+}
+#podRack [data-model=dart]{--paint:#c4f557}
+#podRack [data-model=hammer]{--paint:#ffab61}
+#podRack [data-model=tempest]{--paint:#eca4ff}
+#podRack button:hover{border-color:var(--paint)}
+#podRack button[aria-pressed=true]{border-color:var(--paint);background:linear-gradient(145deg,#1e3849,#15212e);box-shadow:inset 0 0 28px #59aaff25}
+#podRack canvas{width:92%;height:auto;max-width:92px}
+#podRack strong{font:italic 900 16px Arial}
+#podRack [aria-pressed=true] strong{color:var(--paint)}
+#podRack small{font:600 12px Arial;color:#c1d2e2;text-transform:none;letter-spacing:0}
+#podSpec{font:600 13px/1.25 Arial;letter-spacing:.01em;color:#ceebfa;margin-top:6px;text-align:center;font-variant-numeric:tabular-nums}
+#garage #podChoice,#waiting #podLobby{display:flex;align-items:center;gap:10px;white-space:nowrap}
+#podSelect,#roomPod{min-width:0;border-left:3px solid #79e7ff}
+#waiting #podLobby{margin:8px 0 12px;font-size:16px}
+#chariotLink{display:flex;align-items:center;justify-content:space-between;gap:6px;color:#ffe0a3;background:#48281c;width:min(100%,425px);min-height:42px;margin-bottom:12px;padding:5px 10px;font-size:13px}
+#chariotLink span{font:italic 900 16px Arial}
+#gameRoot[data-class=chariot] :is(main,#overlay){--lime:#ffce80}
+#gameRoot[data-class=chariot] main:not(.results) #title{font-size:min(7.9vw,12vh,110px)}
+#venue[data-course=isleman]:before{background:conic-gradient(from 5deg,#fff 0 14deg,#ba2334 14deg 120deg,#fff 120deg 134deg,#ba2334 134deg 240deg,#fff 240deg 254deg,#ba2334 254deg)}
+#venue[data-course=lemans]:before{background:linear-gradient(90deg,#1553a6 33%,#fff 33% 67%,#e94152 67%)}
+#venue[data-course=mugello]:before{background:linear-gradient(90deg,#009246 33%,white 33% 67%,#ce2b37 67%)}
+#venue[data-course=canyon]:before{background:radial-gradient(circle at 65% 37%,#fff9c3 0 15%,transparent 17%),radial-gradient(circle at 35% 42%,#ffe2b2 0 10%,transparent 12%),linear-gradient(160deg,#853f64,#ff9949 69%,#853327 70%)}
+#venue[data-course=foundry]:before{background:linear-gradient(55deg,#252539 33%,transparent 34%),linear-gradient(-55deg,#252539 33%,transparent 34%),linear-gradient(#9e4664,#ffac4d 62%,#ff5c14)}
+#garage #trackChoice [data-track=canyon]:not([aria-pressed=true]){background:linear-gradient(135deg,#562332,#302330);color:#ffcb9f}
+#garage #trackChoice [data-track=foundry]:not([aria-pressed=true]){background:linear-gradient(135deg,#43274b,#271c35);color:#f4c4ff}
+@media (max-height:960px){
+ main:not(.results) #panel:has(#podHangar:not([hidden])) #title br{display:none}
+ main:not(.results) #panel:has(#podHangar:not([hidden])) #title em:before{content:' '}
+ main:not(.results) #panel:has(#podHangar:not([hidden])) #title{font-size:min(5.5vw,7vh,62px);margin:.24em 0}
+ #podRack canvas{max-width:78px}
+ #podHangar{margin-bottom:9px}
+}
+@media (orientation:portrait){
+ main:not(.results) #panel:has(#podHangar:not([hidden])) #title{font-size:min(10.9vw,6vh);margin:.28em 0}
+ #gameRoot[data-class=chariot] main:not(.results) #title{font-size:min(13vw,7vh)}
+ #gameRoot[data-class=pod] main:not(.results){background:linear-gradient(#07111845,#08131de6 40%,#071118)}
+}
+@media (max-width:440px),(max-height:740px){
+ #podRack canvas{max-width:67px}
+ #podRack strong{font-size:14px}
+ #podRack small{font-size:11px}
+ #podSpec{font-size:12px}
+}
+@media (orientation:landscape) and (max-height:550px){
+ #podRack canvas{max-width:54px}
+ #podRack button{padding:0 0 4px;gap:1px}
+ #podSpec{font-size:11px;margin-top:4px}
+ #podHangar{margin-bottom:6px}
+ #waiting #podLobby{grid-column:1;font-size:14px}
+ #gameRoot[data-class=chariot] main:not(.results) #title{font-size:min(5.1vw,7.6vh)}
+}
+@media (max-width:365px),(max-height:385px){
+ #chariotLink,#podSpec{font-size:11px}
+ #chariotLink span{font-size:13px}
+ #podRack strong{font-size:12px}
+ #podRack small{font-size:10px}
+}
+@media (orientation:landscape) and (max-height:435px){
+ .chaos #podRack button{grid-template-columns:42% 58%;grid-template-rows:auto auto;align-items:center;align-content:center;min-height:45px;gap:0;padding:0}
+ .chaos #podRack canvas{grid-row:1/3;width:100%}
+ .chaos #podRack strong{font-size:12px}
+ .chaos #podRack small{font-size:10px}
+ .chaos #podSpec{display:none}
+}
+@media (orientation:landscape) and (max-height:375px){
+ main:not(.results) #panel:has(#podHangar:not([hidden])) :is(#info,#title){display:none}
+ .chaos #podRack button{grid-template-columns:100%}
+ .chaos #podRack canvas{display:none}
+}
+@media (orientation:landscape) and (max-width:670px){
+ .chaos #rides button{font-size:12px}
+}

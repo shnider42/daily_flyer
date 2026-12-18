@@ -8,12 +8,13 @@ create table pf_private.access_key (
 );
 insert into pf_private.access_key(digest) values ('__RECORDS_DIGEST__');
 create table pf_private.best (
-  track text not null check (track in ('spa','laguna','indy','nord','talladega','suzuka','imola','monaco','sonoma')),
-  series text not null check (series in ('formula','stock','bike','pod')),
+  track text not null check (track in ('spa','laguna','indy','nord','talladega','suzuka','imola','monaco','sonoma','isleman','mugello','lemans','canyon','foundry')),
+  series text not null check (series in ('formula','stock','bike','pod','chariot')),
   mode text not null check (mode in ('trial','sprint','hotlap')),
   driver text not null check (driver ~ '^[a-f0-9]{64}$'),
   alias text not null check (alias ~ '^[A-Za-z0-9 _-]{2,12}$' and alias = btrim(alias)),
-  ms integer not null check (ms between 1000 and 7200000),
+  ms integer not null check (ms between 1000 and
+    case when series='chariot' and track='isleman' and mode='trial' then 18000000 else 7200000 end),
   recorded_at timestamptz not null default now(),
   primary key (track, series, mode, driver)
 );

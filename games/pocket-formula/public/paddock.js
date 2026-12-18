@@ -2,10 +2,258 @@
 // Small hand-painted travel posters. Render just the selected circuit.
 const Paddock=(()=>{
   let last
+  // Keep the left foreground clear for the overprinted venue and region.
+  function panorama(g,name,rand){
+    const {box,poly,line,disc,ellipse}=Landmark.brush(g)
+    function sky(...inks){
+      const fade=g.createLinearGradient(0,0,0,200)
+      inks.forEach((ink,i)=>fade.addColorStop(i/(inks.length-1),ink))
+      box(0,0,960,318,fade)
+    }
+    function place(art,x,y,size){
+      g.save();g.translate(x,y);g.scale(size,size);art(g);g.restore()
+    }
+    function ridge(color,y,amp,offset){
+      const points=[]
+      for(let x=0;x<=960;x+=8){
+        const t=.01*x+offset
+        points.push(x,y-amp*(Math.sin(t)+.4*Math.sin(2.1*t+1)+.14*Math.cos(5*t))+rand()*2)
+      }
+      poly(color,0,318,...points,960,318)
+    }
+    function haze(ink,n){
+      for(let i=0;i<n;i++){
+        const x=rand()*1050,y=rand()*122,w=40+rand()*138
+        poly(ink,x-w,y,x+w*.25,y-w*.068,x+w*.39,y-w*.047,x+w,y-w*.05,x,y+3)
+      }
+    }
+    // Slice the same perspective ribbon into shoulders, kerbs and tarmac.
+    function lane(curve){
+      const path=Array.from({length:65},(_,i)=>curve(i/64))
+      return (ink,left,right,start=0,end=64)=>{
+        const edge=[],back=[]
+        for(let i=start;i<=end;i++){
+          const [x,y,r]=path[i]
+          edge.push(x+r*left,y)
+          back.unshift(x+r*right,y)
+        }
+        poly(ink,...edge,...back)
+      }
+    }
+    if(name==='canyon'){
+      sky('#246792','#86c6cb','#ffdea2','#ff9b55')
+      for(const [x,y,r] of [[398,87,57],[470,40,21]]){
+        disc(x,y,r*1.29,'#ffe68939');disc(x,y,r*1.1,'#fff49668');disc(x,y,r,'#fff9c2')
+      }
+      haze('#fff7da80',14)
+      ridge('#d88461',156,22,3)
+      for(let i=0;i<33;i++){
+        const x=rand()*960,y=100+rand()*49,w=12+rand()*42
+        poly('#b96051',x-30,188,x,y,x+w,y-4,x+w+5,y+8,x+w+7,155,x+w+21,188)
+        poly('#ffb764',x-20,168,x,y,x+w,y-4,x+7,y+6,x+4,141)
+      }
+      for(const [x,y,q] of [[36,206,1.9],[163,180,1.2],[202,198,1],[365,189,.42],[821,155,.71],[780,168,.53]])
+        place(Landmark.hoodoo,x,y,q)
+      for(const [x,q] of [[249,.83],[299,1.37],[689,.88],[728,.72]])place(Landmark.spire,x,180,q)
+      ridge('#faa24e',169,10,0)
+      ridge('#ffd175',188,8,3)
+      for(let i=0;i<50;i++)ellipse(rand()*960,192+rand()*136,40+rand()*78,1.8,'#e6903a8a',-.065)
+      const road=lane(t=>[666+102*Math.sin(t*5.8)-56*t,172+t*150,5+168*t*t])
+      road('#c66439',-1.25,1.25);road('#462d3e',-1,1);road('#78514a',-.87,.87)
+      for(const side of [-1,1]){
+        road('#49f5fc',.91*side,.97*side)
+        for(let i=20;i<64;i+=4)road('#f9f2c3',.76*side,.84*side,i,i+2)
+      }
+      // Erosion has opened a sun gate in the east wall.
+      poly('#633348',421,251,482,177,525,88,623,40,790,23,913,-6,961,-6,961,277,826,211,
+        822,150,797,121,764,101,670,98,633,122,615,174,628,209,597,223)
+      poly('#a6473e',419,246,469,179,505,68,605,31,727,20,785,4,959,0,962,222,827,193,
+        814,114,759,78,661,87,605,121,579,182,589,211)
+      poly('#e36a3f',405,241,466,156,513,52,576,28,739,12,755,34,594,64,530,157,542,192)
+      poly('#ffb45c',439,198,502,43,548,35,482,130,484,161)
+      poly('#ff954e',494,69,507,37,635,12,758,6,613,27)
+      poly('#f58941',806,30,842,-4,899,-4,857,61,864,167,848,141)
+      for(const i of [0,8,19,34,36])line('#7137498c',2,481-i*.4,115+i,566-i*.4,99+i,639,67+i*.3,806,50+i*.3)
+      place(Landmark.hoodoo,921,272,2.45)
+      ridge('#743642',327,24,0)
+    }else if(name==='foundry'){
+      sky('#141431','#4a306d','#e4565e','#ffb953')
+      for(let i=0;i<130;i++)disc(rand()*960,rand()*110,rand()+.35,'#d7eeff98')
+      haze('#26184b44',19)
+      ridge('#763754',148,30,4)
+      poly('#352444',77,180,242,123,320,54,364,58,420,119,563,181)
+      for(let i=0;i<9;i++){
+        const x=319+5*i,k=7*(i-4)
+        const points=[x,56]
+        for(let j=1;j<=12;j++)points.push(x+k*j*j/74+rand()*9-5,56+8*j)
+        line('#e12f31',5+rand()*4,...points)
+        line(i%3?'#ff7430':'#ffe974',2+rand()*2,...points)
+      }
+      for(let i=0;i<24;i++)ellipse(333+rand()*i*5,53-i*3,4+i*1.3,4+i*.8,'#8f395747')
+      ellipse(341,55,24,4,'#ffec9e')
+      ridge('#482643',167,20,2)
+      // Steam stacks, hoists and cooling towers reflected in the spillway.
+      for(let i=0;i<55;i++){
+        const x=rand()*960,h=12+rand()*(x<460&&x>200?33:98),w=7+rand()*19
+        box(x,189-h,w,h,'#281b39');box(x,190-h,w,2,'#ff9f47')
+        for(let j=5;j<h;j+=9)box(x+1,189-h+j,w*.6,3,j%4?'#f65034':'#8de1f0')
+      }
+      box(0,179,960,139,'#f64024')
+      for(let i=0;i<280;i++)ellipse(rand()*960,180+rand()*138,rand()*85+5,rand()*5,i%3?'#ff9737':'#ffe972')
+      for(let i=0;i<100;i++){
+        const x=rand()*960,y=183+rand()*124,q=rand()*21+2
+        poly('#722539',x-q,y,x-.4*q,y-q*.24,x+q,y,x+q*.62,y+q*.17,x-q,y+q*.3)
+      }
+      for(const [x,h] of [[170,91],[500,126],[806,158],[877,115]]){
+        const y=204-h,r=h*.29
+        poly('#17162e',x-r,207,x-r*.59,y+20,x-r,y,x+r,y,x+r*.59,y+20,x+r,207)
+        box(x-8,y+7,13,h-9,'#423552');box(x+10,y+9,3,h,'#fe612d')
+        for(const y0 of [y,y+18,y+24,186]){
+          ellipse(x,y0,r+6,7,'#1c162e');ellipse(x,y0-3,r+6,7,y0===y?'#ffc74f':'#f15847')
+          ellipse(x,y0-5,r+4,6,'#392950')
+        }
+        for(let i=0;i<18;i++)ellipse(x+i*.9,y-8-i*2,r*.77,11+i*.6,'#eb9abc19')
+      }
+      for(const [x,q] of [[588,1.2],[690,1.76],[928,2.15]])place(Landmark.spire,x,205,q)
+      const deck=t=>[530+230*Math.sin(4.3*t),184+t*144,12+178*t*t]
+      for(const t of [.1,.25,.39,.52,.66]){
+        const [x,y,r]=deck(t)
+        poly('#201729',x-r*.6,y,x+r*.6,y,x+r*.4,y+74*t,x-r*.4,y+74*t)
+        ellipse(x,y+74*t,r*.42,r*.07,'#ffad40')
+      }
+      const bridge=lane(deck)
+      lane(t=>{const [x,y,r]=deck(t);return [x,y+r*.19,r]})('#221c36',-1.42,1.42)
+      bridge('#151223',-1.42,1.42);bridge('#ff722c',-1.09,1.09);bridge('#fff2a8',-1,1);bridge('#322d46',-.94,.94)
+      for(let i=0;i<64;i+=4){
+        bridge('#e14e3e',-.05,.05,i,i+2)
+        for(const side of [-1,1])bridge('#7aecff',1.21*side,1.32*side,i,i+2)
+      }
+      for(const x of [0,78,148,183,234,295,836,902,963]){
+        const y=197+rand()*89
+        poly('#17152d',x-59,330,x-40,y,x+46,y-24,x+49,327)
+        poly('#473151',x-42,y,x-20,y-23,x+17,y-27,x+46,y-24,x+1,y)
+        line('#fc7231',3,x-40,y,x+1,y,x+46,y-24)
+      }
+      for(let i=0;i<92;i++){
+        const x=rand()*960,y=rand()*300
+        line('#ffe458',1.7,x,y,x+2,y-2-rand()*5)
+      }
+    }else if(name==='lemans'){
+      sky('#0a1944','#414184','#bf7090','#ffaf72')
+      haze('#faaf9852',17)
+      ridge('#27284c',155,9,1)
+      place(g=>Landmark.wheel(g,0),798,207,.79)
+      for(let i=0;i<32;i++){
+        const t=Math.PI*i/16
+        disc(798+82*Math.cos(t),107+82*Math.sin(t),2.4,i%3?'#ffffbc':'#95f9ff')
+      }
+      for(let i=0;i<270;i++){
+        const x=i*4,y=115+rand()*44+Math.max(0,x-650)*.16
+        poly('#171d37',x-11,215,x,y,x+12,215)
+      }
+      box(0,199,960,119,'#141d35')
+      for(const x of [91,388,538,901]){
+        line('#122341',5,x,201,x,64)
+        for(let i=-2;i<=2;i++){
+          disc(x+9*i,65,14,'#d7f2fb26');disc(x+9*i,65,3.8,'#f6fff7')
+        }
+      }
+      const road=lane(t=>[641-88*Math.sin(t*4.6),180+t*145,8+171*t*t])
+      road('#225998',-1.56,1.56);road('#e2ebff',-1,1);road('#322f4b',-.96,.96)
+      for(let i=0;i<64;i+=4)for(const side of [-1,1])road('#ffcf40',side,1.41*side,i,i+2)
+      for(const i of [-.48,-.27,.24,.61]){
+        road(i<0?'#ff3939':'#6cc5fa',i-.06,i+.06)
+        road(i<0?'#ffe7a5':'#e7feff',i-.02,i+.02)
+      }
+      // The long exposure continues beneath the ribbed footbridge.
+      const arc=[]
+      for(let i=-32;i<=32;i++)arc.push(572+i*4,210-Math.sqrt(1-(i/32)**2)*109)
+      for(const [ink,w] of [['#0f1731',64],['#dae5e7',59],['#263559',50]])line(ink,w,...arc)
+      for(let i=-12;i<=12;i++){
+        const t=i*.119
+        line('#60708b',3,572+110*Math.sin(t),210-93*Math.cos(t),572+149*Math.sin(t),210-130*Math.cos(t))
+      }
+      for(let i=0;i<9;i++){
+        const x=572+(i-4)*13
+        box(x-6,205-Math.sqrt(1-((x-572)/128)**2)*109,12,10,i%2?'#4096e1':'#ffda63')
+      }
+    }else if(name==='mugello'){
+      sky('#2888b7','#9ad3e6','#ffeeb5')
+      haze('#fffcdf90',26)
+      ridge('#52848c',123,33,2)
+      ridge('#3c706c',134,25,4)
+      ridge('#98ac49',171,15,0)
+      ridge('#e7bd56',193,16,5)
+      for(let i=0;i<19;i++){
+        const x=616+rand()*226,y=132+rand()*20,w=34+rand()*20
+        box(x,y-24,w,30,'#ffd484');box(x+w-13,y-24,13,30,'#b55633')
+        poly('#a83629',x-5,y-24,x+5,y-34,x+w-8,y-34,x+w+5,y-24)
+        for(let j=4;j<w-18;j+=9)box(x+j,y-18,4,8,'#652e28')
+      }
+      box(712,56,28,83,'#ffe2a2');box(729,56,11,83,'#b96031')
+      poly('#b33522',708,56,726,20,744,56);box(723,14,3,14,'#5b4432')
+      for(const x of [716,723,733])box(x,63,4,14,'#5c392a')
+      ridge('#568335',163,10,6)
+      for(let i=0;i<14;i++)place(Landmark.cypress,592+rand()*322,174,.22+rand()*.55)
+      ridge('#8ba833',209,12,1)
+      for(let i=0;i<32;i++)line('#acbe46',2,808-i*6,217,940-i*37,297)
+      ridge('#608234',289,17,2)
+      const road=lane(t=>[671+129*Math.sin(t*4.63),179+t*151,4+171*t*t])
+      road('#0a875d',-1.4,1.4);road('#f4f2d9',-1.26,1.26);road('#e32f2a',-1.12,1.12);road('#383743',-.98,.98)
+      for(const x of [244,283,321,399,448,854,902,950])place(Landmark.cypress,x,249,.8+rand()*.8)
+      for(const x of [405,462,884]){
+        const y=69+rand()*34
+        line('#402c2f',3,x,y,x,255)
+        for(let j=0;j<3;j++)poly(['#13865a','#fffade','#ee3137'][j],x+j*16,y-j*3,x+(j+1)*16,y-j*3-3,x+(j+1)*16,y-j*3+29,x+j*16,y-j*3+32)
+      }
+      ridge('#122f31',331,17,6)
+    }else{
+      sky('#375778','#8fc7ce','#fbe7bc')
+      disc(310,96,44,'#fff4ce')
+      haze('#f9fff6a8',34)
+      box(0,130,960,130,'#508c9b')
+      for(let i=0;i<260;i++)box(rand()*900,130+rand()*95,7+rand()*39,2,'#d5ffed62')
+      poly('#235364',0,127,116,137,171,172,287,202,56,227,0,205)
+      poly('#53745e',255,201,402,161,596,66,677,58,890,153,966,138,966,318,280,318)
+      poly('#97ab64',390,168,596,66,677,58,569,104,577,115,491,152)
+      line('#344453',2,632,64,632,23);box(620,54,25,9,'#243c4a')
+      for(const x of [608,620,650])line('#41535c',2,x,61,x,38)
+      ridge('#457148',215,13,3)
+      ridge('#8c9d4a',241,22,0)
+      // Heather clumps become finer and less saturated up the mountain.
+      for(let i=0;i<190;i++){
+        const x=rand()*960,y=rand()*115+215,h=2+(y-215)*.11
+        ellipse(x,y,h*4,h,'#355844',-.12)
+        for(let j=0;j<9;j++){
+          const dx=(rand()-.5)*7
+          ellipse(x+dx*h,y-h*(1.4-.08*dx*dx+rand()*.8),h,h*.65,['#4c6941','#603854','#8d4774','#c76b99'][j%4],-.2)
+        }
+      }
+      place(Landmark.cottage,824,210,1.19)
+      place(Landmark.cottage,945,217,.82)
+      const pass=t=>[520+108*Math.sin(t*8.21)+105*t,160+165*t,3+152*t*t]
+      const road=lane(pass)
+      road('#45623d',-1.31,1.31);road('#e9e8ce',-1,1);road('#39454b',-.93,.93)
+      for(let i=0;i<64;i+=6)road('#f7f4dc',-.025,.025,i,i+4)
+      for(let i=0;i<18;i++){
+        const t=(i/17)**1.4,[center,y,w]=pass(t),x=center-w*1.26-4
+        line('#f7fbdf',1+t*6,x,y,x,y-4-t*34)
+        box(x-(.5+3*t),y-3-t*30,1+t*6,2+t*7,'#24272b')
+      }
+    }
+  }
   function paint(g,name){
     const {box,poly,line,disc,ellipse}=Landmark.brush(g)
     let seed=14
     const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+    function grain(){
+      // Sparse print grain, seeded so changing an option never shuffles the scene.
+      for(let i=0;i<4400;i++)box(rand()*960,rand()*318,1.6,1.4,i%2?'#fff9e81f':'#18223712')
+    }
+    if(['isleman','mugello','lemans','canyon','foundry'].includes(name)){
+      panorama(g,name,rand)
+      return grain()
+    }
     const japan=name==='suzuka',italy=name==='imola',harbor=name==='monaco',sonoma=name==='sonoma'
     const oval=name==='talladega'||name==='indy',dry=name==='laguna',forest=name==='nord'
     const sky=g.createLinearGradient(0,0,0,246)
@@ -191,11 +439,13 @@ const Paddock=(()=>{
         for(let i=0;i<62;i++)ellipse(rand()*960,rand()*270,5,2,'#ffe4dd',rand()*5)
       }else for(let i=0;i<12;i++)pine(768+rand()*201,327,65+rand()*118,'#0c3038')
     }
-    // Sparse print grain, seeded so changing an option never shuffles the scene.
-    for(let i=0;i<4400;i++)box(rand()*960,rand()*318,1.6,1.4,i%2?'#fff9e81f':'#18223712')
+    grain()
   }
   function show(track){
-    const key=track+me.stock+(track==='sonoma'?startGrid.slice(0,6).map(c=>c.number).join(','):'')
+    const mixed=typeof mixedSeries!=='undefined'&&mixedSeries
+    const accent=mixed?'#77f3ff':me.stock?'#ffbd3d':me.kind==='pod'?'#97e3ff':
+      me.kind==='bike'?'#ff97ad':me.kind==='chariot'?'#ffce80':'#dcff39'
+    const key=track+accent+(track==='sonoma'?startGrid.slice(0,6).map(c=>c.number).join(','):'')
     if(key===last)return
     last=key
     paint($('landscape').getContext('2d'),track)
@@ -206,11 +456,18 @@ const Paddock=(()=>{
       ctx.clearRect(0,0,132,90)
       ctx.lineJoin='round'
       ctx.strokeStyle='#0a121d';ctx.lineWidth=9;ctx.stroke(path)
-      ctx.strokeStyle=track===name?(me.stock?'#ffbd3d':'#dcff39'):'#dbe8eb'
+      ctx.strokeStyle=track===name?accent:'#dbe8eb'
       ctx.lineWidth=5;ctx.stroke(path)
     }
   }
+  // Precomputed from the one-metre racing lines and rotated to fit each
+  // thumbnail. Opening setup never samples another course or fills its cache.
   const shapes={
+    isleman:new Path2D('M38,82 27,80 30,64 28,59 29,56 25,44 24,37 20,31 19,28 24,23 26,19 26,17 31,16 37,14 43,12 48,9 52,9 55,7 61,7 76,15 80,15 83,18 85,18 91,22 95,23 102,34 102,37 103,38 106,42 111,56 113,64 112,66 109,67 112,68 110,73 111,77 107,76 106,74 95,68 91,65 84,63 81,58 72,55 68,59 68,61 65,63 64,71 62,75 58,75 55,75 48,78 46,81 43,81 41,83Z'),
+    mugello:new Path2D('M67,41 119,31 123,32 125,36 125,38 123,40 113,46 112,54 109,57 106,58 80,58 77,60 73,64 70,65 47,63 44,61 39,55 36,53 20,56 15,56 11,54 9,51 7,41 8,37 11,34 31,25 35,26 40,31 44,33 68,25 71,25 74,26 75,30 74,33 71,35 60,35 50,39 19,38 15,40 14,44 16,48 20,49Z'),
+    lemans:new Path2D('M15,43 10,39 7,34 9,29 13,27 14,23 17,18 19,18 55,26 57,28 60,27 92,35 94,34 96,36 119,41 125,46 116,55 105,62 96,64 92,64 87,72 80,70 72,64 62,59 58,54 55,53 50,54 46,51 40,50 36,47 27,46 25,47 23,47 21,47Z'),
+    canyon:new Path2D('M44,43 67,19 68,15 69,9 72,7 74,8 83,13 83,16 83,23 91,34 95,35 103,32 106,33 108,35 109,42 107,46 100,53 97,57 92,74 89,78 85,78 72,77 69,76 64,71 62,71 60,72 55,76 42,83 39,82 35,74 33,73 26,72 25,71 23,67 24,64Z'),
+    foundry:new Path2D('M81,28 114,52 115,53 114,55 113,56 112,56 102,50 94,52 92,52 80,42 77,42 75,44 73,56 70,59 62,63 60,65 59,68 57,80 56,82 53,83 51,83 44,80 41,77 41,64 36,57 37,48 36,45 33,43 21,42 19,40 17,37 20,27 22,24 26,22 37,21 39,19 42,12 49,7 52,8Z'),
     sonoma:new Path2D('M84,70 63,70 59,70 55,74 50,82 47,83 44,82 32,69 28,68 21,68 18,66 8,52 7,49 8,46 14,40 15,37 12,11 13,8 14,7 17,8 22,16 25,19 35,22 39,25 41,28 45,37 49,41 61,45 71,53 76,55 81,55 93,54 101,55 123,67 125,69 124,71 122,72 114,70Z'),
     suzuka:new Path2D('M93,37 122,49 125,53 124,58 123,59 121,60 109,56 102,58 97,54 95,53 87,54 85,52 84,47 82,45 80,44 74,43 70,44 67,46 59,57 53,58 51,55 49,42 50,36 49,34 47,35 43,45 37,48 29,49 25,48 21,46 15,41 13,40 9,42 7,47 8,49 10,50 22,52 55,50 59,49 62,46 68,34 72,34 75,31 78,31Z'),
     imola:new Path2D('M79,30 63,24 38,22 35,25 30,27 27,30 17,45 16,53 8,59 7,60 7,62 10,64 26,65 37,68 41,68 44,66 47,61 49,48 52,45 54,44 61,47 78,51 80,52 81,55 83,56 97,56 112,52 122,52 125,50 125,43 122,40 101,37Z'),

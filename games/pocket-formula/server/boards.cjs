@@ -3,21 +3,23 @@ const { createHash } = require('node:crypto')
 
 // Same centerline lengths in metres as public/track.js.
 const LENGTHS = { spa:7004, laguna:3602, indy:4023, nord:20832, talladega:4281,
-  suzuka:5807, imola:4909, monaco:3337, sonoma:3203 }
+  suzuka:5807, imola:4909, monaco:3337, sonoma:3203,
+  isleman:60725, mugello:5245, lemans:13626, canyon:6850, foundry:5390 }
 const MAX_BYTES = 1024
 const validAlias = value => typeof value==='string' && /^[a-zA-Z0-9 _-]{2,12}$/.test(value)
 
 function validBoard({track,series,mode}){
   return typeof track==='string' && Object.hasOwn(LENGTHS,track) &&
-    ['formula','stock','bike','pod'].includes(series) && ['hotlap','trial','sprint'].includes(mode)
+    ['formula','stock','bike','pod','chariot'].includes(series) && ['hotlap','trial','sprint'].includes(mode)
 }
 
-// Allow for a shorter line around bends at the pod's 125 m/s maximum,
+// Allow for a shorter line around bends at the fastest pod’s 138 m/s cap,
 // keeping the existing 91 m/s car limit and margin for the other classes.
 function plausible({track,mode,ms,splits,series}){
-  const speedLimit=series==='pod'?145:105
+  const speedLimit=series==='pod'?155:series==='chariot'?35:105
   const laps=mode==='trial'?3:1
-  if(!Number.isSafeInteger(ms)||ms>7200000||!Array.isArray(splits)||
+  const limit=series==='chariot'&&track==='isleman'&&mode==='trial'?18000000:7200000
+  if(!Number.isSafeInteger(ms)||ms>limit||!Array.isArray(splits)||
       splits.length!==3*laps||splits.at(-1)!==ms)return false
   let previous=0
   for(const split of splits){

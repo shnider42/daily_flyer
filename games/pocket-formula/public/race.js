@@ -22,7 +22,7 @@ function reset(level,random=Math.random,options={}){
   if(stock)count=startDuration=4
   const gridSize=stock?33:options.gridSize===33?22:options.gridSize
   const players=options.online?clamp(options.players??2,2,Roster.maxPlayers):1
-  startGrid=Roster.grid(options.drivers,gridSize,circuit,options.series,options.online&&options.noAI?players:0)
+  startGrid=Roster.grid(options.drivers,gridSize,circuit,options.series,options.online&&options.noAI?players:0,options.pods)
   if(timed){
     startGrid=startGrid.slice(-1)
     raceLaps=mode==='hotlap'?Infinity:mode==='trial'?3:1
@@ -55,7 +55,7 @@ function reset(level,random=Math.random,options={}){
       c.t=side*3.15
       if(c.stock)Object.assign(c,{wake:0,suction:0,tow:0,pushed:false})
     }
-    if(guestRig(c))ChaosDrive.init(c,mixedSeries)
+    if(guestRig(c))ChaosDrive.init(c,mixedSeries||c.kind==='chariot'&&!timed)
     Damage.init(c,level,random)
     if(guestRig(c)&&typeof Rig!=='undefined')Rig.init(c)
     else if(c.kind==='chariot')c.d.remaining=Infinity
@@ -69,7 +69,7 @@ function reset(level,random=Math.random,options={}){
     const flying=mode==='hotlap'
     count=startDuration=3
     me.s=flying?-150:0
-    me.v=flying?(oval?70:50):0
+    me.v=flying?(me.kind==='chariot'?18:oval?70:50):0
     me.t=0
   }else if(!stock)count=startDuration=5+random()*2
   if(!timed&&options.footStart===true){
@@ -147,7 +147,7 @@ function fittings(d){
   return bits
 }
 function hit(c,zone,side,severity,speed,wall=0,frontal=0,axle=0){
-  if(c.rig)return Rig.impact(c,zone,side,severity,speed)
+  if(c.rig)return Rig.impact(c,zone,side,severity,speed,!!timed)
   if(!timed&&c.kind==='bike')Bike.impact(c,speed)
   if(c.comet){
     c.impact=max(c.impact,severity)
@@ -1063,13 +1063,14 @@ function traffic(c,p,grip,hill){
   // Offset the normal braking point by up to 8 m on the approach only.
   const approach=p.safe<p.limit-.5
   const marker=approach&&!yellow?at(c.s+Math.round(8-16*style.brake+5*save)).safe:p.safe
+  const motor=c.chaos?.motor
   const pace=min(p.limit,clamp(marker,p.safe-3,p.safe+3))*c.pace*
-    sqrt(max(.62,grip*min(1,hill.load)))*(1-.038*save)
+    sqrt(max(.62,grip*(motor?.grip??1)*min(1,hill.load)))*(1-.038*save)
   const mind=Racecraft.plan(c,now,pace,risk,wear,yellow)
   const brakingRate=min(15.5,18*hill.load-hill.gravity)
   const horizon=25+c.v*2,scale=clamp(1-c.t*p.k,.55,1.45)
-  const straight=c.kind==='pod'&&!yellow&&!c.gravel&&pace>65&&abs(p.k)<.001&&at(c.s+190).safe>72
-  let target=Flags.pace(c,controlled?min(Speedway.limit,pace):straight?min(119,pace*1.33):pace),lo=-8.4,hi=8.4,oppositeFree=true,pass=false,headway=8.8
+  const straight=motor&&!yellow&&!c.gravel&&pace>65&&abs(p.k)<.001&&ChaosDrive.runway(c)
+  let target=Flags.pace(c,controlled?min(Speedway.limit,pace):straight?min(motor.top-2,pace*motor.top/78):pace),lo=-8.4,hi=8.4,oppositeFree=true,pass=false,headway=8.8
   if(mind){
     const turnLoad=clamp(abs(p.k)*160,0,1)
     const push=mind.move==='pass'?.029:.003*mind.pressure
@@ -1641,7 +1642,7 @@ function bump(body,nx,ny,dx,dy,speed,fresh,fixed,frontal=0,squeeze=false){
   if(c.slide){
     c.slide.along-=impulse*(nx*cos(p.a)+ny*sin(p.a))
     c.v=hypot(c.slide.along,c.u)
-  }else c.v=clamp(c.v-(c.reverse?-1:1)*impulse*forward,0,c.kind==='pod'?125:c.kind==='chariot'?27:91)
+  }else c.v=clamp(c.v-(c.reverse?-1:1)*impulse*forward,0,c.chaos?.motor?.top??(c.kind==='chariot'?27:91))
 }
 // Shared by vehicle pairs and drivers on the ground. The normal points
 // from a toward b. Negative depth gives a separation on at least one axis.
@@ -1714,22 +1715,23 @@ function collide(){
       // light even after the driver has fallen off.
       const teamA=a.c.kind==='chariot',teamB=b.c.kind==='chariot'
       const uneven=teamA!==teamB&&!kart
-      const loadA=uneven?(teamA?1.58:.42):mixed?.45:lightFirst?1.55:1
-      const loadB=uneven?(teamB?1.58:.42):mixed?1.55:lightFirst?.45:1
+      // Allocate the impulse by relative mass. Keep established cart and
+      // kart pairings, which already account for their lighter structures.
+      const massA=a.c.chaos?.motor?.mass??1,massB=b.c.chaos?.motor?.mass??1
+      const loadA=uneven?(teamA?1.58:.42):mixed?.45:lightFirst?1.55:2*massB/(massA+massB)
+      const loadB=2-loadA
       if(!a.c.pit&&!a.c.hull&&!(b.c.comet&&a.c.id===b.c.ownerId))bump(a,axis.nx,axis.ny,dx,dy,axis.speed*loadA,fresh&&!tandem,fixedA,axis.frontal,squeeze)
       if(!b.c.pit&&!b.c.hull)bump(b,-axis.nx,-axis.ny,-dx,-dy,axis.speed*loadB,fresh&&!tandem,fixedB,axis.frontal,squeeze)
-      if(mixedSeries&&fresh&&(a.c.kind==='chariot'||b.c.kind==='chariot'))ChaosDrive.contact(a.c,b.c,nx,ny)
+      if(fresh&&(teamA||teamB))ChaosDrive.contact(a.c,b.c,nx,ny)
       contacts.add(key)
       if(fixedA&&fixedB)continue
       // A following car yields the lost distance in a rear-end hit.
       // Otherwise share the correction, including head-on collisions.
       const fa=a.x*nx+a.y*ny,fb=b.x*nx+b.y*ny
-      let share=.5
+      let share=loadA/2
       if(!pass&&fa>.71&&fb>.71)share=1
       if(!pass&&fa<-.71&&fb<-.71)share=0
-      if(uneven)share=teamA?.79:.21
-      if(mixed)share=.225
-      if(lightFirst)share=.775
+      if(uneven||mixed||lightFirst)share=loadA/2
       if(fixedA&&!fixedB)share=0
       if(fixedB&&!fixedA)share=1
       // Over-relax on repeat passes to free a queue against a wall.
@@ -1769,7 +1771,8 @@ function startFlyingLap(now){
   // changing the speed, bank or turbine spool carried across the stripe.
   if(guestRig(me)){
     if(me.rig)Rig.init(me)
-    me.energy=1;me.winded=false;me.cooldown=0
+    if(me.kind==='chariot')ChaosDrive.init(me,false)
+    else {me.energy=1;me.winded=false;me.cooldown=0}
   }
   me.wallLock=0
   Strategy.fit(me,'medium')
@@ -1892,7 +1895,7 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
   if(!timed&&typeof Rockets!=='undefined')Rockets.step(cars,dt)
   if(mixedSeries&&typeof Combat!=='undefined')Combat.step(cars,dt,inputs,local)
   if(!timed&&(mixedSeries||me.kind==='bike')&&typeof Bike!=='undefined')Bike.after(cars,dt)
-  if((mixedSeries||me.kind==='pod')&&typeof Rig!=='undefined')Rig.after(cars,dt)
+  if((mixedSeries||me.rig)&&typeof Rig!=='undefined')Rig.after(cars,dt)
   if(mixedSeries&&typeof Police!=='undefined')Police.step(cars,dt,inputs,local)
   if(!timed&&typeof Rescue!=='undefined')Rescue.step(cars,dt,inputs)
   if(!timed&&typeof Recovery!=='undefined')Recovery.step(cars,dt)
@@ -1974,6 +1977,7 @@ function onlineRace(options){
           ...((mixedSeries||c.rig)&&typeof Rig!=='undefined'?{rig:Rig.snapshot(c)}:{}),
           ...(mixedSeries&&c.law?{law:Police.snapshot(c)}:{}),
           ...(mixedSeries&&c.combat?{combat:Combat.snapshot(c)}:{}),
+          ...(mixedSeries||c.kind==='pod'?{podModel:c.podModel??null}:{}),
           ...(c.kind?{kind:c.kind,...(mixedSeries&&typeof Theft!=='undefined'?Theft.snapshot(c):{}),
             ...(guestRig(c)?ChaosDrive.snapshot(c):{})}:{}),
           ...(c.human?{}:{temper:typeof Temper!=='undefined'?Temper.snapshot(c):null,walk:driver.walk??null}),

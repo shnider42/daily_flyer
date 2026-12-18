@@ -94,3 +94,16 @@ test('the music fader can cue the duo without restarting an ongoing solo',()=>{
   assert.ok(heard.at(-1)[0].s>60)
   preview.stop()
 })
+
+test('sound preview follows the selected chassis or horse team',()=>{
+  const RaceAudio={unlock(){},silence(){},update(c){this.current=c}}
+  const preview=runInNewContext(demo+';SoundDemo',{RaceAudio})
+  preview.start(false,'pod','tempest')
+  assert.equal(RaceAudio.current.podModel,'tempest')
+  assert.equal(preview.cue,'Turbine spool')
+  preview.start(false,'chariot')
+  assert.equal(RaceAudio.current.kind,'chariot')
+  assert.equal(preview.cue,'Galloping team')
+  for(let i=0;i<20;i++)preview.step(.25)
+  assert.ok(RaceAudio.current.v>15&&RaceAudio.current.v<26)
+})
