@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#12131d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Pocket Skate · DFE Sports</title>
+<link rel="icon" type="image/svg+xml" href="./mark.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app" class="home">
+<canvas id="park" aria-label="3D skatepark"></canvas>
+<div id="loading"><img src="./mark.svg" alt="Pocket Skate"><p>WAXING THE RAILS…</p></div>
+<section id="lobby" aria-label="Skate setup">
+<header>
+<div class="brand"><i></i>DFE <b>SPORTS</b></div>
+<nav>
+<button class="square" id="sound" title="Mute sound" aria-label="Mute sound"></button>
+<button class="square" id="expand" title="Fullscreen" aria-label="Fullscreen" data-icon="expand"></button>
+<button class="square" id="config" title="Settings" aria-label="Settings" data-icon="settings"></button>
+</nav></header>
+<div class="left">
+<h1><img src="./mark.svg" alt="Pocket Skate"></h1>
+<div class="setup">
+<div class="selector">
+<button class="prev" data-cycle="m-" aria-label="Previous park" data-icon="prev"></button>
+<button class="face" id="spot" aria-label="Choose park"><i data-icon="pin"></i><span><small>Park</small><strong id="spotText">Harbor Lights</strong></span></button>
+<button class="next" data-cycle="m+" aria-label="Next park" data-icon="next"></button>
+</div>
+<div class="selector">
+<button class="prev" data-cycle="r-" aria-label="Previous skater" data-icon="prev"></button>
+<button class="face" id="rider" aria-label="Choose skater"><i data-icon="board"></i><span><small>Skater</small><strong id="riderText">Nico Cruz</strong></span></button>
+<button class="next" data-cycle="r+" aria-label="Next skater" data-icon="next"></button>
+</div>
+<button class="primary" id="play"><i data-icon="play"></i>Drop in</button>
+</div>
+</div>
+<footer>
+<button id="goals"><i data-icon="goal"></i>Goals</button>
+<button id="book"><i data-icon="book"></i>Trick book</button>
+<button id="how"><i data-icon="pad"></i>How to play</button>
+</footer>
+</section>
+<section id="game" hidden>
+<div class="scoreboard">
+<div class="points"><small id="scoreLabel">Score</small><b id="score">0</b></div>
+<button id="progress"><i data-icon="goal"></i><span id="tracker"></span></button>
+<div id="stateLabel"></div>
+</div>
+<nav class="gameTools">
+<button class="square" data-icon="camera" id="camera" aria-label="Change camera"></button>
+<button class="square" data-icon="pause" id="pause" aria-label="Pause"></button>
+</nav>
+<canvas id="radar" width="260" height="314"></canvas>
+<button id="radarBtn" aria-label="Park map"></button>
+<div id="toast" role="status"></div>
+<div id="trickHud"><div id="trickLine"></div><div id="lineScore"></div><div id="bankbar"><i></i></div></div>
+<div id="balance"><i></i></div>
+<div id="cue"></div>
+<div id="pads">
+<div class="stick" id="steer"><span>PUSH</span><span>BRAKE</span><i></i></div>
+<div class="stick" id="flick"><span>FLICK</span><b>Ollie</b><i></i></div>
+<button id="railPad" class="action">Rail</button>
+<button id="manualPad" class="action">Manual</button>
+<button id="turnPad" class="action" data-icon="turn" aria-label="Turn around"></button>
+</div>
+<div id="keyboard"></div>
+</section>
+<dialog id="modal"><div class="sheet"><header><h2 id="modalTitle"></h2>
+<button class="square" id="close" aria-label="Close" data-icon="close"></button></header>
+<div id="content"></div></div></dialog>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
