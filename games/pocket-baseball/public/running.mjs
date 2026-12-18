@@ -8,6 +8,7 @@ export function runnerSprintSpeed(runner) { return Math.max(0, runner.speed || 0
 /** Accelerate out of the box, gather around a bag, and plant before reversing. */
 export function advanceRunner(runner, destination, dt, baseDistance, walking = false) {
   const gap = destination - runner.pathPosition, direction = Math.sign(gap);
+  runner.stepFraction = 1;
   const top = walking ? Math.min(6.2, runnerSprintSpeed(runner)) : runnerSprintSpeed(runner);
   if (!direction || !top) { runner.runVelocity = 0; return runner.pathPosition; }
   let velocity = Number.isFinite(runner.runVelocity) ? runner.runVelocity : 0;
@@ -23,7 +24,10 @@ export function advanceRunner(runner, destination, dt, baseDistance, walking = f
   const targetSpeed = top * (rounding ? .86 : 1);
   const oldSpeed = Math.abs(velocity), rate = oldSpeed > targetSpeed ? BRAKING : acceleration(runner);
   const speed = oldSpeed < targetSpeed ? Math.min(targetSpeed, oldSpeed + rate * dt) : Math.max(targetSpeed, oldSpeed - rate * dt);
-  const amount = Math.min(Math.abs(gap), (oldSpeed + speed) * .5 * dt / baseDistance);
+  const travel = (oldSpeed + speed) * .5 * dt / baseDistance;
+  const amount = Math.min(Math.abs(gap), travel);
+  // On the last step the body may reach the destination between ticks.
+  if (travel > amount) runner.stepFraction = amount / travel;
   const next = runner.pathPosition + direction * amount;
   runner.runVelocity = amount >= Math.abs(gap) - 1e-12 ? 0 : direction * speed;
   return next;

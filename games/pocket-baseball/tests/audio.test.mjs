@@ -101,3 +101,72 @@ test('a bunt uses a soft tap and does not schedule a full swing whoosh', async t
   audio.reset();audio.event({type:'contact',quality:1,bunt:false});
   assert(audio.sources.size>buntSources);
 });
+
+test('the actual slide, base touch and tag each have one separate sound', async t=>{
+  install(t);const audio=new BallparkAudio();await audio.unlock();
+  const calls=[];
+  for (const name of ['slide','footstep','tag','crowd','glove']) audio[name]=(...args)=>calls.push([name,...args]);
+  const runner={id:12,sliding:false},state={runners:[runner],battingSide:1};
+  audio.event({type:'safe',runnerId:12,base:1},state);
+  assert.deepEqual(calls.map(c=>c[0]),['footstep']);
+  assert(calls[0][2]>0,'the first-base line should be on the right');
+  audio.context.currentTime=.5;runner.sliding=true;
+  audio.event({type:'slide',runnerId:12,base:3,quality:'early'},state);
+  audio.event({type:'safe',runnerId:12,base:3},state);
+  audio.event({type:'tag-call',runnerId:12,call:'out',base:3,close:true},state);
+  audio.event({type:'out',runnerId:12,base:3,kind:'tag',outs:3},state);
+  assert.deepEqual(calls.map(c=>c[0]),['footstep','slide','tag','crowd']);
+  assert(calls[1][1]<0&&calls[2][1]<0,'slide and tag at third should both pan left');
+  assert.deepEqual(calls[3],['crowd',true,false],'close tag against the home team gets a groan');
+});
+
+test('a reception pops once, a pickup is softer, carrying the ball stays silent', async t=>{
+  install(t);const audio=new BallparkAudio();await audio.unlock();
+  const calls=[],state={fielders:[{id:'RF',x:45,z:73},{id:'SS',x:-12,z:24}]};
+  audio.glove=(hard,where)=>calls.push({hard,...where});
+  for(const kind of ['pickoff','carry','catch'])audio.event({type:'fielded',kind,fielder:'RF'},state);
+  audio.event({type:'catch',fielder:'RF'},state);
+  audio.event({type:'out',kind:'catch',outs:1},state);
+  audio.event({type:'fielded',kind:'pickup',fielder:'SS'},state);
+  audio.event({type:'fielded',kind:'receive',fielder:'SS'},state);
+  audio.event({type:'out',kind:'force',outs:2},state);
+  assert.deepEqual(calls.map(c=>c.hard),[true,false,true]);
+  assert(calls[0].pan>0&&calls[1].pan<0&&calls[0].level<calls[1].level);
+});
+
+test('barrel, park reflections and wall materials produce distinct effects without changing game state', async t=>{
+  install(t);const audio=new BallparkAudio();await audio.unlock();
+  const noise=[],tones=[];
+  audio.noise=(duration,volume,options)=>noise.push({duration,volume,...options});
+  audio.tone=frequency=>tones.push(frequency);
+  const hit=(park,squared,exitVelocity)=>{
+    noise.length=0;
+    const state={options:{park},rng:618},snapshot=structuredClone(state);
+    audio.event({type:'contact',quality:.75,squared,exitVelocity},state);
+    assert.deepEqual(state,snapshot);return noise.slice();
+  };
+  const soft=hit('fenway',.12,53),solid=hit('fenway',1,109),again=hit('fenway',1,109);
+  const shea=hit('shea',1,109),yard=hit('maple',1,109);
+  assert(solid[0].volume>soft[0].volume&&solid[0].frequency<soft[0].frequency);
+  assert.notEqual(solid[0].frequency,again[0].frequency);
+  assert(solid.length>yard.length&&solid.at(-1).delay<shea.at(-1).delay);
+  tones.length=0;audio.crowd=()=>{};
+  audio.event({type:'wall',x:-45,z:85,zone:'ivy',speed:18});
+  const ivy=tones.length;tones.length=0;audio.context.currentTime=1;
+  audio.event({type:'wall',x:-45,z:85,zone:'monster',speed:18});
+  assert(tones.length>ivy);
+});
+
+test('ambient voices are cached, grow with the count and duck as a pitch approaches', async t=>{
+  install(t);const audio=new BallparkAudio();await audio.unlock();
+  const state={time:2,phase:'ready',strikes:0,options:{park:'yankee',innings:3},score:[0,0],inning:1};
+  audio.update(state);const normal=audio.ambient.gain.gain.value,voice=audio.voices;
+  assert(voice.getChannelData(0).every(v=>Number.isFinite(v)&&Math.abs(v)<=1));
+  const buffers=audio.context.buffers;
+  audio.context.currentTime=.2;state.strikes=2;state.inning=3;audio.update(state);
+  assert(audio.ambient.gain.gain.value>normal);
+  state.phase='pitch';audio.update(state);assert(audio.ambient.gain.gain.value<normal);
+  audio.reset();state.phase='ready';state.options.park='maple';audio.update(state);audio.crowd(true);
+  assert(audio.ambient.gain.gain.value<normal*.5);
+  assert.equal(audio.context.buffers,buffers);assert.equal(audio.voices,voice);
+});

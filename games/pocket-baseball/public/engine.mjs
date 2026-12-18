@@ -3,20 +3,20 @@
  * World units are metres. Home is (0, 0, 0), +z is centre field, +x is first.
  * Input and snapshots are deliberately independent from the browser renderer.
  */
-import { fieldRadius, fenceHeight, resolveParkId, sweptParkWall } from './parks.mjs?v=0.15.0';
-import { DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.15.0';
-import { pitchPosition, pitchMovement, pitcherMovement, readVisiblePitch, createKnuckleWake } from './pitch-flight.mjs?v=0.15.0';
-export { pitchPosition } from './pitch-flight.mjs?v=0.15.0';
-import { BASE_TOUCH_RADIUS, armVelocity, planThrow, stepThrow, throwTravelTime } from './throwing.mjs?v=0.15.0';
-import { forecastBall, chooseInterceptor, fieldingReaction, backupPoint } from './defense.mjs?v=0.15.0';
-import { advanceRunner, runnerTravelTime, runnerSprintSpeed } from './running.mjs?v=0.15.0';
-import { beginHomeRun, stepHomeRun } from './home-run.mjs?v=0.15.0';
-import { battedBallContact } from './batted-ball.mjs?v=0.15.0';
-import { runnerSlideStatus, beginRunnerSlide, advanceSlidingRunner, runnerTagRadius, reviewTagEvidence, fieldTagCall } from './close-play.mjs?v=0.15.0';
-import { usesLongCadence, createPitchCadence, restorePitchCadence, cadenceStatus } from './cadence.mjs?v=0.15.0';
-export { cadenceStatus } from './cadence.mjs?v=0.15.0';
-export { PARKS, FENCE_HEIGHT, FEET_TO_METRES, getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.15.0';
-export { TEAM_ROSTERS, DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.15.0';
+import { fieldRadius, fenceHeight, resolveParkId, sweptParkWall } from './parks.mjs?v=0.16.0';
+import { DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.16.0';
+import { pitchPosition, pitchMovement, pitcherMovement, readVisiblePitch, createKnuckleWake } from './pitch-flight.mjs?v=0.16.0';
+export { pitchPosition } from './pitch-flight.mjs?v=0.16.0';
+import { BASE_TOUCH_RADIUS, armVelocity, planThrow, stepThrow, throwTravelTime } from './throwing.mjs?v=0.16.0';
+import { forecastBall, chooseInterceptor, fieldingReaction, backupPoint } from './defense.mjs?v=0.16.0';
+import { advanceRunner, runnerTravelTime, runnerSprintSpeed } from './running.mjs?v=0.16.0';
+import { beginHomeRun, stepHomeRun } from './home-run.mjs?v=0.16.0';
+import { battedBallContact } from './batted-ball.mjs?v=0.16.0';
+import { runnerSlideStatus, beginRunnerSlide, advanceSlidingRunner, runnerTagRadius, tagSweepDelay, reviewTagEvidence, fieldTagCall } from './close-play.mjs?v=0.16.0';
+import { usesLongCadence, createPitchCadence, restorePitchCadence, cadenceStatus } from './cadence.mjs?v=0.16.0';
+export { cadenceStatus } from './cadence.mjs?v=0.16.0';
+export { PARKS, FENCE_HEIGHT, FEET_TO_METRES, getPark, resolveParkId, fieldRadius, fenceHeight, getWallSegments } from './parks.mjs?v=0.16.0';
+export { TEAM_ROSTERS, DELIVERIES, getRoster, getLineup, getBatter, getBatterHand, getPitcher, getBatterBody, resolveTeamId } from './rosters.mjs?v=0.16.0';
 export const MOUND_RULES = Object.freeze({ hitsToOffer: 2, chargeDuration: 1.5, fightDuration: 10, separateDuration: 1.5 });
 export const FIGHT_ACTIONS = Object.freeze({
   jab: Object.freeze({ label: 'Jab', cost: 23, duration: .66, cooldown: .90, impact: .42 }),
@@ -113,6 +113,21 @@ const aimWorld = aim => ({ x: clamp(finite(aim?.x), -1, 1) * AIM_AREA.x, y: AIM_
 const pitchAimWorld = aim => ({ x: clamp(finite(aim?.x), -1, 1) * PITCH_AIM_AREA.x, y: PITCH_AIM_AREA.centerY + clamp(finite(aim?.y), -1, 1) * PITCH_AIM_AREA.y, z: 0 });
 const worldAim = target => ({ x: target.x / AIM_AREA.x, y: (target.y - AIM_AREA.centerY) / AIM_AREA.y });
 const BUNT_TIMING_SCALE = 1.4;
+const stepProgress = (runner, portion) => clamp(portion / (runner.stepFraction || 1), 0, 1);
+
+// A runner can stop partway through the defensive sweep. Check both the
+// moving leg and the stationary remainder against the fielder in motion.
+function swipeTime(runner, fielder, tickStart, gloveAt, endTime) {
+  const from = clamp((gloveAt - tickStart) / STEP, 0, 1), to = clamp((endTime - tickStart) / STEP, 0, 1);
+  const stop = runner.stepFraction ?? 1;
+  const at = (actor, t) => ({ x: lerp(actor.prevX, actor.x, t), y: 0, z: lerp(actor.prevZ, actor.z, t) });
+  function sweep(a, b) {
+    const t = sweptSphereTime(at(runner, stepProgress(runner, a)), at(runner, stepProgress(runner, b)),
+      at(fielder, a), at(fielder, b), runnerTagRadius(runner, fielder.fielding, tickStart + b * STEP));
+    return t === null ? null : tickStart + lerp(a, b, t) * STEP;
+  }
+  return stop > from && stop < to ? sweep(from, stop) ?? sweep(stop, to) : sweep(from, to);
+}
 
 export const wallRadius = fieldRadius;
 export function isFair(x, z) { return z >= 0 && Math.abs(x) <= z + 1e-8; }
@@ -519,6 +534,10 @@ export class BaseballGame {
       const lead = ordered.filter(r => r.fromBase > runner.fromBase && !r.scored).sort((a, b) => a.pathPosition - b.pathPosition)[0];
       if (direction > 0 && lead) next = Math.min(next, Math.max(runner.pathPosition, lead.pathPosition - 0.045));
       runner.pathPosition = clamp(next, runner.fromBase, 4);
+      this._recordDeparture(runner);
+      if (!runner.stealing && runner.pathPosition === runner.fromBase && runner.leftAt?.[runner.fromBase] > runner.touchedAt[runner.fromBase]) {
+        runner.touchedAt[runner.fromBase] = s.time;
+      }
       if (runner.stealing && Math.abs(runner.pathPosition - runner.targetBase) < 1e-8) {
         runner.base = runner.targetBase; runner.highestBase = Math.max(runner.highestBase, runner.base);
         runner.touchedAt[runner.base] ??= s.time;
@@ -606,11 +625,11 @@ export class BaseballGame {
     }
     this._phase('live');
     const holder = s.fielders.find(f => f.id === s.play.fielder);
-    this._fieldBall(holder);
+    this._fieldBall(holder, kind === 'steal' ? 'pitch' : 'pickoff');
     s.play.coverBase = kind === 'steal' ? 4 : null;
     if (kind === 'pickoff') this._prepareThrow(pickoffBase);
     else if (!this.isHumanFielding) {
-      const target = this._recommendBase(); if (target) this._prepareThrow(target);
+      const target = this._recommendBase(); if (target && target !== 4) this._prepareThrow(target);
     }
     this._event('running-play', { kind });
   }
@@ -644,7 +663,7 @@ export class BaseballGame {
     const s = this.state, p = s.play, batter = s.runners.find(r => r.id === p.batter.id);
     p.foulCatch = !p.fair; p.fair = true;
     p.caught = true; p.catchAt = time; p.catchFielder = fielder.id;
-    this._fieldBall(fielder);
+    this._fieldBall(fielder, 'catch');
     this._fielderAction(fielder, 'receive', .46);
     for (const runner of [...s.runners].sort((a, b) => b.fromBase - a.fromBase)) {
       if (runner === batter || runner.out) continue;
@@ -1237,7 +1256,7 @@ export class BaseballGame {
       b.x = hit.x - nx * 0.15; b.z = hit.z - nz * 0.15;
       b.bounced = true; b.wallBounced = true; b.wallImpactY = hit.y - BALL_RADIUS;
       if (play.defense) play.defense.nextAt = 0;
-      this._event('wall', { x: b.x, y: b.y, z: b.z });
+      this._event('wall', { x: b.x, y: b.y, z: b.z, zone: wall.zone, speed: outward });
     }
     if (b.y < BALL_RADIUS) {
       b.y = BALL_RADIUS;
@@ -1250,7 +1269,14 @@ export class BaseballGame {
       for (const f of s.fielders) {
         const t = sweptSphereTime({ x: old.x, y: 0, z: old.z }, { x: b.x, y: 0, z: b.z }, { x: f.prevX, y: 0, z: f.prevZ }, { x: f.x, y: 0, z: f.z }, 1.15);
         if (t !== null && s.time >= (f.retryFieldAt || 0)) {
-          if (this._cleanFielding(f, 'pickup', Math.hypot(b.vx, b.vz))) { this._fieldBall(f); return; }
+          if (this._cleanFielding(f, 'pickup', Math.hypot(b.vx, b.vz))) {
+            this._fieldBall(f, 'pickup', {
+              at: s.time - STEP + t * STEP, y: lerp(old.y, b.y, t),
+              dx: lerp(old.x - f.prevX, b.x - f.x, t), dz: lerp(old.z - f.prevZ, b.z - f.z, t),
+            });
+            this._resolvePossession(f, s.time);
+            return;
+          }
           b.vx *= .45; b.vz *= .45; b.vy = 1.3;
           break;
         }
@@ -1301,7 +1327,7 @@ export class BaseballGame {
 
   _pathAt(runner, time = this.state.time) {
     const portion = clamp((time - (this.state.time - STEP)) / STEP, 0, 1);
-    return lerp(runner.prevPathPosition ?? runner.pathPosition, runner.pathPosition, portion);
+    return lerp(runner.prevPathPosition ?? runner.pathPosition, runner.pathPosition, stepProgress(runner, portion));
   }
 
   _forceBase(runner, time = this.state.time) {
@@ -1335,7 +1361,7 @@ export class BaseballGame {
     if (!runner || runner.out || runner.scored) return this._reject('Choose an active runner.');
     if (input.action === 'slide') {
       const status = runnerSlideStatus(runner);
-      if (!status.enabled || runner.tagRequired) return this._reject(runner.tagRequired ? 'Retouch your original base first.' : status.detail);
+      if (!status.enabled) return this._reject(status.detail);
       if (!beginRunnerSlide(runner, s.time)) return this._reject('A slide is not available on this approach.');
       this._event('slide', { runnerId: runner.id, base: runner.slideBase, quality: runner.slideQuality, automatic: false });
       return true;
@@ -1487,32 +1513,35 @@ export class BaseballGame {
       }
       const old = runner.pathPosition;
       if (Math.abs(next - old) < 1e-12 && direction && runner.runVelocity * direction > 0) runner.runVelocity = 0;
+      if (next !== destination) runner.stepFraction = 1;
       runner.pathPosition = clamp(next, Math.max(0, runner.fromBase), 4);
+      const arriveAt = s.time - STEP + STEP * runner.stepFraction;
+      this._recordDeparture(runner);
       // Record the leading foot meeting the bag independently of the body's
       // remaining slide. Both the tag resolver and replay use this timestamp.
       if (runner.sliding && !Number.isFinite(runner.slideTouchAt)) {
         const reach0 = runner.slideReach * clamp((s.time - STEP - runner.slideStartedAt) / .13, 0, 1);
-        const reach1 = runner.slideReach * clamp((s.time - runner.slideStartedAt) / .13, 0, 1);
+        const reach1 = runner.slideReach * clamp((arriveAt - runner.slideStartedAt) / .13, 0, 1);
         const gap0 = Math.abs(destination - old) * BASE_DISTANCE - reach0;
         const gap1 = Math.abs(destination - runner.pathPosition) * BASE_DISTANCE - reach1;
         if (gap1 <= 1e-9) {
           const t = clamp(gap0 / Math.max(1e-9, gap0 - gap1), 0, 1);
-          runner.slideTouchAt = s.time - STEP + t * STEP;
+          runner.slideTouchAt = s.time - STEP + t * STEP * runner.stepFraction;
           this._touchRunnerBase(runner, destination, runner.slideTouchAt);
         }
       }
       if (direction > 0) {
         for (let base = Math.floor(old + 1e-8) + 1; base <= Math.floor(runner.pathPosition + 1e-8); base++) {
-          const time = s.time - STEP + STEP * (base - old) / Math.max(1e-12, runner.pathPosition - old);
-          if (!(runner.slideBase === base && Number.isFinite(runner.slideTouchAt))) this._touchRunnerBase(runner, base, time);
+          const time = s.time - STEP + STEP * runner.stepFraction * (base - old) / Math.max(1e-12, runner.pathPosition - old);
+          if (!(runner.sliding && runner.slideBase === base && Number.isFinite(runner.slideTouchAt))) this._touchRunnerBase(runner, base, time);
         }
       } else if (direction < 0 && Math.abs(runner.pathPosition - Math.round(runner.pathPosition)) < 1e-8) {
         runner.base = Math.round(runner.pathPosition);
-        if (!(runner.slideBase === runner.base && Number.isFinite(runner.slideTouchAt))) this._touchRunnerBase(runner, runner.base, s.time);
+        if (!(runner.sliding && runner.slideBase === runner.base && Number.isFinite(runner.slideTouchAt))) this._touchRunnerBase(runner, runner.base, arriveAt);
       }
       if (runner.tagRequired && Math.abs(runner.pathPosition - runner.fromBase) < 1e-8) {
-        runner.tagRequired = false; runner.tagReady = true; runner.taggedAt = s.time;
-        runner.touchedAt[runner.fromBase] = s.time;
+        runner.tagRequired = false; runner.tagReady = true; runner.taggedAt ??= s.time;
+        if (runner.sliding) runner.reactionAt = s.time + .35;
         if (runner.tagQueued) { runner.targetBase = runner.tagDestination || Math.min(4, runner.fromBase + 1); runner.tagQueued = false; }
         this._event('tag-ready', { runnerId: runner.id, base: runner.fromBase });
       }
@@ -1531,6 +1560,10 @@ export class BaseballGame {
 
   _touchRunnerBase(runner, base, time) {
     const s = this.state, p = s.play;
+    // Touching a forced destination ends that force. A late throw at first
+    // is a race to the bag, not a swipe against a runner who was already safe.
+    if (this._forceBase(runner, time) === base) runner.forceTouchAt = time;
+    if (runner.tagRequired && runner.fromBase === base) runner.taggedAt = time;
     runner.base = base; runner.highestBase = Math.max(runner.highestBase, base); runner.touchedAt[base] = time;
     if (base === 1 && runner.fromBase === 0) runner.firstBaseAt ??= time;
     if (base === 4) {
@@ -1543,7 +1576,7 @@ export class BaseballGame {
       this._event('safe', { runnerId: runner.id, base, at: time });
       if (this.isHumanBatting) p.decisionUntil = Math.max(p.decisionUntil, s.time + 1.15);
     }
-    if (s.closePlay?.runnerId === runner.id && s.closePlay.base === base && s.closePlay.call === 'safe' && !s.closePlay.reviewed) {
+    if (s.closePlay?.type === 'tag' && s.closePlay.runnerId === runner.id && s.closePlay.base === base && s.closePlay.call === 'safe' && !s.closePlay.reviewed) {
       s.closePlay.touchAt = time; s.closePlay.touchRecorded = true;
       const exact = reviewTagEvidence(s.closePlay);
       s.closePlay.margin = exact.margin; s.closePlay.correctCall = exact.call;
@@ -1700,14 +1733,15 @@ export class BaseballGame {
     return best;
   }
 
-  _fieldBall(f) {
+  _fieldBall(f, kind = 'pickup', caught = null) {
     const s = this.state, p = s.play;
     if (p.stage === 'flight' && p.relay?.stage === 'outbound') p.relay.stage = 'missed';
-    this._fielderAction(f, p.stage === 'throw' ? 'receive' : 'pickup', .38);
+    this._fielderAction(f, kind === 'receive' || kind === 'pitch' ? 'receive' : 'pickup', .38);
+    f.tagRunnerId = null; f.tagReadyAt = null;
     for (const other of s.fielders) other.hasBall = false;
     f.hasBall = true; f.assignment = 'possession'; f.assignmentBase = null;
     p.stage = 'held'; p.fielder = f.id; p.heldAt = s.time;
-    p.possessionAt = s.time;
+    p.possessionAt = caught?.at ?? s.time; p.catchPoint = caught;
     const pitchoutCatch = p.kind === 'steal' && p.pitchout && f.id === 'C' && !p.pitchoutTransferUsed;
     p.pitchoutReady = !!pitchoutCatch;
     if (pitchoutCatch) p.pitchoutTransferUsed = true;
@@ -1715,7 +1749,7 @@ export class BaseballGame {
     p.recommendedBase = this._recommendBase();
     p.decisionUntil = Math.max(p.decisionUntil, s.time + (this.isHumanBatting ? 1.8 : 1.2));
     Object.assign(s.ball, { x: f.x, y: 1.4, z: f.z, vx: 0, vy: 0, vz: 0, visible: true });
-    this._event('fielded', { fielder: f.id });
+    this._event('fielded', { fielder: f.id, kind, base: kind === 'receive' && p.throw?.leg !== 'cutoff' ? p.throw?.base : null });
   }
 
   _fielderAction(f, action, duration) {
@@ -1753,6 +1787,12 @@ export class BaseballGame {
     if (p.stage !== 'held') return;
     const source = s.fielders.find(f => f.id === p.fielder), receiver = this._receiverForBase(base, p.fielder);
     if (!source || !receiver) return;
+    if (s.phase === 'live' && source === receiver && distance(source, BASES[base]) < 2.5 &&
+        s.runners.some(r => !r.out && !r.scored && (this._forceBase(r) === base || r.targetBase === base))) {
+      // A short step with the ball in hand needs no throwing windup.
+      p.coverBase = base; p.queuedBase = null; p.transferUntil = null; p.lastActionAt = s.time;
+      return;
+    }
     const relay = this._relayFor(base, source), returning = p.relay?.stage === 'received';
     p.queuedBase = null; p.throwBase = base; p.receiver = relay?.fielder || receiver.id;
     if (relay) {
@@ -1830,7 +1870,7 @@ export class BaseballGame {
       Object.assign(b, { x: receiver.x, y: 1.4, z: receiver.z });
       this._resolvePossession(receiver, s.time);
       if (s.phase !== 'live' || distance(receiver, BASES[flight.base]) > BASE_TOUCH_RADIUS) return;
-      this._fieldBall(receiver); p.coverBase = flight.base; return;
+      this._fieldBall(receiver, 'carry'); p.coverBase = flight.base; return;
     }
     const old = { x: b.x, y: b.y, z: b.z };
     if (stepThrow(b, STEP, BALL_RADIUS)) { flight.hops++; this._event('bounce', { thrown: true, hops: flight.hops }); }
@@ -1843,7 +1883,7 @@ export class BaseballGame {
       b.vx -= outward * wall.normal.x * 1.38; b.vz -= outward * wall.normal.z * 1.38;
       b.x = hit.x - wall.normal.x * .15; b.z = hit.z - wall.normal.z * .15;
       b.bounced = true; p.stage = 'flight'; p.ballKind = 'loose'; p.fielder = null;
-      this._event('wall', { x: b.x, y: b.y, z: b.z }); return;
+      this._event('wall', { x: b.x, y: b.y, z: b.z, zone: wall.zone, speed: outward }); return;
     }
     let receive = null;
     for (const f of s.fielders) {
@@ -1859,7 +1899,11 @@ export class BaseballGame {
         return;
       }
       const receiveTime = s.time - STEP + receive.t * STEP;
-      this._fieldBall(receive.f); p.possessionAt = receiveTime;
+      this._fieldBall(receive.f, 'receive', {
+        at: receiveTime, y: lerp(old.y, b.y, receive.t),
+        dx: lerp(old.x - receive.f.prevX, b.x - receive.f.x, receive.t),
+        dz: lerp(old.z - receive.f.prevZ, b.z - receive.f.z, receive.t),
+      });
       if (flight.leg === 'cutoff') {
         p.relay.stage = 'received'; p.relay.receiver = receive.f.id; p.relay.caughtAt = receiveTime;
         p.queuedBase = p.queuedBase || (this.isHumanFielding ? flight.base : this._recommendBase() || 2);
@@ -1867,11 +1911,13 @@ export class BaseballGame {
         p.coverBase = null;
         this._event('relay', { from: p.relay.outfielder, fielder: receive.f.id, base: p.queuedBase });
       } else {
-        p.coverBase = flight.base;
+        // A throw cut off on the way to a bag is not possession at that bag.
+        p.coverBase = distance(receive.f, BASES[flight.base]) < 3 ? flight.base : null;
         if (p.relay?.stage === 'return') p.relay.stage = 'complete';
       }
       p.lastActionAt = s.time;
-      this._resolvePossession(receive.f, receiveTime);
+      // A catch early in this step still leaves time to step on the bag.
+      this._resolvePossession(receive.f, s.time);
       if (s.phase === 'live') p.decisionUntil = Math.max(p.decisionUntil, s.time + .7);
       return;
     }
@@ -1914,16 +1960,41 @@ export class BaseballGame {
     }
   }
 
+  _approachTag(f, runner) {
+    const s = this.state, p = s.play, bag = BASES[runner.targetBase];
+    const gap = distance(f, runner), bagGap = distance(f, bag);
+    const arriving = (runner.targetBase - runner.pathPosition) * runner.runVelocity > 0;
+    // Set up just beside the sliding lane. With the runner reversing, blocked
+    // by a teammate, or away from the bag, close the gap instead of throwing
+    // to ourselves and letting the runner escape through the transfer.
+    if (arriving && bagGap < 2.5 && distance(runner, bag) < 5) {
+      const d = Math.max(.01, distance(runner, bag));
+      const x = (runner.x - bag.x) / d, z = (runner.z - bag.z) / d;
+      const side = f.throws === 'L' ? -1 : 1;
+      this._moveFielder(f, { x: bag.x + x * .22 + side * z * .24, z: bag.z + z * .22 - side * x * .24 });
+      p.coverBase = runner.targetBase;
+    } else if (!runner.safe && !runner.scored) this._moveFielder(f, runner);
+    if (gap > 2.2 || f.action === 'tag' && f.tagRunnerId === runner.id && f.actionUntil > s.time) return;
+    const closingSpeed = Math.max(3, Math.abs(runner.runVelocity || 0) + (arriving && bagGap < .5 ? 0 : f.speed));
+    const reach = runnerTagRadius(runner, f.fielding, s.time);
+    const ready = Math.max(s.time + clamp((gap - reach) / closingSpeed, 0, .23), (p.possessionAt ?? s.time) + tagSweepDelay(f, runner, p.catchPoint));
+    Object.assign(f, { action: 'tag', tagRunnerId: runner.id, actionStartedAt: s.time, tagReadyAt: ready, actionUntil: ready + .30 });
+  }
+
   _tickHeld() {
     const s = this.state, p = s.play, f = s.fielders.find(player => player.id === p.fielder);
     if (!f) return;
-    const mustTouch = p.coverBase && s.runners.some(r => !r.out && !r.scored && (this._forceBase(r) === p.coverBase || r.tagRequired && r.fromBase === p.coverBase));
-    if (p.coverBase && !mustTouch) p.coverBase = null;
-    if (mustTouch && distance(f, BASES[p.coverBase]) > 0.1) this._moveFielder(f, BASES[p.coverBase]);
-    else if (!p.transferUntil && !mustTouch) {
-      const nearby = s.runners.filter(r => !r.out && !r.scored && !r.safe && distance(r, f) < 4).sort((a, b) => distance(a, f) - distance(b, f))[0];
-      if (nearby) this._moveFielder(f, nearby);
+    if (!p.transferUntil && !p.coverBase && p.recommendedBase && distance(f, BASES[p.recommendedBase]) < 2.5) {
+      p.coverBase = p.recommendedBase;
     }
+    const mustTouch = p.coverBase && s.runners.some(r => !r.out && !r.scored && (this._forceBase(r) === p.coverBase || r.tagRequired && r.fromBase === p.coverBase));
+    const nearby = !p.transferUntil && !mustTouch && s.runners.filter(r => !r.out && !r.reviewStop &&
+      (!r.safe && !r.scored || r.touchedAt?.[r.targetBase] > s.time - .22 && !r.tagCallAt && r.forceTouchAt !== r.touchedAt[r.targetBase]) &&
+      distance(r, f) < 4).sort((a, b) => distance(a, f) - distance(b, f) || a.fromBase - b.fromBase)[0];
+    if (p.coverBase && !mustTouch && !nearby && !s.runners.some(r => !r.out && !r.scored && r.targetBase === p.coverBase)) p.coverBase = null;
+    if (mustTouch && distance(f, BASES[p.coverBase]) > 0.1) this._moveFielder(f, BASES[p.coverBase]);
+    else if (nearby) this._approachTag(f, nearby);
+    else if (!p.transferUntil && !mustTouch && p.coverBase && distance(f, BASES[p.coverBase]) > .35) this._moveFielder(f, BASES[p.coverBase]);
     this._coverBases([f.id]);
     Object.assign(s.ball, { x: f.x, y: 1.4, z: f.z });
     this._resolvePossession(f, s.time);
@@ -1937,48 +2008,78 @@ export class BaseballGame {
     const autoDelay = this.isHumanFielding ? 1.0 : p.kind === 'steal' ? 0.08 : .22;
     if (p.recommendedBase && s.time - p.heldAt >= autoDelay) {
       const atRecommended = distance(f, BASES[p.recommendedBase]) < 0.6;
-      if (!atRecommended) { this._prepareThrow(p.recommendedBase); return; }
+      const canTag = nearby && !nearby.out && !nearby.scored && !nearby.safe &&
+        (distance(f, nearby) < 1.4 || nearby.targetBase === p.recommendedBase && distance(f, BASES[p.recommendedBase]) < 2.5);
+      if (!atRecommended && !canTag && p.coverBase !== p.recommendedBase) { this._prepareThrow(p.recommendedBase); return; }
     }
     const allSettled = s.runners.every(r => r.out || r.scored || r.safe && Math.abs(r.targetBase - r.pathPosition) < 1e-8);
     if (allSettled && s.time >= p.decisionUntil && s.time - p.lastActionAt >= 0.75) this._finishLive();
   }
 
-  _runnerSafeAt(r, time) {
-    const position = this._pathAt(r, time), base = Math.round(position);
-    const reach = r.slideBase === base && Number.isFinite(r.slideTouchAt) && r.slideTouchAt <= time ? Math.max(.35, r.slideReach || 0) : .35;
-    return base >= 1 && base <= 3 && Math.abs(position - base) * BASE_DISTANCE <= reach + 1e-9 &&
-      r.touchedAt?.[base] !== undefined && r.touchedAt[base] <= time + 1e-9 && !this._forceBase(r, time);
+  _recordDeparture(r) {
+    // A trailing foot protects a runner only until it leaves the bag. Returning
+    // into the same radius cannot revive a touch from before a lead or rundown.
+    const base = r.base;
+    if (!base || base > 3 || !Number.isFinite(r.touchedAt?.[base])) return;
+    const before = Math.abs(r.prevPathPosition - base) * BASE_DISTANCE;
+    const after = Math.abs(r.pathPosition - base) * BASE_DISTANCE;
+    const reach = r.slideBase === base && r.slideTouchAt === r.touchedAt[base] ? Math.max(.35, r.slideReach || 0) : .35;
+    if (before <= reach && after > reach) {
+      r.leftAt ??= {};
+      r.leftAt[base] = this.state.time - STEP + STEP * (reach - before) / (after - before);
+    }
   }
 
-  _tagEvidence(runner, fielder, tagAt, base, commit = true) {
+  _runnerSafeAt(r, time) {
+    const position = this._pathAt(r, time), base = Math.round(position);
+    const reach = r.slideBase === base && Number.isFinite(r.slideTouchAt) && r.slideTouchAt === r.touchedAt?.[base] && r.slideTouchAt <= time ? Math.max(.35, r.slideReach || 0) : .35;
+    return base >= 1 && base <= 3 && Math.abs(position - base) * BASE_DISTANCE <= reach + 1e-9 &&
+      r.touchedAt?.[base] !== undefined && r.touchedAt[base] <= time + 1e-9 &&
+      !(r.leftAt?.[base] > r.touchedAt[base] && r.leftAt[base] <= time) && !this._forceBase(r, time);
+  }
+
+  _tagEvidence(runner, fielder, tagAt, base) {
     const s = this.state, p = s.play;
     const position = this._pathAt(runner, tagAt), remaining = Math.abs(position - base) * BASE_DISTANCE;
     const touched = runner.touchedAt?.[base];
-    const currentTouch = Number.isFinite(touched) && (touched >= s.time - STEP - 1e-9 ||
+    const currentTouch = Number.isFinite(touched) && (touched >= tagAt - 1e-9 && touched >= s.time - STEP - 1e-9 ||
       (this._runnerSafeAt(runner, tagAt) || runner.scored && runner.scoredAt <= tagAt) && touched >= s.time - .4);
-    const reach = runner.sliding && runner.slideBase === base ? (runner.slideReach || 0) * clamp((tagAt - runner.slideStartedAt) / .13, 0, 1) : 0;
+    const reach = (runner.sliding || runner.slideUntil > tagAt) && runner.slideBase === base ? (runner.slideReach || 0) * clamp((tagAt - runner.slideStartedAt) / .13, 0, 1) : 0;
     const touchAt = currentTouch ? touched : tagAt + Math.max(0, remaining - reach) / Math.max(1.5, Math.abs(runner.runVelocity || 0), runnerSprintSpeed(runner) * .65);
     const terminal = s.runners.every(r => r.id === runner.id || r.out || r.scored || r.safe && Math.abs(r.targetBase - r.pathPosition) < 1e-8);
     const reviewable = this.options.humanSides.length === 1 && !p.caught && terminal && base === runner.targetBase &&
       remaining <= 1.25 && Math.abs(tagAt - touchAt) <= .18;
     const exact = reviewTagEvidence({ tagAt, touchAt });
     const call = fieldTagCall({ tagAt, touchAt, reviewable }, runner.id + base + (s.pitch?.id || 0));
-    const portion = clamp((tagAt - s.time + STEP) / STEP, 0, 1);
+    const portion = stepProgress(runner, (tagAt - s.time + STEP) / STEP);
     const point = { x: lerp(runner.prevX, runner.x, portion), z: lerp(runner.prevZ, runner.z, portion) };
+    const returning = runner.slideDirection < 0 || runner.fromBase === base;
+    const lane = position === base ? (returning ? base : base - 1) : Math.floor(position);
     const evidence = { id: `${s.inning}:${s.half}:${s.pitch?.id || 0}:${runner.id}:${s.tick}`, runnerId: runner.id,
       runnerName: runner.name || `Runner ${runner.number || runner.id}`, fielderId: fielder.id, base, type: 'tag', call,
+      lane: Math.min(3, lane), shortBy: Math.max(0, remaining - reach),
       correctCall: exact.call, margin: exact.margin, tagAt, touchAt, touchRecorded: currentTouch, at: tagAt, point, reviewable, reviewed: false,
       status: 'available', challengeSide: call === 'out' ? s.battingSide : 1 - s.battingSide,
       detail: `${call === 'out' ? 'Tag out' : 'Safe'} at ${this._baseName(base)}${reviewable ? ' · Close play' : ''}.` };
-    if (!commit) return evidence;
     // An earlier review cannot be replaced by the same fielder checking the
     // same protected runner again while the slide finishes.
     runner.tagCallBase = base; runner.tagCallAt = tagAt;
     if (reviewable) { runner.reviewStop = true; runner.manual = true; runner.targetBase = base; }
     s.closePlay = evidence;
     p.lastCall = { title: `${call === 'out' ? 'Out' : 'Safe'} at ${this._baseName(base)}`, detail: reviewable ? 'Close tag · replay after the play' : 'Tag play', time: tagAt };
-    this._event('tag-call', { runnerId: runner.id, base, call, close: reviewable });
+    this._event('tag-call', { runnerId: runner.id, fielder: fielder.id, base, call, close: reviewable });
     return evidence;
+  }
+
+  _recordForceRace(runner, fielder, base, time, call) {
+    const s = this.state, touched = runner.touchedAt[base];
+    const gap = Math.abs(this._pathAt(runner, time) - base) * BASE_DISTANCE;
+    if (s.closePlay?.reviewable || gap > 1.25 || call === 'safe' && time - touched > .18) return;
+    const recorded = Number.isFinite(touched) && Math.abs(time - touched) <= .18;
+    s.closePlay = { id: `${s.inning}:${s.half}:${s.pitch?.id || 0}:${runner.id}:${s.tick}:force`,
+      type: 'force', runnerId: runner.id, runnerName: runner.name, fielderId: fielder.id, base, call,
+      at: time, point: { x: BASES[base].x, z: BASES[base].z }, reviewable: false, reviewed: false,
+      touchRecorded: recorded, touchAt: recorded ? touched : null, margin: recorded ? time - touched : null };
   }
 
   _resolvePossession(fielder, time) {
@@ -2000,31 +2101,49 @@ export class BaseballGame {
         if (r.out || r.scored && r.scoredAt < startTime - .35) continue;
         if (p.caught && r.fromBase > 0) {
           const retouchTime = touchingAt(r.fromBase);
-          if (retouchTime !== null && (r.tagRequired || r.taggedAt > retouchTime + 1e-9)) candidates.push({ runner: r, base: r.fromBase, type: 'retouch', time: retouchTime });
+          if (retouchTime !== null && (r.tagRequired && !Number.isFinite(r.taggedAt) || r.taggedAt > retouchTime + 1e-9)) candidates.push({ runner: r, base: r.fromBase, type: 'retouch', time: retouchTime });
         }
         const forced = this._forceBase(r, startTime) || this._forceBase(r, endTime);
         const forceTime = forced ? touchingAt(forced) : null;
         if (forceTime !== null && this._forceBase(r, forceTime) === forced) candidates.push({ runner: r, base: forced, type: 'force', time: forceTime });
-        const t = sweptSphereTime({ x: lerp(r.prevX, r.x, start), y: 0, z: lerp(r.prevZ, r.z, start) },
-          { x: lerp(r.prevX, r.x, end), y: 0, z: lerp(r.prevZ, r.z, end) }, f0, f1, runnerTagRadius(r, fielder.fielding ?? .78, endTime));
-        const tagTime = t === null ? null : startTime + (endTime - startTime) * t;
+        // Hand-to-runner contact and a foot on the bag are separate clocks.
+        // A high or cross-body catch takes longer to bring down to a slide.
+        const gloveAt = Math.max(startTime, p.catchPoint ? p.possessionAt + tagSweepDelay(fielder, r, p.catchPoint) : startTime);
+        const touch = r.forceTouchAt, bag = r.fromBase + 1;
+        if (Number.isFinite(touch) && touch === r.touchedAt[bag] && touch >= startTime - .18 && r.forceCallAt !== touch) {
+          const footAt = touchingAt(bag);
+          if (footAt !== null && footAt >= touch - 1e-9 && (r.scored || this._runnerSafeAt(r, footAt))) {
+            candidates.push({ runner: r, base: bag, type: 'force', time: footAt, safe: true });
+          }
+        }
+        if (gloveAt > endTime) continue;
+        const tagTime = swipeTime(r, fielder, s.time - STEP, gloveAt, endTime);
         if (tagTime !== null) {
           const tagForce = this._forceBase(r, tagTime), tagBase = tagForce || Math.max(1, Math.min(4, Math.round(this._pathAt(r, tagTime))));
           const safe = r.scored && r.scoredAt <= tagTime || this._runnerSafeAt(r, tagTime);
+          if (safe && Number.isFinite(touch) && touch === r.touchedAt[tagBase]) continue;
           const alreadyCalled = r.tagCallBase === tagBase && Number.isFinite(r.tagCallAt) && (r.reviewStop || safe);
           if (!alreadyCalled && !tagForce && (!safe || Number.isFinite(r.touchedAt?.[tagBase]) && tagTime - r.touchedAt[tagBase] < .35)) {
-            const evidence = this._tagEvidence(r, fielder, tagTime, tagBase, false);
-            candidates.push({ runner: r, base: tagBase, type: 'tag', time: tagTime, evidence });
+            candidates.push({ runner: r, base: tagBase, type: 'tag', time: tagTime });
           } else if (!safe && !alreadyCalled && tagForce) {
-            candidates.push({ runner: r, base: tagBase, type: 'force', time: tagTime });
+            candidates.push({ runner: r, base: tagBase, type: 'force', time: tagTime, swipe: true });
           }
         }
       }
       candidates.sort((a, b) => a.time - b.time || Number(b.type === 'force') - Number(a.type === 'force') || a.runner.fromBase - b.runner.fromBase);
       if (!candidates.length) return;
       const first = candidates[0];
-      if (first.evidence) first.evidence = this._tagEvidence(first.runner, fielder, first.time, first.base);
-      this._fielderAction(fielder, first.type === 'tag' || distance(fielder, BASES[first.base]) > BASE_TOUCH_RADIUS ? 'tag' : 'receive', .32);
+      if (first.type === 'tag') first.evidence = this._tagEvidence(first.runner, fielder, first.time, first.base);
+      if (first.type === 'force' && !first.swipe) {
+        this._recordForceRace(first.runner, fielder, first.base, first.time, first.safe ? 'safe' : 'out');
+        if (first.safe) { first.runner.forceCallAt = first.runner.forceTouchAt; continue; }
+      }
+      if (first.type === 'tag' || first.swipe) {
+        const started = fielder.action === 'tag' && fielder.tagRunnerId === first.runner.id && fielder.actionUntil >= first.time
+          ? fielder.actionStartedAt : first.time - .08;
+        Object.assign(fielder, { action: 'tag', actionStartedAt: Math.min(started, first.time - .025), actionUntil: first.time + .30,
+          tagRunnerId: first.runner.id, tagReadyAt: first.time });
+      } else this._fielderAction(fielder, 'receive', .32);
       if (first.evidence?.call === 'safe') continue;
       this._retireRunner(first.runner, first.base, first.type, first.time, first.evidence);
     }
@@ -2035,7 +2154,7 @@ export class BaseballGame {
     if (runner.out || runner.scored && runner.scoredAt <= time && !evidence) return;
     if (runner.scored) { runner.scored = false; p.runCrossings = p.runCrossings.filter(crossing => crossing.runnerId !== runner.id); }
     const batterBeforeFirst = !p.kind && runner.fromBase === 0 && (runner.touchedAt[1] === undefined || runner.touchedAt[1] > time);
-    const portion = clamp((time - s.time + STEP) / STEP, 0, 1);
+    const portion = stepProgress(runner, (time - s.time + STEP) / STEP);
     let dx = runner.x - runner.prevX, dz = runner.z - runner.prevZ;
     if (Math.hypot(dx, dz) < 1e-8) { dx = BASES[base].x - BASES[Math.max(0, Math.min(3, base - 1))].x; dz = BASES[base].z - BASES[Math.max(0, Math.min(3, base - 1))].z; }
     const facingLength = Math.max(1e-8, Math.hypot(dx, dz));
@@ -2043,7 +2162,13 @@ export class BaseballGame {
       outX: lerp(runner.prevX, runner.x, portion), outZ: lerp(runner.prevZ, runner.z, portion),
       outFacingX: dx / facingLength, outFacingZ: dz / facingLength,
       outSliding: runner.sliding || Number.isFinite(runner.slideUntil) && runner.slideUntil > time, safe: false, sliding: false });
-    if (evidence?.reviewable && runner.fromBase < base) runner.highestBase = Math.min(runner.highestBase, base - 1);
+    // Runner motion is advanced before the ball in each fixed step. An out
+    // earlier within that step invalidates any later provisional bag award.
+    if (runner.touchedAt?.[base] > time + 1e-9 || evidence?.reviewable) {
+      if (runner.fromBase < base) runner.highestBase = Math.min(runner.highestBase, base - 1);
+      this._events = this._events.filter(event => !(event.tick === s.tick && event.runnerId === runner.id &&
+        event.base === base && (event.type === 'safe' || event.type === 'runner-home' || event.type === 'tag-ready')));
+    }
     for (const other of s.runners) other.forcedBase = this._forceBase(other) || null;
     p.outs.push({ runnerId: runner.id, base, type, time, batterBeforeFirst });
     if (this.options.mode !== 'practice') s.outs++;

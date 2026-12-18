@@ -10,13 +10,13 @@ export const SHEA_BOWL = Object.freeze({
   centerZ: 49,
   sections: 32,
   levels: Object.freeze([
-    Object.freeze({ id:'field', startAngle:1.30, innerRadius:76, outerRadius:98,
+    Object.freeze({ id:'field', startAngle:1.23, innerRadius:76, outerRadius:98,
       frontY:1.8, backY:11.0, rows:14, color:'#e58c31' }),
-    Object.freeze({ id:'loge', startAngle:1.10, innerRadius:91, outerRadius:111,
+    Object.freeze({ id:'loge', startAngle:1.00, innerRadius:91, outerRadius:111,
       frontY:13.0, backY:21.0, rows:12, color:'#377fac' }),
-    Object.freeze({ id:'mezzanine', startAngle:1.02, innerRadius:98, outerRadius:115,
+    Object.freeze({ id:'mezzanine', startAngle:.90, innerRadius:98, outerRadius:115,
       frontY:23.0, backY:30.0, rows:10, color:'#4e946c' }),
-    Object.freeze({ id:'upper', startAngle:.94, innerRadius:106, outerRadius:132,
+    Object.freeze({ id:'upper', startAngle:.80, innerRadius:106, outerRadius:132,
       frontY:32.0, backY:49.0, rows:20, color:'#d85a4b' }),
   ]),
 });

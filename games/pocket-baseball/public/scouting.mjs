@@ -1,12 +1,12 @@
 /** Pregame and paused-match information, derived from the playable catalogs. */
-import { PITCHES, PITCHERS } from './engine.mjs?v=0.15.0';
-import { TEAM_ROSTERS, clubStyle, getRoster, getLineup } from './rosters.mjs?v=0.15.0';
-import { getPark, getWallSegments, fieldRadius, FEET_TO_METRES } from './parks.mjs?v=0.15.0';
+import { PITCHES, PITCHERS } from './engine.mjs?v=0.16.0';
+import { TEAM_ROSTERS, clubStyle, getRoster, getLineup } from './rosters.mjs?v=0.16.0';
+import { getPark, getWallSegments, fieldRadius, FEET_TO_METRES } from './parks.mjs?v=0.16.0';
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const average = (players, key) => players.reduce((sum, player) => sum + player[key], 0) / players.length;
 const fastest = Math.max(...TEAM_ROSTERS.flatMap(club => club.lineup.map(player => player.speed)));
-const realInterpretations = new Set(['fenway', 'wrigley', 'shea', 'pnc', 'oracle']);
+const realInterpretations = new Set(['fenway', 'wrigley', 'shea', 'yankee', 'pnc', 'oracle']);
 
 export function matchupReport(game) {
   const clubs = [0, 1].map(side => {

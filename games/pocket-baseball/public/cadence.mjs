@@ -2,7 +2,7 @@
  * These deadlines use simulation time, so pausing also pauses the routine.
  * No cadence choice reads or consumes the game's outcome RNG.
  */
-import { resolveBattingRoutine } from './player-styles.mjs?v=0.15.0';
+import { resolveBattingRoutine } from './player-styles.mjs?v=0.16.0';
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const hash = value => {

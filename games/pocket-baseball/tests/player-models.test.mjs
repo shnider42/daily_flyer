@@ -77,6 +77,60 @@ test('four batting stances change the setup pose but share the timed contact pos
   for(const pose of swings)assert.deepEqual(pose,swings[0]);
 });
 
+test('both boxes keep the bat behind the rear shoulder and the lead cleat plants before impact',()=>{
+  const r=renderer(),at=(joint,y=0,z=0)=>joint.localToWorld(new THREE.Vector3(0,y,z));
+  const pitch={releaseAt:1,contactAt:1.44};
+  for(const hand of ['L','R'])for(const battingStance of Object.keys(BATTING_STANCES)){
+    const actor={id:'setup',hand,number:7,appearance:{height:1,build:1,battingStance}};
+    const m=r.player(false,7,true,'batter',hand,actor),side=hand==='L'?1:-1;
+    const lead=hand==='L'?m.rightShoe:m.leftShoe,rear=hand==='L'?m.leftShoe:m.rightShoe;
+    const sample=(time,phase)=>{
+      r.pose(m,-side*1.02,-.04,{time,phase,pitch},{actor,facing:side*Math.PI/2});
+      const head=at(m.head),top=at(hand==='L'?m.leftHand:m.rightHand),tip=at(m.batPivot,.93);
+      const id=hand+'/'+battingStance+'/'+phase;
+      assert(at(m.head,0,.11).z>head.z+.07,id+' turns away from the mound');
+      assert(top.z<head.z-.08,id+' has the top hand on the lead side');
+      assert(tip.z<top.z-.075,id+' points the bat toward the mound');
+      return {front:at(lead,-.485,.08),back:at(rear,-.485,.08)};
+    };
+    const set=sample(.3,'ready'),loaded=sample(1.06,'pitch'),planted=sample(1.41,'pitch');
+    assert(loaded.front.y>set.front.y+.075,'front cleat should gather at release');
+    assert(Math.abs(planted.front.y-set.front.y)<.015,'lead cleat should land before contact');
+    assert(planted.front.z>set.front.z+.045,'stride toward the pitcher');
+    assert(loaded.back.distanceTo(planted.back)<.015,'the pivot foot slid during the gather');
+  }
+});
+
+test('the bat meets the selected pitch height and location with either hand',()=>{
+  const r=renderer();
+  for(const hand of ['L','R']){
+    const actor={id:'contact',number:7,hand,appearance:{height:1,build:1}},side=hand==='L'?1:-1;
+    const m=r.player(false,7,true,'batter',hand,actor);
+    for(const x of [-.15,0,.15])for(const y of [-.35,0,.35]){
+      const state={time:2,phase:'pitch',swing:{time:2,aim:{x,y}}};
+      r.pose(m,-side*1.02,-.04,state,{actor,facing:side*Math.PI/2});
+      const bat=new THREE.Line3(m.batPivot.localToWorld(new THREE.Vector3(0,.44,0)),m.batPivot.localToWorld(new THREE.Vector3(0,.93,0)));
+      const ball=new THREE.Vector3(-x*.65,1+y*.70,0);
+      const error=bat.closestPointToPoint(ball,true,new THREE.Vector3()).distanceTo(ball);
+      assert(error<.025,hand+' missed the intended contact point by '+error+' m');
+    }
+  }
+});
+
+test('the barrel clears the helmet as both hands return to the rear shoulder',()=>{
+  const head=new THREE.Vector3(0,.76,.015);
+  for(const swingStyle of Object.keys(SWING_STYLES))for(const battingStance of Object.keys(BATTING_STANCES)){
+    const actor={hand:'R',appearance:{swingStyle,battingStance}};
+    for(let time=.25;time<.95;time+=.01){
+      const p=samplePlayerMotion({time,phase:'result',swing:{time:0}},'batter',{actor});
+      const knob=new THREE.Vector3(p.batX,p.batHeight,p.batReach);
+      const tip=new THREE.Vector3(0,.93,0).applyEuler(new THREE.Euler(...p.bat)).add(knob);
+      const closest=new THREE.Line3(knob,tip).closestPointToPoint(head,true,new THREE.Vector3());
+      assert(closest.distanceTo(head)>.18,swingStyle+'/'+battingStance+' clipped the helmet at '+time);
+    }
+  }
+});
+
 test('new clubs retain their own wordmark and batched visual equipment across home and away',()=>{
   const r=renderer();
   const drawCount=model=>{let n=0;model.group.traverse(o=>{if(o.isMesh&&o.visible)n++;});return n;};
@@ -285,7 +339,7 @@ test('all body, stance, swing and hand combinations preserve exact batting conta
         for(const value of Object.values(pose))if(typeof value==='number')assert(Number.isFinite(value));assert(pose.bat.every(Number.isFinite));
       }
       const pose=r.pose(model,hand==='L'?-1.02:1.02,-.04,impact,{role:'batter',actor,facing:face});assert.equal(pose.batTopGripWeight,1);
-      for(const [side,height]of[[hand==='L'?'left':'right',.055],[hand==='L'?'right':'left',pose.batTopGrip]]){
+      for(const [side,height]of[[hand==='L'?'right':'left',.055],[hand==='L'?'left':'right',pose.batTopGrip]]){
         const wanted=model.batPivot.localToWorld(new THREE.Vector3(0,height,0)),actual=model[`${side}Hand`].getWorldPosition(new THREE.Vector3());
         assert(wanted.distanceTo(actual)<.006,`${bodyType}/${battingStance}/${swingStyle}/${hand} lost its contact grip`);
       }
@@ -311,7 +365,7 @@ test('one-handed finishes release only the top hand after contact in both pictur
     const actor={id:'one-hand-player',name:'Finish Player',number:7,hand,throws:hand,x:hand==='L'?1.02:-1.02,z:-.04,appearance:{height:1,build:1,swingStyle:'oneHand'}};
     const model=r.player(false,7,true,'batter',hand,actor),state={time:2.30,phase:'pitch',swing:{time:2}},face=(hand==='L'?1:-1)*Math.PI/2;
     const p=r.pose(model,-actor.x,actor.z,state,{role:'batter',actor,facing:face}),hands=software.person(actor,state,false,'batter',face);
-    const top=hand==='L'?'right':'left',bottom=hand==='L'?'left':'right';
+    const top=hand==='L'?'left':'right',bottom=hand==='L'?'right':'left';
     const grip=model.batPivot.localToWorld(new THREE.Vector3(0,.055,0));assert(grip.distanceTo(model[`${bottom}Hand`].getWorldPosition(new THREE.Vector3()))<.006);
     const released=model[`${top}Hand`].getWorldPosition(new THREE.Vector3()),topGrip=model.batPivot.localToWorld(new THREE.Vector3(0,p.batTopGrip,0));assert(released.distanceTo(topGrip)>.12);
     for(const side of ['left','right']){const v=model[`${side}Hand`].getWorldPosition(new THREE.Vector3()),w=hands[side];assert(Math.hypot(v.x+w.x,v.y-w.y,v.z-w.z)<.008,'the two pictures disagree on the released hand');}
@@ -396,7 +450,7 @@ test('routine grips and free hand cues agree between both pictures and both batt
     for(const time of [.15,.55,1.5,2.85,3.2]){
       const state=routineState(routine,time,{kind:'timeout'}),pose=r.pose(model,-actor.x,actor.z,state,{role:'batter',actor,facing:face}),hands=software.person(actor,state,false,'batter',face);
       for(const side of ['left','right']){const v=model[`${side}Hand`].getWorldPosition(new THREE.Vector3()),w=hands[side];assert(Math.hypot(v.x+w.x,v.y-w.y,v.z-w.z)<.009,`${routine}/${hand}/${time} disagrees on ${side} hand`);}
-      const bottom=hand==='L'?'left':'right',grip=model.batPivot.localToWorld(new THREE.Vector3(0,.055,0));
+      const bottom=hand==='L'?'right':'left',grip=model.batPivot.localToWorld(new THREE.Vector3(0,.055,0));
       assert(grip.distanceTo(model[`${bottom}Hand`].getWorldPosition(new THREE.Vector3()))<.008,`${routine}/${hand} lost the held bat`);
       assert(pose.batVisible);
     }

@@ -1,5 +1,5 @@
-import { getLineup, getRoster } from './rosters.mjs?v=0.15.0';
-import { canCelebrateHomeRun } from './home-run.mjs?v=0.15.0';
+import { getLineup, getRoster } from './rosters.mjs?v=0.16.0';
+import { canCelebrateHomeRun } from './home-run.mjs?v=0.16.0';
 
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const point = (x, y, z) => ({ x, y, z });
@@ -7,7 +7,7 @@ const point = (x, y, z) => ({ x, y, z });
 // A new matchup can have identical numbers. Team identity must invalidate both
 // the board texture and the compatibility renderer's cached stadium picture.
 export function scoreboardRevision(state) {
-  return state ? `${getRoster(0,state).id}/${getRoster(1,state).id}/${state.score}/${state.hits}/${state.lineScore}/${state.inning}/${state.half}/${state.balls}/${state.strikes}/${state.outs}` : 'menu';
+  return state ? `${getRoster(0,state).id}/${getRoster(1,state).id}/${state.batterIndex}/${state.battingSide}/${state.play?.batter?.id||state.pitch?.batter?.id||""}/${state.score}/${state.hits}/${state.lineScore}/${state.inning}/${state.half}/${state.balls}/${state.strikes}/${state.outs}` : 'menu';
 }
 
 // Presentation actors are detached from runners. Scoring and base occupancy

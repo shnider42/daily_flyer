@@ -1,5 +1,5 @@
 /** Permanent exterior solids shared by both pictures and post-fence physics. */
-import { PARKS, fieldRadius, fenceHeight, getWallSegments, resolveParkId } from './parks.mjs?v=0.15.0';
+import { PARKS, fieldRadius, fenceHeight, getWallSegments, resolveParkId } from './parks.mjs?v=0.16.0';
 const frozen = object => Object.freeze(object);
 const PARK_IDS = Object.keys(PARKS);
 
@@ -26,9 +26,26 @@ function makeRealParkExterior(park) {
     props.push(frozen({id:`${park}-${name}`,label,kind,shape:'sphere',x,y,z,radius,color,restitution,friction}));
   const board=meta.board, boardBottom=board.y-board.height/2;
   box('scoreboard','Scoreboard','scoreboard',board.x,board.y,board.z,board.width,board.height,board.depth,
-    park==='shea'?'#254c83':park==='pnc'?'#253e37':'#394941',.50,.78);
+    park==='yankee'?'#152849':park==='shea'?'#254c83':park==='pnc'?'#253e37':'#394941',.50,.78);
   for(const side of[-1,1])box(`scoreboard-leg-${side}`,'Scoreboard support','post',board.x+side*board.width*.36,boardBottom/2,board.z,
     .65,boardBottom,1,'#626c62');
+  if(park==='yankee'){
+    // The glass above Monument Park sits 432 ft from the plate. Keep the
+    // ledge, dark eye, monument court and two wings separate landing targets.
+    const glassZ=432*.3048;
+    box('monument-court','Monument Park','platform',0,1.1,128.5,22,2.2,6.2,'#a29e91');
+    box('batter-eye','Batter’s eye','backdrop',0,7,glassZ+.45,24,10.2,.9,'#111d29',.33,.70);
+    box('eye-terrace','Center-field terrace','roof',0,12.35,137,25,.5,11,'#e2e6e2');
+    box('center-club','Center-field club','concourse',0,6,138,24,12,10,'#15283d');
+    box('board-base','Center-field board base','concourse',0,6.8,149,33,13.6,10,'#213c59');
+    for(const side of [-1,1]){
+      const x=side*27;
+      box('wing-'+side,'Bleacher concourse','building',x,7.5,153,21,15,10,'#818b9b');
+      box('wing-cap-'+side,'Concourse roof','roof',x,15.3,153,22,.6,10.8,'#d1d7de');
+      box('side-board-'+side,'Video board wing','screen',x,23,148,21,15,1.2,'#163760');
+    }
+    return frozen(props);
+  }
   const facade=park==='shea'?'#b7afa0':park==='pnc'?'#bba884':'#9e6048';
   for(const [i,angle] of(park==='shea'?[]:[-.51,.51]).entries()){
     const width=park==='oracle'?19:22,depth=11,height=park==='shea'?5.6:park==='pnc'?7.0:8.2;
@@ -271,6 +288,26 @@ function outfieldStandSurfaces(park) {
   const at = (angle, radius, y) => frozen({ x: Math.sin(angle) * radius, y, z: Math.cos(angle) * radius });
   const surface = (id, points, color) => props.push(frozen({ id: `${park}-outfield-stand-${id}`, label: 'Outfield seating',
     shape: 'polygon', kind: 'bleachers', points: frozen(points), color, restitution: .32, friction: .62 }));
+  if(park==='yankee'){
+    // Keep the eye clear at center. The sections beside it step back to
+    // accommodate the bullpens. Both renderers seat fans on these treads.
+    for(const [i,wall] of getWallSegments(park).entries()){
+      if(Math.min(Math.abs(wall.a.x),Math.abs(wall.b.x))<10)continue;
+      const bullpen=Math.min(Math.abs(wall.a.x),Math.abs(wall.b.x))<20;
+      const start=bullpen?12:2,rows=bullpen?14:17,firstY=bullpen?5:3.35;
+      const seat=(p,row,y)=>{
+        const k=1+(start+row*1.26)/Math.hypot(p.x,p.z);
+        return frozen({x:p.x*k,y,z:p.z*k});
+      };
+      for(let row=0;row<rows;row++){
+        const y=firstY+row*.62,a=seat(wall.a,row,y),b=seat(wall.b,row,y);
+        surface(i+'-'+row+'-tread',[a,b,seat(wall.b,row+1,y),seat(wall.a,row+1,y)],row%2?'#213d64':'#314f71');
+        const bottom=row===0?.03:y-.62;
+        surface(i+'-'+row+'-riser',[seat(wall.a,row,bottom),seat(wall.b,row,bottom),b,a],row?'#2d4766':'#19335b');
+      }
+    }
+    return frozen(props);
+  }
   for (let segment = 0; segment < 100; segment++) {
     const start = -pi + segment / 100 * pi * 2, end = -pi + (segment + 1) / 100 * pi * 2;
     if (end <= -pi / 4 || start >= pi / 4) continue;

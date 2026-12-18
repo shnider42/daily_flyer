@@ -46,11 +46,11 @@
 </main>
 <script type="module">
   import * as THREE from './vendor/three.module.js';
-  import { BallparkRenderer, playerAppearance, releaseHandBlend } from './renderer.mjs?v=0.15.0';
-  import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.15.0';
-  import { TEAM_ROSTERS, DELIVERIES } from './rosters.mjs?v=0.15.0';
-  import { BODY_TYPES, BATTING_STANCES, SWING_STYLES, BATTING_ROUTINES, resolvePlayerStyle, resolveBattingRoutine } from './player-styles.mjs?v=0.15.0';
-  import { STEP } from './engine.mjs?v=0.15.0';
+  import { BallparkRenderer, playerAppearance, releaseHandBlend } from './renderer.mjs?v=0.16.0';
+  import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.16.0';
+  import { TEAM_ROSTERS, DELIVERIES } from './rosters.mjs?v=0.16.0';
+  import { BODY_TYPES, BATTING_STANCES, SWING_STYLES, BATTING_ROUTINES, resolvePlayerStyle, resolveBattingRoutine } from './player-styles.mjs?v=0.16.0';
+  import { STEP } from './engine.mjs?v=0.16.0';
 
   const $=id=>document.getElementById(id),club=$('club'),player=$('player'),action=$('action'),delivery=$('delivery'),hand=$('hand'),angle=$('angle'),software=$('software'),timeline=$('time'),bodyStyle=$('body'),stanceStyle=$('stance'),swingStyle=$('swing'),routineStyle=$('routine');
   for(const team of TEAM_ROSTERS)club.add(new Option(team.name,team.id));

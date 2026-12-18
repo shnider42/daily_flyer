@@ -1,5 +1,5 @@
 /** Fictional clubs plus a fan-made Backyard Baseball roster. Engine ratings are game adaptations. */
-import { BODY_TYPES, BATTING_STANCES, SWING_STYLES } from './player-styles.mjs?v=0.15.0';
+import { BODY_TYPES, BATTING_STANCES, SWING_STYLES } from './player-styles.mjs?v=0.16.0';
 const deepFreeze = value => { if (value && typeof value === 'object') { Object.freeze(value); for (const child of Object.values(value)) deepFreeze(child); } return value; };
 
 /** Release locations describe a right-handed delivery; the engine mirrors x for a lefty. */

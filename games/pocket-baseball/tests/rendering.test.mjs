@@ -114,6 +114,27 @@ test('pitch endpoint remains hidden until resolution and respects Expert guidanc
   renderer.render(state,1/60,{guidance:'expert'});assert.equal(renderer.pitchMark.visible,false);
 });
 
+test('a live hit shows one follow-through before the batter takes off for first in both pictures',()=>{
+  const r=scene(),software=new CompatibilityRenderer(canvas()),state=pitchState();
+  const hitter=state.pitch.batter=getRoster(0,state).lineup[0];
+  const batter={...hitter,id:99,playerId:hitter.id,fromBase:0,targetBase:1,x:.4,z:.4,prevX:.38,prevZ:.38};
+  Object.assign(state,{phase:'live',time:1.61,swing:{time:1.5},runners:[batter],play:{stage:'flight',hitAt:1.5,batter}});
+  const drawn=[],draw=software.person.bind(software);
+  software.person=(actor,s,home,role,...rest)=>{
+    if(role==='batter'||role==='runner')drawn.push(role);
+    return draw(actor,s,home,role,...rest);
+  };
+  for(const [time,role] of [[1.61,'batter'],[1.85,'runner']]){
+    state.time=time;drawn.length=0;
+    const before=JSON.stringify(state);
+    r.render(state,1/60,{});software.render(state,1/60,{});
+    assert.equal(r.batter.group.visible,role==='batter');
+    assert.equal(r.runnerModels[0].group.visible,role==='runner');
+    assert.deepEqual(drawn,[role]);
+    assert.equal(JSON.stringify(state),before);
+  }
+});
+
 test('lead runner stays visible and selected before the pitch', () => {
   const renderer=scene(),state=pitchState();state.phase='ready';state.pitch=null;state.ball.visible=false;
   state.runners=[{id:4,number:2,base:1,fromBase:1,targetBase:1,pathPosition:1.1,x:18.2,z:20.6,prevX:18.2,prevZ:20.6,leadDistance:1.7,stealQueued:true}];
@@ -217,7 +238,7 @@ test('left-handed batter mirrors the box, bat and grip without mirroring jersey 
   assert.equal(renderer.batter.group.position.x,-1.02);assert.equal(renderer.batter.group.rotation.y,Math.PI/2);
   assert(Math.abs(leftTip.x+rightTip.x)<1e-8);assert(Math.abs(leftTip.y-rightTip.y)<1e-8);assert(Math.abs(leftTip.z-rightTip.z)<1e-8);
   assert.deepEqual(renderer.batter.group.scale.toArray(),[1,1,1]);
-  const grip=renderer.batter.batPivot.localToWorld(new THREE.Vector3(0,.055,0)),hand=renderer.batter.leftHand.getWorldPosition(new THREE.Vector3());
+  const grip=renderer.batter.batPivot.localToWorld(new THREE.Vector3(0,.055,0)),hand=renderer.batter.rightHand.getWorldPosition(new THREE.Vector3());
   assert(grip.distanceTo(hand)<.006);
 });
 
@@ -230,7 +251,7 @@ test('bunt holds a horizontal barrel with a split grip in both pictures and mirr
     const before=JSON.stringify(state);renderer.render(state,1/60,{});software.render(state,1/60,{batting:true});
     const model=renderer.batter,grip=model.batPivot.localToWorld(new THREE.Vector3(0,.055,0));
     const top=model.batPivot.localToWorld(new THREE.Vector3(0,.30,0)),tip=model.batPivot.localToWorld(new THREE.Vector3(0,.94,0));
-    const lowerHand=hand==='L'?'left':'right',upperHand=hand==='L'?'right':'left';
+    const lowerHand=hand==='L'?'right':'left',upperHand=hand==='L'?'left':'right';
     assert(Math.abs(tip.y-grip.y)<.015,'the bunt barrel should stay horizontal');
     assert(grip.distanceTo(model[`${lowerHand}Hand`].getWorldPosition(new THREE.Vector3()))<.006);
     assert(top.distanceTo(model[`${upperHand}Hand`].getWorldPosition(new THREE.Vector3()))<.006);
@@ -246,7 +267,7 @@ test('bunt holds a horizontal barrel with a split grip in both pictures and mirr
   for(const hand of ['R','L'])for(const x of [-1,0,1])for(const y of [-1,0,1]){
     state.pitch.batter={...batter,hand};state.swing.aim={x,y};renderer.render(state,1/60,{});
     const pose=samplePlayerMotion(state,'batter'),model=renderer.batter;
-    for(const [side,height] of [[hand==='L'?'left':'right',.055],[hand==='L'?'right':'left',pose.batTopGrip]]){
+    for(const [side,height] of [[hand==='L'?'right':'left',.055],[hand==='L'?'left':'right',pose.batTopGrip]]){
       const grip=model.batPivot.localToWorld(new THREE.Vector3(0,height,0));
       assert(grip.distanceTo(model[`${side}Hand`].getWorldPosition(new THREE.Vector3()))<.008,'aiming a bunt must not detach a hand');
     }

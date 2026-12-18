@@ -22,9 +22,9 @@ function renderer(){
   r.parkId='harbor';r.buildActors();r.buildGuides();r.buildEffects();return r;
 }
 
-test('all twelve parks share their exact playable outline with both rendering backends',()=>{
+test('all thirteen parks share their exact playable outline with both rendering backends',()=>{
   const webgl=renderer(),software=new CompatibilityRenderer(canvas());
-  assert.deepEqual(Object.keys(PARKS),['harbor','fenway','wrigley','maple','sandlot','schoolyard','shea','pnc','oracle','cascade','mesa','tidewater']);
+  assert.deepEqual(Object.keys(PARKS),['harbor','fenway','wrigley','maple','sandlot','schoolyard','shea','yankee','pnc','oracle','cascade','mesa','tidewater']);
   for(const id of Object.keys(PARKS).sort()){
     webgl.setPark(id);software.setPark(id);
     const walls=getWallSegments(id);

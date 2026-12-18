@@ -171,7 +171,7 @@ test('Maple houses and treehouse accents share the same mirrored location, and W
     if (kind === 'cylinder' && new THREE.Color(color).getHex() === 0x776047) trunks.push({ x, y, z });
     return mesh(kind, color, x, y, z, ...rest);
   };
-  r.sign = (text, ...rest) => { if (text === 'IVY & BRICK' && rest[0] === 0 && rest[1] > 18) headers.push(rest); return sign(text, ...rest); };
+  r.sign = (text, ...rest) => { if (text === 'WRIGLEY FIELD' && rest[0] === 0 && rest[1] > 18) headers.push(rest); return sign(text, ...rest); };
   r.setPark('maple');
   const scenery = getParkScenery('maple', 'high');
   assert.equal(houses.length, 5);
@@ -189,7 +189,7 @@ test('Maple houses and treehouse accents share the same mirrored location, and W
 test('outfield seating draws the physical treads once in both backends and places spectators on them', () => {
   const r=scene(),software=new CompatibilityRenderer(canvas());
   const key=(x,y,z)=>[x,y,z].map(n=>n.toFixed(3)).join(',');
-  for(const park of ['fenway','wrigley','harbor']){
+  for(const park of ['fenway','wrigley','harbor','yankee']){
     r.setPark(park);software.setPark(park);
     const surfaces=getOutfieldStandSurfaces(park),painted=software.static.filter(p=>p.colliderId);
     assert.equal(painted.length,surfaces.length);

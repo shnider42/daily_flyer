@@ -86,6 +86,16 @@ const sheaSegments = (() => {
   points.push(arch(corner.x));
   return Object.freeze(points.slice(0,-1).map((a,i)=>segment(a,points[i+1],8*FEET_TO_METRES,'shea-blue')));
 })();
+// Modern Bronx park. Distances and 8½-to-8-foot fence from the Yankees
+// media guide, "Yankee Stadium by the Numbers" (p. 343). The right-field
+// run is straighter than the rounded left. Angles, the intermediate knots
+// and small steps in the taper are approximations used by both pictures.
+// https://img.mlbstatic.com/mlb-images/image/upload/fl_attachment/mlb/rk3pkpfhaxeqtyercyov.pdf
+const yankeeSegments = outline([
+  [-45,318,8.5],[-38,340,8.5],[-32,361,8.5],[-25,379,8.5],[-14.5,399,8.5],
+  [-5,408,8.5],[0,408,8.5],[5,408,8.5],[17,385,8.4],[26,355,8.3],
+  [33,336,8.15],[39,323,8],[45,314,8],
+], 'bronx-blue');
 const pncSegments = outline([[-45,325,6],[-24,389,6],[-11,410,10],[0,399,10],[15,385,21],[26,375,21],[45,320,21]], 'pnc');
 const oracleSegments = outline([[-45,339,8],[-28,354,8],[-11,399,8],[0,391,8],[15,415,8],[28,365,24],[45,309,24]], 'oracle');
 
@@ -111,8 +121,10 @@ export const PARKS = Object.freeze({
     dimensions: Object.freeze([anchor('Left field', 105 / FEET_TO_METRES, -45), anchor('Center field', 115 / FEET_TO_METRES, 0), anchor('Right field', 105 / FEET_TO_METRES, 45)]),
   }),
   fenway: Object.freeze({
-    id: 'fenway', label: 'Fenway-inspired', shortName: 'FENWAY PARK',
-    description: 'Green steel, a wall scoreboard, roof decks, and brick streets under the lights.',
+    id: 'fenway', label: 'Fenway Park', shortName: 'FENWAY PARK',
+    description: 'The Green Monster towers over left. Look for the ladder, the hand-set score and the lights over Lansdowne Street.',
+    city:'Boston',character:'Low drives can kick back off the Monster. Right field drops to just three feet near the pole.',
+    palette:Object.freeze({grass:'#285834',stripe:'#356a3d',dirt:'#ae7049',wall:'#255a46',sky:'#11223f',horizon:'#83505a'}),
     dimensionSummary: 'LF 310 · LC 379 · CF 390 · Triangle 420 · RC 380 · RF 302 ft',
     maxRadius: 420 * FEET_TO_METRES,
     dimensions: Object.freeze([anchor('Left field', 310, -45), anchor('Left-center', 379, -8),
@@ -120,8 +132,9 @@ export const PARKS = Object.freeze({
       anchor('Deep right', 380, 22), anchor('Right field', 302, 45)]),
   }),
   wrigley: Object.freeze({
-    id:'wrigley', label:'Wrigley-inspired', shortName:'IVY & BRICK', style:'wrigley',
-    description:'Layered ivy, neighborhood rooftops, pennants, a scoreboard clock, and a red marquee.',
+    id:'wrigley', label:'Wrigley Field', shortName:'WRIGLEY FIELD', style:'wrigley',
+    description:'The clock rises over the ivy, with rooftop seats and light towers framing the bleachers.',
+    city:'Chicago',character:'The corners play deep, while the alleys swing inward toward the foul lines.',
     dimensionSummary:'LF 355 · LC 368 · CF 400 · RC 368 · RF 353 ft', maxRadius:400 * FEET_TO_METRES,
     dimensions:Object.freeze([anchor('Left field',355,-45),anchor('Left-center',368,-22.5),anchor('Center field',400,0),anchor('Right-center',368,22.5),anchor('Right field',353,45)]),
     palette:Object.freeze({grass:'#527f43',stripe:'#618b4c',dirt:'#b68a5b',wall:'#2f633b',sky:'#5380a1',horizon:'#d9c597'}),
@@ -149,12 +162,25 @@ export const PARKS = Object.freeze({
   }),
   shea: Object.freeze({
     id:'shea', label:'Old Shea Stadium', shortName:'SHEA STADIUM', style:'shea',
-    description:'A broad circular bowl with orange field boxes, blue loge, green mezzanine, a steep red upper deck, and a rounded open outfield.',
+    description:'Four tiers wrap around home. From the plate, look for the skyline over the right-field scoreboard and the home run apple.',
+    city:'Queens',character:'The blue wall bows out to 410 feet in center. Line drives to the gaps have room to roll.',
     dimensionSummary:'LF 338 · LC 371 · CF 410 · RC 371 · RF 338 ft', maxRadius:410 * FEET_TO_METRES,
     dimensions:Object.freeze([anchor('Left field',338,-45),anchor('Left-center',371,-22.5),anchor('Center field',410,0),anchor('Right-center',371,22.5),anchor('Right field',338,45)]),
     palette:Object.freeze({grass:'#547e46',stripe:'#648b50',dirt:'#b88a5e',wall:'#285c98',sky:'#5986ad',horizon:'#d7c7aa'}),
     stadium:stadium({seat:'#e89943',deck:'#a5aaa3',rowColors:['#e69443','#3e6e9f','#5c8b63','#c85d50'],foulPole:'#ee8e35',lights:false},
       {x:43,y:19,z:132,width:53,height:25}),
+  }),
+  yankee: Object.freeze({
+    id:'yankee', label:'Yankee Stadium', shortName:'YANKEE STADIUM', style:'yankee',
+    city:'The Bronx, NY', lighting:'AFTERNOON GAME',
+    description:'Navy decks under the white frieze, Monument Park in center and the elevated 4 train beyond right field.',
+    character:'Pull one down the right-field line for a shot at the short porch. The same drive can die in the 399-foot left-center gap.',
+    landmarks:Object.freeze(['White roof frieze','Monument Park','Center-field video board','Short porch']),
+    dimensionSummary:'LF 318 · LC 399 · CF 408 · RC 385 · RF 314 ft', maxRadius:408 * FEET_TO_METRES,
+    dimensions:Object.freeze([anchor('Left field',318,-45),anchor('Left-center',399,-14.5),anchor('Center field',408,0),anchor('Right-center',385,17),anchor('Right field',314,45)]),
+    palette:Object.freeze({grass:'#487e43',stripe:'#5c954e',dirt:'#ae7753',wall:'#193764',sky:'#548dc2',horizon:'#d4e5eb'}),
+    stadium:stadium({openOutfield:false,seat:'#24476f',deck:'#a8afbb',rowColors:['#243f60','#1a3657','#314f73','#233e62'],foulPole:'#f5ca42',lights:false},
+      {x:0,y:25,z:148,width:32.2,height:19.4}),
   }),
   pnc: Object.freeze({
     id:'pnc', label:'PNC Park', shortName:'PNC PARK', style:'pnc',
@@ -212,7 +238,7 @@ export const PARKS = Object.freeze({
   }),
 });
 
-const SEGMENTS = Object.freeze({harbor:harborSegments,fenway:fenwaySegments,wrigley:wrigleySegments,maple:mapleSegments,sandlot:sandlotSegments,schoolyard:schoolyardSegments,shea:sheaSegments,pnc:pncSegments,oracle:oracleSegments,cascade:cascadeSegments,mesa:mesaSegments,tidewater:tidewaterSegments});
+const SEGMENTS = Object.freeze({harbor:harborSegments,fenway:fenwaySegments,wrigley:wrigleySegments,maple:mapleSegments,sandlot:sandlotSegments,schoolyard:schoolyardSegments,shea:sheaSegments,yankee:yankeeSegments,pnc:pncSegments,oracle:oracleSegments,cascade:cascadeSegments,mesa:mesaSegments,tidewater:tidewaterSegments});
 
 export function resolveParkId(id) {
   const candidate = typeof id === 'object' && id !== null ? id.id : id;

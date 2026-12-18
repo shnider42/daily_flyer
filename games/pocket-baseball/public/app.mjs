@@ -1,21 +1,21 @@
-import { FrameStats } from './frame-stats.mjs?v=0.15.0';
-import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, BASES, BALL_RADIUS, PARKS, FIGHT_ACTIONS, AIM_AREA, PITCH_AIM_AREA, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.15.0';
-import { BallparkRenderer } from './renderer.mjs?v=0.15.0';
-import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.15.0';
-import { BallparkAudio } from './audio.mjs?v=0.15.0';
-import { OnlineSession } from './online.mjs?v=0.15.0';
-import { ONLINE_API_BASE } from './online-config.mjs?v=0.15.0';
-import { DELIVERIES, TEAM_ROSTERS, clubStyle, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.15.0';
-import { runnerControlState, runnerPositionLabel } from './runner-controls.mjs?v=0.15.0';
-import { ReplayRecorder, ReplayController, REPLAY_SPEEDS, closePlayReviewState, homeRunPresentationActive } from './replay.mjs?v=0.15.0';
-import { runnerSlideStatus } from './close-play.mjs?v=0.15.0';
-import { matchupReport, renderMatchupReport } from './scouting.mjs?v=0.15.0';
-import { INPUT_ACTIONS, normalizeInputMode, normalizeMouseAim, normalizeBindings, resolveInputMode, bindingLabel, isBindableCode, rebindAction, actionForKey, keyHeld, keyboardAimVector, aimFromScreen } from './input-settings.mjs?v=0.15.0';
-import { resolvePlayerStyle, resolveBattingRoutine } from './player-styles.mjs?v=0.15.0';
-import { cadenceStatus } from './cadence.mjs?v=0.15.0';
-import { DEFAULT_RUNNER_OPACITY, GRAPHICS_PRESETS, normalizeRunnerOpacity, normalizeRunnerPanelOpacity, normalizeGraphicsQuality, graphicsQualityIndex, graphicsQualityAt, runnerVisibilityLabel } from './graphics-settings.mjs?v=0.15.0';
+import { FrameStats } from './frame-stats.mjs?v=0.16.0';
+import { BaseballGame, PITCHES, PITCHERS, PITCHOUT, DEFENSIVE_ALIGNMENTS, STEP, BASES, BALL_RADIUS, PARKS, FIGHT_ACTIONS, AIM_AREA, PITCH_AIM_AREA, getPark, resolveParkId, fieldRadius } from './engine.mjs?v=0.16.0';
+import { BallparkRenderer } from './renderer.mjs?v=0.16.0';
+import { CompatibilityRenderer } from './fallback-renderer.mjs?v=0.16.0';
+import { BallparkAudio } from './audio.mjs?v=0.16.0';
+import { OnlineSession } from './online.mjs?v=0.16.0';
+import { ONLINE_API_BASE } from './online-config.mjs?v=0.16.0';
+import { DELIVERIES, TEAM_ROSTERS, clubStyle, resolveTeamId, getRoster, getLineup, getBatter, getBatterHand, getPitcher } from './rosters.mjs?v=0.16.0';
+import { runnerControlState, runnerPositionLabel } from './runner-controls.mjs?v=0.16.0';
+import { ReplayRecorder, ReplayController, REPLAY_SPEEDS, closePlayReviewState, homeRunPresentationActive } from './replay.mjs?v=0.16.0';
+import { runnerSlideStatus } from './close-play.mjs?v=0.16.0';
+import { matchupReport, renderMatchupReport } from './scouting.mjs?v=0.16.0';
+import { INPUT_ACTIONS, normalizeInputMode, normalizeMouseAim, normalizeBindings, resolveInputMode, bindingLabel, isBindableCode, rebindAction, actionForKey, keyHeld, keyboardAimVector, aimFromScreen } from './input-settings.mjs?v=0.16.0';
+import { resolvePlayerStyle, resolveBattingRoutine } from './player-styles.mjs?v=0.16.0';
+import { cadenceStatus } from './cadence.mjs?v=0.16.0';
+import { DEFAULT_RUNNER_OPACITY, GRAPHICS_PRESETS, normalizeRunnerOpacity, normalizeRunnerPanelOpacity, normalizeGraphicsQuality, graphicsQualityIndex, graphicsQualityAt, runnerVisibilityLabel } from './graphics-settings.mjs?v=0.16.0';
 
-const BUILD_VERSION = '0.15.0';
+const BUILD_VERSION = '0.16.0';
 const $ = id => document.getElementById(id);
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const text = (element, value) => { const next = String(value); if (element.textContent !== next) element.textContent = next; };
@@ -77,7 +77,7 @@ let renderer, rendererKind = 'webgl', game = new BaseballGame({ ...prefs, mode: 
 let screen = 'menu', paused = false, helpOrigin = null, lastFrame = performance.now();
 let graphicsOrigin = null;
 let inputOrigin = null, bindingCapture = null;
-let scoutOrigin = null, scoutReturnFocus = null, scoutSection = 'clubs', scoutSignature = '', tourActive = false;
+let scoutOrigin = null, scoutReturnFocus = null, scoutSection = 'clubs', scoutSignature = '', tourActive = false, tourView = 'field';
 let aim = { x: 0, y: 0 }, aimPointer = null, fieldContextMenuConsumed = false, pitchType = 'fastball', meter = { active: false, startedAt: 0, value: 0 };
 let lastPhase = null, lastBattingSide = null, toastUntil = 0, frameError = false;
 let selectedRunnerId = null, selectedThrowBase = null, lastRepertoire = '', runnerPickerSignature = '';
@@ -223,6 +223,12 @@ function updatePitcherNotes() {
 }
 updatePitcherNotes();
 
+const tourButtons=Array.from(document.querySelectorAll('.tour-angles button'));
+function setTourView(view){
+  tourView=view;refs['park-tour'].dataset.camera=view;
+  for(const button of tourButtons)attribute(button,'aria-pressed',String(button.dataset.view===view));
+}
+for(const button of tourButtons)button.addEventListener('click',()=>setTourView(button.dataset.view));
 function updateParkTour() {
   const park=getPark(prefs.park),ids=Object.keys(PARKS);
   text(refs['tour-title'],park.shortName);text(refs['tour-dimensions'],shortDimensions(park.id));
@@ -231,7 +237,7 @@ function updateParkTour() {
 }
 function openParkTour() {
   if(screen!=='menu'||rosterPreparing||!renderer)return;
-  tourActive=true;updateParkTour();visible(refs['home-screen'],false);visible(refs['park-tour'],true);
+  tourActive=true;setTourView('field');updateParkTour();visible(refs['home-screen'],false);visible(refs['park-tour'],true);
   refs.app.classList.add('is-touring');refs['tour-title'].focus({preventScroll:true});
 }
 function closeParkTour(focus=true) {
@@ -304,6 +310,7 @@ function updatePerformanceInfo(force = false, now = performance.now()) {
   text(refs['performance-overlay'], `v${BUILD_VERSION} · ${picture}\n${stats ? `${Math.round(stats.fps)} fps · ${stats.averageMs.toFixed(1)} ms · ${stats.slowFrames} slow` : 'Measuring…'}`);
 }
 async function checkForUpdate() {
+  if (location.protocol === 'file:') return;
   const now = performance.now();
   if (document.hidden || now - lastUpdateCheck < 60_000) return;
   lastUpdateCheck = now;
@@ -1761,7 +1768,7 @@ function frame(now){
     if(screen==='game'&&online&&(paused||isOnlineBlocked())){online.update(0);updateHighlights(0);processEvents();updateHUD({force:false,now});}
     audio.update(game.state,{active:screen==='game',paused:paused||isOnlineBlocked()||replay.active});
     const displayState=replay.sample()||game.state;
-    Object.assign(renderOptions,{menu:screen==='menu',paused:paused||isOnlineBlocked()||replay.active&&!replay.playing,guidance:prefs.guidance,aim,quality:prefs.quality,runnerOpacity:prefs.runnerOpacity,interpolationAlpha:replay.active?1:game.interpolationAlpha,batting:game.isBatting,selectedRunnerId:replay.active?null:selectedRunnerId,replay:replay.options,homeRunPresentation:replay.active||game.state.homeRun?.id!==skippedHomeRunId});
+    Object.assign(renderOptions,{menu:screen==='menu',tourView:tourActive?tourView:screen==='menu'?'field':null,paused:paused||isOnlineBlocked()||replay.active&&!replay.playing,guidance:prefs.guidance,aim,quality:prefs.quality,runnerOpacity:replay.active&&replay.camera==='tag'?1:prefs.runnerOpacity,interpolationAlpha:replay.active?1:game.interpolationAlpha,batting:game.isBatting,selectedRunnerId:replay.active?null:selectedRunnerId,replay:replay.options,homeRunPresentation:replay.active||game.state.homeRun?.id!==skippedHomeRunId});
     renderer.render(displayState,dt,renderOptions);
     if(screen==='game'&&!paused&&!isOnlineBlocked())frameStats.record(intervalMs,performance.now()-workStarted);
     updatePerformanceInfo(false,now);

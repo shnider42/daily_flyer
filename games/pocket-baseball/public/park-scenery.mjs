@@ -4,9 +4,9 @@
  * details, never game rules or RNG. Near-field facades dress existing buildings
  * and home-run collision volumes; large new silhouettes live in the distance.
  */
-import { getWallSegments, resolveParkId } from './parks.mjs?v=0.15.0';
-import { getExteriorProps } from './exterior-props.mjs?v=0.15.0';
-import { SHEA_BOWL, sheaBowlPoint } from './stadium-bowl.mjs?v=0.15.0';
+import { getWallSegments, resolveParkId } from './parks.mjs?v=0.16.0';
+import { getExteriorProps } from './exterior-props.mjs?v=0.16.0';
+import { SHEA_BOWL, sheaBowlPoint } from './stadium-bowl.mjs?v=0.16.0';
 
 const point = (x, y, z) => ({ x, y, z });
 const mix = (a, b, t) => a + (b - a) * t;
@@ -18,6 +18,7 @@ const THEMES = Object.freeze({
   sandlot: 'Weathered rail cars, loading docks, a water tower, and a dusty lot',
   schoolyard: 'A brick campus, playground, court markings, and painted murals',
   shea: 'A broad circular bowl, four deep colored decks, and an open Queens outfield',
+  yankee: 'White frieze, Monument Park, the elevated train and a short right-field porch',
   pnc: 'Golden bridge cables, a limestone riverwalk, and the Pittsburgh skyline',
   oracle: 'Brick arches, the bay and sailboats, a giant glove, and the Fan Lot bottle',
   cascade: 'Cedar decks, evergreen groves, open steel canopies, and a mountain-backed rail viaduct',
@@ -129,20 +130,139 @@ function fenway(b) {
     b.box(`roof-vent-${i}`,x,h+.6,p.z+1,1.8,.8,1.3,'#6d7564',1);
     if(i<2)b.label(`lansdowne-sign-${i}`,i?'BASEBALL TONIGHT':'LANSDOWNE',p.x,h-1.2,p.z-5.8,9.8,1.1,'#754836');
   }
-  // A roof-level sign frame and little city street scenes give the perimeter
-  // its scale without moving a wall or hiding the dark center-field backdrop.
-  const sign=at(.38,38,120);
-  b.box('rooftop-sign-frame',sign.x,sign.y,sign.z,22,8,.55,'#333f3d');
-  b.label('rooftop-sign','BOSTON BASEBALL',sign.x,sign.y+.3,sign.z-.30,20.2,6.6,'#983f36','#f2dfb8');
-  for(const dx of[-8,8])b.line(`rooftop-sign-support-${dx}`,point(sign.x+dx,24,sign.z+4),point(sign.x+dx,42,sign.z),'#667064',.15,0);
+  // Kenmore Square is beyond Lansdowne. The light box sits forward of the
+  // distant skyline so its sign and lattice are legible from home plate.
+  const sx=-98,sz=167;
+  b.box('kenmore-brick',sx,10,sz,38,20,24,'#9c6550');
+  b.box('kenmore-trim',sx,20,sz,39,1.1,25,'#bf9974');
+  for(let row=0;row<3;row++)for(let window=0;window<8;window++)
+    b.box(`kenmore-window-${row}-${window}`,sx-15+window*4.3,5+row*5,sz-12.1,2.25,2.75,.12,
+      (row+window*3)%5<2?'#ffc982':'#30484c',1);
+  b.box('rooftop-sign-frame',sx,37,sz,21,21,.8,'#324d4f');
+  b.box('rooftop-sign-lightbox',sx,37,sz-.5,20,20,.3,'#fff9e5');
+  const top=point(sx,46,sz-.85),left=point(sx-8.6,32.7,sz-.85),right=point(sx+8.6,32.7,sz-.85),mid=point(sx,37,sz-.85);
+  b.polygon('kenmore-east',[top,right,mid],'#f74325');
+  b.polygon('kenmore-west',[top,mid,left],'#e2251a');
+  b.polygon('kenmore-base',[left,mid,right],'#9e251e');
+  b.label('rooftop-sign','C I T G O',sx,30,sz-1.6,19,5,'#fff9e5','#0c4279');
   for(const side of[-1,1]) {
-    b.ground(`brick-concourse-${side}`,side*49,7,12,36,'#695248');
-    b.box(`concourse-stall-${side}`,side*51,1.6,1,9,3.2,3,'#784b3c');
-    b.box(`concourse-canopy-${side}`,side*51,3.35,.1,10,.25,5,'#1c4d3b');
-    b.label(`concourse-name-${side}`,side<0?'PEANUTS & POPCORN':'TICKETS',side*51,2.55,-.65,7.8,.8,'#1c4d3b');
-    for(let i=0;i<4;i++)b.cylinder(`concourse-bollard-${side}-${i}`,side*45,.65,-8+i*5,.13,1.3,'#92856e',1);
+    b.line(`rooftop-sign-support-${side}`,point(sx+side*8,20,sz),point(sx+side*8,27,sz),'#52716a',.34,0);
+    b.line(`rooftop-sign-girder-${side}`,point(sx+side*8,20,sz),point(sx-side*8,27,sz),'#52716a',.2,0);
   }
-  b.label('roof-deck-lettering','GREEN MONSTER',at(.40,wall.height+1.2,4.3).x,wall.height+1.2,at(.40,0,4.3).z,18,1.1,'#204b3b','#d6ddba',1,-Math.atan2(wall.b.z-wall.a.z,wall.b.x-wall.a.x));
+
+  // Exposed steel towers with two angled braces and individual lamp banks.
+  for(const [i,[x,z,y]] of [[-83,94,36],[-37,126,37],[72,124,37]].entries()) {
+    const name=`light-tower-${i}`,p=(dx,h,dz=0)=>point(x+dx,h,z+dz);
+    for(const side of[-1,1]) {
+      b.line(`${name}-leg-${side}`,p(side*4,0),p(side*2,y-3),'#608b7e',.32,0);
+      b.line(`${name}-stay-${side}`,p(side*2,y-10),p(side*8,y-2.8),'#55816f',.23,0);
+      for(let row=0;row<5;row++){
+        const radius=3.5-row*.3,h=y-27+5*row;
+        b.line(`${name}-truss-${side}-${row}`,p(side*radius,h),p(side*(.3-radius),h+5),'#678b79',.16,1);
+        if(side===1)b.line(`${name}-bar-${row}`,p(-radius,h),p(radius,h),'#759582',.17,0);
+      }
+    }
+    // Individual bezels also keep the compatibility painter from sorting
+    // a single wide backing over the side lamps on an oblique camera.
+    for(let bank=0;bank<3;bank++) {
+      const cx=x+(bank-1)*5.65;
+      b.box(`${name}-back-${bank}`,cx,y,z,5.65,6,1,'#376252');
+      b.box(`${name}-light-${bank}`,cx,y,z-.65,5.15,5,.25,'#fff9e2');
+      for(let row=1;row<4;row++){
+        const delta=(row-2)*1.3;
+        b.box(`${name}-shade-${bank}-${row}`,cx,y+delta,z-.92,5.3,.22,.14,'#547162',1);
+        b.box(`${name}-grid-${bank}-${row}`,cx+delta,y,z-.94,.2,5,.12,'#547162',1);
+      }
+    }
+    b.box(`${name}-walk`,x,y-3.25,z,19,.5,2.7,'#578777');
+    b.railing(`${name}-rail`,x,y-3,z-1.4,19,'#8ca899',2);
+  }
+
+  // The outfield angles sharply into the triangle, then runs down to Pesky's
+  // Pole. Continue the bleachers behind that bend in separate structural bays.
+  const bays=[[-20,135,11],[-8,138,12],[13,144,12],[34,140,11],[56,124,8],[69,107,8],[82,86,8]];
+  // Derive each corner once so neighboring tiers share both front and back.
+  const corners=bays.map(([x,z,h],i)=>{
+    const [x0,z0]=bays[Math.max(0,i-1)],[x1,z1]=bays[Math.min(i+1,bays.length-1)];
+    const scale=8/Math.hypot(x1-x0,z1-z0);
+    return point(x+(z0-z1)*scale,h+4.4,z+(x1-x0)*scale);
+  });
+  for(let i=0;i<bays.length-1;i++){
+    const [x,z,h]=bays[i],[x1,z1,h1]=bays[i+1],a=corners[i],q=corners[i+1];
+    const seat=(t,row)=>point(mix(mix(x,x1,t),mix(a.x,q.x,t),row/8),mix(h,h1,t)+row*.55,mix(mix(z,z1,t),mix(a.z,q.z,t),row/8));
+    b.polygon(`upper-bleachers-${i}`,[seat(0,0),seat(1,0),seat(1,8),seat(0,8)],i===1?'#173729':'#47736a');
+    b.polygon(`upper-fascia-${i}`,[point(x,3,z),point(x1,3,z1),seat(1,0),seat(0,0)],'#265641');
+    b.line(`upper-rail-${i}`,seat(0,8),seat(1,8),'#aec4b5',.18,0);
+    if (i===1) continue; // One unbroken, quiet green batter's eye.
+    for(let row=0;row<8;row++) {
+      const a=seat(0,row),q=seat(1,row);
+      a.y+=.19;q.y+=.19;
+      b.line(`bleacher-row-${i}-${row}`,a,q,row%2?'#759083':'#274a3a',.17,1);
+    }
+    for(const aisle of[.06,.94])b.line(`bleacher-aisle-${i}-${aisle}`,seat(aisle,0),seat(aisle,8),'#bfad8e',.27,1);
+  }
+  // Keep the right-center video screen clear. Both renderers place their
+  // live panel on this permanent, collidable backing.
+  b.box('right-center-board',38,23.5,148,36,12,1,'#245542');
+  b.box('right-center-board-cap',38,29.7,148,37,.55,1.5,'#528473');
+  b.box('right-center-board-fascia',38,17.1,148,37,1.2,2,'#154232');
+  for(const side of[-1,1]){
+    b.box(`video-support-${side}`,38+side*15,8.75,148,1,17.5,1.5,'#32564d');
+    b.line(`video-brace-${side}`,point(38+side*15,9.5,148),point(38,17.5,148),'#32564d',.27,1);
+  }
+  for(let i=0;i<6;i++) {
+    if(i===3)continue;
+    b.poleFlag(`pennant-${i}`,-14+i*5.5,144,22+i%2*2,['#e1dac4','#ba3c36','#51789e'][i%3],3.6);
+  }
+  b.cylinder('center-flagpole',2.5,15,144,.11,30,'#cfceaf');
+  // Keep the stripes on the same slightly pitched plane as the canton.
+  const flag=(t,v)=>point(2.5+6*t,29.8-.3*t-3.25*v,144+.65*t);
+  for(let row=0;row<13;row++){
+    const t=row<7?.4:0,a=row/13,q=(row+1)/13;
+    b.polygon(`flag-stripe-${row}`,[flag(t,a),flag(1,a),flag(1,q),flag(t,q)],row%2?'#fff3df':'#cc312b');
+  }
+  b.polygon('flag-canton',[flag(0,0),flag(.4,0),flag(.4,7/13),flag(0,7/13)],'#284779');
+  for(let row=0;row<9;row++)for(let column=0;column<6-row%2;column++){
+    const u=(column+.5+.5*(row%2))/15,v=(row+.5)*7/117;
+    const diamond=[flag(u-.012,v),flag(u,v-.023),flag(u+.012,v),flag(u,v+.023)];
+    for(const p of diamond)p.z-=.05;
+    b.polygon(`flag-star-${row}-${column}`,diamond,'#fff3df',1);
+  }
+  // The projecting canopy and red seats sit atop the right-field grandstand.
+  const roof=(t,y,d=0)=>point(83-9*t+d,y,83-48*t);
+  b.polygon('right-field-pavilion',[roof(0,10),roof(1,10),roof(1,10,12),roof(0,10,12)],'#506f5f');
+  b.polygon('right-field-rake',[roof(0,10),roof(1,10),roof(1,15.4,9),roof(0,15.4,9)],'#733e34');
+  b.polygon('right-field-fascia',[roof(0,8.65),roof(1,8.65),roof(1,10),roof(0,10)],'#1f503c');
+  b.polygon('right-field-rear',[roof(0,10,12),roof(1,10,12),roof(1,18,12),roof(0,18,12)],'#305743');
+  b.line('right-field-railing',roof(0,11,-.2),roof(1,11,-.2),'#b3c0a1',.11,0);
+  b.polygon('right-field-canopy',[roof(0,19,-2),roof(1,19,-2),roof(1,21,12),roof(0,21,12)],'#385852');
+  b.polygon('right-field-canopy-edge',[roof(0,19,-2),roof(1,19,-2),roof(1,18,-2),roof(0,18,-2)],'#d9ceae');
+  for(let i=0;i<=6;i++){
+    b.line(`pavilion-column-${i}`,roof(i/6,.1),roof(i/6,19),'#4b7e6b',.29,0);
+    b.line(`pavilion-brace-${i}`,roof(i/6,13),roof(i/6,21,12),'#53856e',.2,1);
+    b.line(`pavilion-rafter-${i}`,roof(i/6,18.6,-2),roof(i/6,20.6,12),'#90a896',.2,1);
+  }
+  for(let row=0;row<8;row++)b.line(`pavilion-seats-${row}`,roof(0,10.5+row*.6,row+1),roof(1,10.5+row*.6,row+1),'#ab5747',.38,1);
+
+  // Streets run outside the stadium. Keep vendors behind the stands.
+  b.ground('outfield-street',0,183,380,76,'#4c5759',0,.02);
+  b.ground('cross-street',0,159,370,9,'#707073',0,.025);
+  for(let i=0;i<30;i++)b.ground(`lane-mark-${i}`,-165+i*11,159,4,.22,'#bdb18c',1,.03);
+  for(const side of[-1,1]) {
+    b.ground(`brick-concourse-${side}`,side*134,82,98,163,'#595255',0,.02);
+    b.box(`concourse-stall-${side}`,side*94,1.6,15,9,3.2,3,'#784b3c');
+    b.box(`concourse-canopy-${side}`,side*94,3.35,14,10,.25,5,'#1c4d3b');
+    b.label(`concourse-name-${side}`,side<0?'PEANUTS & POPCORN':'TICKETS',side*94,2.55,13.35,7.8,.8,'#1c4d3b');
+    for(let i=0;i<4;i++)b.cylinder(`concourse-bollard-${side}-${i}`,side*87,.65,6+i*5,.13,1.3,'#92856e',1);
+    for(let i=0;i<5;i++){
+      const x=side*(114+(i%3)*6),z=39+i*24,h=12+(i*7)%12;
+      b.box(`factory-${side}-${i}`,x,h/2,z,25,h,22,i%2?'#865a49':'#a0705c');
+      b.box(`factory-roof-${side}-${i}`,x,h,z,26,.6,23,'#4b5b57');
+      for(let row=0;row<3;row++)b.box(`factory-strip-${side}-${i}-${row}`,x-side*12.6,h-2-row*4,z,.16,1.35,18,'#d9b975',1);
+    }
+  }
+  const lettering=at(.32,8.2,-.16);
+  b.label('monster-lettering','GREEN MONSTER',lettering.x,lettering.y,lettering.z,19,2,'#235647','#e1dfbc',0,-Math.atan2(wall.b.z-wall.a.z,wall.b.x-wall.a.x));
 }
 
 function wrigley(b) {
@@ -153,13 +273,17 @@ function wrigley(b) {
   for(const dz of[-6.2,6.2])b.ground(`rooftop-sidewalk-${dz}`,0,154+dz,310,1.4,'#b7ad92',0,.035);
   for(let i=0;i<15;i++)b.ground(`rooftop-street-dash-${i}`,-142+i*20,154,7,.15,'#c7b996',1,.045);
   for(const side of[-1,1])for(let i=0;i<4;i++) {
-    const x=side*(54+i*22),z=176-i%2*3,h=13+i%3*2.2,brick=i%2?'#9b7157':'#a58261';
+    const x=side*(35+i*22),z=176-i%2*3,h=15+(i*5)%8,brick=i%2?'#9b7157':'#a58261';
     b.box(`residential-block-${side}-${i}`,x,h/2,z,18,h,17,brick);
     b.box(`residential-cornice-${side}-${i}`,x,h+.25,z,19,.5,18,'#bfa98a');
     b.box(`residential-parapet-${side}-${i}`,x,h+.8,z-8.5,19,1.1,.45,'#8b775d');
-    for(let row=0;row<3;row++)for(const dx of[-6,-2,2,6])b.box(`residential-window-${side}-${i}-${row}-${dx}`,x+dx,2.5+row*4,z-8.6,1.4,2.2,.12,'#3d5c60',1);
+    for(let row=0;row<3;row++)for(const dx of[-6,-2,2,6])b.box(`residential-window-${side}-${i}-${row}-${dx}`,x+dx,h-3-row*4,z-8.6,1.6,2.6,.12,'#3d5c60',row?2:1);
     for(let row=0;row<3;row++)b.box(`residential-roof-seat-${side}-${i}-${row}`,x,h+1.3+row*.8,z+row*1.4,14,.3,.8,'#5f776a',0);
-    b.railing(`residential-roof-rail-${side}-${i}`,x,h+3.1,z+5,17,'#527166',1);
+    b.polygon(`residential-seat-rake-${side}-${i}`,[point(x-7,h+.5,z-1.2),point(x+7,h+.5,z-1.2),
+      point(x+7,h+3.6,z+4.3),point(x-7,h+3.6,z+4.3)],'#3d534c');
+    b.railing(`residential-roof-rail-${side}-${i}`,x,h+3.1,z+5,17,'#527166',2);
+    b.line(`residential-roof-cap-${side}-${i}`,point(x-8.5,h+4,z+5),point(x+8.5,h+4,z+5),'#658373',.16,0);
+    if(i===1)b.label(`rooftop-address-${side}`,side<0?'WAVELAND AVE':'SHEFFIELD AVE',x,h-2.8,z-8.85,16,2.8,side<0?'#245481':'#aa3831');
     if(i%2===0)b.poleFlag(`residential-flag-${side}-${i}`,x+6,z+5,h+7,side<0?'#bd5745':'#486b8c',3,1);
   }
   // The existing rooftop buildings keep their original mass. Cornices, window
@@ -168,35 +292,82 @@ function wrigley(b) {
     const x=side*(42+i*12),z=125-i*8,h=8+i%3*1.3;
     b.box(`rooftop-cornice-${side}-${i}`,x,h-.35,z-6.1,10.5,.42,.30,'#c0a488');
     b.box(`rooftop-belt-${side}-${i}`,x,3.3,z-6.1,10,.15,.13,'#a98a6b',1);
-    b.railing(`rooftop-rail-${side}-${i}`,x,h+.55,z-5.5,10,'#52665a',i%2?1:0);
+    b.railing(`rooftop-rail-${side}-${i}`,x,h+.55,z-5.5,10,'#52665a',2);
+    for(const d of[-4,4]){
+      b.line(`rooftop-raker-${side}-${i}-${d}`,point(x+d,h+.5,z-.3),point(x+d,h+4.1,z+5.6),'#394e4d',.14,0);
+      b.line(`rooftop-girder-${side}-${i}-${d}`,point(x+d,h+.5,z+5.6),point(x+d,h+4.2,z+5.6),'#394e4d',.16,0);
+    }
     for(let row=0;row<3;row++)b.box(`rooftop-upper-seat-${side}-${i}-${row}`,x,h+2.6+row*.8,z+3+row*1.2,8.7,.26,.75,'#688174',i%2?1:0);
-    b.railing(`rooftop-upper-rail-${side}-${i}`,x,h+4.5,z+6.2,10,'#5d7969',i%2?1:0);
+    b.railing(`rooftop-upper-rail-${side}-${i}`,x,h+4.3,z+5.45,10,'#5d7969',i%2?2:1);
     for(const dx of[-3,0,3]) {
       b.box(`rooftop-sill-${side}-${i}-${dx}`,x+dx,h-3.05,z-6.2,1.55,.12,.22,'#c2aa89',1);
       b.box(`rooftop-window-mullion-${side}-${i}-${dx}`,x+dx,h-2.1,z-6.16,.055,1.65,.055,'#a6a48d',2);
     }
     if(i%2===0) {
       b.box(`rooftop-door-${side}-${i}`,x-3,h+1.2,z+4,1.3,2.2,1.2,'#646d5c',1);
-      b.poleFlag(`rooftop-pennant-${side}-${i}`,x+4,z+4,h+5,side<0?'#294f78':'#bb4e40',2.5,1);
+      b.poleFlag(`rooftop-pennant-${side}-${i}`,x-side*4,z+4,h+8,side<0?'#294f78':'#bb4e40',2.5,1);
     }
   }
   // Clock and finials frame the existing live manual scoreboard; its score
   // face remains uncovered and controlled by the normal scoreboard renderer.
-  b.box('manual-board-header-backing',0,21.6,123,30,6.4,.65,'#385b44');
-  b.box('manual-board-crown',0,23.7,123,20,.65,1.8,'#385b44');
-  b.box('manual-board-crown-step',0,24.4,123,10,.8,1.6,'#385b44');
-  b.label('manual-board-header','IVY & BRICK',0,20.7,122.0,26.4,2.0,'#385b44');
-  b.poleFlag('manual-board-win-flag',0,123,31,'#f0ead4',3.4);
-  b.label('win-flag-letter','W',1.5,29.55,122.92,1.5,1.3,'#eee8d1','#2e4b68',1);
-  for(const x of[-15.5,15.5]) {
-    b.box(`scoreboard-column-${x}`,x,12,122,.32,14.5,.6,'#b7b29a',0);
-    b.poleFlag(`scoreboard-pennant-${x}`,x,123,25.4,x<0?'#b84b3d':'#2e5a7d',2.8);
+  b.box('manual-board-header-backing',0,20.4,122,30,3.6,.85,'#39664f');
+  b.box('manual-board-crown',0,22.95,122,18,1.5,.85,'#39664f');
+  b.box('manual-board-crown-step',0,24.5,122,9,1.6,.85,'#39664f');
+  b.label('manual-board-header','WRIGLEY FIELD',0,20.7,121.35,23,2.35,'#39664f');
+  b.poleFlag('manual-board-win-flag',0,123,36,'#fdf5d9',4.3);
+  // The wide sign typeface compresses single letters. Stitch the W into the
+  // pennant itself to retain its silhouette at handheld sizes.
+  const stitches=[[1.1,35.45],[1.58,34.32],[2.12,35.25],[2.68,34.3],[3.17,35.39]];
+  for(let i=0;i<4;i++)b.line(`win-flag-letter-${i}`,point(...stitches[i],122.6),point(...stitches[i+1],122.6),'#173975',.15,0);
+  const clock=(radius,angle,z)=>point(Math.sin(angle)*radius,24.5+Math.cos(angle)*radius,z);
+  const disc=(radius,z)=>Array.from({length:24},(_,i)=>clock(radius,i*Math.PI/12,z));
+  b.polygon('scoreboard-clock-rim',disc(2.7,121.2),'#dfcd9c');
+  b.polygon('scoreboard-clock-face',disc(2.35,121.04),'#225446');
+  b.line('scoreboard-clock-hour',clock(0,0,120.55),clock(1.15,-.96,120.55),'#fff2d6',.15,0);
+  b.line('scoreboard-clock-minute',clock(0,0,120.55),clock(1.72,Math.PI/3,120.55),'#fff2d6',.11,0);
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6;
+    b.line(`clock-tick-${i}`,clock(i%3?1.88:1.65,a,120.4),clock(2.19,a,120.4),'#fff0d4',i%3?.07:.11,1);
   }
-  const clockZ=122.0;
-  b.polygon('scoreboard-clock-face',Array.from({length:16},(_,i)=>point(Math.sin(i*Math.PI/8)*1.15,23.2+Math.cos(i*Math.PI/8)*1.15,clockZ)),'#e1dcc3',1);
-  b.line('scoreboard-clock-hour',point(0,23.2,clockZ-.04),point(-.55,23.6,clockZ-.04),'#2c4b3a',.07,1);
-  b.line('scoreboard-clock-minute',point(0,23.2,clockZ-.05),point(.15,24.1,clockZ-.05),'#2c4b3a',.055,1);
+  // Team-colored pennants rigged to each side of the clock tower.
+  for(const side of[-1,1]) {
+    b.box(`scoreboard-column-${side}`,side*15.5,12,122,.32,14.5,.6,'#b7b29a');
+    b.poleFlag(`scoreboard-pennant-${side}`,side*15.5,123,28,side<0?'#c33733':'#2e5a93',3.1);
+    b.line(`scoreboard-halyard-${side}`,point(side*15.5,26,122),point(0,33.5,122),'#d5d3bc',.09,0);
+    for(let i=0;i<6;i++){
+      const x=side*(1.7+i*2.4),y=33.5-Math.abs(x)*7.5/15.5;
+      b.polygon(`standing-flag-${side}-${i}`,[point(x,y-1.88,122),point(x-side*.9,y-2.45,122),
+        point(x-side*.9,y+.44,122),point(x+side*.9,y-.44,122),point(x+side*.9,y-2.6,122)],
+        ['#d93428','#f9f2d4','#4073ad','#d5b455','#892d24','#efecd6'][side===1?i:5-i]);
+    }
+    // The masonry and light steel above the line stands frame the rooftops.
+    const x=side*82,z=106;
+    for(const d of[-1,1]){
+      b.line(`light-frame-${side}-${d}`,point(x+d*3,0,z),point(x+d*1.4,31,z),'#829e9d',.32,0);
+      b.line(`light-outrigger-${side}-${d}`,point(x+d*1.7,23,z),point(x+d*7,29,z),'#719491',.24,0);
+      for(let i=0;i<4;i++){
+        const r=2.6-i*.3;
+        b.line(`light-truss-${side}-${d}-${i}`,point(x+d*r,11+i*4.5,z),point(x-d*(r-.3),15.5+i*4.5,z),'#809e96',.13,1);
+      }
+    }
+    b.box(`light-bank-${side}`,x,31,z,15,5,.85,'#537568');
+    for(let i=0;i<8;i++)for(let row=0;row<2;row++)
+      b.box(`lamp-${side}-${row}-${i}`,x+(i-3.5)*1.74,30+row*2,z-.56,1.35,1.55,.16,'#d8dccf',1);
+    b.ground(`wrigleyville-${side}`,side*138,77,82,130,'#a5957f',0,.021);
+    b.ground(`side-street-${side}`,side*109,82,11,130,'#797b74',0,.023);
+    for(let i=0;i<4;i++){
+      const y=14+i%3*2;
+      b.box(`side-houses-${side}-${i}`,side*126,y/2,60+i*22,19,y,19,i%2?'#9f5c3e':'#af8967');
+      b.box(`side-roof-${side}-${i}`,side*126,y,60+i*22,20,.7,20,'#4d655e');
+      for(let row=0;row<3;row++)b.box(`side-window-${side}-${i}-${row}`,side*116.4,y-3-row*4,60+i*22,.15,2,14,'#36535b',1);
+    }
+  }
   for (const [index,wall] of getWallSegments('wrigley').entries()) {
+    const edge=(t,h,offset)=>point(mix(wall.a.x,wall.b.x,t)+wall.normal.x*offset,h,mix(wall.a.z,wall.b.z,t)+wall.normal.z*offset);
+    b.polygon(`bleacher-brick-${index}`,[edge(0,3.5,.35),edge(1,3.5,.35),edge(1,3.95,.35),edge(0,3.95,.35)],'#a55e3c');
+    b.polygon(`bleacher-coping-${index}`,[edge(0,3.95,.35),edge(1,3.95,.35),edge(1,3.95,1.1),edge(0,3.95,1.1)],'#c2b89d');
+    b.line(`bleacher-rail-${index}`,edge(0,4.78,.9),edge(1,4.78,.9),'#39675a',.08,0);
+    for(let post=0;post<=12;post++)b.line(`bleacher-post-${index}-${post}`,edge(post/12,3.95,.9),edge(post/12,4.8,.9),'#496d60',.065,1);
     const count=Math.ceil(wall.length/7);
     for(let j=0;j<count;j++) {
       const t=(j+.5)/count,x=mix(wall.a.x,wall.b.x,t)-wall.normal.x*.10,z=mix(wall.a.z,wall.b.z,t)-wall.normal.z*.10;
@@ -473,13 +644,19 @@ function shea(b) {
     const p=at(a,d.innerRadius,d.frontY),q=at(c,d.innerRadius,d.frontY),r=at(c,d.outerRadius,d.backY),s=at(a,d.outerRadius,d.backY);
     b.polygon(`horseshoe-deck-${section}-${level}`,[p,q,r,s],d.color);
     b.polygon(`horseshoe-fascia-${section}-${level}`,[at(a,d.innerRadius,d.frontY-1.65),at(c,d.innerRadius,d.frontY-1.65),q,p],'#2f6d9c');
-    if(level>0)b.polygon(`bowl-underside-${section}-${level}`,[at(a,d.innerRadius,d.frontY-1.68),at(c,d.innerRadius,d.frontY-1.68),at(c,d.outerRadius,d.frontY-1.1),at(a,d.outerRadius,d.frontY-1.1)],'#263c43');
+    if(level>0&&(section<4||section>=count-4))b.polygon(`bowl-underside-${section}-${level}`,[at(a,d.innerRadius,d.frontY-1.68),at(c,d.innerRadius,d.frontY-1.68),at(c,d.outerRadius,d.frontY-1.1),at(a,d.outerRadius,d.frontY-1.1)],'#263c43');
     if(level===3)b.line(`horseshoe-rail-${section}-${level}`,at(a,d.innerRadius,d.frontY+.65),at(c,d.innerRadius,d.frontY+.65),'#c4c6b5',.065,1);
-    for(let row=1;row<=2;row++){
-      const t=row/3,radius=mix(d.innerRadius,d.outerRadius,t),height=mix(d.frontY,d.backY,t)+.12;
-      b.line(`horseshoe-seat-row-${section}-${level}-${row}`,at(a+.002,radius,height),at(c-.002,radius,height),level===3?'#9b4037':level===0?'#b86323':'#284f57',.16,2);
+    {
+      const radius=mix(d.innerRadius,d.outerRadius,.5),height=mix(d.frontY,d.backY,.5)+.12;
+      b.line(`horseshoe-seat-row-${section}-${level}`,at(a+.002,radius,height),at(c-.002,radius,height),level===3?'#9b4037':level===0?'#b86323':'#284f57',.16,2);
     }
     if(section%4===0)b.line(`bowl-aisle-${section}-${level}`,at(a+.009,d.innerRadius+.2,d.frontY+.04),at(a+.009,d.outerRadius-.3,d.backY+.04),'#b8b7a7',.35,2);
+    if(section%2===0){
+      const mid=(a+c)/2;
+      const radius=mix(d.innerRadius,d.outerRadius,.6);
+      const y=mix(d.frontY,d.backY,.6);
+      b.polygon(`entry-${section}-${level}`,[at(mid-.019,radius,y),at(mid+.019,radius,y),at(mid+.019,radius,y+1.6),at(mid-.019,radius,y+1.6)],'#142f48',2);
+    }
     if(section===0||section===count-1){
       const edge=section===0?a:c;
       b.polygon(`bowl-end-cap-${section}-${level}`,[at(edge,d.innerRadius,d.frontY-1.65),at(edge,d.outerRadius,d.frontY-1.1),at(edge,d.outerRadius,d.backY),at(edge,d.innerRadius,d.frontY)],'#9ca99f');
@@ -500,6 +677,41 @@ function shea(b) {
       }
     }
   }
+  // Open ends of the four tiers expose concrete switchback ramps and
+  // the paired service towers. Keep the gap over the outfield wall clear.
+  for(const sign of [-1,1]){
+    const x=sign*85;
+    const atEnd=(level,offset,y)=>at(sign*SHEA_BOWL.levels[level].startAngle,SHEA_BOWL.levels[level].innerRadius+offset,y);
+    // Solid service bays support the projecting tiers at the open end.
+    for(let tier=1;tier<=3;tier++){
+      const top=SHEA_BOWL.levels[tier].frontY-1.58;
+      b.polygon('service-bay-'+sign+'-'+tier,[
+        atEnd(tier-1,2,0),atEnd(tier,3,0),atEnd(tier,3,top),atEnd(tier-1,2,top)
+      ],tier===1?'#235182':'#244a6a');
+      b.line('service-pillar-'+sign+'-'+tier,atEnd(tier,2.8,0),atEnd(tier,2.8,top),'#bcc2bb',.53,0);
+    }
+    b.box('service-tower-'+sign,x,16,112,8,32,11,'#a9b2b4');
+    b.box('end-trim-'+sign,x,15,106,7.8,30,.45,'#165790');
+    for(let i=0;i<5;i++){
+      const base=2+i*5;
+      b.line(`ramp-${sign}-${i}`,point(x-sign*5,base,98),point(x+sign*5,base+2.5,98),'#acbcc1',.55);
+      b.line(`ramp-return-${sign}-${i}`,point(x+sign*5,base+2.5,98),point(x-sign*5,base+5,98),'#c6cdc9',.55);
+    }
+    const a=point(sign*72.9,0,72.7),q=point(sign*75,0,65.2);
+    b.polygon('corner-wall-'+sign,[a,q,{...q,y:2.4},{...a,y:2.4}],'#215997');
+  }
+  // Flushing Meadows beyond the left-center bleachers. A broken tree line
+  // separates the blue wall, bullpen and airport from the horizon.
+  for(let i=0;i<21;i++){
+    const x=-108+10.5*i;
+    b.sphere('queens-canopy-'+i,x,3+i*7%4,164+i*5%9,6+i%3,['#406944','#3f6347','#577c4d'][i%3],0);
+  }
+  b.box('picnic-terrace',-46,6.4,142,41,.38,6,'#285995');
+  for(const x of [-64,-55,-46,-37,-28])b.box('picnic-post-'+x,x,4.8,140,.28,3.2,.32,'#376389');
+  b.box('clubhouse-shadow',-46,5.2,145,41,2.4,.28,'#163f59');
+  b.box('pennant-rail',-64,4,113,17,.45,.45,'#eef0de');
+  b.label('pennant-years','1969    WORLD CHAMPIONS    1986',-64,5.7,112.85,17,3.1,'#154f95','#f5ecdc');
+  for(const x of [-72,-56])b.box('pennant-upright-'+x,x,3.5,113,.36,7,.36,'#295a7f');
   const board=getExteriorProps('shea').find(p=>p.kind==='scoreboard');
   b.box('scoreboard-orange-crown',board.x,board.y+board.height/2-.15,board.z-.67,board.width+.5,.42,.15,'#d68b42');
   b.label('shea-name','SHEA STADIUM',board.x,board.y+board.height/2+1.1,board.z-.7,28,1.5,'#285985','#f2dec4');
@@ -513,8 +725,9 @@ function shea(b) {
   b.label('apple-hat-lettering','HOME RUN',12,1.7,132.76,5.5,1.2,'#283a40','#f1e4bd');
   b.line('apple-stem',point(12,7.35,136),point(12.25,8.1,136),'#715840',.13,0);
   b.polygon('apple-leaf',[point(12.1,7.8,136),point(13.8,8.3,136.1),point(13.2,7.5,136.15)],'#6b9251');
-  b.label('left-field-banner','1969  •  1986',-78,17,83,12,5.4,'#285c98','#ead9b4');
-  b.label('queens-sign','WELCOME TO QUEENS',-44,7.8,146,24,2,'#285c98','#edddbf');
+  b.label('left-field-banner','SHEA',-89,28.7,105,7.7,3.6,'#16437b','#ffdb9e');
+  b.label('right-field-banner','QUEENS',89,28.7,105,7.7,3.6,'#16437b','#ffdb9e');
+  b.label('queens-sign','WELCOME TO QUEENS',-46,6.7,138.80,31,1.8,'#285c98','#edddbf');
   for(const [index,x] of[-42,-29,-16,0,22].entries())b.poleFlag(`outfield-flag-${index}`,x,153,14+index%2*2,index%2?'#dfd8bb':'#3976a7',3.4,0);
   b.ground('left-bullpen',-33,134,18,8,'#ae946d',0,.027);
   for(let i=0;i<6;i++)b.line(`bullpen-fence-post-${i}`,point(-43+i*4,0,139),point(-43+i*4,2.2,139),'#728878',.075,1);
@@ -533,6 +746,144 @@ function shea(b) {
     const x=-133+i*35,z=174+i%2*17,color=['#b9b69f','#596c7c','#9e6955','#dad2b6'][i%4];
     b.box(`parking-car-${i}`,x,.75,z,4.6,1.5,2.2,color,1);
     b.box(`parking-car-roof-${i}`,x,1.65,z,2.4,.7,1.9,'#526c74',2);
+  }
+}
+
+// The section ends track the foul lines and stop above the two bullpens.
+// A continuous white frieze hangs 41 m above field level. Its inset arches
+// and seating strips are batched geometry, kept independent of the live board.
+const bronxFlank=[[50,119],[65,102],[77,82],[84,65],[86,45],[85,24],[79,5],[70,-12],[58,-25],[44,-33],[29,-40],[14,-43],[0,-44]];
+const bronxEdge=[...bronxFlank,...bronxFlank.slice(0,-1).reverse().map(([x,z])=>[-x,z])];
+const bronxBays=bronxEdge.slice(1).map(([X,Z],i)=>{
+  const [x,z]=bronxEdge[i];
+  const near=Math.hypot(x,z),far=Math.hypot(X,Z);
+  const at=(u,offset,y)=>point(
+    (1-u)*x*(1+offset/near)+u*X*(1+offset/far),y,
+    (1-u)*z*(1+offset/near)+u*Z*(1+offset/far));
+  return {at,count:Math.round(Math.hypot(X-x,Z-z)/4.2)};
+});
+
+// Reuse the exact deck profile in the two pictures. Keep the center stair
+// and sightline clear even as the renderer varies attendance by quality.
+export function yankeeSpectator(index) {
+  const bay=bronxBays[index*7%bronxBays.length],upper=Math.floor(index/bronxBays.length)%3!==1;
+  const u=.035+(index*.41421356237%1)*.83,seat=u<.45?u:u+.1;
+  const n=upper?17:7,row=(Math.floor((index*.61803398875%1)*n)+.5)/n;
+  const p=upper?bay.at(seat,5+22*row,21.85+14.6*row):bay.at(seat,7.6*row,11.95+4.1*row);
+  return {...p,angle:Math.atan2(p.x,p.z)};
+}
+
+function bronxGrandstand(b){
+  for(const [i,{at,count}] of bronxBays.entries()){
+    const strip=(id,front,y,rear,h,color,detail=0)=>
+      b.polygon(id+'-'+i,[at(0,front,y),at(1,front,y),at(1,rear,h),at(0,rear,h)],color,detail);
+    strip('loge-fascia',0,8,0,11.5,'#162b47');
+    strip('loge-deck',0,11.5,13,18.5,'#284567');
+    strip('suite-glass',8,15.8,8,21,'#0a233b');
+    strip('upper-fascia',5,19.5,5,21.4,'#e6e9e7');
+    strip('upper-deck',5,21.4,27,36,'#223f64');
+    strip('upper-shell',27,0,27,40,'#8b939d');
+    strip('roof',8,40.5,27,40,'#cbd2da');
+    // One convex arch per bay. The inset is a contrasting face, so the two
+    // backends preserve the negative space without alpha masking or textures.
+    for(let j=0;j<count;j++){
+      const u=j/count,v=(j+1)/count;
+      b.polygon('frieze-'+i+(j?'-'+j:''),[at(u,8,36.4),at(v,8,36.4),at(v,8,41),at(u,8,41)],'#fffdf3');
+      const arch=(t,h)=>at((j+t)/count,7.78,h);
+      b.polygon('frieze-arch-'+i+'-'+j,[
+        arch(.15,36.68),arch(.15,39),arch(.23,39.89),arch(.5,40.45),
+        arch(.77,39.89),arch(.85,39),arch(.85,36.68),
+      ],'#31485d');
+    }
+    strip('loge-ribbon',-.08,10, -.08,11.12,i%3?'#457bb0':'#b93843',2);
+    strip('suite-trim',7.93,18.15,7.93,18.69,'#c6d3e1',2);
+    strip('upper-aisle',15.5,28.48,16.6,29.21,'#788b9b',2);
+    b.line('upper-steps-'+i,at(.5,5,21.52),at(.5,27,36.12),'#99a7ad',.44,i>4&&i<19?2:1);
+    b.line('loge-steps-'+i,at(.5,0,11.62),at(.5,8,16),'#99a7ad',.37,2);
+    if(i%2===0){
+      b.polygon('roof-lamps-'+i,[at(.11,8,41),at(.89,8,41),at(.89,8,42.8),at(.11,8,42.8)],'#fff5ce');
+      b.line('roof-light-frame-'+i,at(.1,8,42.8),at(.9,8,42.8),'#53677b',.14,2);
+    }
+    for(let row=1;row<5;row++){
+      const t=row/5;
+      b.line('seat-row-'+i+'-'+row,at(0,5+22*t,21.55+14.6*t),at(1,5+22*t,21.55+14.6*t),'#3c6083',.12,2);
+    }
+  }
+}
+
+function yankee(b) {
+  bronxGrandstand(b);
+  const props=getExteriorProps(b.park),board=props.find(p=>p.kind==='scoreboard');
+  const navy='#132c50',white='#f4f6f4',red='#bb3442',front=board.z-board.depth/2;
+  // Center-field video board flanked by stepped signs and pennant poles.
+  b.box('center-crown',0,36.9,board.z,34,4.4,1.6,navy);
+  b.label('stadium-sign','YANKEE STADIUM',0,36.9,front-.3,33.9,4.3,navy,white);
+  b.box('center-crown-cap',0,39.15,board.z,34.6,.27,1.7,white);
+  b.box('center-ribbon',0,14.35,board.z,32,1.8,1.3,'#3f6d9d');
+  for(const side of [-1,1]){
+    const x=side*27;
+    b.box('wing-trim-'+side,x,30.7,148,21.6,.35,1.5,white);
+    b.label('wing-name-'+side,side===1?'161 ST':'BRONX',x,27.1,front-.1,20.2,6,side===1?'#196647':'#154781',white);
+    b.label('wing-club-'+side,side===1?'NEW YORK':'EST. 1903',x,19.75,front-1.82,20.2,7.6,side===1?red:navy,white);
+    for(let i=0;i<4;i++){
+      b.poleFlag('top-pennant-'+side+'-'+i,side*(19+i*5.4),148,36,i===0?red:i%2?white:navy,2.65);
+    }
+  }
+  // The black glass sits behind the monuments. Form individual granite slabs
+  // and raised bronze inset plaques instead of one solid wall of decoration.
+  for(let i=0;i<7;i++){
+    const x=(i-3)*2.75,h=2.1+(3-Math.abs(i-3))*.28;
+    b.box('monument-'+i,x,2.2+h/2,128.8,1.95,h,.48,'#a19e91');
+    b.box('bronze-'+i,x,2.24+h/2,128.51,1.5,h-.44,.14,'#8a6442',1);
+    b.sphere('medallion-'+i,x,2.2+h*.69,128.43,.29,'#cda059',2);
+  }
+  b.box('hedge',0,2.75,127.2,21,1.15,1.16,'#2d5138');
+  b.label('monument-park','MONUMENT PARK',0,10,131.59,16,1.8,'#111d29','#d0cabc');
+  b.railing('center-terrace',0,12.6,131.8,24,'#cad3d8',2);
+  const walls=getWallSegments('yankee');
+  // The two bullpen floors and pitching lanes sit in the gaps between the
+  // wall and the recessed seating sections on either side of Monument Park.
+  for(const i of [4,7]){
+    const wall=walls[i];
+    const at=(t,d,y)=>point(mix(wall.a.x,wall.b.x,t)+wall.normal.x*d,y,mix(wall.a.z,wall.b.z,t)+wall.normal.z*d);
+    const quad=(id,d,e,y,color)=>b.polygon(id+'-'+i,[at(.02,d,y),at(.98,d,y),at(.98,e,y),at(.02,e,y)],color);
+    quad('bullpen-floor',.8,10.5,.08,'#487445');
+    for(const d of [2.8,6.9]){
+      quad('bullpen-lane-'+d,d-1.1,d+1.1,.12,'#b38361');
+      const p=at(.12,d,.24);
+      b.cylinder('bullpen-mound-'+i+'-'+d,p.x,p.y,p.z,1.15,.22,'#bb845d',1);
+    }
+    b.line('bullpen-rail-'+i,at(.02,10,3.8),at(.98,10,3.8),'#a5b0b9',.11,0);
+    for(const [side,end] of [wall.a,wall.b].entries()){
+      const radial=(d,h)=>point(end.x*(1+d/Math.hypot(end.x,end.z)),h,end.z*(1+d/Math.hypot(end.x,end.z)));
+      b.polygon('pen-side-'+i+'-'+side,[radial(1,.03),radial(1,3.3),radial(22,13.2),radial(22,.03)],'#294565');
+    }
+  }
+  for(const [i,wall] of walls.entries()){
+    if([4,5,6,7].includes(i))continue;
+    const at=(p,d,y)=>point(p.x*(1+d/Math.hypot(p.x,p.z)),y,p.z*(1+d/Math.hypot(p.x,p.z)));
+    b.line(i===11?'short-porch-rail':'rail-'+i,at(wall.a,2,4.1),at(wall.b,2,4.1),'#dee4e5',.10,0);
+    b.polygon('ribbon-'+i,[at(wall.a,1.9,2.7),at(wall.b,1.9,2.7),at(wall.b,1.9,3.33),at(wall.a,1.9,3.33)],i%3===0?red:'#2e649d',1);
+  }
+  // The cutout between the right-field decks and the board opens onto
+  // elevated tracks on River Avenue, backed by Bronx apartment buildings.
+  b.box('el-track',58,17.8,159,66,1.1,5.4,'#42625b');
+  for(let i=0;i<5;i++)b.box('el-pier-'+i,38+i*12,8.9,159,1.6,17.8,3.9,'#41565a',1);
+  for(let i=0;i<3;i++){
+    const x=45+i*14.5;
+    b.box('subway-car-'+i,x,20.2,158,14,3.44,3.5,'#bcc7d1');
+    for(let j=0;j<6;j++)b.box('subway-window-'+i+'-'+j,x-5.5+j*2.2,20.68,156.18,1.75,1.25,.18,'#2b4357');
+    for(const dx of [-4.4,4.4])b.box('subway-door-'+i+'-'+dx,x+dx,20.17,156.03,.34,3.06,.10,'#e2e0dc',2);
+  }
+  // Apartment roofs peeking through the left-field cutout.
+  b.cylinder('rooftop-water-tank',-63,33,188,2.6,5,'#885b40');
+  b.cylinder('rooftop-tank-cap',-63,35.65,188,2.85,.45,'#495666');
+  for(const dx of [-1.6,1.6])b.box('tank-support-'+dx,-63+dx,28.25,188,.4,4.6,.45,'#3c4141');
+  for(const i of [2,3,4,7,8,9]){
+    const x=i*20-110,h=22+(i*17%15),z=190+i%3*9;
+    b.box('apartments-'+i,x,h/2,z,19,h,18,i%2?'#af8773':'#977161');
+    b.box('parapet-'+i,x,h,z,20,.8,19,'#e4cdb3',2);
+    for(let j=0;j<5;j++)b.box('windows-'+i+'-'+j,x,h-2-j*2.9,z-9.11,16,1,.18,'#565961',j%2?1:2);
   }
 }
 
@@ -870,7 +1221,7 @@ function wallPanelDetail(b) {
   }
 }
 
-const BUILDERS = { fenway, wrigley, harbor, maple, sandlot, schoolyard, shea, pnc, oracle, cascade, mesa, tidewater };
+const BUILDERS = { fenway, wrigley, harbor, maple, sandlot, schoolyard, shea, yankee, pnc, oracle, cascade, mesa, tidewater };
 function freezeDeep(value) {
   if(value && typeof value==='object' && !Object.isFrozen(value)) {
     for(const child of Object.values(value))freezeDeep(child);

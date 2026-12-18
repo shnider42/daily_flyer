@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PARKS, fieldRadius } from '../public/parks.mjs';
 import { getExteriorProps } from '../public/home-run.mjs';
-import { getParkScenery } from '../public/park-scenery.mjs';
+import { getParkScenery, yankeeSpectator } from '../public/park-scenery.mjs';
 import { SHEA_BOWL } from '../public/stadium-bowl.mjs';
 
 const qualities=['low','auto','high'];
@@ -14,6 +14,7 @@ const landmarks={
   sandlot:['water-tower-tank','rail-bridge-deck','boxcar-door-0'],
   schoolyard:['campus-clock','court-midline','playground-mural-panel'],
   shea:['horseshoe-deck-0-3','apple-leaf','queens-airplane-wings','scoreboard-orange-crown'],
+  yankee:['frieze-0','frieze-arch-0-0','monument-0','center-crown','subway-car-0','short-porch-rail'],
   pnc:['allegheny-river','clemente-bridge-top-rail','downtown-pyramid-crown','clemente-wall-number'],
   oracle:['mccovey-cove','arcade-brick-face-5','glove-web-top','bay-bridge-deck'],
   cascade:['rail-viaduct-deck','cascade-ridge-2','evergreen-grove-0-crown-0-0','open-canopy-roof-1-0'],
@@ -129,8 +130,8 @@ test('neighborhood streets and yard ground leave the entire fair playing surface
   }
 });
 
-test('original stadium architecture stays beyond the fair field even above the outfield',()=>{
-  for(const id of['cascade','mesa','tidewater'])for(const item of getParkScenery(id,'low').items){
+test('stadium architecture stays beyond the fair field even above the outfield',()=>{
+  for(const id of['yankee','cascade','mesa','tidewater'])for(const item of getParkScenery(id,'low').items){
     if(item.surfaceOf||item.ground||!['box','cylinder','sphere','polygon'].includes(item.kind))continue;
     const samples=item.kind==='polygon'?[...item.points]:[-.5,0,.5].flatMap(a=>[-.5,0,.5].map(c=>({
       x:item.x+a*(item.width??item.radius*2),z:item.z+c*(item.depth??item.radius*2),
@@ -141,4 +142,25 @@ test('original stadium architecture stays beyond the fair field even above the o
       assert(Math.hypot(p.x,p.z)>fieldRadius(Math.atan2(p.x,p.z),id),`${item.id} obstructs fair territory`);
     }
   }
+});
+
+test('the Bronx frieze wraps the grandstand, with seated fans clear of the field and center backdrop',()=>{
+  const {items}=getParkScenery('yankee','low');
+  const panels=items.filter(item=>/^yankee-frieze-\d/.test(item.id));
+  assert(panels.length>80);
+  for(let i=1;i<panels.length;i++){
+    assert.deepEqual(panels[i-1].points[1],panels[i].points[0]);
+    assert.deepEqual(panels[i-1].points[2],panels[i].points[3]);
+  }
+  const levels=new Set();
+  for(let i=0;i<770;i++){
+    const seat=yankeeSpectator(i);
+    assert(Object.values(seat).every(Number.isFinite));
+    levels.add(seat.y>20?'upper':'loge');
+    if(seat.z>0&&seat.z>=Math.abs(seat.x)){
+      assert(Math.abs(seat.x)>40,'no fans floating on the black glass or video board');
+      assert(Math.hypot(seat.x,seat.z)>fieldRadius(seat.angle,'yankee'));
+    }
+  }
+  assert.equal(levels.size,2);
 });

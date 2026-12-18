@@ -43,7 +43,7 @@
       try{
         await until(()=>api()&&doc().getElementById('loading').hidden,'game ready');await menu();
         assert(doc().getElementById('team').options.length===12,'All 12 clubs available');
-        assert(doc().getElementById('park').options.length===12,'All 12 ballparks available');
+        assert(doc().getElementById('park').options.length===13,'All 13 ballparks available');
         for(const team of ['evergreens','firebirds','tides','motors','voyageurs']){
           await select('team',team);assert(api().game.options.team===team&&doc().getElementById('pitcher').options.length===8,`${team}: selected club and eight pitchers`);
         }
@@ -59,6 +59,13 @@
           for(const id of ['scout-clubs-tab','scout-pitches-tab','scout-park-tab','close-scout'])assert(doc().getElementById(id).getBoundingClientRect().height>=43,`${viewport}: ${id} touch target`);
           await closeDialog('scout-dialog','close-scout','scouting report returns to setup',()=>api().screen==='menu');assert(!doc().getElementById('scout-dialog').open,`${viewport}: report closes`);
           click('view-park');assert(!doc().getElementById('park-tour').hidden&&doc().getElementById('home-screen').hidden,`${viewport}: unobstructed park view`);
+          for(const view of ['plate','landmark','aerial','field']){
+            const button=doc().querySelector('[data-view="'+view+'"]');button.click();
+            const rect=button.getBoundingClientRect();
+            assert(button.getAttribute('aria-pressed')==='true'&&rect.left>=0&&rect.right<=width+1&&rect.top>=0&&rect.bottom<=height+1&&
+              doc().elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2)===button,
+              `${viewport}: ${view} camera selected and reachable`);
+          }
           const previous=doc().getElementById('tour-title').textContent;click('next-park');assert(doc().getElementById('tour-title').textContent!==previous,`${viewport}: next ballpark changes the scene`);
           assert(fits('close-tour')&&fits('previous-park')&&fits('next-park'),`${viewport}: park controls stay on screen`);
           click('previous-park');click('close-tour');await sleep(40);assert(!doc().getElementById('home-screen').hidden,`${viewport}: returns to setup`);

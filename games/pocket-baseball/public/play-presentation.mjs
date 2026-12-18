@@ -1,13 +1,27 @@
-import { BASES, STEP } from './engine.mjs?v=0.15.0';
+import { BASES, STEP } from './engine.mjs?v=0.16.0';
 
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const smooth = n => { const t = clamp(n, 0, 1); return t * t * (3 - 2 * t); };
 const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 
+// A score ends eligibility at plate contact. Keep the actor in the replay
+// long enough to see a late tag, finish the slide and clear the plate.
+function scoringRunner(state, runner) {
+  const age = finite(state?.time) - runner.scoredAt;
+  if (!Number.isFinite(age) || age < 0 || age > 1.75 || !['live', 'result'].includes(state?.phase) || state.homeRun) return null;
+  const sliding = runner.slideBase === 4 && Number.isFinite(runner.slideTouchAt);
+  const coast = sliding ? .70 : 2.45;
+  const travel = t => coast * (1 - (1 - clamp(t / (sliding ? .4 : .62), 0, 1)) ** 2) + Math.max(0, t - (sliding ? .75 : .62)) * 3.2;
+  const now = travel(age) * Math.SQRT1_2, before = travel(age - STEP) * Math.SQRT1_2;
+  return { ...runner, x: runner.x + now, z: runner.z - now, prevX: runner.x + before, prevZ: runner.z - before,
+    displayFacing: -3 * Math.PI / 4, moving: now > before, presentationOpacity: 1 - smooth((age - 1.4) / .35) };
+}
+
 // An out ends eligibility immediately. Its actor has a separate, deterministic
 // exit, sampled from the recorded time so seeking never mutates a live runner.
 export function presentationRunner(state, runner) {
-  if (!runner || runner.scored) return null;
+  if (!runner) return null;
+  if (runner.scored) return scoringRunner(state, runner);
   if (!runner.out) return runner;
   if (!Number.isFinite(runner.outAt) || !['live', 'result'].includes(state?.phase)) return null;
   const age = finite(state.time) - runner.outAt;
@@ -43,11 +57,13 @@ export function tagReplayShot(state, portrait = false, options = {}) {
   const call = state.closePlay, bag = BASES[call?.base];
   const point = call?.point || bag;
   if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z)) return null;
-  const x = -(bag?.x ?? point.x), z = bag?.z ?? point.z, side = (call?.base === 3 ? -1 : 1);
-  // A little height shows both the glove and the foot without hiding the bag
-  // behind a receiver. Keep the camera side fixed when the runner reverses.
-  return { key: `replay:tag:${call.id ?? call.base}`, eye: { x: x + side * (portrait ? 6.1 : 5.4), y: 4.1, z: z - (portrait ? 8.3 : 7.3) },
-    look: { x, y: .65, z }, fov: portrait ? 55 : 46 };
+  const closeToBag = bag && Math.hypot(point.x - bag.x, point.z - bag.z) < 1.8;
+  const x = -(closeToBag ? (bag.x + point.x) * .5 : point.x), z = closeToBag ? (bag.z + point.z) * .5 : point.z;
+  // Look across the runner's actual lane, including a dive back on a pickoff.
+  // On a rundown the point of contact may be halfway between the bags.
+  const lane = call.lane ?? (call.base - 1), side = lane % 2 ? 1 : -1;
+  return { key: `replay:tag:${call.id ?? call.base}`, eye: { x: x + side * (portrait ? 4.7 : 3.65), y: 2.85, z: z - (portrait ? 4.85 : 4.05) },
+    look: { x, y: .70, z }, fov: portrait ? 50 : 41 };
 }
 
 // Possession survives settlement and a carry; the last thrower is not a holder.
@@ -75,6 +91,7 @@ export function fieldCues(state, options = {}) {
   }
   const close = state.closePlay, lastOut = play.outs?.at(-1);
   let call = close && Number.isFinite(close.at) ? close : null;
+  if (call?.reviewed && call.correctCall) call = { ...call, call: call.correctCall };
   if (lastOut && (!call || lastOut.time > call.at + .01)) {
     const runner = (state.runners || []).find(r => r.id === lastOut.runnerId);
     if (runner) call = { id: `out:${lastOut.runnerId}:${lastOut.time}`, at: lastOut.time, base: lastOut.base, type: lastOut.type,

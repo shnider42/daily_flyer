@@ -6,6 +6,7 @@ import { OnlineSession } from '../public/online.mjs';
 import { BaseballGame, PITCHES, STEP, getRoster, pitchPosition } from '../public/engine.mjs';
 
 const fixtures = [
+  { park: 'yankee', team: 'rivets', opponentTeam: 'queens' },
   { park: 'shea', team: 'queens', opponentTeam: 'rivets' },
   { park: 'pnc', team: 'seals', opponentTeam: 'outlaws' },
   { park: 'oracle', team: 'outlaws', opponentTeam: 'queens' },

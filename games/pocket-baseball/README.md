@@ -1,8 +1,34 @@
-# Pocket Baseball — version 0.15.0
+# Pocket Baseball — version 0.16.0
 
 A solo and private-room 1v1 baseball game in the Daily Flyer repository, inspired
 by the readable pitching, timing and broadcast presentation of early-2000s
-baseball games. Eleven original fictional clubs, plus a selectable fan-made Backyard Kids roster: 12 clubs, 240 players, 21 pitch types, and 12 parks.
+baseball games. Eleven original fictional clubs, plus a selectable fan-made Backyard Kids roster: 12 clubs, 240 players, 21 pitch types, and 13 parks.
+
+## Version 0.16.0
+
+**View ballpark** offers Field, At bat, Outfield and Aerial cameras. At bat
+uses the live lens and player positions on the current device. The camera
+can cut away between halves and stays on the play during pitches and reviews.
+
+- Modern Yankee Stadium adds its own playable fence, short porch, frieze,
+  Monument Park and elevated train. A room host can select it for both players.
+- Old Shea has an open four-tier bowl, a skyline scoreboard and an apple.
+  Fenway has a working wall scoreboard, roof seats and Kenmore lights.
+  Wrigley has brick and ivy, the clock, pennants and neighborhood rooftops.
+  The ballparks are stylized interpretations.
+- Hitters load over the rear shoulder, stride, track the pitch, make contact
+  and finish the swing. Catchers set up behind the plate with a moving mitt.
+- A force requires possession and a touch of the base. A tag has glove travel
+  that depends on the catch and runner, including on slides and returns.
+  Review keeps the timing, contact location and distinction between a measured
+  touch and a runner retired short. The base camera shows the runner at full
+  opacity without changing the live visibility preference.
+- The sound mix responds to the quality of contact, glove work, dirt, walls,
+  the crowd and the location of the play. Local ambience varies by park.
+
+Run `npm test` and `npm run verify:games` from this directory for the rules and
+full-game sweeps. Open `/check-expansion.html` to check the park cameras and
+other touch controls at five sizes in the compatibility renderer.
 
 ## Version 0.15.0: more individual players and a baseball rhythm
 
@@ -776,8 +802,8 @@ these verify layout rather than emulating mobile hardware or browser performance
 ## Ballparks
 
 The **Ballpark** selector changes the menu preview and the actual field in
-exhibitions, both practice modes, and private 1v1. **Fenway-inspired** is the new
-default; **Harbor Field** retains the original park. The room creator chooses
+exhibitions, both practice modes, and private 1v1. **Fenway Park** is the
+default. **Harbor Field** retains the original park. The room creator chooses
 the park for both online players, and reconnecting restores that same field.
 
 The Fenway-inspired field uses the Red Sox's published distance markers:

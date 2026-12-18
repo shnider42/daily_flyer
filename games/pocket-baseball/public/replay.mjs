@@ -17,7 +17,7 @@ function pick(source, keys) {
 const point = source => pick(source, ['x', 'y', 'z']);
 const copyList = value => Array.isArray(value) ? value.map(item => Array.isArray(item) ? [...item] : item) : [];
 const actorKeys = ['id', 'playerId', 'clubId', 'side', 'number', 'name', 'position', 'role', 'bats', 'hand', 'throws', 'delivery'];
-const motionKeys = ['x', 'y', 'z', 'prevX', 'prevY', 'prevZ', 'speed', 'base', 'fromBase', 'targetBase', 'pathPosition', 'leadDistance', 'lead', 'safe', 'out', 'scored', 'stealing', 'stealQueued', 'tagRequired', 'tagQueued', 'sliding', 'slideStartedAt', 'slideUntil', 'slideQuality', 'slideBase', 'outAt', 'outX', 'outZ', 'outBase', 'outType', 'outSliding', 'outFacingX', 'outFacingZ', 'hasBall', 'action', 'actionStartedAt', 'actionUntil'];
+const motionKeys = ['x', 'y', 'z', 'prevX', 'prevY', 'prevZ', 'speed', 'base', 'fromBase', 'targetBase', 'pathPosition', 'leadDistance', 'lead', 'safe', 'out', 'scored', 'scoredAt', 'stealing', 'stealQueued', 'tagRequired', 'tagQueued', 'sliding', 'slideStartedAt', 'slideUntil', 'slideQuality', 'slideBase', 'slideTouchAt', 'slideDirection', 'outAt', 'outX', 'outZ', 'outBase', 'outType', 'outSliding', 'outFacingX', 'outFacingZ', 'hasBall', 'action', 'actionStartedAt', 'actionUntil', 'tagRunnerId', 'tagReadyAt'];
 const appearanceKeys = ['skin', 'hair', 'hairStyle', 'facialHair', 'headShape', 'build', 'height', 'face', 'faceWidth', 'jaw', 'nose', 'brow', 'eyes', 'accessory', 'glasses', 'cap', 'capTrim', 'helmet', 'sleeves', 'socks', 'shoes', 'shirt', 'jersey', 'trim', 'pants', 'accent', 'scale', 'body', 'bodyType', 'freckles', 'hairBuns', 'pompadour', 'rainbow', 'ponytail', 'wheelchair', 'noCap', 'wordmark', 'uniformStyle', 'pinstripe', 'eyeBlack', 'highSocks', 'sockColor', 'sleeveSide', 'sleeveColor', 'wristband', 'battingStance', 'swingStyle', 'battingRoutine'];
 
 function actorIdentity(actor, cache) {
@@ -38,7 +38,7 @@ function captureActor(actor, cache) {
 
 function captureClosePlay(play) {
   if (!play) return null;
-  const evidence = { ...pick(play, ['id', 'runnerId', 'runnerName', 'fielderId', 'base', 'type', 'call', 'at', 'tagAt', 'touchAt', 'touchRecorded', 'margin', 'reviewable', 'status', 'reviewed', 'challengeSide', 'detail']), point: point(play.point) };
+  const evidence = { ...pick(play, ['id', 'runnerId', 'runnerName', 'fielderId', 'base', 'lane', 'shortBy', 'type', 'call', 'at', 'tagAt', 'touchAt', 'touchRecorded', 'margin', 'reviewable', 'status', 'reviewed', 'challengeSide', 'detail']), point: point(play.point) };
   // The on-field call remains the only advertised verdict before a review.
   if (play.reviewed) evidence.correctCall = play.correctCall;
   return evidence;
@@ -56,8 +56,18 @@ export function closePlayReviewState(state, { online = false, localSide = state?
   const title = reviewed ? `${play.status === 'overturned' ? 'OVERTURNED' : 'CALL CONFIRMED'} · ${String(verdict).toUpperCase()}` :
     `${String(play.call).toUpperCase()} AT ${base} · ${play.type === 'force' ? 'FORCE' : 'TAG'}`;
   let detail = `${play.runnerName || 'Runner'} · ${play.type === 'force' ? 'Force play' : 'Tag play'} at ${base.toLowerCase()}.`;
-  if (reviewed) detail = play.detail || `${verdict === 'safe' ? 'The runner reached the bag first.' : 'The play was completed before the runner reached the bag.'}`;
-  else if (canChallenge) detail += ' Close call. Replay or challenge before the next pitch.';
+  if (reviewed) {
+    detail = play.detail || (verdict === 'safe' ? 'The runner reached the bag first.' : 'The play was completed before the runner reached the bag.');
+    // Retiring a runner often means there was never a subsequent base touch.
+    // Only compare measured times. For a stopped runner show the remaining gap.
+    if (play.touchRecorded && Number.isFinite(play.margin)) {
+      const ms = Math.round(Math.abs(play.margin) * 1000);
+      detail += ms ? ` ${ms} ms apart.` : Math.abs(play.margin) < 1e-9 ? ' Simultaneous contact.' : ' Less than 1 ms apart.';
+    } else if (play.shortBy > 0) {
+      const inches = Math.max(1, Math.round(play.shortBy * 39.37));
+      detail = `Tag applied ${inches} ${inches === 1 ? 'inch' : 'inches'} short of the base.`;
+    }
+  } else if (canChallenge) detail += ' Close call. Replay or challenge before the next pitch.';
   else if (online && play.reviewable && challengeSide === localSide) detail += ' Replay available. Challenges are solo only.';
   else detail += ' Watch the recorded play from the base camera.';
   return { show: true, canChallenge, title, detail, reviewed, verdict, base, type: play.type };
@@ -155,9 +165,12 @@ export class ReplayRecorder {
     }
     if (state.phase === 'result' && !meaningful.has(state.result?.kind)) return null;
     const closePlayChanged = !!state.closePlay && state.closePlay.id !== this.lastClosePlayId;
+    const previous = this.frames.at(-1);
+    const contact = state.phase === 'live' && previous && (state.play?.stage !== previous.play?.stage ||
+      state.runners?.some((r, i) => r.slideTouchAt !== previous.runners[i]?.slideTouchAt || r.base !== previous.runners[i]?.base));
     const tailDone = extending && state.time >= this.tailUntil - 1e-6;
     let sampled = false;
-    if (state.time - this.lastTime >= 1 / this.hz - 1e-6 || phaseChanged || closePlayChanged || tailDone) {
+    if (state.time - this.lastTime >= 1 / this.hz - 1e-6 || phaseChanged || closePlayChanged || contact || tailDone) {
       this.frames.push(capture(state, this.context || captureContext(state), this.identities));
       if (this.frames.length > this.maxFrames) this.frames.splice(0, this.frames.length - this.maxFrames);
       this.lastTime = state.time;

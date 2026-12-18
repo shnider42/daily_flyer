@@ -184,8 +184,8 @@ test('a practice ground-rule double records a hit without scoring or recording a
   assert.equal(game.state.practice.homeRuns, 0); assert.deepEqual(game.state.score, [0, 0]);
 });
 
-test('Shea, PNC and Oracle retain their published distance anchors and continuous playable walls',()=>{
-  const expected={shea:[338,371,410,371,338],pnc:[325,389,410,399,375,320],oracle:[339,354,399,391,415,365,309]};
+test('Shea, Yankee Stadium, PNC and Oracle retain their published distance anchors and continuous playable walls',()=>{
+  const expected={yankee:[318,399,408,385,314],shea:[338,371,410,371,338],pnc:[325,389,410,399,375,320],oracle:[339,354,399,391,415,365,309]};
   for(const [id,distances] of Object.entries(expected)){
     assert.deepEqual(PARKS[id].dimensions.map(d=>d.feet),distances);
     assert.equal(resolveParkId(id),id);
@@ -265,7 +265,7 @@ test('Shea radial queries, swept collisions and caroms agree along the rounded w
 });
 
 test('new real-park snapshots preserve rules and wall rebounds deterministically',()=>{
-  for(const park of['shea','pnc','oracle']){
+  for(const park of['shea','yankee','pnc','oracle']){
     const game=wallShot(live({park}),35,1.5),restored=new BaseballGame().restore(game.snapshot());
     for(let tick=0;tick<90;tick++){game.update(STEP);restored.update(STEP);}
     assert.deepEqual(restored.snapshot(),game.snapshot());
@@ -300,4 +300,21 @@ test('new original park wall caroms survive online-style snapshot restoration',(
     assert.deepEqual(restored.snapshot(),game.snapshot());
     assert.equal(game.options.park,park);
   }
+});
+
+test('the Yankee Stadium short porch changes real outcomes for matched drives',()=>{
+  const radius=315*FEET_TO_METRES;
+  for(const degrees of [-44,44]){
+    const a=radians(degrees),game=wallShot(live({park:'yankee'}),degrees,4),ball=game.state.ball;
+    Object.assign(ball,{x:Math.sin(a)*radius,z:Math.cos(a)*radius});
+    game.update(STEP);
+    if(degrees<0)assert.equal(game.state.phase,'live');
+    else assert.equal(game.state.result.kind,'homeRun');
+  }
+  near(fenceHeight(radians(-44),'yankee')/FEET_TO_METRES,8.5);
+  near(fenceHeight(radians(44),'yankee')/FEET_TO_METRES,8);
+  const left=wallShot(live({park:'yankee'}),-44,2.55),right=wallShot(live({park:'yankee'}),44,2.55);
+  left.update(STEP);right.update(STEP);
+  assert.equal(left.state.ball.wallBounced,true);
+  assert.equal(right.state.result.kind,'homeRun');
 });

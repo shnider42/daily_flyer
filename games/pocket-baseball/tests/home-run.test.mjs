@@ -115,7 +115,7 @@ test('swept collision catches a thin scoreboard even when both sampled endpoints
 });
 
 test('new park scoreboards use their exact metadata box as a physical impact surface',()=>{
-  for(const id of['shea','pnc','oracle','cascade','mesa','tidewater']){
+  for(const id of['shea','yankee','pnc','oracle','cascade','mesa','tidewater']){
     const board=PARKS[id].stadium.board,prop=getExteriorProps(id).find(p=>p.kind==='scoreboard');
     for(const key of['x','y','z','width','height','depth'])assert.equal(prop[key],board[key]);
     const hit=homeRunCollision({x:board.x,y:board.y,z:board.z-4},{x:board.x,y:board.y,z:board.z+4},id);
