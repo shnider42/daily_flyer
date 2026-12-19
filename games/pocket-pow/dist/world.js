@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.js';
-import {makeRider} from './rider.js';
-import {addResort,resortClearing} from './resort.js';
+import {makeRider,placeRider} from './rider.js';
+import {addResort,addTraffic} from './resort.js';
 import {clamp,mix,damp,rng} from './run.js';
 
 const {sin,cos,PI,abs}=Math;
@@ -10,37 +10,68 @@ const snow=[
  [0xabcae6,0xd1e9fa,0x789bc7,0x587fbc,0x3b68a2,0x0a2045,0x153a64,0xc7e6f6]
 ];
 // Bake the static slopes, trees, gate posts and their shadows into one draw per section.
+const palette=new Map();
 class Batch{
- constructor(){this.pos=[];this.col=[];this.color=new T.Color()}
+ constructor(){
+  this.used=0;
+  this.pos=new Float32Array(8192*9);
+  this.col=new Uint16Array(this.pos.length);
+ }
  tri(a,b,c,rgb){
-  this.pos.push(...a,...b,...c);
-  const {r,g,b:z}=this.color.set(rgb);
-  this.col.push(r,g,z,r,g,z,r,g,z);
+  const i=this.used;
+  if(i===this.pos.length){
+   const p=new Float32Array(i*2),t=new Uint16Array(i*2);
+   p.set(this.pos);t.set(this.col);this.pos=p;this.col=t;
+  }
+  const p=this.pos,t=this.col;
+  p[i]=a[0];p[i+1]=a[1];p[i+2]=a[2];
+  p[i+3]=b[0];p[i+4]=b[1];p[i+5]=b[2];
+  p[i+6]=c[0];p[i+7]=c[1];p[i+8]=c[2];
+  let color=rgb;
+  if(typeof rgb==='number'){
+   color=palette.get(rgb);
+   if(!color){color=new T.Color(rgb);palette.set(rgb,color)}
+  }
+  t[i]=t[i+3]=t[i+6]=color.r*65535;
+  t[i+1]=t[i+4]=t[i+7]=color.g*65535;
+  t[i+2]=t[i+5]=t[i+8]=color.b*65535;
+  this.used+=9;
  }
  quad(a,b,c,d,color,other=color){this.tri(a,b,c,color);this.tri(c,d,a,other)}
  mesh(material){
   const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(this.pos,3));g.setAttribute('color',new T.Float32BufferAttribute(this.col,3));
+  g.setAttribute('position',new T.BufferAttribute(this.pos.slice(0,this.used),3));
+  g.setAttribute('color',new T.BufferAttribute(this.col.slice(0,this.used),3,true));
   return new T.Mesh(g,material);
  }
 }
 function section(c,start,objects,material){
  const b=new Batch(),p=snow[c.index],rand=rng(12595+start*67),w=c.width;
  const point=(x,s,h=0)=>[x,c.y(x,s)+h,-s];
- const ground=(d,s,h=0)=>point(c.center(s)+d,s,h);
+ const ground=(d,s,h=0)=>[c.center(s)+d,c.height(s)+c.bank(d,s)+h,-s];
  function ribbon(a,z,d1,d2,y,width,color){
   b.quad(ground(d1-width,a,y),ground(d1+width,a,y),ground(d2+width,z,y),ground(d2-width,z,y),color);
  }
- const cuts=[-95,-39,-28,-21,-w-2,-w,-w+1.2,-w+3,-7,-4,0,4,7,w-3,w-1.2,w,w+2,21,28,39,95];
+ const sideCuts=[4,7,w-3,w-1.2,w,w+2,19,22,25,28,31,34,37,40,43,46,48,51,54,58,62,74,97,136,186];
+ const cuts=[...sideCuts.map(d=>-d).reverse(),0,...sideCuts];
  const lanes=d=>[.61*w*sin(d/27)-1.3*sin(d/8),-.64*w*cos(d/23+1)+sin(d/10)];
- const ice=new T.Color(),blues=new T.Color(p[2]),highlight=new T.Color(p[1]);
+ const ice=new T.Color(p[0]),blues=new T.Color(p[2]),highlight=new T.Color(p[1]);
+ const color1=new T.Color(),color2=new T.Color();
+ const row=s=>cuts.map(d=>ground(d,s));
+ let near=row(start);
  for(let s=start;s<start+60;s+=2){
+  const far=row(s+2);
   for(let k=0;k<cuts.length-1;k++){
    const l=cuts[k],r=cuts[k+1],a=abs((l+r)*.5);
-   const shade=a>w?(.53+rand()*.4):a>w-1.4?.38:a>w-3?.18:0;
-   const col=()=>ice.set(p[0]).lerp(blues,shade).lerp(highlight,rand()*(a>w?.22:.135)).getHex();
-   b.quad(ground(l,s),ground(r,s),ground(r,s+2),ground(l,s+2),col(),col());
+   // Soft, directional facets on the banks make shallow dips readable at speed.
+   const cross=a>w?(near[k+1][1]-near[k][1])/(r-l):0;
+   const shade=a>w?clamp(.47+rand()*.27+cross*1.4,.14,.97):a>w-1.4?.38:a>w-3?.18:0;
+   const light=a>w?.22:.135;
+   color1.copy(ice).lerp(blues,shade);
+   color2.copy(color1);
+   b.quad(near[k],near[k+1],far[k+1],far[k],color1.lerp(highlight,rand()*light),color2.lerp(highlight,rand()*light));
   }
+  near=far;
   for(const sign of [-1,1]){
    const d=sign*(w-.54);
    if(s%12!==0)ribbon(s,s+2,d,d,.025,.073,c.index===2?0x519fec:0x78bbed);
@@ -57,7 +88,7 @@ function section(c,start,objects,material){
    ribbon(s,s+2,a[k]+d+.068,z[k]+d+.068,.024,.029,p[1]);
   }
   for(let j=0;j<24;j++){
-   const d=(rand()-.5)*w*2,t=s+rand()*2,h=.018;
+   const d=(rand()-.5)*(j<17?w*2:106),t=s+rand()*2,h=j<17?.018:.043;
    b.tri(ground(d,t,h),ground(d+.02+rand()*.11,t+.07,h),ground(d+.03,t+.12+rand()*.44,h),rand()<.65?p[1]:p[2]);
   }
  }
@@ -73,6 +104,31 @@ function section(c,start,objects,material){
    const col=colors[j%colors.length];
    if(top<.003)b.tri(v(j,r,0),v(j+1,r,0),v(0,0,h),col);
    else b.quad(v(j,r,0),v(j+1,r,0),v(j+1,top,h),v(j,top,h),col);
+  }
+ }
+ // The out-of-bounds line follows the simulation's lateral limit, not
+ // the much narrower blue groomed-run markings. One warning per 12 m.
+ if(c.limit)for(const sign of [-1,1]){
+  const edge=c.limit*sign;
+  for(let s=start;s<start+60&&s<c.length;s+=2){
+   if(s < -12)continue;
+   const here=ground(edge,s),there=ground(edge,s+2);
+   const sag=t=>.94-.17*sin(PI*((t+12)%12)/12);
+   const tape=(q,h)=>[q[0],q[1]+h,q[2]];
+   const h=sag(s),k=sag(s+2);
+   b.quad(tape(here,h),tape(there,k),tape(there,k+.122),tape(here,h+.122),s%4===0?0xf13b21:0x34283c);
+   ribbon(s,s+2,edge,edge,.059,.134,s%4===0?0xd73425:0x633546);
+   if(s%12!==0)continue;
+   const [x,y]=here;
+   taper(x,s,y-.15,.079,1.79,[0x2c2542,0x19223c],6,.073);
+   taper(x,s,y+1,.089,.38,[0xe92b1c,0xff6446],6,.091);
+   taper(x,s,y+1.57,.061,.19,[0xef3521],6,.054);
+   // Tilt the sign toward the interior so a cross-slope rider sees it.
+   const v=(a,b,n=.09)=>[x+sign*(a*.72-n*.69),y+b,-s+a*.69+n*.72];
+   b.tri(v(0,2.25),v(-.585,1.28),v(.585,1.28),0xf12a16);
+   b.tri(v(0,2.046,.104),v(-.407,1.376,.104),v(.407,1.376,.104),0xffefbe);
+   b.quad(v(-.057,1.83,.118),v(.057,1.83,.118),v(.04,1.583,.118),v(-.04,1.583,.118),0x142335);
+   b.quad(v(-.054,1.535,.118),v(.054,1.535,.118),v(.054,1.43,.118),v(-.054,1.43,.118),0x142335);
   }
  }
  for(const o of objects){
@@ -125,21 +181,44 @@ function section(c,start,objects,material){
    b.tri(f(.64,2.14),f(1.1,2.49),f(1.1,1.82),0xfffcde);
   }
  });
+ for(const o of c.pads||[]){
+  const {s,x,w,len}=o;if(s<start||s>=start+60)continue;
+  const pad=(u,t,h)=>point(x+u*w,s+len*(t-1),h);
+  // Frozen blue strips with cyan rails and a triple forward chevron.
+  const strip=(l,r,a,b0,h,col)=>b.quad(pad(l,a,h),pad(r,a,h),pad(r,b0,h),pad(l,b0,h),col);
+  for(let i=0;i<8;i++)for(const d of [-1,1]){
+   const a=i/8,z=(i+1)/8;
+   strip(0,d,a,z,.064,0x005aa8);
+   strip(.80*d,.98*d,a,z,.077,0x0aa6d6);
+   strip(.843*d,.924*d,a,z,.09,0x45fff4);
+  }
+  for(const t of [.05,.349,.648])for(const d of [-1,1]){
+   for(const [inc,col,y] of [[0,0x03dbd6,.097],[.035,0xdcffff,.116]]){
+    b.quad(pad(0,t+.133+inc,y),pad(.68*d,t+inc,y),pad(.68*d,t+.133-inc,y),pad(0,t+.266-inc,y),col);
+   }
+  }
+  for(const d of [-1,1]){
+   const q=x+d*w,sy=c.y(q,s);
+   taper(q,s,sy,.069,.89,[0x0084c4,0x033a72],6,.066);
+   taper(q,s,sy+.76,.096,.34,[0x39ffeb,0x9ffffb],6,.094);
+  }
+ }
  for(const o of c.ramps){
   const {s,x,w,h,len}=o;if(s<start||s>=start+60)continue;
   const a=(q,t,u=0)=>point(x+q,s+t,h*(1+t/len)+u);
   const stripe=(q,r,i,j,y,k)=>b.quad(a(q,i,y),a(r,i,y),a(r,j,y),a(q,j,y),k);
   for(let t=-len;t<0;t++){
-   stripe(-w,w,t,t+1,.028,p[1]);
+   const end=Math.min(0,t+1);
+   stripe(-w,0,t,end,.028,p[1]);stripe(0,w,t,end,.028,p[1]);
    for(const d of [-1,1]){
-    stripe(w*d,(w-.28)*d,t,t+1,.048,0x0983d1);
+    stripe(w*d,(w-.28)*d,t,end,.048,0x0983d1);
     const l=w*d;
-    b.quad(point(x+l,s+t),point(x+l,s+t+1),a(l,t+1,.02),a(l,t,.02),p[4]);
+    b.quad(point(x+l,s+t),point(x+l,s+end),a(l,end,.02),a(l,t,.02),p[4]);
    }
   }
   for(const t of [-9.7,-6.3,-2.9])for(const d of [-1,1]){
    for(const [y,inc,col] of [[.044,0,0x0c5f98],[.062,.17,0xffcb13]])
-    b.quad(a(0,t+inc,y),a(2.08*d,t-1.54+inc,y),a(2.08*d,t-.29-inc,y),a(0,t+1.25-inc,y),col);
+    b.quad(a(0,(t+inc)*len/12,y),a(.59*w*d,(t-1.54+inc)*len/12,y),a(.59*w*d,(t-.29-inc)*len/12,y),a(0,(t+1.25-inc)*len/12,y),col);
   }
   stripe(-w,w,-.43,0,.066,0xffaf11);
   b.quad(a(-w,0),a(w,0),point(x+w,s),point(x-w,s),p[4]);
@@ -161,49 +240,145 @@ function clear3d(scene){
 function mark(rider,c){
  let body;
  rider.root.traverse(o=>{if(o.isSkinnedMesh)body=o});
- const mesh=body.clone(false),plane={value:new T.Vector3()};
+ const mesh=body.clone(false),plane={value:new T.Vector4()};
  mesh.frustumCulled=false;
  mesh.material=new T.MeshBasicMaterial({color:snow[c.index][3],side:T.DoubleSide});
  mesh.material.onBeforeCompile=shader=>{
   shader.uniforms.localSnow=plane;
-  shader.vertexShader='uniform vec3 localSnow;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+  shader.vertexShader='uniform vec4 localSnow;\n'+shader.vertexShader.replace('#include <project_vertex>',`
     vec4 pp = modelMatrix * vec4(transformed,1.0);
-    float elevation = pp.y - localSnow.x - (pp.z + localSnow.y) * localSnow.z;
+    float elevation = pp.y - localSnow.x - pp.z * localSnow.z - pp.x * localSnow.w;
     pp.x -= .97 * elevation;
     pp.z += .35 * elevation;
-    pp.y = localSnow.x + (pp.z + localSnow.y) * localSnow.z;
+    pp.y = localSnow.x + pp.z * localSnow.z + pp.x * localSnow.w;
     vec4 mvPosition = viewMatrix * pp;
     gl_Position = projectionMatrix * mvPosition;`);
  };
  body.parent.add(mesh);
- return (y,s,grade)=>plane.value.set(y+.039,s,grade);
+ return (y,s,grade,x,cant)=>plane.value.set(y+.05+s*grade-x*cant,0,grade,cant);
 }
+// One fixed particle pool for powder puffs, ice chips and snow sparkles.
+// Radius is specified in metres and projected onto the current render buffer.
 function makeSnow(scene){
- const max=230,coords=new Float32Array(max*3),g=new T.BufferGeometry(),particles=[];
+ const max=430,capacity=max+96;
+ const g=new T.BufferGeometry(),particles=Array.from({length:max},()=>({ttl:0}));
+ const coords=new Float32Array(capacity*3),data=new Float32Array(capacity*3);
  g.setAttribute('position',new T.BufferAttribute(coords,3).setUsage(T.DynamicDrawUsage));
- const m=new T.PointsMaterial({color:0xffffff,size:.083,opacity:.86,transparent:true,depthWrite:false});
+ g.setAttribute('effect',new T.BufferAttribute(data,3).setUsage(T.DynamicDrawUsage));
+ const size={value:720};
+ const m=new T.ShaderMaterial({
+  uniforms:{screenHeight:size},transparent:true,depthWrite:false,
+  vertexShader:`
+   uniform float screenHeight;
+   attribute vec3 effect;
+   varying vec2 particle;
+   void main(){
+    vec4 p=modelViewMatrix*vec4(position,1.);
+    gl_Position=projectionMatrix*p;
+    gl_PointSize=clamp(screenHeight*effect.x*projectionMatrix[1][1]/max(.4,-p.z),1.,58.);
+    particle=effect.yz;
+   }`,
+  fragmentShader:`
+   varying vec2 particle;
+   void main(){
+    vec2 uv=abs(2.*gl_PointCoord-1.);
+    float radius=dot(uv,uv);
+    float mask=1.-smoothstep(.15,.99,radius);
+    if(particle.y<.5)mask=pow(max(0.,1.-radius),2.);
+    if(particle.y>1.5)mask*=1.-smoothstep(0.,.08,uv.x*uv.y);
+    vec3 tint=particle.y>2.5?vec3(.28,1.,1.):vec3(.97,.99,1.);
+    gl_FragColor=vec4(tint,particle.x*mask);
+   }`
+ });
  const obj=new T.Points(g,m);
  obj.frustumCulled=false;scene.add(obj);
- let prevCrash=0,prevLand=0;
- return (r,dt,y)=>{
-  const edge=abs(r.steer),power=.055+edge*.45+r.brake*.8+r.powder*.52;
-  const impact=(r.crash&&!prevCrash)||(r.land>.25&&prevLand<.2);
-  const amt=(r.air||!r.time)?0:(impact?95:Math.ceil(power*dt*465));
+ let prevCrash=0,prevLand=0,head=0,balance=0,station=-1;
+ const glints=[];
+ return (r,dt,y,height)=>{
+  size.value=height;
+  if(!r.time){head=balance=prevLand=prevCrash=0;for(const q of particles)q.ttl=0}
+  const edge=abs(r.steer),speed=clamp(r.speed/32);
+  const power=.048+speed*(edge*.67+r.brake*.98+r.powder*.72+(r.boost?.24:0));
+  const crash=r.crash&&!prevCrash;
+  const impact=crash||(r.land>.24&&prevLand<=.24);
+  balance+=dt*(r.air||!r.time?0:r.crash?300*speed:power*535);
+  const count=(impact?(crash?154:93):0)+Math.floor(balance);
+  balance%=1;
   prevCrash=r.crash;prevLand=r.land;
-  for(let i=0;i<amt;i++){
-   const d=edge>.18&&!impact?-Math.sign(r.steer):Math.random()>.5?1:-1;
-   const force=impact?1.7:.27+power;
-   const off=Math.random()*.34*d;
-   particles.push({x:r.x+off,y:y+.05,z:-r.s+.46,vx:(Math.random()*4+.35)*d*force,vy:Math.random()*4*force,vz:r.speed*-.3+Math.random()*4,life:.15+Math.random()*.33});
+  const dx=sin(r.angle),dz=cos(r.angle);
+  for(let i=0;i<count;i++){
+   const p=particles[head];head=(head+1)%max;
+   const side=edge>.18&&!impact&&!r.crash&&i%5?-Math.sign(r.steer):Math.random()>.5?1:-1;
+   const force=impact?(crash?2.05:1.64):r.crash?1.32:Math.min(1.55,.37+power);
+   const off=(Math.random()*.28+.03)*side,tail=impact?0:.47;
+   const lateral=(Math.random()*4.6+.6)*side*force;
+   const travel=r.speed*(impact?.28:.59)+Math.random()*2;
+   const cloud=i%4===0;
+   p.x=r.x+dz*off-tail*dx;p.y=y+.085;p.z=-r.s+dx*off+tail*dz;
+   p.vx=lateral*dz+travel*dx;p.vy=(Math.random()*3.7+.42)*force-travel*.104;p.vz=lateral*dx-travel*dz;
+   p.total=p.ttl=(cloud?.31:.175)+Math.random()*.26;
+   p.type=cloud?0:r.boost&&i%3===0?3:1;
+   p.radius=(cloud?.14+Math.random()*.22:.019+Math.random()*.034)*(impact?1.26:1);
   }
-  if(particles.length>max)particles.splice(0,particles.length-max);
   let j=0;
-  for(let i=particles.length-1;i>=0;i--){
-   const a=particles[i];if((a.life-=dt)<=0){particles.splice(i,1);continue}
-   a.x+=a.vx*dt;a.y+=a.vy*dt;a.z+=a.vz*dt;a.vy-=13*dt;
-   coords[j++]=a.x;coords[j++]=a.y;coords[j++]=a.z;
+  function push(x,y,z,radius,alpha,type){
+   coords[j]=x;coords[j+1]=y;coords[j+2]=z;
+   data[j]=radius;data[j+1]=alpha;data[j+2]=type;j+=3;
   }
-  g.setDrawRange(0,j/3);g.attributes.position.needsUpdate=true;
+  for(const a of particles){
+   if(a.ttl<=0||(a.ttl-=dt)<=0)continue;
+   a.x+=a.vx*dt;a.y+=a.vy*dt;a.z+=a.vz*dt;a.vy-=15*dt;
+   const life=a.ttl/a.total;
+   push(a.x,a.y,a.z,a.radius*(a.type===0?1.67-life:1),life*(a.type===0?.49:1),a.type);
+  }
+  // A deterministic 48 m stretch. Reuse the same positions as it scrolls.
+  const row=Math.floor(r.s/8)*8;
+  if(station!==row){
+   station=row;glints.length=0;
+   for(let d=row;d<row+48;d+=8){
+    const random=rng(412331+d*93811);
+    for(let k=0;k<16;k++){
+     const s=d+8*random(),x=r.c.center(s)+(random()-.5)*96;
+     glints.push({x,s,y:r.c.y(x,s)+.071,p:random()*6.28});
+    }
+   }
+  }
+  for(const a of glints){
+   const light=sin(r.time*3.8+a.p);
+   if(light>.66&&a.s>r.s-2)push(a.x,a.y,-a.s,.043+.005*(a.s-r.s),2.1*(light-.66),2);
+  }
+  g.setDrawRange(0,j/3);
+  g.attributes.position.needsUpdate=g.attributes.effect.needsUpdate=true;
+ };
+}
+
+// A few tapered streaks at the periphery instead of a full-screen blur pass.
+function makeStreaks(scene){
+ const n=34,coords=new Float32Array(n*9),g=new T.BufferGeometry();
+ g.setAttribute('position',new T.BufferAttribute(coords,3).setUsage(T.DynamicDrawUsage));
+ const m=new T.MeshBasicMaterial({side:T.DoubleSide,transparent:true,depthTest:false,depthWrite:false,fog:false});
+ m.forceSinglePass=true;
+ const obj=new T.Mesh(g,m);
+ obj.frustumCulled=false;obj.renderOrder=4;scene.add(obj);
+ return (r,camera,turbo)=>{
+  const intensity=clamp((r.speed-26)*.019+turbo*.72);
+  obj.visible=intensity>.02&&!r.crash;
+  if(!obj.visible)return;
+  m.opacity=intensity*.34;
+  m.color.setRGB(1-turbo*.67,1,1);
+  obj.position.copy(camera.position);obj.quaternion.copy(camera.quaternion);
+  const f=Math.tan(camera.fov*PI/360),w=f*camera.aspect;
+  let j=0;
+  for(let i=0;i<n;i++){
+   const side=i%2?-1:1,ray=sin(i*9.9)*1.13;
+   const t=(i*.618+r.time*(2.15+.85*cos(i)))%1;
+   const a=.77+.44*t-.21*intensity,b=a+.21*intensity;
+   const thickness=.0008+.0014*intensity;
+   coords[j++]=side*w*a;coords[j++]=f*(ray*a+.09);coords[j++]=-1;
+   coords[j++]=side*w*b;coords[j++]=f*(ray*b+.09+thickness);coords[j++]=-1;
+   coords[j++]=side*w*b;coords[j++]=f*(ray*b+.09-thickness);coords[j++]=-1;
+  }
+  g.attributes.position.needsUpdate=true;
  };
 }
 function makeTracks(scene,board){
@@ -234,79 +409,127 @@ export class World{
   this.sky=sky;
   this.renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
   this.scene=new T.Scene();this.cam=new T.PerspectiveCamera(60,1,.15,324);
-  this.quality=1;this.slow=0;this.resize();
+  this.quality='auto';this.autoScale=1;this.slow=this.stable=0;
+  this.renderer.localClippingEnabled=true;
+  this.cut=[new T.Plane(),new T.Plane()];
+  this.resize();
+ }
+ setQuality(mode){
+  const quality=mode==='low'||mode==='high'?mode:'auto';
+  if(quality===this.quality)return;
+  this.quality=quality;this.autoScale=1;this.resize();
+ }
+ stats(){
+  const cv=this.renderer.domElement;
+  return {backend:this.renderer.capabilities.isWebGL2?'WebGL 2':'WebGL 1',
+    width:cv.width,height:cv.height,quality:this.quality,scale:this.renderer.getPixelRatio()};
  }
  resize(){
-  const w=innerWidth,h=innerHeight;this.cam.aspect=w/h;
-  this.renderer.setPixelRatio(Math.min(2,devicePixelRatio,Math.sqrt(2150000/(w*h)))*this.quality);
-  this.renderer.setSize(w,h,false);
+  const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);this.cam.aspect=w/h;
+  const budget=this.quality==='high'?4000000:this.quality==='low'?920000:2150000;
+  const dpr=Math.min(2,devicePixelRatio,Math.sqrt(budget/(w*h)));
+  this.slow=this.stable=0;
+  const scale=this.quality==='auto'?this.autoScale:this.quality==='low'?.9:1;
+  this.renderer.setDrawingBufferSize(w,h,dpr*scale);
   this.cam.updateProjectionMatrix();
+ }
+ adapt(frameDt){
+  // Only foreground delivery times drive this controller. Do not count setup, pause or resume gaps.
+  if(this.quality!=='auto'||!(frameDt>0&&frameDt<.16))return;
+  this.slow=Math.max(0,this.slow+(frameDt>.023?frameDt:-frameDt*.86));
+  this.stable=Math.max(0,this.stable+(frameDt<.019?frameDt:-frameDt*4));
+  if(this.slow>1.1&&this.autoScale>.56){
+   this.autoScale=Math.max(.56,this.autoScale*.83);
+   this.resize();
+  }else if(this.stable>7&&this.autoScale<1){
+   this.autoScale=Math.min(1,this.autoScale+.075);
+   this.resize();
+  }
  }
  setCourse(c,board){
   const scene=this.scene;clear3d(scene);
   const i=c.index,mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
   scene.fog=new T.Fog(c.fog,35,195);
-  const trees=new Set([...c.trees,...c.hazards].filter(o=>!resortClearing(c,o.x,o.s)));
+  const trees=Array.from(new Set([...c.trees,...c.hazards]));
   this.sections=[];
   for(let k=-60;k<c.length+238;k+=60){
-   const mesh=section(c,k,Array.from(trees).filter(o=>o.s>=k&&o.s<k+60),mat);
+   const mesh=section(c,k,trees.filter(o=>o.s>=k&&o.s<k+60),mat);
    scene.add(mesh);this.sections.push({k,mesh});
   }
   scene.add(new T.HemisphereLight([0xffffff,0xffeaff,0xd0ecff][i],0xbacbee,1.87));
   const key=new T.DirectionalLight([0xfff6df,0xffd5a3,0xb1dafe][i],2.1);key.position.set(8,9,-1);
   scene.add(key);
   this.updateResort=addResort(scene,c);
+  // Clip uprights and tree branches behind the rider when the chase camera
+  // crosses them. Keep the track and the rider's own gear visible.
+  scene.traverse(o=>{
+   if(o.material){o.material.clippingPlanes=this.cut;o.material.clipIntersection=true}
+  });
+  this.updateTraffic=addTraffic(scene,c,this.cut);
   this.rider=makeRider(board);this.ghost=makeRider(board);
   this.ghost.root.traverse(o=>{
    if(o.material){o.material=o.material.clone();o.material.color.set(0x93ffff);o.material.transparent=true;o.material.depthWrite=false;o.material.opacity=.325}
   });
   scene.add(this.rider.root,this.ghost.root);
-  this.shadow=mark(this.rider,c);this.spray=makeSnow(scene);this.tracks=makeTracks(scene,board);
-  this.yaw=this.air=this.bank=this.lift=0;
+  this.shadow=mark(this.rider,c);this.spray=makeSnow(scene);this.tracks=makeTracks(scene,board);this.streaks=makeStreaks(scene);
+  this.yaw=this.air=this.bank=this.turbo=this.crash=0;
   this.pitch=c.gradeAt(0);
  }
- draw(r,dt,ghost){
-  const {scene,cam}=this,c=r.c,x=r.x,s=r.s,grade=c.gradeAt(s),y=c.y(x,s),h=r.lift+r.air;
-  if(!r.time){this.air=this.lift=this.yaw=this.bank=0;this.pitch=grade}
-  for(const a of this.sections)a.mesh.visible=s>a.k-202&&s<a.k+74;
-  this.updateResort(r.time,s);
+ draw(r,dt,ghost,frameDt=dt){
+  const {scene,cam}=this,c=r.c,x=r.x,s=r.s,y=c.y(x,s),h=r.crash?0:r.lift+r.air;
+  const grade=c.y(x,s-.5)-c.y(x,s+.5),cant=c.y(x+.5,s)-c.y(x-.5,s);
+  if(!r.time){this.air=this.turbo=this.crash=this.yaw=this.bank=0;this.pitch=grade}
+  for(const a of this.sections)a.mesh.visible=s>a.k-202&&s<a.k+88;
+  this.updateResort(r.time,s);this.updateTraffic(r);
   const ramp=r.lift>0?c.ramps[r.lip]:null;
-  const pitch=-Math.atan(grade)+(ramp?ramp.h/ramp.len:0)+clamp(r.air)*r.vy*.019;
-  this.rider.root.position.set(x,y+h+.041,-s);
-  this.rider.root.rotation.set(pitch,-r.angle-r.spin,0,'XYZ');
+  const rampSlope=ramp?ramp.h/ramp.len:0;
+  const pitch=-Math.atan(grade)+rampSlope+clamp(r.air)*r.vy*.019;
+  const root=this.rider.root;
+  root.position.set(x,y+h+.041,-s);
+  placeRider(root,r,pitch);
   this.rider.pose(r);
-  this.shadow(y+r.lift,s,grade-(ramp?ramp.h/ramp.len:0));
+  this.shadow(y+r.lift,s,grade-rampSlope,x,cant);
   this.ghost.root.visible=!!ghost&&abs(ghost.s-s)<125&&Math.hypot(ghost.s-s,ghost.x-x)>1.15;
   if(this.ghost.root.visible){
    const g=this.ghost;
    g.root.position.set(ghost.x,c.y(ghost.x,ghost.s)+ghost.air+.052,-ghost.s);
-   g.root.rotation.set(-Math.atan(c.gradeAt(ghost.s)),-ghost.angle-ghost.spin,0,'XYZ');
+   placeRider(g.root,ghost,-Math.atan(c.gradeAt(ghost.s)));
    g.pose({...ghost,time:r.time,speed:24});
   }
-  this.tracks(r);this.spray(r,dt,y+r.lift);
+  this.tracks(r);this.spray(r,dt,y+r.lift,this.renderer.domElement.height);
   const portrait=clamp((1.12-cam.aspect)*1.65);
+  const outside=clamp((abs(x-c.center(s))-c.width+5)/5);
   const look=clamp((c.center(s+28)-x)*.016,-.26,.26);
   const next=c.gates[r.next];
   const toGate=next?clamp((next.x-x)/Math.max(17,next.s-s),-.36,.36):0;
-  const yaw=look*.69+r.angle*.28+toGate*(.13+.31*portrait);
-  this.yaw=damp(this.yaw,yaw,4.2,dt);
-  this.air=damp(this.air,h,10,dt);
+  const yaw=mix(look*.69+r.angle*.28+toGate*(.13+.31*portrait),r.angle*.65,outside);
+  this.yaw=damp(this.yaw,r.crash?this.yaw*.94:yaw,4.2,dt);
+  this.turbo=damp(this.turbo,r.boost&&!r.crash?1:0,r.boost?7:4,dt);
+  this.crash=damp(this.crash,r.crash?1:0,r.crash?7:4,dt);
+  const focusHeight=r.doll&&r.crash?Math.max(0,r.doll.pelvis.y-y-.28):h;
+  this.air=damp(this.air,focusHeight,10,dt);
   this.pitch=damp(this.pitch,(c.height(s)-c.height(s+23))/23,4.5,dt);
   this.bank=damp(this.bank,r.steer*.037,4,dt);
-  const back=4.9+.024*r.speed+.65*portrait;
-  cam.fov=57.5+r.speed*.19+portrait*12.5;
+  const airborne=clamp(this.air*.3);
+  const back=4.9+.024*r.speed+.65*portrait+.63*airborne+.4*this.turbo+1.05*this.crash;
+  cam.fov=57.5+r.speed*.19+portrait*12.5+6*this.turbo+5*this.crash+2.3*airborne;
   const slope=Math.atan(this.pitch);
-  const dip=slope+.065+.012*portrait;
-  const rise=back*Math.tan(dip+Math.atan(2*Math.tan(cam.fov*PI/360)*(.301-.06*portrait)));
-  cam.position.set(x-sin(this.yaw)*back,y+rise+this.air*.69,-s+cos(this.yaw)*back);
+  const dip=slope+.065+.012*portrait+.12*this.crash+.02*airborne;
+  const framing=.301-.06*portrait-.115*this.crash-.036*airborne-.018*this.turbo;
+  const rise=back*Math.tan(dip+Math.atan(2*Math.tan(cam.fov*PI/360)*framing));
+  const right=sin(this.yaw),front=cos(this.yaw);
+  cam.position.set(x-right*back,y+rise+this.air*.74,-s+front*back);
   cam.rotation.set(-dip,-this.yaw,-this.bank,'YXZ');
   cam.updateProjectionMatrix();
+  this.cut[0].normal.set(right,0,-front);
+  this.cut[0].constant=.7-x*right-s*front;
+  this.cut[1].normal.set(cant,-1,grade);
+  this.cut[1].constant=y+.53-x*cant+s*grade;
+  this.cut[1].normalize();
   this.sky.style.transform='translateX(calc(-50% - '+(this.yaw*17)+'%))';
+  this.streaks(r,cam,this.turbo);
   this.renderer.render(scene,cam);
-  if(r.time>1&&this.quality>.6){
-   this.slow=clamp(this.slow+(dt>.032?1:-.5),0,80);
-   if(this.slow>65){this.quality*=.8;this.resize();this.slow=0}
-  }
+  if(r.time>1)this.adapt(frameDt);
  }
  dispose(){clear3d(this.scene);this.renderer.dispose()}
 }

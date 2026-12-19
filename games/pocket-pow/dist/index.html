@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8">
 <title>Pocket Pow · DFE Sports</title>
-<meta name="description" content="Downhill skiing and snowboarding. Race gates or stick aerial tricks across three mountain trails in Pocket Pow from DFE Sports.">
+<meta name="description" content="Downhill skiing and snowboarding. Race gates, ride switch and dodge runaway sleds across three mountain trails in Pocket Pow from DFE Sports.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#092d55">
 <link rel="preload" href="./cover.png" as="image">
@@ -54,11 +54,16 @@
  <section id="hud" hidden aria-label="Run information">
    <div class="timing"><div id="time">0:00.00</div><div class="stats"><svg><use href="#flag"/></svg><span id="gates"></span><span id="cost"></span></div></div>
    <div class="distance"><div id="route"></div><div class="track"><i id="progress"></i></div></div>
+   <div class="meters">
+    <div>Gear <i><b id="gearLeft"></b></i><span id="gearLeftNum"></span></div>
+    <div>Boost <i><b id="fuel"></b></i><span id="fuelNum"></span></div>
+   </div><div id="stance"></div>
    <div class="velocity"><span id="speed">0</span> <small>km/h</small><b id="points">0 pts</b></div>
    <div id="prompt" aria-live="polite"></div><div id="toast"></div><div id="tip"></div>
    <div id="touch">
     <div id="steerZone"><div id="stick"><span></span><b></b></div></div>
-    <div id="actions"><button id="tuck">Tuck</button><button id="brake">Brake</button><button id="jump">Jump</button></div>
+    <div id="stunts"><button id="bail">Bail</button><button id="swap">Switch</button></div>
+    <div id="actions"><button id="boost">Boost</button><button id="tuck">Tuck</button><button id="brake">Brake</button><button id="jump">Jump</button></div>
    </div>
  </section>
  <div id="overlay" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="heading"></section></div>

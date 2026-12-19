@@ -345,3 +345,200 @@ export function addResort(scene,c){
   update(0,0);
   return update;
 }
+
+// All moving obstacles of a given type share one mesh. Local -Z is downhill.
+const cherry=0xdb2228,black=0x0b1324,aqua=0x02d6cb,brass=0xf0961d;
+function sled(){
+  const g=batch(),{box}=g;
+  for(const side of [-1,1]){
+    const xx=side*.43;
+    box(cherry,xx,.073,0,.117,.14,1.96);
+    box(steel,xx,.033,.04,.13,.044,1.84);
+    box(cherry,xx,.19,-.926,.12,.32,.14);
+    box(cherry,xx,.36,-.838,.13,.12,.31);
+    box(snow,xx,.447,-.821,.124,.065,.21);
+    for(const z of [-.56,.57])box(cherry,xx,.21,z,.11,.29,.11);
+    box(cherry,xx,.41,-.035,.13,.31,1.68);
+    box(gold,xx,.46,-.035,.146,.064,1.67);
+  }
+  box(wood,0,.306,.027,.986,.125,1.69);
+  box(cherry,0,.422,.846,1,.24,.092);
+  box(gold,0,.432,.9,.61,.088,.025);
+  // Mismatched hard-shell suitcases, complete with brass buckles and handles.
+  function luggage(x,y,z,w,h,d,col,roll){
+    const part=(color,dx,dy,dz,bw,bh,bd)=>box(color,x+dx*Math.cos(roll)-dy*Math.sin(roll),y+dx*Math.sin(roll)+dy*Math.cos(roll),z+dz,bw,bh,bd,roll);
+    part(col,0,0,0,w,h,d);
+    part(navy,0,0,0,w+.018,.028,d+.02);
+    for(const side of [-1,1]){
+      part(wood,side*w*.31,0,0,.066,h+.021,d+.035);
+      part(gold,side*w*.31,.042,d*.5+.026,.069,.061,.022);
+      part(timber,side*.093,.018,d*.5+.047,.032,.041,.079);
+    }
+    part(timber,0,.018,d*.5+.087,.212,.042,.031);
+  }
+  luggage(.008,.58,.2,.884,.381,1.05,aqua,.018);
+  luggage(.026,.954,.24,.96,.324,.919,brass,-.074);
+  luggage(-.079,1.285,.39,.768,.304,.58,cherry,.162);
+  // A pair of tips and a bright pennant clear the top of the pile.
+  for(const side of [-1,1]){
+    const a=side*.19;
+    box(dark,side*.16,1.062,-.556,.163,1.55,.099,-a);
+    box(gold,side*.283,1.685,-.555,.171,.066,.111,-a);
+    box(snow,side*.302,1.76,-.554,.17,.039,.111,-a);
+  }
+  box(steel,.403,1.28,-.41,.029,1.84,.032);
+  g.tri(orange,[.403,2.21,-.41],[.403,1.85,-.41],[.925,1.93,-.16]);
+  return g.geometry();
+}
+
+function mascot(){
+  const g=batch(),{box}=g;
+  // Low-poly ellipsoids for a waddling penguin riding short skis.
+  function egg(color,x,y,z,w,h,d,roll=0){
+    const n=10,rings=7,s=Math.sin(roll),c=Math.cos(roll);
+    function p(i,j){
+      const a=Math.PI*(j/rings-.5),b=2*Math.PI*i/n;
+      const u=Math.sin(b)*w*Math.cos(a),v=Math.sin(a)*h;
+      return [x+c*u-s*v,y+s*u+c*v,z+Math.cos(b)*d*Math.cos(a)];
+    }
+    for(let i=0;i<n;i++)for(let j=0;j<rings;j++){
+      if(j===0)g.tri(color,p(i,j),p(i+1,j+1),p(i,j+1));
+      else if(j===rings-1)g.tri(color,p(i,j),p(i+1,j),p(i,j+1));
+      else g.quad(color,p(i,j),p(i+1,j),p(i+1,j+1),p(i,j+1));
+    }
+  }
+  for(const sign of [-1,1]){
+    const xx=.21*sign;
+    box(aqua,xx,.055,-.02,.189,.074,1.68);
+    box(navy,xx,.034,-.022,.197,.041,1.684);
+    box(cherry,xx,.137,-.836,.186,.16,.07);
+    box(gold,xx,.091,.65,.193,.02,.096);
+    box(brass,xx,.158,-.044,.265,.138,.434);
+    egg(navy,sign*.551,.863,0,.14,.398,.197,sign*1.025);
+  }
+  egg(black,0,.694,.003,.523,.626,.476);
+  egg(snow,0,.672,-.284,.398,.505,.267);
+  egg(navy,0,1.32,0,.452,.43,.408);
+  // Looking back uphill with the scarf streaming out behind it.
+  for(const sign of [-1,1]){
+    egg(snow,.157*sign,1.323,.246,.194,.222,.161);
+    egg(black,.149*sign,1.36,.394,.052,.067,.039);
+    box(snow,.149*sign+.013,1.386,.43,.022,.027,.015);
+  }
+  g.tri(gold,[-.151,1.304,.398],[.151,1.304,.398],[0,1.239,.62]);
+  for(const side of [-1,1])g.tri(brass,[side*.151,1.304,.398],[0,1.239,.62],[0,1.161,.39]);
+  egg(cherry,0,1.045,.033,.505,.12,.445);
+  box(cherry,.325,.976,.574,.23,.071,.67);
+  box(gold,.325,.976,.811,.235,.077,.076);
+  egg(cherry,0,1.607,-.01,.473,.283,.442);
+  egg(gold,0,1.543,-.005,.495,.097,.448);
+  egg(snow,-.133,1.937,-.027,.145,.135,.136);
+  return g.geometry();
+}
+
+function groomer(){
+  const g=batch(),{box}=g;
+  box(steel,0,.57,.065,2.68,.814,3.2);
+  box(gold,0,1.07,.13,2.86,.296,3.21);
+  box(brass,0,1.349,.907,2.26,.552,1.446);
+  // Cab and wrap-around windscreen.
+  box(navy,0,1.852,-.594,2.32,1.42,1.814);
+  box(0x2f759c,0,2.02,-.594,2.369,.923,1.883);
+  box(gold,0,2.574,-.596,2.59,.201,2.035);
+  box(snow,0,2.709,-.596,2.56,.099,2.026);
+  box(navy,0,2.04,-.602,.086,1.13,1.97);
+  box(dark,0,2.813,-.46,.38,.09,.31);
+  box(orange,0,2.955,-.46,.256,.236,.255);
+  box(gold,0,2.987,-.46,.282,.088,.275);
+  for(const side of [-1,1]){
+    const xx=1.31*side;
+    box(black,xx,.458,.064,.826,.791,3.7);
+    for(let i=-7;i<=7;i++){
+      const z=i*.251+.065;
+      for(const y of [.064,.85])box(dark,xx,y,z,.86,.139,.117);
+    }
+    for(let i=-2;i<=2;i++)box(steel,side*1.725,.455,.064+i*.666,.056,.469,.475);
+    for(const z of [-1.526,.32])box(brass,side*1.16,2.007,z,.111,1.03,.135);
+    box(navy,side*1.16,1.995,-.46,.134,1.02,.102);
+    box(orange,side*1.055,1.259,1.757,.387,.194,.121);
+    box(pale,side*1.016,2.383,-1.577,.294,.162,.144);
+    box(steel,side*.72,.496,-1.81,.197,.256,1.095);
+    box(brass,side*1.813,.72,-1.989,.104,.775,.407);
+  }
+  // Rear caution panel and groomer blade.
+  box(navy,0,1.086,1.781,2.417,.412,.121);
+  for(let i=-3;i<=3;i++)box(gold,.316*i,1.09,1.858,.16,.396,.039,.516);
+  for(let i=-3;i<=3;i++)box(dark,i*.204,1.449,1.646,.125,.228,.054);
+  box(gold,0,.583,-2.062,3.815,.939,.265);
+  box(steel,0,.142,-2.139,3.84,.178,.317);
+  box(snow,0,1.074,-2.057,3.826,.101,.283);
+  return g.geometry();
+}
+
+const trafficModels={sled,mascot,snowcat:groomer};
+export function makeTrafficGeometry(type){return trafficModels[type]()}
+
+export function addTraffic(scene,c,clip=null){
+  const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+  material.clippingPlanes=clip;material.clipIntersection=true;
+  const meshes={};
+  const dummy=new THREE.Object3D();
+  let capacity=0,shadow;
+  function register(mesh){
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled=false;mesh.count=0;
+    scene.add(mesh);
+    return mesh;
+  }
+  // Reserve a complete traffic pool, including cases where the actors bunch up.
+  function reserve(count){
+    capacity=Math.max(8,count*2);
+    if(!shadow){
+      shadow=register(new THREE.InstancedMesh(new THREE.CircleGeometry(1,10),
+        new THREE.MeshBasicMaterial({color:[0x578ab7,0x67467c,0x102041][c.index],opacity:.44,transparent:true,depthWrite:false,side:THREE.DoubleSide}),capacity));
+      return;
+    }
+    function grow(mesh){
+      scene.remove(mesh);mesh.dispose();
+      return register(new THREE.InstancedMesh(mesh.geometry,mesh.material,capacity));
+    }
+    shadow=grow(shadow);
+    for(const key in meshes)meshes[key]=grow(meshes[key]);
+  }
+  const reset=m=>{m.count=0;m.visible=false};
+  const commit=m=>{if(m.count){m.instanceMatrix.needsUpdate=true;m.visible=true}};
+  return r=>{
+    const count=r.traffic?.length||0;
+    if(count>capacity)reserve(count);
+    if(!shadow)return;
+    reset(shadow);
+    for(const k in meshes)reset(meshes[k]);
+    if(!count)return;
+    for(const o of r.traffic){
+      const d=o.s-r.s;
+      if(d < -15||d>175)continue;
+      const type=o.type;
+      const mesh=meshes[type]||(meshes[type]=register(new THREE.InstancedMesh(makeTrafficGeometry(type),material,capacity)));
+      const {x,s}=o,y=c.y(x,s),yaw=-o.angle-o.spin;
+      const pitch=Math.atan(c.y(x,s+.5)-c.y(x,s-.5));
+      const cant=Math.atan(c.y(x+.5,s)-c.y(x-.5,s));
+      const lift=o.air||0,mass=type==='snowcat',bird=type==='mascot';
+      const wobble=(mass?.012:bird?.133:.046)*Math.sin(r.time*(bird?8.3:6.3)+x*.4);
+      const jolt=o.hit?Math.min(.84,lift*.64):0;
+      dummy.scale.setScalar(1);
+      dummy.position.set(x,y+.048+lift,-s);
+      dummy.rotation.set(pitch+jolt,yaw,cant+wobble,'ZXY');
+      dummy.updateMatrix();
+      mesh.setMatrixAt(mesh.count++,dummy.matrix);
+      const a=mass?1.88:bird?.625:.74,b=mass?2.33:1.03;
+      dummy.scale.set(a,b,1);
+      const sx=x-.18-.36*lift,ss=s-.106;
+      dummy.position.set(sx,c.y(sx,ss)+.072,-ss);
+      dummy.rotation.set(pitch-Math.PI/2,0,cant,'ZXY');
+      dummy.updateMatrix();
+      shadow.setMatrixAt(shadow.count++,dummy.matrix);
+    }
+    for(const k in meshes)commit(meshes[k]);
+    commit(shadow);
+  };
+}

@@ -9,17 +9,19 @@ const memory=new Map();
 function save(k,v){memory.set(k,v);try{localStorage.setItem(storePrefix+k,JSON.stringify(v));return true}catch{return false}}
 function read(k,v){if(memory.has(k))return memory.get(k);try{return JSON.parse(localStorage.getItem(storePrefix+k))??v}catch{return v}}
 let board=!!read('board',false),index=clamp(read('trail',0),0,2)|0,free=!!read('freestyle',false),ghostOn=!!read('ghost',true);
+let chaos=!!read('chaos',false),quality=read('quality','auto');
+if(chaos)free=true;
 let state='menu',dialog='',course,run,world,trace,countdown,pausedFrom,rendererId='',sceneId='';
-let lag=0,switching=false,recover=false,toastUntil=0,tipUntil=0,previous=performance.now(),accumulator=0,focusBack=null,usingPad=false;
+let lag=0,qualityTime=0,qualityFrames=0,switching=false,recover=false,toastUntil=0,tipUntil=0,previous=performance.now(),accumulator=0,focusBack=null,usingPad=false;
 const sound=new MountainAudio(),sky=$('sky'),panel=$('panel'),app=$('app'),hud=$('hud');
-const recordKey=(i=index,b=board,f=free)=>[i,+b,+f].join('.');
+const recordKey=(i=index,b=board,f=chaos?2:+free)=>['open',i,+b,+f].join('.');
 const title=()=>board?'Snowboard':'Skis';
-const modeName=()=>free?'Freestyle':'Race';
+const modeName=()=>chaos?'Chaos':free?'Freestyle':'Race';
 const num=n=>Math.round(n).toLocaleString('en-US');
 const input={steer:0,tuck:0,brake:0,jump:false},keys=new Set(),held={},padBefore={};
 let touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
 const controls=()=>usingPad?2:touch?0:1;
-const actions=['tuck','brake','jump'];
+const actions=['tuck','brake','jump','swap','boost','bail'];
 const panels=['Touch','Keys','Xbox'];
 function useTouch(v){touch=v;app.classList.toggle('touch',v&&!usingPad)}
 useTouch(touch);
@@ -92,13 +94,13 @@ function getSky(i){
 }
 function choose(){
  const cards=trails.map((c,i)=>'<button class="run" aria-pressed="'+(i===index)+'"><canvas width="232" height="170"></canvas><span><b><i class="rating r'+i+'"></i>'+c.name+'</b><small>'+c.level+' · '+num(c.length)+' m</small></span>'+(index===i?icon('tick'):'')+'</button>').join('');
- show('choose','Choose a run',modes(['Race','Freestyle'],+free)+'<p class="line">'+(free?'Land tricks for points. The trail has extra jumps and no gates.':'Race the clock. Each missed gate adds two seconds.')+'</p>'+cards+button('ok','Done',true));
+ show('choose','Choose a run',modes(['Race','Freestyle','Chaos'],chaos?2:+free)+'<p class="line">'+(chaos?'Boost through runaway sleds and penguins. Dodge the snowcats. Survive to bank your score.':free?'Chain flips, spins and grabs. Hunt for big air in the glades.':'Race the clock. Each missed gate adds two seconds.')+'</p>'+cards+button('ok','Done',true));
  panel.querySelectorAll('.run').forEach((el,i)=>{
   const pic=getSky(i),ctx=el.querySelector('canvas').getContext('2d');
   ctx.drawImage(pic,pic.width*.39,0,pic.width*.35,pic.height*.65,0,0,232,170);
   el.onclick=()=>{index=i;save('trail',i);updateMenu();hide()};
  });
- panel.querySelectorAll('.mode button').forEach((el,i)=>el.onclick=()=>{free=!!i;save('freestyle',free);updateMenu();choose()});
+ panel.querySelectorAll('.mode button').forEach((el,i)=>el.onclick=()=>{free=!!i;chaos=i===2;save('chaos',chaos);save('freestyle',free);updateMenu();choose()});
  $('ok').onclick=hide;
 }
 function manual(device=controls()){
@@ -107,18 +109,24 @@ function manual(device=controls()){
   ['Tuck','Up or W','RT'],
   ['Brake','Down or S','LT'],
   ['Jump','Space','A'],
+  ['Switch','Q','Y'],
+  ['Boost','Shift','X'],
+  ['Bail','B','B'],
   ['Pause','P or Esc','Menu']
- ].map((a,i)=>row(['Carve or spin','Tuck for speed','Brake','Jump · hold to grab','Pause'][i],a[device]));
+ ].map((a,i)=>row(['Carve or spin','Tuck / frontflip','Brake / backflip','Jump · hold to grab','Switch stance','Boost','Bail out','Pause'][i],a[device]));
  show('help','How to play',modes(panels,device)+'<div id="manual">'+b.join('')+'</div>'+
- '<p><strong>Race</strong> between matching flags. Each miss adds 2 seconds. Skis turn quickly. A snowboard holds its edge longer.</p>'+
- '<p class="line"><strong>Freestyle</strong> adds more ramps. Steer in the air to spin, then release and line up straight or backwards before you land. Hold jump for a grab. Chain tricks within 4.6 seconds for a bonus.</p><p class="note">Change the trail or mode by selecting the trail name on the main menu.</p>'+button('ok','Got it',true));
+ '<p><strong>Pick your line.</strong> Cut through the woods for bigger jumps or follow the flags. In Race, each missed gate costs 2 seconds. Finish between the arch posts. Going out of bounds or breaking your gear ends the run.</p>'+
+ '<p><strong>Ride switch.</strong> Use Switch for a quick 180 or spin in the air. Release close to a half or full turn to land. You’ll keep riding backwards until the next 180. Steer as usual.</p>'+
+ '<p><strong>Freestyle.</strong> Release tuck or brake on takeoff and press again for a flip. Complete the rotation before you touch down. Hold jump with left, right or neutral to vary the grab. Link tricks within 4.6 seconds for a bonus.</p>'+
+ '<p><strong>Chaos.</strong> Boost into a sled or penguin at 62 km/h or faster for 500 points. A snowcat always wins. Even a long wipeout scores if you get back up.</p>'+
+ '<p class="note">Turquoise pads, tricks and near misses charge boost. Tap the trail name on the main menu to change modes.</p>'+button('ok','Got it',true));
  panel.querySelectorAll('.mode button').forEach((el,i)=>el.onclick=()=>manual(i));
  $('ok').onclick=dismiss;
 }
 function records(gear=board){
  const list=trails.map((c,i)=>{
-  const race=read(recordKey(i,gear,false)),style=read(recordKey(i,gear,true));
-  return '<div class="line"><strong>'+c.name+'</strong>'+row('Race',race?format(race.total)+(race.medal?' · '+race.medal:''):'—')+row('Freestyle',style?num(style.score)+' pts'+(style.medal?' · '+style.medal:''):'—')+'</div>';
+  const race=read(recordKey(i,gear,false)),style=read(recordKey(i,gear,true)),wild=read(recordKey(i,gear,2));
+  return '<div class="line"><strong>'+c.name+'</strong>'+row('Race',race?format(race.total)+(race.medal?' · '+race.medal:''):'—')+row('Freestyle',style?num(style.score)+' pts'+(style.medal?' · '+style.medal:''):'—')+row('Chaos',wild?num(wild.score)+' pts'+(wild.medal?' · '+wild.medal:''):'—')+'</div>';
  }).join('');
  show('records','Records',modes(['Skis','Snowboard'],+gear)+list+button('ghost','Race ghost · '+(ghostOn?'On':'Off'))+'<p class="note">Records stay in this browser. After your first race, the ghost follows your best run for that trail and equipment.</p>');
  panel.querySelectorAll('.mode button').forEach((el,i)=>el.onclick=()=>records(!!i));
@@ -140,7 +148,12 @@ function pause(){
  pausedFrom=state;clearInputs();setState('pause');pausePanel();
 }
 function pausePanel(){
- show('pause','Paused','<p>'+course.name+' · '+title()+' · '+modeName()+'</p>'+button('resume','Resume',true)+button('retry','Restart run')+button('help','How to play')+button('back','Main menu'));
+ show('pause','Paused','<p>'+course.name+' · '+title()+' · '+modeName()+'</p>'+button('resume','Resume',true)+button('retry','Restart run')+button('quality','Graphics · '+quality)+button('help','How to play')+button('back','Main menu'));
+ $('quality').onclick=()=>{
+  quality=quality==='auto'?'low':quality==='low'?'high':'auto';save('quality',quality);
+  world.setQuality(quality);world.resize();world.draw(run,0,null,0);
+  $('quality').firstElementChild.textContent='Graphics · '+quality;transferFocus($('quality'));
+ };
  $('resume').onclick=resume;$('retry').onclick=start;$('back').onclick=home;$('help').onclick=()=>manual();
 }
 function resume(){
@@ -148,6 +161,11 @@ function resume(){
 }
 function finish(){
  setState('finish');clearInputs();
+ const details=row('Wipeouts',run.falls)+row('Longest slide',Math.round(run.longestFall)+' m')+row('Riding switch',Math.round(run.switchMetres)+' m')+row('Gear left',run.gear+'%')+(chaos?row('Smashes',run.smashes):'');
+ if(run.terminal){
+  show('finish','Did not finish','<p>'+course.name+' · '+title()+' · '+modeName()+'</p><div class="bigtime display">'+run.reason+'</div><p>'+(run.gear<=0&&run.damage!==100?'Gear broken. ':'')+'No record saved.</p><div class="line">'+row('Distance',num(Math.min(course.length,Math.max(0,run.s)))+' m')+details+'</div>'+button('retry','Try again',true)+button('back','Main menu'),false);
+  $('retry').onclick=start;$('back').onclick=home;return;
+ }
  const k=recordKey(),old=read(k);
  const pb=!old||(free?run.score>old.score:run.total<old.total);
  let ok=true;
@@ -160,7 +178,7 @@ function finish(){
  const head=run.medal?run.medal+' medal':'Run complete';
  show('finish',head,'<p>'+course.name+' · '+title()+' · '+modeName()+'</p><div class="bigtime display">'+result+'</div><p><strong>'+(pb?'Personal best':free?'Best · '+num(old.score)+' pts':'Best · '+format(old.total))+'</strong> &nbsp; Gold · '+target+'</p><div class="line">'+
  (free?row('Best trick',num(run.bestTrick)+' pts')+row('Longest air',run.maxAir.toFixed(2)+' s'):row('Run time',format(run.time))+row('Gates',run.hits+' / '+course.gates.length+' · +'+run.penalty+' s')+row('Trick score',num(run.score)+' pts'))+
- row('Top speed',Math.round(run.peak*3.6)+' km/h')+row('Wipeouts',run.falls)+'</div>'+(!ok?'<p>Browser storage full. This result is saved for this session.</p>':'')+button('retry','Run again',true)+button('back','Main menu'),false);
+ row('Top speed',Math.round(run.peak*3.6)+' km/h')+details+'</div>'+(!ok?'<p>Browser storage full. This result is saved for this session.</p>':'')+button('retry','Run again',true)+button('back','Main menu'),false);
  $('retry').onclick=start;$('back').onclick=home;
 }
 function toast(text,duration=1,color=''){
@@ -170,7 +188,12 @@ function cue(name,value){
  if(name!=='trick')sound.event(name,typeof value==='number'?Math.min(1,value):1);
  if(name==='gate'){if(run.time>toastUntil-.05)toast('Gate '+value+' / '+course.count,.56,'#beffe4')}
  if(name==='miss'&&!run.crash)toast('Miss  +2 s',1,'#ffab88');
- if(name==='crash')toast('Wipeout',1.35,'#ffb491');
+ if(name==='crash')toast(run.reason+(run.terminal?' · DNF':' · −'+run.damage+'% gear'),run.crashTime,'#ffb491');
+ if(name==='stance')toast(value?'Switch':'Forward',.9,'#b9fbff');
+ if(name==='pad')toast('Turbo',.82,'#9cfff6');
+ if(name==='smash')toast((value==='sled'?'Luggage launch':'Penguin punt')+'  +500',1.2);
+ if(name==='near')toast('Close call  +125',.8);
+ if(name==='yard')toast('Yard sale · '+value.distance+' m  +'+num(value.points),1.35);
  if(name==='trick')toast(value.trick+'  +'+num(value.points)+(value.combo>1?'  ·  '+value.combo+' in a row':''),1.52);
  if(name==='finish')finish();
 }
@@ -194,7 +217,7 @@ async function makeWorld(flat=false){
 async function setup(flat){
  if(!world||flat){
   if(flat)world?.dispose();
-  world=await makeWorld(flat);sceneId='';recover=false;
+  world=await makeWorld(flat);world.setQuality(quality);sceneId='';recover=false;
  }
  if(sceneId!==recordKey()){world.setCourse(course,board);sceneId=recordKey()}
  world.resize();world.draw(run,0,null);
@@ -206,13 +229,13 @@ async function start(){
  document.activeElement?.blur();
  await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
  try{
-  if(!course||course.index!==index||course.free!==free)course=new Course(index,free);
+  if(!course||course.index!==index||course.free!==free||course.chaos!==chaos)course=new Course(index,free,chaos);
   run=new Run(course,board,cue);
   trace=(!free&&ghostOn)?read(recordKey()+'.trace',null):null;
   const pic=getSky(index);sky.width=pic.width;sky.height=pic.height;
   sky.getContext('2d').drawImage(pic,0,0);
   try{await setup(recover)}catch(e){console.warn('Switching view',e);await setup(true)}
-  lag=0;countdown=2.55;previous=performance.now();accumulator=0;
+  lag=qualityTime=qualityFrames=0;countdown=2.55;previous=performance.now();accumulator=0;
   $('prompt').textContent='3';$('toast').textContent='';$('cost').textContent='';$('route').textContent=course.name;
   $('jump').textContent='Jump';toastUntil=0;tipUntil=4.2;
   setState('count');showHud();sound.event('count');
@@ -226,7 +249,7 @@ async function start(){
 function ghostAt(t){
  if(!trace||t*10>=trace.length-1)return null;
  const i=Math.floor(t*10),g=trace[i].map((v,k)=>mix(v,trace[i+1][k],t*10-i));
- return {x:g[0],s:g[1],air:g[2],angle:g[3],spin:g[4],steer:g[5]};
+ return g[8]>.1?null:{x:g[0],s:g[1],air:g[2],angle:g[3],spin:g[4],steer:g[5],flip:g[6],switched:g[7]>.5};
 }
 function text(id,value){const a=$(id);if(a.textContent!==value)a.textContent=value}
 function showHud(){
@@ -234,17 +257,31 @@ function showHud(){
  text('time',free?num(r.score)+' pts':format(r.total));
  text('gates',free?Math.max(0,Math.round(course.length-r.s))+' m left':r.hits+' / '+course.gates.length);
  text('cost',r.penalty?'+'+r.penalty+' s':'');
- $('progress').style.width=(r.s/course.length*100)+'%';
+ $('progress').style.width=(clamp(r.s/course.length)*100)+'%';
  text('speed',String(Math.round(r.speed*3.6)));text('points',free?format(r.time):num(r.score)+' pts');
  text('jump',r.air?'Grab':'Jump');
  if(r.time>toastUntil)$('toast').style.opacity=0;
- const hint=free?'Hit ramps and hold jump to grab':'Pass between matching flags';
- const tip=controls()===0?hint:controls()===2?'Stick to carve · RT tuck · LT brake · A jump':'A / D to carve · W tuck · S brake · Space jump';
- const flying=r.air>.5;
- const angle=Math.round(Math.abs(r.spin)*180/Math.PI);
- text('tip',flying?(angle>28?angle+'° · Release to line up':'Steer to spin · Hold jump to grab'):r.time<tipUntil?tip:'');
+ text('tuck',r.air?'Flip ↑':'Tuck');text('brake',r.air?'Flip ↓':'Brake');
+ for(const [id,v] of [['gearLeft',r.gear],['fuel',Math.ceil(r.charge)]]){
+  $(id).style.width=v+'%';text(id+'Num',String(v));
+ }
+ $('gearLeft').classList.toggle('low',r.gear<=35);
+ $('boost').classList.toggle('lit',r.boost);
+ text('stance',r.crash?Math.round(r.doll.distance)+' m slide':r.switched?'Switch':r.boost?'Boost':r.powder>.65?'Powder':'');
+ const hint=chaos?'Boost through sleds · Dodge snowcats':free?'Take a ramp · Hold jump to grab':'Pass between matching flags';
+ let tip=controls()===0?hint:controls()===2?'Stick carve · RT tuck · A jump · Y switch · X boost · B bail':'A / D carve · W tuck · Space jump · Q switch · Shift boost · B bail';
+ const d=r.x-course.center(r.s);
+ const finish=r.x-course.center(course.length);
+ if(r.crash)tip=run.terminal?'Run over':r.gear<=35?'Gear critical':'';
+ else if(Math.abs(d)>36)tip=(d>0?'← Turn left':'Turn right →')+' · Boundary '+Math.max(0,Math.ceil(course.limit-Math.abs(d)))+' m';
+ else if(course.length-r.s<115&&Math.abs(finish)>course.width+1)tip=finish>0?'← Finish arch':'Finish arch →';
+ else if(r.air>.12){
+  const spin=Math.round(Math.abs(r.spin)*180/Math.PI),flip=Math.round(Math.abs(r.flip)*180/Math.PI);
+  tip=[spin>15?spin+'° spin':'',flip>15?flip+'° flip':'',r.grab>.4?r.grabName:''].filter(Boolean).join(' · ')||'Steer to spin · Hold jump to grab';
+ }else if(r.time>tipUntil)tip='';
+ text('tip',tip);
 }
-let stickId=null,centerX=0,horizontal=0,buttons={},jumpBuffer=0;
+let stickId=null,centerX=0,horizontal=0,buttons={},jumpBuffer=0,swapBuffer=0,bailBuffer=0;
 function centerStick(){
  horizontal=0;stickId=null;
  $('stick').style.left=$('stick').style.top=$('stick').style.bottom='';
@@ -276,12 +313,12 @@ actions.forEach(id=>{
  const el=$(id);
  el.onpointerdown=e=>{
   if(held[id]!=null)return;
-  el.setPointerCapture(e.pointerId);held[id]=e.pointerId;el.classList.add('on');if(id==='jump')jumpBuffer=1;
+  el.setPointerCapture(e.pointerId);held[id]=e.pointerId;el.classList.add('on');if(id==='jump')jumpBuffer=1;if(id==='swap')swapBuffer=1;if(id==='bail')bailBuffer=1;
  };
  el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>{if(held[id]===e.pointerId){delete held[id];el.classList.remove('on')}};
 });
 function clearInputs(){
- keys.clear();jumpBuffer=0;centerStick();buttons={};
+ keys.clear();jumpBuffer=swapBuffer=bailBuffer=0;centerStick();buttons={};
  actions.forEach(id=>{delete held[id];$(id).classList.remove('on')});
 }
 function inputType(pad,touchMode){
@@ -307,10 +344,12 @@ window.addEventListener('keydown',e=>{
  if(dialog)return;
  if(state==='menu'&&(key==='Enter'||key==='Space')&&!document.activeElement.closest('button')){e.preventDefault();start();return}
  if(state!=='play'&&state!=='count')return;
- if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD','Space','KeyR'].includes(key))return;
+ if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD','Space','KeyR','ShiftLeft','ShiftRight','KeyQ','KeyB'].includes(key))return;
  e.preventDefault();
  if(key==='KeyR'&&!e.repeat){start();return}
  if(!e.repeat&&key==='Space')jumpBuffer=1;
+ if(!e.repeat&&key==='KeyQ')swapBuffer=1;
+ if(!e.repeat&&key==='KeyB')bailBuffer=1;
  keys.add(key);
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
@@ -324,12 +363,13 @@ function padPoll(){
  if(!pad){buttons={};if(usingPad){inputType(false,touch);pause()}return}
  const press=i=>pad.buttons[i]?.pressed,analog=i=>pad.buttons[i]?.value||0;
  const ax=pad.axes[0]||0,ay=pad.axes[1]||0;
- const now={go:press(0),back:press(1),pause:press(9),prev:press(12)||press(14)||ax<-.55||ay<-.55,next:press(13)||press(15)||ax>.55||ay>.55};
+ const now={go:press(0),back:press(1),pause:press(9),swap:press(3),boost:press(2),prev:press(12)||press(14)||ax<-.55||ay<-.55,next:press(13)||press(15)||ax>.55||ay>.55};
  const hit=k=>now[k]&&!padBefore[k];
  if(Object.values(now).some(Boolean)||analog(6)>.15||analog(7)>.15||Math.abs(ax)>.15)inputType(true,touch);
- buttons={steer:press(14)?-1:press(15)?1:Math.sign(ax)*clamp((Math.abs(ax)-.12)/.88),tuck:analog(7),brake:analog(6),jump:now.go};
+ buttons={steer:press(14)?-1:press(15)?1:Math.sign(ax)*clamp((Math.abs(ax)-.12)/.88),tuck:analog(7),brake:analog(6),jump:now.go,boost:now.boost};
  if(state==='play'||state==='count'){
   if(hit('pause'))pause();
+  else if(state==='play'){if(hit('back'))bailBuffer=1;if(hit('swap'))swapBuffer=1}
  }else if(state!=='loading'){
   const list=[...(dialog?panel:app).querySelectorAll('button')].filter(el=>el.offsetWidth&&!el.disabled&&!el.closest('[inert]'));
   let i=list.indexOf(document.querySelector('.pad-focus'));
@@ -345,6 +385,9 @@ function getInputs(){
  input.steer=horizontal||(+right-+left)||buttons.steer||0;
  input.tuck=(held.tuck!=null||keys.has('KeyW')||keys.has('ArrowUp'))?1:buttons.tuck||0;
  input.brake=(held.brake!=null||keys.has('KeyS')||keys.has('ArrowDown'))?1:buttons.brake||0;
+ input.swap=!!(held.swap!=null||keys.has('KeyQ')||swapBuffer);
+ input.bail=!!(held.bail!=null||keys.has('KeyB')||bailBuffer);
+ input.boost=!!(held.boost!=null||keys.has('ShiftLeft')||keys.has('ShiftRight')||buttons.boost);
  input.jump=!!(held.jump!=null||keys.has('Space')||jumpBuffer||buttons.jump);
 }
 async function lightweight(){
@@ -359,6 +402,15 @@ function tick(now){
  if(switching||state!=='count'&&state!=='play')return;
  if(rendererId==='3d'){
   lag=clamp(lag+(dt>.085?1:-.85),0,12);
+  // Give WebGL time to scale down. Only leave it if the smallest
+  // Auto buffer still averages under 24 fps over a full sample.
+  if(state==='play'&&quality==='auto'&&world.autoScale<=.56){
+   qualityTime+=dt;qualityFrames++;
+   if(qualityTime>=2.2){
+    if(qualityFrames/qualityTime<24){lightweight();return}
+    qualityTime=qualityFrames=0;
+   }
+  }else qualityTime=qualityFrames=0;
   if(recover||lag>=7){lightweight();return}
  }
  if(state==='count'){
@@ -370,11 +422,11 @@ function tick(now){
   }
  }else{
   getInputs();accumulator+=dt;
-  while(accumulator>=1/120&&!run.done){run.step(1/120,input);accumulator-=1/120;jumpBuffer=0}
+  while(accumulator>=1/120&&!run.done){run.step(1/120,input);accumulator-=1/120;jumpBuffer=swapBuffer=bailBuffer=0}
   if(run.time>.66)text('prompt','');
  }
- if(!run.done)sound.update({running:state==='play',board,speed:run.speed,steer:run.steer,brake:run.brake,tuck:run.tuck,air:run.air,powder:run.powder,crash:run.crash},dt);
- showHud();world.draw(run,dt,ghostAt(run.time));
+ if(!run.done)sound.update({running:state==='play',board,speed:run.speed,steer:run.steer,brake:run.brake,tuck:run.tuck,air:run.air,powder:run.powder,crash:run.crash,boost:run.boost},dt);
+ showHud();world.draw(run,dt,ghostAt(run.time),state==='play'?dt:0);
 }
 // Keep the controls responsive in embedded browsers that deliver animation
 // frames infrequently. Only one timing source advances a given interval.

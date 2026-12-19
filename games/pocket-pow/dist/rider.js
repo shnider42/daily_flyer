@@ -281,8 +281,48 @@ function jointSolver() {
   };
 }
 
+// The renderer and the first frame of a wipeout use the very same pivot.
+// The caller first sets the world-space base (camera-relative on Canvas).
+const flipRotation=new THREE.Quaternion(), pivot=v();
+export function placeRider(root,r,pitch=0) {
+  if(r.crash){ root.quaternion.identity(); return; }
+  root.rotation.set(pitch,-(r.angle||0)-(r.spin||0)-(r.switched?PI:0),0,'XYZ');
+  if(!r.flip)return;
+  flipRotation.setFromAxisAngle(X,-r.flip);
+  pivot.set(0,-.81,0).applyQuaternion(flipRotation);
+  pivot.y+=.81;
+  root.position.add(pivot.applyQuaternion(root.quaternion));
+  root.quaternion.multiply(flipRotation);
+}
+
+// A crash can happen between render frames. Sample the same IK at that
+// simulation instant using just the transforms, with no second rider mesh.
+const templates=[];
+export function impactPose(r) {
+  const key=+!!r.board;
+  const body=templates[key]??=buildRider(!!key,false);
+  const state={...r,crash:0,doll:null};
+  const ramp=r.lift>0?r.c.ramps?.[r.lip]:null;
+  const grade=r.c.y(r.x,r.s-.5)-r.c.y(r.x,r.s+.5);
+  const pitch=-Math.atan(grade)+(ramp?ramp.h/ramp.len:0)+unit(r.air||0)*(r.vy||0)*.019;
+  body.root.position.set(r.x,r.c.y(r.x,r.s)+.041+(r.air||0)+(r.lift||0),-r.s);
+  placeRider(body.root,state,pitch);
+  body.pose(state);
+  body.root.updateMatrixWorld(true);
+  body.pitch=pitch;
+  return body;
+}
+function transforms() {
+  const group=new THREE.Group(),noop=()=>{};
+  return {bone(){const b=new THREE.Bone();group.add(b);return b},finish:()=>group,
+    box:noop,tri:noop,quad:noop,shell:noop};
+}
 export function makeRider(board=false) {
-  const draw=model(), root=new THREE.Group(), rig=new THREE.Group();
+  const {root,pose}=buildRider(board,true);
+  return {root,pose};
+}
+function buildRider(board,visible) {
+  const draw=visible?model():transforms(), root=new THREE.Group(), rig=new THREE.Group();
   root.name=board?'Snowboarder':'Skier';
   root.add(rig);
   const waist=draw.bone('Pelvis');
@@ -310,66 +350,104 @@ export function makeRider(board=false) {
   const solve=jointSolver();
   const foot=v(),hip=v(),hint=v(),shoulder=v(),wrist=v(),target=v(),work=v();
   const yaw=new THREE.Quaternion();
-  function pose({
-    time=0,speed=0,steer=0,tuck=0,brake=0,air=0,grab=0,crash=0,land=0,
-  }={}) {
-    const fall=ease(0,.32,crash)*(1-ease(.56,.99,crash));
-    const flail=sin(PI*unit(crash/.46));
-    const live=1-fall;
-    const flight=ease(0,.55,air)*live;
-    const hold=unit(grab)*flight;
-    const run=unit(speed/23), grounded=live*(1-flight);
-    const turn=steer*live*(1-.83*flight), edge=abs(turn);
+  const body={root,rig,limbs,waist,torso,helmet,plank,pose};
+  function pose(r={}) {
+    if(r.doll&&r.crash) {
+      rig.quaternion.identity();
+      const recovery=r.terminal?0:ease(.88,1,r.crash);
+      if(recovery) ride({time:r.time,speed:r.speed,land:sin(PI*recovery)});
+      r.doll.apply(body,r,recovery);
+      if(recovery>0)standUp(r.doll,recovery);
+    } else ride(r);
+  }
+  // Re-solve the joints between blended anchors as the rider stands up.
+  // Simply interpolating independent bones would open gaps at elbows/knees.
+  function standUp(doll,t) {
+    helmet.position.set(0,.536,-.017).applyQuaternion(torso.quaternion).add(torso.position);
+    for(let i=0;i<2;i++){
+      const {side:s,shoe,ski,thigh,calf,upper,fore,hand,stick}=limbs[i];
+      const a=doll.limbs[i];
+      hip.set(s*.106,.002,0).applyQuaternion(waist.quaternion).add(waist.position);
+      foot.set(0,.155,.009).applyQuaternion(shoe.quaternion).add(shoe.position);
+      hint.subVectors(calf.position,hip);
+      solve(thigh,calf,hip,foot,hint,.44,.449);
+      shoulder.set(.208*s,.433,0).applyQuaternion(torso.quaternion).add(torso.position);
+      hint.subVectors(fore.position,shoulder);
+      solve(upper,fore,shoulder,hand.position,hint,.34,.316);
+      if(stick)stick.position.copy(hand.position);
+      if(a.detached){
+        // Retire the loose ski in place, then bring it back on the boot.
+        // Detached gear can have slid tens of metres behind the rider.
+        if(t>.5) {
+          ski.position.copy(shoe.position);ski.quaternion.copy(shoe.quaternion);
+        }
+        ski.scale.setScalar(max(.001,ease(.06,.5,abs(t-.5))));
+      }
+    }
+  }
+  function ride({
+    time=0,speed=0,steer=0,tuck=0,brake=0,air=0,grab=0,land=0,
+    switched=false,flip=0,grabStyle='mute'
+  }) {
+    const flight=ease(0,.55,air),hold=unit(grab)*flight;
+    const tail=grabStyle==='tail'?hold:0,method=grabStyle==='method'?hold:0;
+    const mute=hold-tail-method;
+    const invert=flight*(.5-.5*cos(flip))*(1-hold);
+    const run=unit(speed/23),grounded=1-flight;
+    const turn=(switched?-steer:steer)*(1-.83*flight), edge=abs(turn);
+    const look=switched?1-hold:0;
     const crouch=unit(tuck)*grounded, skid=unit(brake)*grounded;
     const load=unit(land)*grounded;
     const bob=(.009*sin(time*2.6)+run*(.012*sin(time*9.8)+.006*sin(time*21.2)))*grounded;
-    // The landing absorption and the seat moving rearward happen at the
-    // hips. The torso counter-rotates over the downhill ski.
-    const seat=max(.535,.938-.044*run-.157*crouch-.1*edge-.116*skid-.171*load-.164*flight+bob);
-    const height=mix(mix(seat,.455,hold),.201+.041*abs(sin(crash*24)),fall);
+    const seat=max(.535,.938-.044*run-.157*crouch-.1*edge-.116*skid-.171*load-.164*flight-.142*invert+bob);
+    const height=mix(seat,.455,hold);
     const sideLoad=turn*(board ? .33:.302);
-    const x=board?sideLoad-.062-.075*crouch-.063*load-.068*flight:sideLoad+.038*hold;
-    const z=board ? .021+.046*skid+.033*crouch+.09*hold:
+    const x=board?sideLoad-.062-.075*crouch-.063*load-.068*flight:sideLoad+.038*tail-.071*mute;
+    const z=board ? .021+.046*skid+.033*crouch+.14*tail:
       .103+.215*crouch+.085*edge+.092*skid+.122*load+.135*flight+.041*hold;
-    waist.position.set(mix(x,.163,fall),height,mix(z,board ? .62 : .749,fall));
-    waist.rotation.set(-.055*live,mix(board?-1.36:.033*turn,board?-.79:0,fall),-.089*turn,'ZXY');
+    waist.position.set(x,height,z);
+    waist.rotation.set(-.055,(board?-1.36:.033*turn)-(board ? .18 : .36)*look,-.089*turn,'ZXY');
     torso.position.copy(waist.position);
-    const pitch=.228+.098*run+.68*crouch+.067*edge+.177*load-.073*skid+.252*flight+.224*hold;
-    const twist=board?-.92+.105*turn+.168*crouch-.23*hold:.136*turn-.73*hold;
-    const lean=-(board ? .285:.31)*turn-.219*hold;
-    torso.rotation.set(mix(-pitch,1.404,fall),mix(twist,-.09,fall),mix(lean,-.19,fall),'ZYX');
+    const pitch=.228+.098*run+.68*crouch+.067*edge+.177*load-.073*skid+.252*flight+.224*hold+.306*invert;
+    const twist=board?-.92+.105*turn+.168*crouch-.621*tail-.954*look:
+      .136*turn-.87*tail+.81*method+.9*mute-1.01*look;
+    const lean=-(board ? .285:.31)*turn-.219*tail+.358*method+(board?-.16:.143)*mute;
+    torso.rotation.set(-pitch,twist,lean,'ZYX');
     helmet.position.set(0,.536,-.017).applyQuaternion(torso.quaternion).add(torso.position);
-    helmet.rotation.set(mix(-.082-.151*crouch-.082*load-.327*hold,1.221,fall),
-      mix((board?-.145:0)-.259*turn-.479*hold,-.18,fall),-.173*turn-.052*hold,'ZXY');
-    // A little nose rise on takeoff and cross-axis movement on grabs.
-    rig.rotation.set(.089*flight-.212*hold,0,.172*hold,'ZXY');
+    helmet.rotation.set(-.082-.151*crouch-.082*load-.327*hold-.41*invert,
+      (board?-.145:0)-.259*turn-.479*tail+.383*method-(board?2.58:2.25)*look,-.173*turn-.052*hold,'ZXY');
+
+    rig.rotation.set(.089*flight-.205*tail-.403*method+.147*mute,0,.172*tail-.493*method+.12*mute,'ZXY');
     if(board){
       const bank=-.318*turn-.113*skid;
-      plank.position.set(0,.169*abs(sin(bank)),0);
-      plank.rotation.set(.045*flight,-.253*hold+.118*steer*flight+.25*fall,bank,'YZX');
+      plank.position.set(0,.169*abs(sin(bank))+.04*tail,0);
+      plank.rotation.set(.045*flight-.345*tail-.26*method,-.253*hold+.118*steer*flight+.542*method,
+        bank-.462*method+.278*mute,'YZX');
     }
-    for(const {side:s,ski,shoe,thigh,calf,upper,fore,hand,stick} of limbs) {
-      const inside=turn*s;
-      const reach=s===1 ? hold:0;
+    // Establish both skis before resolving either hand for cross-body grabs.
+    for(const {side:s,ski,shoe} of limbs){
       if(board) {
-        // Regular stance: leading foot rotated towards the nose, rear
-        // binding yawed slightly towards the tail.
         shoe.position.set(-.046,0,.294*s).applyQuaternion(plank.quaternion).add(plank.position);
         shoe.quaternion.copy(plank.quaternion).multiply(yaw.setFromAxisAngle(Y,-1.496-.272*s));
       } else {
+        ski.scale.setScalar(1);
         const bank=-.37*turn+.134*skid*s;
-        ski.position.set(s*(.192+.078*skid+.04*flight+.109*fall),.073*abs(sin(bank))+.043*reach,
-          -.091*inside+.042*s*flight+.071*s*fall);
-        ski.rotation.set(.041*flight-.14*reach+.011*s*flight,
-          s*(.167*skid-.034*flight-.106*fall),bank+.093*s*flight,'YZX');
+        const kick=s===1?tail:method;
+        ski.position.set(s*(.192+.078*skid+.04*flight),.073*abs(sin(bank))+.073*kick+(s===1 ? .137 : 0)*mute,
+          -.091*turn*s+.042*s*flight+.147*method*s);
+        ski.rotation.set(.041*flight-.464*kick+.011*s*flight,
+          s*(.167*skid-.034*flight+.458*mute)+.342*method,bank+.093*s*flight-.274*method,'YZX');
         shoe.position.copy(ski.position);
         shoe.quaternion.copy(ski.quaternion);
       }
+    }
+    for(const {side:s,ski,shoe,thigh,calf,upper,fore,hand,stick} of limbs) {
+      const inside=turn*s;
+      const reach=s===1?tail+mute:method;
       hip.set(s*.106,.002,0).applyQuaternion(waist.quaternion).add(waist.position);
       foot.set(0,.155,.009).applyQuaternion(shoe.quaternion).add(shoe.position);
       hint.set(s*(board ? .217:.119),.084,-1).applyQuaternion(shoe.quaternion);
       hint.x+=.361*turn;
-      hint.lerp(work.set(.41*s,1,-.32),fall);
       solve(thigh,calf,hip,foot,hint,.44,.449);
 
       shoulder.set(.208*s,.433,0).applyQuaternion(torso.quaternion).add(torso.position);
@@ -387,28 +465,31 @@ export function makeRider(board=false) {
           -.271-.335*crouch+.149*inside+.077*skid+.135*flight+.026*sin(time*5.1+s)
         );
         hint.set(s*.784,-.495,1);
+        if(look)wrist.lerp(target.set(waist.position.x+.226*s+.094,.972-.19*crouch,.472*s),look);
       }
-      if(s===1) {
-        if(board) target.set(.15,.074,.46).applyQuaternion(plank.quaternion).add(plank.position);
-        else target.set(.033,.076,.33).applyQuaternion(ski.quaternion).add(ski.position);
-        wrist.lerp(target,hold);
-      } else {
-        wrist.lerp(target.set(board?-.172:-.675,1.133,board?-.526:-.088),hold);
+      if(invert)wrist.lerp(target.set(s*.348,.537,-.24),invert);
+      if(reach) {
+        if(board) {
+          target.set(method?-.148:tail ? .035 : .15,.074,tail ? .713 : method ? -.115 : .034)
+            .applyQuaternion(plank.quaternion).add(plank.position);
+        } else {
+          const grabbed=mute?limbs[0].ski:ski;
+          target.set(method?-.033:.033,.076,mute?-.34:tail ? .67 : .354)
+            .applyQuaternion(grabbed.quaternion).add(grabbed.position);
+        }
+        wrist.lerp(target,reach);
+      } else if(hold) {
+        wrist.lerp(target.set(board ? .327*s : .675*s,1.133,board ? .526*s : -.088),hold);
       }
-      wrist.lerp(target.set(.737*s+.134,.162+.032*s,1.052-.077*s),fall);
-      wrist.y+=.469*flail;
-      wrist.z+=.132*flail;
-      // Limit extension during combined input and the start of a fall.
       work.subVectors(wrist,shoulder).clampLength(.15,.666);
       wrist.copy(shoulder).add(work);
       solve(upper,fore,shoulder,wrist,hint,.34,.316);
       hand.position.copy(wrist);
       hand.quaternion.copy(fore.quaternion);
       if(stick) {
-        const down=min(.94,max(-.4,(wrist.y-.032)/1.17-.167*run-.225*crouch-
-          .313*flight-.214*flail+.164*skid));
-        const lateral=s*(.188+.342*crouch+.193*edge+.115*flight+.396*fall+.294*reach);
-        hint.set(lateral,-down,sqrt(max(.01,1-down*down-lateral*lateral))).normalize();
+        const down=min(.94,max(-.4,(wrist.y-.032)/1.17-.167*run-.225*crouch-.313*flight+.164*skid));
+        const lateral=s*(.188+.342*crouch+.193*edge+.115*flight+.294*reach);
+        hint.set(lateral,-down,sqrt(max(.01,1-down*down-lateral*lateral))*(switched?-1:1)).normalize();
         stick.position.copy(wrist);
         stick.quaternion.setFromUnitVectors(DOWN,hint);
         hand.quaternion.slerp(stick.quaternion,.62);
@@ -416,5 +497,5 @@ export function makeRider(board=false) {
     }
   }
   pose();
-  return {root,pose};
+  return body;
 }

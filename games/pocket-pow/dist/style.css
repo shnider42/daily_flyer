@@ -163,3 +163,46 @@ h1{width:103%;margin-left:-3.5%;margin-bottom:4.8dvh;line-height:0;filter:drop-s
 #hud .velocity{filter:none;text-shadow:0 0 5px #fff}
 .touch #hud .velocity{filter:none;text-shadow:0 1px 5px #052445}
 #app[data-state=play] #hud .distance,#hud .velocity,#hud .timing{will-change:transform}
+/* The HUD keeps the centre of the landing clear, even in portrait. */
+.meters{position:absolute;left:var(--left);top:calc(var(--top) + clamp(83px,11dvh,121px));padding:7px 11px 9px;border-radius:8px;background:#052245da;font-size:clamp(14px,2.1dvh,20px)}
+.meters div{display:grid;grid-template-columns:2.45em clamp(56px,6vw,98px) 1.4em;align-items:center;gap:7px}
+.meters span{text-align:right;font-variant-numeric:tabular-nums}
+.meters i{height:7px;overflow:hidden;border-radius:4px;background:#fff3}
+.meters b{display:block;height:100%;background:#ffcf38}
+.meters #gearLeft.low{background:#ff6845}
+.meters #fuel{background:#55f7f3}
+#stance{position:absolute;top:calc(var(--top) + clamp(43px,5.5dvh,66px));left:50%;transform:translateX(-50%) skewX(-7deg);font-size:clamp(16px,2.7dvh,27px);padding:3px .7em 5px;background:#052245d9;color:#a5fffc;letter-spacing:.045em;border-radius:5px}
+#stance:empty{display:none}
+#toast{max-width:90vw;white-space:normal;width:max-content}
+#stunts{position:absolute;bottom:calc(var(--bottom) + clamp(131px,21vmin,199px));left:var(--left);display:flex;gap:7px}
+#stunts button{pointer-events:auto;touch-action:none;border-radius:23px;padding:0 12px;height:44px;text-transform:uppercase;font:700 clamp(16px,2.5vmin,22px) Race;color:#fff;border:2px solid #fffd;background:#06264bba;box-shadow:0 2px 5px #04265366}
+#stunts #bail{background:#772b24ba}
+#actions #boost{color:#affffb;border-color:#78fff5;grid-column:2;grid-row:1;border-radius:30px;aspect-ratio:auto;height:75%;align-self:end}
+#actions #boost.lit,#stunts button.on{background:#a6fff8;color:#072347}
+#actions #jump{grid-row:2;align-self:end;margin:0}
+#actions #brake{grid-row:2;grid-column:1}
+#actions #tuck{grid-column:1;grid-row:1}
+@media(max-aspect-ratio:1/1){
+ .meters{top:calc(var(--top) + clamp(54px,6.6dvh,74px));font-size:13px;padding:4px 7px 6px}
+ .meters div{grid-template-columns:2.3em 10vw 1.3em;gap:4px}
+ .meters i{height:5px}
+ #stance{top:calc(var(--top) + 37px);font-size:15px;padding:3px 7px 4px}
+ #stunts{gap:4px}
+ #stunts button{padding:0 10px}
+ .mode button{font-size:clamp(15px,4.5vw,19px)}
+ .mode{gap:5px}
+ #manual{font-size:14px}
+ #toast{top:18%;font-size:clamp(18px,5vw,27px)}
+ #app[data-state=play] #tip{top:27%;max-width:84vw}
+}
+@media(max-height:590px) and (orientation:landscape){
+ .meters{top:calc(var(--top) + 62px);font-size:13px;padding:4px 7px}
+ .meters div{grid-template-columns:2.3em 58px 1.3em;gap:4px}
+ #stunts{bottom:calc(var(--bottom) + 126px)}
+ #stunts button{height:40px}
+ #stance{top:calc(var(--top) + 33px);font-size:15px}
+ #toast{top:26%;max-width:53vw;font-size:20px}
+ .touch #tip,#app[data-state=play] #tip{top:auto;bottom:var(--bottom);font-size:13px;max-width:39vw}
+ .distance{font-size:17px}
+}
+@media(max-width:366px){#stunts button{padding:0 7px}#actions{--sz:55px;gap:6px}.meters div{grid-template-columns:2.3em 8vw 1.3em}}
