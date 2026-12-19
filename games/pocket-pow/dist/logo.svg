@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-10 -7 513 291">
+<defs>
+ <path id="p" fill-rule="evenodd" d="M0 0H58L70 12V54L58 66H28V100H0ZM28 21V45H43V21Z"/>
+ <path id="o" fill-rule="evenodd" d="M12 0H60L72 12V88L60 100H12L0 88V12ZM28 22V78H44V22Z"/>
+ <path id="c" d="M12 0H60L72 12V39H44V22H28V78H44V60H72V88L60 100H12L0 88V12Z"/>
+ <path id="k" d="M0 0H28V38L46 0H75L50 46L76 100H45L28 59V100H0Z"/>
+ <path id="e" d="M0 0H64V22H28V39H59V60H28V78H64V100H0Z"/>
+ <path id="t" d="M0 0H72V23H50V100H22V23H0Z"/>
+ <path id="w" d="M-2 0H25L30 63L40 0H64L72 63L79 0H105L89 100H59L51 50L43 100H13Z"/>
+ <g id="pocket" transform="scale(.924 .91)"><use xlink:href="#p"/><use xlink:href="#o" x="76"/><use xlink:href="#c" x="154"/><use xlink:href="#k" x="232"/><use xlink:href="#e" x="312"/><use xlink:href="#t" x="382"/></g>
+ <g id="pow" transform="translate(0 99) scale(1.63 1.55)"><use xlink:href="#p"/><use xlink:href="#o" x="76"/><use xlink:href="#w" x="154"/></g>
+ <g id="word"><use xlink:href="#pocket"/><use xlink:href="#pow"/></g>
+</defs>
+<g transform="matrix(1 -.055 -.224 1 57 24)">
+<g fill="#08224a" stroke="#08224a" stroke-linejoin="round"><use xlink:href="#word" y="8" x="-2" stroke-width="7"/><use xlink:href="#word" stroke-width="6"/></g>
+<use xlink:href="#word" y="5" fill="#134278"/>
+<use xlink:href="#pocket" fill="#fffdfa"/><use xlink:href="#pow" fill="#ffcf36"/>
+</g></svg>

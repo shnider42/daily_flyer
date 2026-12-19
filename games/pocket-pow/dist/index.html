@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Pocket Pow · DFE Sports</title>
+<meta name="description" content="Downhill skiing and snowboarding. Race gates or stick aerial tricks across three mountain trails in Pocket Pow from DFE Sports.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#092d55">
+<link rel="preload" href="./cover.png" as="image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23092d55'/%3E%3Cpath d='M2 25L14 6L20 16L23 12L30 25H21L14 14L7 25Z' fill='%23ffca35'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./style.css">
+</head><body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+<symbol id="mount" viewBox="0 0 52 32"><path fill="currentColor" stroke="none" d="M0 30 20 1 39 30H28L20 17 11 30ZM28 8 33 1 52 30H42Z"/></symbol>
+<symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+<symbol id="silent" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></symbol>
+<symbol id="shrink" viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4m0 16v-5h5M4 15h5v5"/></symbol>
+<symbol id="pad" viewBox="0 0 24 24"><path d="M8 6h8q4 0 5 5l1 6q0 5-6-1H8q-6 6-6 1l1-6q1-5 5-5ZM6 11h4M8 9v4M15 12h.1M18 10h.1"/></symbol>
+<symbol id="cup" viewBox="0 0 24 24"><path d="M7 4h10v5a5 6 0 0 1-10 0zM6 6H3q0 6 5 6m10-6h3q0 6-5 6m-4 3v5m-4 0h8"/></symbol>
+<symbol id="skis" viewBox="0 0 34 34"><g transform="skewX(-24) translate(6 0)"><path fill="currentColor" stroke="none" d="M5 32V7q0-5 5-6v31zm9 0V7q0-5 5-6v31z"/><path stroke-width="1.6" d="M25 5v26M22 27h6M24 5h2m-2 2h2"/></g></symbol>
+<symbol id="board" viewBox="0 0 34 34"><g transform="rotate(34 17 17)"><path d="M11 6a6 5 0 0 1 12 0q-2 11 0 22a6 5 0 0 1-12 0q2-11 0-22Z" fill="currentColor" stroke="none"/><path d="m15 11 4-1m-4 13 4 1" stroke="var(--cut,#13375a)" stroke-width="2.7"/></g></symbol>
+<symbol id="flag" viewBox="0 0 24 24"><path d="M4 21V4m0 1q4-2 8 0t8 0v10q-4 2-8 0t-8 0"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" stroke-linecap="butt" d="M8 5v14m8-14v14"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+</svg>
+<main id="app" data-state="menu">
+ <div id="world" hidden><canvas id="sky"></canvas><canvas id="slope" aria-label="Downhill trail"></canvas></div>
+ <section id="home" aria-label="Main menu">
+  <div id="art"></div><div class="shade"></div>
+  <div id="mast"><svg><use href="#mount"/></svg>DFE <b>SPORTS</b></div>
+  <div class="selection">
+   <h1><img src="./logo.svg" alt="Pocket Pow" width="513" height="291"></h1>
+   <div class="menuButtons">
+    <div class="gear" role="group" aria-label="Equipment">
+     <button id="ski" aria-pressed="true"><svg><use href="#skis"/></svg>Skis</button>
+     <button id="snow" aria-pressed="false"><svg><use href="#board"/></svg>Snowboard</button>
+    </div>
+    <button id="course" aria-haspopup="dialog"><span id="rating" class="rating r0"></span><span id="name">Sunpeak Pass</span><small id="length">Race</small><svg><use href="#down"/></svg></button>
+    <button id="start" class="primary"><span>Drop in</span></button>
+    <div class="utilities">
+     <button id="learn"><svg><use href="#pad"/></svg>How to play</button>
+     <button id="scores"><svg><use href="#cup"/></svg>Records</button>
+    </div>
+   </div>
+  </div>
+ </section>
+ <div id="tools">
+  <button id="mute" class="icon" aria-label="Mute sound"><svg><use href="#speaker"/></svg></button>
+  <button id="full" class="icon" aria-label="Full screen"><svg><use href="#expand"/></svg></button>
+  <button id="hold" hidden class="icon" aria-label="Pause"><svg><use href="#pause"/></svg></button>
+ </div>
+ <section id="hud" hidden aria-label="Run information">
+   <div class="timing"><div id="time">0:00.00</div><div class="stats"><svg><use href="#flag"/></svg><span id="gates"></span><span id="cost"></span></div></div>
+   <div class="distance"><div id="route"></div><div class="track"><i id="progress"></i></div></div>
+   <div class="velocity"><span id="speed">0</span> <small>km/h</small><b id="points">0 pts</b></div>
+   <div id="prompt" aria-live="polite"></div><div id="toast"></div><div id="tip"></div>
+   <div id="touch">
+    <div id="steerZone"><div id="stick"><span></span><b></b></div></div>
+    <div id="actions"><button id="tuck">Tuck</button><button id="brake">Brake</button><button id="jump">Jump</button></div>
+   </div>
+ </section>
+ <div id="overlay" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="heading"></section></div>
+</main>
+<script type="module" src="./game.js"></script>
+</body></html>
