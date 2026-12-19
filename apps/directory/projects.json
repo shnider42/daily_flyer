@@ -1,5 +1,380 @@
 [
   {
+    "id": "pocket-pow",
+    "featureEligible": false,
+    "title": "Pocket Pow",
+    "subtitle": "Carve a line from peak to finish.",
+    "description": "Ski or snowboard down three open trails. Race through the gates, land flips and grabs in Freestyle or dodge runaway sleds with a burst of turbo in Chaos.",
+    "type": "games",
+    "subtype": "Sports",
+    "tags": [
+      "Downhill skiing",
+      "Snowboarding",
+      "Winter sports",
+      "Freestyle",
+      "Solo",
+      "Tricks",
+      "Touch",
+      "Keyboard",
+      "Gamepad",
+      "Ragdoll",
+      "Switch",
+      "Chaos",
+      "Arcade"
+    ],
+    "art": "pocket-pow",
+    "url": "https://dfe-pocket-pow.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-pow/games/pocket-pow",
+    "createdAt": "2026-12-19",
+    "datePrecision": "day",
+    "dateSource": "First Pocket Pow release on December 19, 2026 in New York.",
+    "aliases": [
+      "DFE Pocket Pow",
+      "PocketPow",
+      "Skis",
+      "Ski race",
+      "Snowboard race",
+      "Sunpeak Pass",
+      "Ember Ridge",
+      "Aurora Bowl"
+    ],
+    "updatedAt": "2026-12-19",
+    "updateSummary": "Land a 180 to ride backwards. A hard landing can send you tumbling, pop a ski loose or end your run. Race a ghost of your best time on this device.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/37e7e629add15444439f18e510f18897ce94ce15",
+    "device": {
+      "best": "mobile",
+      "note": "Drag with your left thumb to carve and hold Jump to grab. You can also use a keyboard or gamepad."
+    },
+    "featureWeight": 2
+  },
+  {
+    "id": "pocket-stock",
+    "featureEligible": false,
+    "title": "Pocket Stock",
+    "subtitle": "Three wide at Talladega.",
+    "description": "Take a rolling start in a 33-car field. Bump-draft with a teammate, listen to your spotter and find a gap on the banking or take the V8 to Sonoma.",
+    "type": "games",
+    "subtype": "Sports",
+    "tags": [
+      "Racing",
+      "Stock cars",
+      "Motorsport",
+      "Oval",
+      "Drafting",
+      "Pit stops",
+      "Experimental",
+      "Solo",
+      "Multiplayer",
+      "Touch",
+      "Keyboard",
+      "Gamepad"
+    ],
+    "art": "pocket-stock",
+    "url": "https://dfe-pocket-formula.onrender.com/?series=stock",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-formula/games/pocket-formula",
+    "createdAt": "2026-12-15",
+    "datePrecision": "day",
+    "dateSource": "First dedicated Pocket Stock release in commit 9d3df3bb3bb4c4ef7a8810f751a6d3201ab69a7b on 2026-12-15 at 08:10 in New York.",
+    "aliases": [
+      "DFE Pocket Stock",
+      "NASCAR",
+      "Talladega",
+      "Sonoma Raceway",
+      "V8",
+      "Spotter",
+      "Stock car racing",
+      "Pocket Stock Cars",
+      "Pocket Racing",
+      "DFE Pocket Racing"
+    ],
+    "updatedAt": "2026-12-18",
+    "updateSummary": "Request an unplanned pit stop on any lap. In the Junkyard Grand Prix, every car starts damaged and one repair stripe can save your run.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6efab1e003343eb930831dbe68834e6fd327c085",
+    "device": {
+      "best": "mobile",
+      "note": "Thumb steering and pedals keep both hands on the phone. Try the onboard view with a controller or keyboard."
+    },
+    "featureWeight": 2
+  },
+  {
+    "id": "pocket-chariots",
+    "featureEligible": false,
+    "title": "Pocket Chariots",
+    "subtitle": "Save a surge for the final straight.",
+    "description": "Race a horse team on 14 circuits or enter Circus Aurelia for an eight-team arena race. Manage stamina, bash a rival and scramble for a spare after a wreck.",
+    "type": "games",
+    "subtype": "Sports",
+    "tags": [
+      "Racing",
+      "Horses",
+      "Arena",
+      "Stamina",
+      "Chariots",
+      "Solo",
+      "Multiplayer",
+      "Touch",
+      "Keyboard",
+      "Gamepad"
+    ],
+    "art": "pocket-chariots",
+    "url": "https://dfe-pocket-formula.onrender.com/?series=chariot",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-formula/games/pocket-formula",
+    "createdAt": "2026-12-15",
+    "datePrecision": "day",
+    "dateSource": "First dedicated Pocket Chariots release in commit cf7a3c58456abce6197c865f3d7e94ae932e52c6 on 2026-12-15 at 22:35 in New York.",
+    "aliases": [
+      "DFE Pocket Chariots",
+      "Chariot racing",
+      "Circus Aurelia",
+      "Laurel chase",
+      "Arena racing",
+      "Roman chariots",
+      "https://dfe-pocket-formula.onrender.com/chariot.html",
+      "Pocket Racing",
+      "DFE Pocket Racing"
+    ],
+    "updatedAt": "2026-12-18",
+    "updateSummary": "Private rooms fit up to four racers on circuits or eight in the arena. On Endurance circuits, call for feed on any lap.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6efab1e003343eb930831dbe68834e6fd327c085",
+    "device": {
+      "best": "mobile",
+      "note": "Use touch controls to steer, surge and rein in. The arena and circuits also support a keyboard or controller."
+    },
+    "featureWeight": 2
+  },
+  {
+    "id": "total-chaos",
+    "featureEligible": false,
+    "title": "Total Chaos",
+    "subtitle": "Five classes on one grid.",
+    "description": "Race stock cars, open-wheel cars, motorcycles, chariots and hover pods together. Dodge traps, steal a ride or outlast a police chase with up to four players.",
+    "type": "games",
+    "subtype": "Sports",
+    "tags": [
+      "Racing",
+      "Mixed grid",
+      "Pursuit",
+      "Vehicles",
+      "On foot",
+      "Arcade",
+      "Solo",
+      "Multiplayer",
+      "Touch",
+      "Keyboard",
+      "Gamepad",
+      "Helicopters",
+      "Police"
+    ],
+    "art": "total-chaos",
+    "url": "https://dfe-pocket-formula.onrender.com/?series=chaos",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-formula/games/pocket-formula",
+    "createdAt": "2026-12-16",
+    "datePrecision": "day",
+    "dateSource": "First dedicated Total Chaos release in commit 9a7373413e1787f16b8d8d6fa5e3872338596cba on 2026-12-16 at 22:39 in New York.",
+    "aliases": [
+      "DFE Total Chaos",
+      "Pocket Chaos",
+      "Pocket Total Chaos",
+      "Chaos mode",
+      "The Great Escape",
+      "Police chase",
+      "Comet",
+      "Vehicle theft",
+      "Pocket Racing",
+      "DFE Pocket Racing"
+    ],
+    "updatedAt": "2026-12-19",
+    "updateSummary": "Police stay on the scene longer. Take the controls of a helicopter to bring the chase into the air.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/5881d04532540134cb9da2489c864667ef20dbb3",
+    "device": {
+      "best": "mobile",
+      "note": "Tap Actions or drag to a choice on the wheel. On desktop, use Tab or hold the controller’s View button."
+    },
+    "featureWeight": 2
+  },
+  {
+    "id": "pocket-bikes",
+    "featureEligible": false,
+    "title": "Pocket Bikes",
+    "subtitle": "Thread the turns at Mugello.",
+    "description": "Lean through corners and lift the front wheel on the straights. Race up to 22 bikes or take on the Isle of Man TT course against the clock.",
+    "type": "games",
+    "subtype": "Sports",
+    "tags": [
+      "Racing",
+      "Motorcycles",
+      "Wheelies",
+      "Motorsport",
+      "Time Trial",
+      "Solo",
+      "Multiplayer",
+      "Touch",
+      "Keyboard",
+      "Gamepad"
+    ],
+    "art": "pocket-bikes",
+    "url": "https://dfe-pocket-formula.onrender.com/?series=bike",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-formula/games/pocket-formula",
+    "createdAt": "2026-12-17",
+    "datePrecision": "day",
+    "dateSource": "First dedicated Pocket Bikes release in commit 3663a1f5a8fc7a9bdfd29dc1c9a2ccb5d478e6f0 on 2026-12-17 at 17:59 in New York.",
+    "aliases": [
+      "DFE Pocket Bikes",
+      "MotoGP",
+      "Motorbike racing",
+      "Isle of Man TT",
+      "Mugello",
+      "Motorcycle racing",
+      "Pocket Racing",
+      "DFE Pocket Racing"
+    ],
+    "updatedAt": "2026-12-18",
+    "updateSummary": "Race a ghost on any of the 14 circuits. In Endurance, manage fuel through rain and darkness and call for a stop on any lap.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6efab1e003343eb930831dbe68834e6fd327c085",
+    "device": {
+      "best": "mobile",
+      "note": "Hold Wheelie on a straight and release before turning. Use Space on a keyboard or the jump button on a gamepad."
+    },
+    "featureWeight": 2
+  },
+  {
+    "id": "pocket-pods",
+    "featureEligible": false,
+    "title": "Pocket Pods",
+    "subtitle": "Save your boost for the canyon flats.",
+    "description": "Pick one of four hover pods and fly through Shard Canyon or Ion Foundry. Take the nimble Dart into tight turns or save the Tempest for long straights.",
+    "type": "games",
+    "subtype": "Sports",
+    "tags": [
+      "Racing",
+      "Hover pods",
+      "Boost",
+      "Sci-fi",
+      "Time Trial",
+      "Solo",
+      "Multiplayer",
+      "Touch",
+      "Keyboard",
+      "Gamepad"
+    ],
+    "art": "pocket-pods",
+    "url": "https://dfe-pocket-formula.onrender.com/?series=pod",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-formula/games/pocket-formula",
+    "createdAt": "2026-12-17",
+    "datePrecision": "day",
+    "dateSource": "First dedicated Pocket Pods release in commit 3663a1f5a8fc7a9bdfd29dc1c9a2ccb5d478e6f0 on 2026-12-17 at 17:59 in New York.",
+    "aliases": [
+      "DFE Pocket Pods",
+      "Pod racing",
+      "Pod racers",
+      "Podracing",
+      "Shard Canyon",
+      "Ion Foundry",
+      "Hammer",
+      "Vector",
+      "Tempest",
+      "Dart",
+      "Pocket Racing",
+      "DFE Pocket Racing"
+    ],
+    "updatedAt": "2026-12-18",
+    "updateSummary": "All four chassis share a leaderboard. Endurance races add rain, night driving and a chance to refuel on any lap.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6efab1e003343eb930831dbe68834e6fd327c085",
+    "device": {
+      "best": "mobile",
+      "note": "Hold Boost on a straight and brake to recharge faster. Keyboard and gamepad controls are available too."
+    },
+    "featureWeight": 2
+  },
+  {
+    "id": "throwscope",
+    "featureEligible": false,
+    "title": "ThrowScope",
+    "subtitle": "Review a throwing session",
+    "description": "Scan a practice video for possible throws by up to four players. Replay each timestamp, correct the count and export the review as CSV or JSON. Video stays on your device.",
+    "type": "tools",
+    "subtype": "Sports explorer",
+    "tags": [
+      "Baseball",
+      "Pitching",
+      "Video review",
+      "Throw counts",
+      "Motion detection",
+      "CSV",
+      "JSON"
+    ],
+    "art": "throwscope",
+    "url": "https://dfe-throwscope.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/throwscope/apps/throwscope",
+    "createdAt": "2026-12-16",
+    "datePrecision": "day",
+    "dateSource": "First ThrowScope build on December 16, 2026 at 5:07 pm in New York. The public Render page and app module match commit cb4ac7a.",
+    "aliases": [
+      "Throw Scope",
+      "DFE ThrowScope",
+      "Throwing workload",
+      "Bullpen",
+      "Infield practice",
+      "Throw tracker"
+    ],
+    "updatedAt": "2026-12-16",
+    "updateSummary": "Try three labeled clips or open your own footage. The prototype flags throwing motions and cannot verify ball release.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/cb4ac7a33737fcd36130c3d66f1b443691fed98c",
+    "device": {
+      "best": "desktop",
+      "note": "Use desktop Chrome with WebGL enabled. Export before leaving to keep your review."
+    },
+    "featureWeight": 1
+  },
+  {
+    "id": "midnight-wire",
+    "featureEligible": false,
+    "title": "Midnight Wire",
+    "subtitle": "Eight minutes to keep the peace",
+    "description": "Get Atlas and Orion to agree on four treaty clauses before midnight. Spend six calls to check conflicting reports and choose your replies carefully. Talks collapse if tension reaches 100.",
+    "type": "games",
+    "subtype": "Strategy",
+    "tags": [
+      "Diplomacy",
+      "Negotiation",
+      "Turn-based",
+      "Solo",
+      "Multiplayer",
+      "Co-op",
+      "Duel",
+      "2 players"
+    ],
+    "art": "midnight-wire",
+    "url": "https://dfe-midnight-wire.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/midnight-wire/games/midnight-wire",
+    "createdAt": "2026-12-15",
+    "datePrecision": "day",
+    "dateSource": "First Midnight Wire build on December 15, 2026 at 11:08 pm in New York. The public Render page and UI module match commit 85a32c6.",
+    "aliases": [
+      "MidnightWire",
+      "DFE Midnight Wire",
+      "Atlas Foreign Office",
+      "Crisis diplomacy",
+      "Treaty negotiations"
+    ],
+    "updatedAt": "2026-12-15",
+    "updateSummary": "Play solo or invite a friend to a private room. Trade analyst and diplomat roles in co-op, or duel over the same offers with separate call budgets.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/85a32c6b83c34021a321f9a9db65c8fb8a59ab89",
+    "device": {
+      "best": "both",
+      "note": "Tap replies on a phone or use keys 1–3 on desktop. Share a room link or six-character code to play together."
+    },
+    "featureWeight": 2
+  },
+  {
     "id": "pocket-skate",
     "featureEligible": false,
     "title": "Pocket Skate",
@@ -49,8 +424,8 @@
     "id": "pocket-formula",
     "featureEligible": false,
     "title": "Pocket Formula",
-    "subtitle": "A full grid. Every corner matters.",
-    "description": "Race open-wheel cars at Spa, Laguna Seca, Indianapolis and the Nürburgring Nordschleife. Choose a 6-, 12- or 22-car field, tire strategy and three damage levels; race solo or in private two-driver rooms.",
+    "subtitle": "Chase a clean lap at Spa.",
+    "description": "Race up to 22 open-wheel cars on 14 circuits, chase a ghost in Hot Lap or run a three-round championship. Private rooms fit two to four drivers.",
     "type": "games",
     "subtype": "Sports",
     "tags": [
@@ -58,15 +433,18 @@
       "Formula",
       "Open-wheel",
       "Motorsport",
-      "Solo",
-      "Online 1v1",
-      "Damage",
+      "Ghost racing",
       "Pit stops",
+      "Leaderboard",
+      "Damage",
+      "Solo",
+      "Multiplayer",
       "Touch",
-      "Keyboard"
+      "Keyboard",
+      "Gamepad"
     ],
     "art": "pocket-formula",
-    "url": "https://dfe-pocket-formula.onrender.com/",
+    "url": "https://dfe-pocket-formula.onrender.com/?series=formula",
     "linkKind": "app",
     "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-formula/games/pocket-formula",
     "createdAt": "2026-12-14",
@@ -81,14 +459,23 @@
       "Nurburgring",
       "Indianapolis",
       "Laguna Seca",
-      "Spa"
+      "Spa",
+      "Formula 1",
+      "Monaco",
+      "Imola",
+      "Suzuka",
+      "Time Trial",
+      "Endurance",
+      "V10",
+      "Pocket Racing",
+      "DFE Pocket Racing"
     ],
-    "updatedAt": "2026-12-15",
-    "updateSummary": "Four circuits, individualized AI drivers, tire wear and pit service, spatial V10 audio, persistent wrecks and trackside movement join more detailed Hardcore deformation, weight transfer and recoverable spins.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/f14cb2a57cfe003576695f58de5d69c718f9af16",
+    "updatedAt": "2026-12-18",
+    "updateSummary": "Call for tires and repairs on any race lap, even in a one-lap race. Hold Pit for a quick stop or tap to choose the work.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6efab1e003343eb930831dbe68834e6fd327c085",
     "device": {
       "best": "mobile",
-      "note": "Hold-to-accelerate and brake buttons with adjustable touch steering on phones; WASD or arrow keys and camera settings support desktop racing."
+      "note": "Steer with your left thumb and work the pedals with your right. Keyboard and controller support included."
     },
     "featureWeight": 2
   },
@@ -218,13 +605,15 @@
     "featureEligible": true,
     "title": "Pocket Gridiron",
     "subtitle": "American football, pocket-sized",
-    "description": "Call plays and run the field with NFL teams, special teams and College Classics.",
+    "description": "Call plays and run the field in 7v7 or 11v11 football. Pick an NFL team, revisit College Classics, train solo or face a friend in a private game.",
     "type": "games",
     "subtype": "Sports",
     "tags": [
       "Football",
       "Solo",
-      "Arcade"
+      "Arcade",
+      "Multiplayer",
+      "1v1"
     ],
     "art": "gridiron",
     "url": "https://dfe-pocket-gridiron.onrender.com/gridiron/",
@@ -238,9 +627,9 @@
       "Pocket Gridiron",
       "NFL"
     ],
-    "updatedAt": "2026-11-30",
-    "updateSummary": "Transparent mobile controls now have saved opacity, size, position and dead-zone sliders, with a live preview and visibility presets.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6c339b0ee99044acf464128d0730c85262b5cce6",
+    "updatedAt": "2026-12-14",
+    "updateSummary": "Adjust the camera to see upfield above the touch controls. Casey Reed’s reports reflect the score and who’s playing, and kickoff coverage lines up with the tee.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/02b8f3e62468573a4a8b2f32fe10e9ae9d74e507",
     "device": {
       "best": "mobile",
       "note": "Built around thumb controls and quick play calls; keyboard play is available too."
@@ -376,7 +765,10 @@
       "best": "mobile",
       "note": "Short daily reading fits a phone; use desktop for longer history sessions."
     },
-    "featureWeight": 4
+    "featureWeight": 4,
+    "updatedAt": "2026-05-19",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/dedd0db87c48f7c50a4ce55a90b04f1e9079501d",
+    "updateSummary": "The hurling game waits for you to press Start. Each of the eight daily cards brightens on hover or keyboard focus."
   },
   {
     "id": "garage",
@@ -407,7 +799,10 @@
       "best": "both",
       "note": "Check upkeep notes on a phone or explore vehicle component details at a desk."
     },
-    "featureWeight": 4
+    "featureWeight": 4,
+    "updatedAt": "2026-10-02",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/94709698c8e614c1f53a94d4a47cef07c9441e14",
+    "updateSummary": "Use the Cars and Guitars switch to move between seven vehicle workshops and Instrument Journey. The two collections keep separate records."
   },
   {
     "id": "night-transfer",
@@ -498,7 +893,10 @@
       "best": "desktop",
       "note": "A larger view helps with sailing, combat and keeping track of the crew."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-11-04",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e3c561248d06dc1845ef1e94faa4ee5b117f61ee",
+    "updateSummary": "Version 0.2.0 expands the campaign to 13 islands and eight hulls. Share the helm, guns, mast and damage control with your crew, keep your own earnings and track six chapters in the journal."
   },
   {
     "id": "empires",
@@ -527,7 +925,10 @@
       "best": "desktop",
       "note": "The civilization map, city management and research choices benefit from more screen space."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-10-18",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/9d8893f44df18bbf347bb43cb3fbf1a081393500",
+    "updateSummary": "Scout the connected terrain on an illustrated map before choosing where to settle and expand."
   },
   {
     "id": "huddle",
@@ -598,7 +999,10 @@
       "best": "desktop",
       "note": "Use a larger screen to compare worker spaces, resources and wine orders."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-11-07",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/a9c00bc70b5f3b84f6f31ec8fc56c40e5f4957b6",
+    "updateSummary": "The illustrated Tuscan board has 12 locations. Track ripening vines, harvested rows, grape and wine stores, buildings and reputation as the seasons change."
   },
   {
     "id": "roster-radar",
@@ -659,7 +1063,10 @@
       "best": "desktop",
       "note": "A larger screen helps with reading clues and working through room puzzles."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-11-05",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/ca59441864c65aaed6b7756eb3cafb4fbfa7cbc1",
+    "updateSummary": "Escape nine rooms across three prison wings using visual clues. Save solo progress in your browser or reconnect to a private game with up to four players."
   },
   {
     "id": "next-chapter",
@@ -688,7 +1095,10 @@
       "best": "desktop",
       "note": "Typing applications, contact notes and follow-ups is easier with a keyboard."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-11-03",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/137092a346c2cb80b3a31aef403a23426c891fec",
+    "updateSummary": "Switch between a board and a list, schedule interviews and log recruiter follow-ups. Back up your workspace as JSON or export records to CSV."
   },
   {
     "id": "soph-slump",
@@ -1015,7 +1425,10 @@
       "best": "mobile",
       "note": "A phone suits reading a few pages at a time with saved reading progress."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-10-17",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/7e7c921a3fbd4a15a623899f32cf69766eb28661",
+    "updateSummary": "Explore an interactive eclipse in the illustrated opening excerpt, switch between day and night reading and copy favorite lines."
   },
   {
     "id": "last-exit",
@@ -1077,7 +1490,10 @@
       "best": "mobile",
       "note": "Browse artists and shows, then save discoveries while you are out."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-10-19",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/312614b489163bf24620979ddd62c0f1b7b52ac5",
+    "updateSummary": "New notebooks for Ben Howard, Mt. Joy and Zach Bryan pair listening suggestions with space for show memories."
   },
   {
     "id": "claim-denied",
@@ -1138,7 +1554,10 @@
       "best": "desktop",
       "note": "The tabletop, card text, mana and blocking choices are easier to read together."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "updatedAt": "2026-08-25",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/25debe5b38464c203e27da10186da125b0c90ba3",
+    "updateSummary": "Cast multicolor spells with all five mana colors. Automatic land tapping accounts for the colors each spell requires."
   },
   {
     "id": "relay-fieldguide",
@@ -1168,7 +1587,10 @@
       "best": "both",
       "note": "Read the guide on a phone; a keyboard helps with team rosters and planning notes."
     },
-    "featureWeight": 1
+    "featureWeight": 1,
+    "updatedAt": "2026-10-29",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/87eb4b37386f0073ebce44326b5a2a3bb8b1e1dd",
+    "updateSummary": "Try a sample Reach the Beach handoff, plan the race in four steps and print your crew roster and checklist. Save a copy of the plan as JSON."
   },
   {
     "id": "farwake",
@@ -1263,7 +1685,7 @@
     "featureEligible": true,
     "title": "Pocket Baseball",
     "subtitle": "Read the pitch. Play the whole field.",
-    "description": "Play solo or private 1v1 baseball in 12 parks, with 12 clubs, 240 players, 21 pitch types, varied fielders and full baserunning choices.",
+    "description": "Play solo or private 1v1 baseball in 13 parks, with 12 clubs, 240 players, 21 pitch types, varied fielders and full baserunning choices.",
     "type": "games",
     "subtype": "Sports",
     "tags": [
@@ -1284,15 +1706,17 @@
       "Wrigley Field",
       "PNC Park",
       "Oracle Park",
-      "Knuckleball"
+      "Knuckleball",
+      "Yankee Stadium",
+      "Monument Park"
     ],
-    "updatedAt": "2026-12-12",
-    "updateSummary": "Version 0.15.0 adds distinct player physiques, six stylized signature batting routines, Time calls and longer-game walkups and resets. Three innings and practice keep their quick pace; the expanded game also has dedicated desktop controls.",
+    "updatedAt": "2026-12-18",
+    "updateSummary": "Version 0.16.0 adds Yankee Stadium, four park preview angles and new details at Shea, Fenway and Wrigley. Batters load over the rear shoulder, tags follow the glove and each park has its own sound.",
     "linkKind": "app",
     "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-baseball",
     "datePrecision": "day",
     "dateSource": "First game build and Render deployment verified; America/New_York calendar date.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/f68434ae7e878cb3fcf665c5337fc7e992d43c78",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/f1dc4f813b475fba66e07b9f3c6de2e20af183a1",
     "device": {
       "best": "mobile",
       "note": "Touch-first on phones; desktop has a larger field, dedicated pitch controls and keyboard shortcuts, including Time."
@@ -1396,12 +1820,12 @@
       "8 ball"
     ],
     "updatedAt": "2026-11-14",
-    "updateSummary": "Private two-player rooms, shared-device turns, called 8-ball pockets and rematches.",
+    "updateSummary": "Local shots keep the same timing at lower frame rates. Call your 8-ball pocket, take turns on one screen or invite a friend to a private room for a rematch.",
     "linkKind": "app",
     "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/corner-pocket",
     "datePrecision": "day",
     "dateSource": "First game build and Render deployment verified; America/New_York calendar date.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/4dd386863af0a12afc9bcfb95769ab635b0b4809",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/1d02b515c0b98bd3d2e184557629729fe7cc5081",
     "device": {
       "best": "mobile",
       "note": "Aim by touch or mouse; the table turns vertically on phones and shots wait for you."
@@ -1802,7 +2226,10 @@
       "best": "desktop",
       "note": "A keyboard and larger workspace help with songs, setlists and band-page exports."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-09-30",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/4e0562bc29e90d6efce4cedeab480425fd111b07",
+    "updateSummary": "Reorder a setlist, check its running time and export a public band page that leaves out private rehearsal notes."
   },
   {
     "id": "galaxy-granite",
@@ -1835,7 +2262,10 @@
       "best": "both",
       "note": "Read homeowner articles on a phone or compare project ideas on a larger screen."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-07-13",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/15d21a00a76da17b95c692d869dda1e4a199489b",
+    "updateSummary": "Move to the previous or next countertop topic or open the full blog from the article you’re reading."
   },
   {
     "id": "hll-daily",
@@ -1907,7 +2337,10 @@
       "best": "desktop",
       "note": "Decklist imports, card data and simulation results benefit from a keyboard and larger screen."
     },
-    "featureWeight": 1
+    "featureWeight": 1,
+    "updatedAt": "2026-06-05",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/df167d36d8b3d87ce22510e202396f1fa74fa79b",
+    "updateSummary": "Paste a Moxfield text export, look up cards and rerun the opening-hand forecast to see how your mana supply affects early plays."
   },
   {
     "id": "birthday",
@@ -1940,7 +2373,10 @@
       "best": "mobile",
       "note": "Check birthdays and draft a quick greeting from your phone."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-08-19",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/53ed8d98531aedd5eef39f835185f52dba810a1a",
+    "updateSummary": "Choose a calendar date to compare four greeting drafts alongside birthday facts and events from that day in history."
   },
   {
     "id": "passages-daily",
@@ -1974,7 +2410,10 @@
       "best": "mobile",
       "note": "Short scenarios and reflection prompts fit a few minutes on a phone."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedAt": "2026-05-15",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/4d604f38bf5d963de2a52f66115be960f57ba5a0",
+    "updateSummary": "Practice cards highlight on hover, and decorative buttons have been removed to make the available actions clearer."
   },
   {
     "id": "farwake-lost-expeditions",
@@ -2055,7 +2494,10 @@
       "best": "both",
       "note": "Quick tap answers on a phone; keyboard shortcuts on desktop. Category practice includes an untimed option."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "updatedAt": "2026-11-25",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/4d124b4c13a31e40828a980671590ae21a4bdea9",
+    "updateSummary": "The quiz and leaderboard now open in a high-contrast night theme."
   },
   {
     "id": "pocket-basketball",
@@ -2300,7 +2742,10 @@
       "best": "desktop",
       "note": "WASD movement, mouse aiming and rebindable abilities suit desktop; adjustable twin-stick controls also support touchscreens."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "updatedAt": "2026-12-03",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/faf663d73e871645e8679fe861eb99014cd9ed2a",
+    "updateSummary": "Shop controls stay in place as the match updates, so you can finish a purchase while the action continues."
   },
   {
     "id": "rising-earth",
@@ -2517,7 +2962,10 @@
     "featureWeight": 3,
     "linkKind": "app",
     "datePrecision": "day",
-    "featureEligible": false
+    "featureEligible": false,
+    "updatedAt": "2026-10-02",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/94709698c8e614c1f53a94d4a47cef07c9441e14",
+    "updateSummary": "Switch among five guitars, inspect parts on a visual map and back up ownership and care records for each instrument."
   },
   {
     "id": "huddle-soccer",
@@ -2597,7 +3045,10 @@
     "featureWeight": 1,
     "linkKind": "app",
     "datePrecision": "day",
-    "featureEligible": false
+    "featureEligible": false,
+    "updatedAt": "2026-04-13",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/82e7afac8cb28a64b4ce13bbedb98f402cece72e",
+    "updateSummary": "Name a sprint and filter the board by career or personal goals. Tasks and notes stay in your browser."
   },
   {
     "id": "arcade-classics",
@@ -2634,7 +3085,10 @@
     "featureWeight": 1,
     "linkKind": "app",
     "datePrecision": "day",
-    "featureEligible": false
+    "featureEligible": false,
+    "updatedAt": "2026-04-14",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/7f8b52c693ea1254150da5c6eb3a2fd314cd6733",
+    "updateSummary": "Five games share one page. Each tracks its own score and lives, so you can restart one game without resetting the others."
   },
   {
     "id": "nissan-z-daily",
@@ -2670,6 +3124,9 @@
     "featureWeight": 1,
     "linkKind": "app",
     "datePrecision": "day",
-    "featureEligible": false
+    "featureEligible": false,
+    "updatedAt": "2026-05-07",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/4db307420a51e378c2b25c90d5031c98e3fef7eb",
+    "updateSummary": "Browse past and upcoming Z-car profiles by date. Built-in illustrations fill in when a photo can’t load."
   }
 ]

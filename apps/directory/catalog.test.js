@@ -44,7 +44,11 @@ test('recent updates surface older projects without changing their creation orde
   assert.deepEqual(selectProjects(sample,{sort:'newest'}).map(p=>p.id),['new-release','earlier-update','older-updated','unrecorded']);
 });
 test('game subtype filter distinguishes sports from the other games',()=>{
-  assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Sports',sort:'name'}).map(p=>p.id),['corner-pocket','pocket-baseball','pocket-boxing','pocket-basketball','pocket-formula','gridiron','hockey','pocket-skate','soccer','volleyball','shenanigans-golf','sunday-broadcast']);
+  assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Sports',sort:'name'}).map(p=>p.id),[
+    'corner-pocket','pocket-baseball','pocket-bikes','pocket-boxing','pocket-chariots','pocket-basketball',
+    'pocket-formula','gridiron','hockey','pocket-pods','pocket-pow','pocket-skate','soccer','pocket-stock',
+    'volleyball','shenanigans-golf','sunday-broadcast','total-chaos'
+  ]);
 });
 
 
@@ -196,23 +200,69 @@ test('OverDem0 retains RLCS historical search and one canonical card',()=>{
   for(const p of catalog.filter(p=>/pocket/i.test(p.title))) assert.equal(p.device.best,'mobile',p.title);
 });
 
-test('Pocket Formula has a single public racing card and searches by legacy F1 terms',()=>{
-  const formula=catalog.find(p=>p.id==='pocket-formula');
-  assert.ok(formula);
-  assert.equal(new URL(formula.url).hostname,'dfe-pocket-formula.onrender.com');
-  assert.equal(formula.featureEligible,false);
-  assert.equal(formula.art,'pocket-formula');
-  assert.ok(selectProjects(catalog,{query:'F1 Racing'}).some(p=>p.id===formula.id));
-  assert.ok(selectProjects(catalog,{query:'Nordschleife'}).some(p=>p.id===formula.id));
+test('each Pocket Racing favorite and copied launch URL selects the intended series',()=>{
+  const series=[
+    ['pocket-formula','formula','F1 Racing'],
+    ['pocket-stock','stock','NASCAR'],
+    ['pocket-chariots','chariot','chariot.html'],
+    ['pocket-bikes','bike','MotoGP'],
+    ['pocket-pods','pod','Shard Canyon'],
+    ['total-chaos','chaos','The Great Escape']
+  ];
+  const results=selectProjects(catalog,{query:'Pocket Racing',type:'games',kind:'Sports',device:'mobile'});
+  assert.deepEqual(sortedFeatureIds(results),series.map(([id])=>id).sort());
+  for(const [id,slug,alias] of series){
+    const link='https://dfe-pocket-formula.onrender.com/?series='+slug;
+    const saved=selectProjects(results,{favoritesOnly:true},new Set([id]));
+    assert.equal(saved.length,1,id);
+    assert.equal(projectLink(saved[0]),link);
+    assert.equal(saved[0].art,id);
+    assert.deepEqual(featureIds(selectProjects(catalog,{query:link})),[id]);
+    assert.deepEqual(featureIds(selectProjects(catalog,{query:alias})),[id]);
+  }
+  assert.deepEqual(featureIds(selectProjects(catalog,{query:'Nordschleife'})),['pocket-formula']);
   assert.equal(catalog.filter(p=>p.url.includes('dfe-pocket-formula-race')).length,0);
 });
-test('the catalog refresh preserves the approved Featured pool and accurate release dates',()=>{
-  assert.equal(catalog.filter(p=>p.featureEligible===true).length,15);
-  assert.ok(catalog.every(p=>!p.updatedAt||p.updatedAt>=p.createdAt));
-  for(const id of ['moneyboard','pocket-baseball','chalk','pocket-basketball','hollow-reach','the-long-reckoning','huddle-soccer']){
-    const p=catalog.find(p=>p.id===id);
-    assert.ok(p.updatedAt>='2026-12-11',id);
-    assert.match(p.updateSource,/github\.com\/shnider42\/daily_flyer\/commit\/[0-9a-f]{40}$/);
+test('the catalog refresh preserves the approved Featured pool and cites each release',()=>{
+  assert.deepEqual(sortedFeatureIds(catalog.filter(p=>p.featureEligible===true)),[
+    'ball-knowledge','breach','chalk','dayboard','dsl','farwake','further-in','gridiron',
+    'huddle','infierno','northline','pocket-baseball','saltbound','skyward','soccer'
+  ]);
+  for(const p of catalog){
+    assert.ok(p.updatedAt && p.updatedAt>=p.createdAt,p.id);
+    assert.ok(p.updateSummary?.trim(),p.id);
+    assert.match(p.updateSource,/^https:\/\/github\.com\/shnider42\/daily_flyer\/commit\/[0-9a-f]{40}$/,p.id);
+  }
+  for(const id of ['moneyboard','chalk','pocket-basketball','hollow-reach','the-long-reckoning','huddle-soccer']){
+    assert.ok(catalog.find(p=>p.id===id).updatedAt>='2026-12-11',id);
+  }
+  const [baseball]=selectProjects(catalog,{query:'Yankee Stadium'});
+  assert.equal(baseball.id,'pocket-baseball');
+  assert.equal(baseball.createdAt,'2026-11-12');
+  assert.ok(baseball.updatedAt>='2026-12-18');
+  assert.ok(catalog.find(p=>p.id==='gridiron').updatedAt>='2026-12-14');
+});
+
+test('Pocket Pow is one mobile sports game for both skiing and snowboarding',()=>{
+  for(const query of ['Pocket Pow','downhill skiing','snowboarding']){
+    const results=selectProjects(catalog,{query,type:'games',kind:'Sports',device:'mobile'});
+    assert.deepEqual(featureIds(results),['pocket-pow']);
+    assert.equal(projectLink(results[0]),'https://dfe-pocket-pow.onrender.com/');
+    assert.equal(results[0].art,'pocket-pow');
+    assert.equal(results[0].createdAt,'2026-12-19');
+  }
+});
+
+test('ThrowScope and Midnight Wire have distinct launch pages and New York release dates',()=>{
+  for(const [id,query,type,day] of [
+    ['throwscope','Throw Scope','tools','2026-12-16'],
+    ['midnight-wire','treaty','games','2026-12-15']
+  ]){
+    const results=selectProjects(catalog,{query,type});
+    assert.deepEqual(featureIds(results),[id]);
+    assert.equal(projectLink(results[0]),'https://dfe-'+id+'.onrender.com/');
+    assert.equal(results[0].createdAt,day);
+    assert.equal(results[0].art,id);
   }
 });
 

@@ -19,7 +19,26 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
-On December 17, 2026, [Pocket Skate](https://dfe-pocket-skate.onrender.com/) joined Games under Sports. The directory now has 72 themes, including 42 games. The mobile-first entry links to the public Render game and includes an original Harbor Lights cover. The weekly Featured pool stays at 15.
+### Version 2.5.0 · December 19, 2026
+
+The directory has **80 themes**, including **49 games, 20 tools, 7 catch-ups and 4 stories**. [Pocket Pow](https://dfe-pocket-pow.onrender.com/) joins Games under Sports with downhill skiing and snowboarding on three trails. [Midnight Wire](https://dfe-midnight-wire.onrender.com/) joins Strategy, and [ThrowScope](https://dfe-throwscope.onrender.com/) joins Tools for local throwing video review.
+
+Search for **Pocket Racing** to see six games. Each has its own cover, favorite and direct launch link. Keep the `series` parameter on links to this shared host so a saved selection opens the requested game.
+
+| Game | Direct launch |
+| --- | --- |
+| Pocket Formula | [Open-wheel racing](https://dfe-pocket-formula.onrender.com/?series=formula) |
+| Pocket Stock | [Stock cars](https://dfe-pocket-formula.onrender.com/?series=stock) |
+| Pocket Chariots | [Chariot racing](https://dfe-pocket-formula.onrender.com/?series=chariot) |
+| Pocket Bikes | [Motorcycles](https://dfe-pocket-formula.onrender.com/?series=bike) |
+| Pocket Pods | [Hover pods](https://dfe-pocket-formula.onrender.com/?series=pod) |
+| Total Chaos | [Mixed grid](https://dfe-pocket-formula.onrender.com/?series=chaos) |
+
+All 80 entries now have dated release notes linked to source commits. Highlights include Pocket Baseball 0.16.0 with Yankee Stadium, Pocket Gridiron's adjustable camera and Saltbound's crew campaign. The refresh keeps the original creation dates, the 15 approved Featured choices and the default All themes view sorted by latest update.
+
+### Earlier releases
+
+On December 17, 2026, [Pocket Skate](https://dfe-pocket-skate.onrender.com/) joined Games under Sports. That brought the directory to 72 themes, including 42 games. The mobile-first entry links to the public Render game and includes an original Harbor Lights cover. The weekly Featured pool stayed at 15.
 
 The December 15 Infierno Liberado editorial release covers Hotfix 2.0.2, with 160 issue dossiers, 85 content topics, 38 Catch Up briefings and 13 release summaries. Last patch opens the four changes from the latest release. Twelve Team17 replies and the new reports about server counts and fog are recorded separately from the patch notes.
 
