@@ -54,7 +54,10 @@ const ActionWheel=(()=>{
       left=w.camera?item('takePhoto','Snap','V'):w.scoot?item('goScoot','Dismount','G'):ride
     }else if(!w){
       left=item('engine',me.kind==='chariot'?(me.engineOff?'Release':'Halt team'):me.engineOff?'Start engine':'Engine off','E')
-      if(!$('pitBtn').hidden&&!$('pitBtn').disabled)bottomRight=item('pitBtn','Pit plan','B')
+      if(!$('pitBtn').hidden&&!$('pitBtn').disabled){
+        bottomRight=(Online.active?Online.order:me.order)?item('pitBtn','Pit plan','B'):
+          {id:'pitBtn',title:'Quick pit',key:'⇧B',run:()=>Garage.quickPit()}
+      }
     }else if(w.hit)left=item('callMedic','Call medic','R')
     if(typeof RaceDesk!=='undefined'&&!timed&&(raceActivities||me.d.out)){
       const desk={title:'Trackside',key:'/',run:()=>RaceDesk.trackside()}

@@ -160,7 +160,7 @@ test('the single-lap repair gate works once per chassis and skips disabled racer
   c.d.rear=.4;c.s=sim.L/3+1
   RaceEvents.step(sim.cars,dt)
   assert.equal(c.d.rear,.4)
-  assert.equal(RaceEvents.status(c),'')
+  assert.equal(RaceEvents.status(c),'Junkyard · Pit to repair')
 })
 
 test('Escape assigns the pursuit to the AI leader, limits patrols and escalates across six sectors',()=>{

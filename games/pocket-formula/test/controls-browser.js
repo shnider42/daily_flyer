@@ -208,6 +208,45 @@ async function wideChecks(browser,base){
   assert.ok(await p.isVisible('#left')&&await p.isVisible('#accelerate'))
   await p.close()
 }
+async function quickPitChecks(browser,base){
+  for(const touch of [true,false]){
+    const p=await race(browser,base+'?series=formula&track=spa&mode=race',touch)
+    const press=selector=>touch?p.tap(selector):p.click(selector)
+    await p.waitForSelector('#pitBtn:enabled')
+    assert.equal(await p.evaluate(()=>raceLaps),1)
+    if(touch){
+      const fingers=await touchInput(p),gas=await center(p,'#accelerate'),pit=await center(p,'#pitBtn')
+      await fingers('touchStart',gas)
+      await fingers('touchStart',gas,pit)
+      await p.waitForTimeout(500)
+      await fingers('touchEnd',{...pit,id:1})
+      await p.waitForFunction(()=>me.order&&controls().throttle===1)
+      await fingers('touchEnd')
+    }else await p.keyboard.press('Shift+b')
+    assert.ok(await p.evaluate(()=>!Garage.sheet&&me.order?.box===me.compound&&me.order.repair))
+    await press('#pitBtn')
+    await p.waitForSelector('#pitPlan')
+    await press('#changes [data-rubber="hard"]')
+    await press('#repairs')
+    await press('#requestStop')
+    assert.deepEqual(await p.evaluate(()=>me.order),{box:'hard',repair:false})
+    await press('#pitBtn')
+    await press('#stayOut')
+    assert.equal(await p.evaluate(()=>me.order),null)
+    if(touch){
+      await press('#actionBtn')
+      await press('#actionRing button:has-text("Quick pit")')
+    }else{
+      await p.evaluate(()=>{
+        pad.buttons[8]=1;Controller.poll(performance.now())
+        pad.axes[2]=1;pad.axes[3]=1;Controller.poll(performance.now())
+        pad.buttons[8]=0;Controller.poll(performance.now())
+      })
+    }
+    assert.ok(await p.evaluate(()=>!Garage.sheet&&me.order?.box===me.compound&&me.order.repair))
+    await p.close()
+  }
+}
 async function desktopChecks(browser,base){
   const p=await race(browser,base+'?series=bike',false)
   await p.keyboard.down('Tab')
@@ -250,6 +289,7 @@ async function main(){
   const base='http://127.0.0.1:'+server.address().port+'/'
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--disable-gpu']})
   try{
+    await quickPitChecks(browser,base)
     await touchChecks(browser,base)
     await wideChecks(browser,base)
     await desktopChecks(browser,base)

@@ -72,9 +72,9 @@ for(const laps of [5,10])test(laps+' laps require a distinct crossing for each l
     // Skip the middle of the lap and drive the last few centimetres.
     Object.assign(c,{s:lap*sim.L-230,t:0,u:0,yaw:0,v:34})
     assert.equal(sim.lapOf(c),lap)
-    assert.equal(sim.canBox(c),lap<laps)
+    assert.equal(sim.canBox(c),true)
     c.s=lap*sim.L-.15
-    assert.equal(sim.canBox(c),lap<laps-1)
+    assert.equal(sim.canBox(c),lap<laps)
     const result=sim.simulate(dt,0,0)
     assert.equal(c.completed,lap)
     assert.equal(c.finished,lap===laps)
@@ -201,4 +201,60 @@ test('a full multiplayer race keeps the room active until both drivers finish',(
   assert.equal(host.completed,3)
   assert.equal(guest.completed,3)
   assert.equal(host.finishTime<guest.finishTime,host.place<guest.place)
+})
+
+test('a single-lap stop on either side of the timing line includes service exactly once',()=>{
+  for(const track of ['indy','talladega']){
+    const race=sim.onlineRace({level:'medium',series:'stock',track,players:2,noAI:true,
+      gridSize:33,drivers:[0,1],laps:1,compounds:['soft','hard']})
+    sim.start()
+    const c=sim.cars.find(b=>b.slot===1),other=sim.cars.find(b=>b.slot===0)
+    const inputs=[idle,{...idle,box:'hard',repair:true}]
+    Object.assign(other,{s:sim.L/2,v:0,t:2})
+    Object.assign(c,{s:sim.L-(track==='talladega'?900:440),v:42,t:0,yaw:0})
+    c.d.front=.24
+    assert.ok(sim.canBox(c))
+    race.step(dt,inputs)
+    assert.equal(c.pit.phase,'entry')
+    assert.equal(c.pit.stop>0,track==='indy')
+    assert.equal(other.order,null)
+    let stationary=0
+    for(let i=0;i<90*100&&!c.finished;i++){
+      if(c.pit?.phase==='service'){
+        stationary++
+        assert.equal(c.completed,0)
+        assert.equal(c.place,0)
+        if(track==='indy'&&stationary===1){
+          // The other car crosses during the stop and must win.
+          Object.assign(other,{s:sim.L-.01,v:22})
+        }
+      }
+      race.step(dt,inputs)
+    }
+    assert.ok(stationary>=90*12)
+    assert.equal(c.finished,true)
+    assert.equal(c.place,track==='indy'?2:1)
+    assert.equal(c.pit,null)
+    assert.equal(c.d.front,0)
+    assert.equal(c.stops,1)
+    assert.equal(c.completed,1)
+    assert.equal(sim.canBox(c),false)
+    assert.equal(race.ended(),track==='indy')
+    assert.ok(c.finishTime>stationary*dt)
+    assert.equal(race.snapshot().cars.find(b=>b.id===c.id).finishTime,c.finishTime)
+  }
+})
+
+test('a late call on the penultimate lap carries over only until the last entry',()=>{
+  const race=room(),c=sim.cars.at(-1)
+  const inputs=[{...idle,box:'hard',repair:false},idle]
+  Object.assign(c,{s:2*sim.L-100,completed:1,t:0,v:35})
+  race.step(dt,inputs)
+  assert.deepEqual(c.order,{box:'hard',repair:false})
+  assert.equal(c.pit,null)
+  Object.assign(c,{s:3*sim.L-179,completed:2})
+  race.step(dt,inputs)
+  assert.equal(c.order,null)
+  assert.equal(c.pit,null)
+  assert.ok(!sim.canBox(c))
 })

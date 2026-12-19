@@ -641,7 +641,12 @@ onkeydown=e=>{
   if(e.code==='Space'&&state==='run'&&!me.walk&&me.kind&&guestRig(me)){
     e.preventDefault();keys.Space=1;return
   }
-  if(e.code==='KeyB'&&state==='run'&&!me.walk){Garage.selectPit();return}
+  if(e.code==='KeyB'&&state==='run'&&!me.walk&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+    e.preventDefault()
+    if(e.shiftKey)Garage.quickPit()
+    else Garage.selectPit()
+    return
+  }
   if(e.code==='KeyE'&&state==='run'){toggleEngine();return}
   if(['KeyP','Escape'].includes(e.code)){if(state==='run')pause();else if(state==='paused')play();return}
   if((e.code==='Space'||e.code==='Enter')&&state!=='run'&&!['BUTTON','INPUT','SELECT'].includes(e.target.tagName)){e.preventDefault();play();return}

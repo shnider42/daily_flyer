@@ -9,7 +9,7 @@ const RaceDesk=(()=>{
     standard:'Race the grid. Choose laps, track and drivers in Race setup.',
     endurance:'3, 5 or 10 laps through rain, dusk and dawn. Coast to save fuel. Pit to refuel and cool the drivetrain.',
     championship:'Competitive · Three rounds. Top ten score points.',
-    junkyard:'Start with a damaged machine. Get a free patch one third into a single lap, or pit for repairs on longer races.',
+    junkyard:'Start with a damaged machine. Pit for repairs on any lap. Single-lap races also get a free patch one third of the way around.',
     escape:'One lap in Total Chaos. Every sixth of the course raises the minimum wanted level. Beat the pursuit to the flag.'
   }
   const names={competitive:'Competitive',casual:'Casual',chaos:'Total Chaos'}

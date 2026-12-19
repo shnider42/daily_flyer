@@ -114,7 +114,7 @@ const Pit=(()=>{
     const venue=course(),{entry,open}=venue
     const lap=Math.ceil(c.s/L),line=lap*L,s=c.s-line
     const queueStart=entry-clearance*(cars.length-1)
-    if(!c.order||lap<1||lap>=laps||s<queueStart||s>open||Math.cos(c.yaw)<=0)return false
+    if(!c.order||lap<1||lap>laps||s<queueStart||s>open||Math.cos(c.yaw)<=0)return false
     // A busy lane may back up past the pit sign. Admit requested cars
     // to the queue before they reach the back of a stopped row, while
     // keeping them in their approach lanes up to the normal entry line.

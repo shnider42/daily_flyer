@@ -311,7 +311,7 @@ const Controller=(()=>{
     }else if(hit('engine'))toggleEngine()
     else if(hit('pit')&&!me.d.out){
       if(canBox(me))Garage.selectPit()
-      else notice('Pit stops are available before the final lap.')
+      else notice(me.pit?'Pit stop in progress.':'No pit stop available.')
     }
   }
   function clear(){

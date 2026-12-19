@@ -18,17 +18,23 @@ function car(id=0){
   return c
 }
 
-test('pit assist only takes a requested intermediate-lap stop in the entry window',()=>{
-  for(const s of [-220,0,L-231,L-179,2*L-230]){
+test('pit assist takes a requested stop in the entry window on any race lap',()=>{
+  for(const s of [-220,0,L-231,L-179,3*L-230]){
     const c=car()
     c.s=s
     assert.equal(Pit.step(c,dt,[c],2),false)
     assert.equal(c.pit,null)
   }
-  const c=car()
-  assert.equal(Pit.step(c,dt,[c],1),false)
-  c.order=null
-  assert.equal(Pit.step(c,dt,[c],2),false)
+  for(const laps of [1,2,3,10]){
+    const c=car()
+    c.s=laps*L+Pit.open
+    const request=c.order
+    c.order=null
+    assert.equal(Pit.step(c,dt,[c],laps),false)
+    c.order=request
+    assert.equal(Pit.step(c,dt,[c],laps),true)
+    assert.equal(c.pit.line,laps*L)
+  }
 })
 
 test('a car in the pit exit cannot trigger a new stop at the start of the following lap',()=>{

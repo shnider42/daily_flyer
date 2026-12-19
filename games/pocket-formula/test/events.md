@@ -6,7 +6,7 @@ Choose **Race format** on the starting screen or set the event in a multiplayer 
 
 Run three, five or ten laps. At full throttle a tank lasts approximately 2.25, 3.2 or 3.75 laps respectively. Horse teams carry feed. Lifting saves supplies and reduces stress. Boost and body damage strain the drivetrain. At 80% stress the machine starts losing power. An empty tank leaves enough reserve to get back to pit lane.
 
-Use **Pit** or **B** to order a stop before the last lap, including on a bike, pod or chariot. Every stop tops up supplies and clears the extra stress. Time in the box depends on how much work the crew has to do. The pit sheet includes refueling and service in the time estimate. Repairs remain optional and ordinary permanent faults persist. Leave space at entry so traffic can yield.
+Use **Pit** or **B** to order a stop on any lap, including on a bike, pod or chariot. Every stop tops up supplies and clears the extra stress. Time in the box depends on how much work the crew has to do. The pit sheet includes refueling and service in the time estimate. Repairs remain optional and ordinary permanent faults persist. Leave space at entry so traffic can yield.
 
 The leader's progress sets conditions for everyone. Rain builds over the first third of the race and dries up before the final third. It reduces grip, traction and braking. Soft tires give the best wet grip but wear out fastest. The light fades through dusk, then brightens again before the finish.
 
@@ -16,7 +16,7 @@ AI drivers plan for their next chance to stop, including fuel, boost reserve, we
 
 Everybody starts with the same total amount of damage. The nose, tail and affected corner vary. In a single lap, crossing the green repair stripe one third into the course fixes the worst end once. It works for AI and human drivers. Reversing over the marker cannot replenish the patch or revive a wreck.
 
-In longer races, select repairs in the pit plan. Cautious AI drivers repair smaller bends sooner, while more aggressive drivers can wait for tires. Competitive rooms exclude randomized starts.
+Select repairs in the pit plan or use Quick pit. Cautious AI drivers repair smaller bends sooner, while more aggressive drivers can wait for tires. Competitive rooms exclude randomized starts.
 
 ## The Great Escape
 

@@ -110,7 +110,10 @@ function roadGap(a,b){
   return d-L*Math.round(d/L)
 }
 function canBox(c){
-  return !timed&&(!guestRig(c)||raceEvent==='endurance'||raceEvent==='junkyard')&&raceLaps>1&&!c.walk&&!c.pit&&!c.d.out&&!c.finished&&c.s<(raceLaps-1)*L+Pit.open
+  // A request is independent of the tire strategy. Even a one-lap race
+  // has an entry, but there is no next opportunity beyond the last one.
+  return !timed&&(!guestRig(c)||raceEvent==='endurance'||raceEvent==='junkyard')&&
+    !c.walk&&!c.pit&&!c.d.out&&!c.finished&&c.s<=raceLaps*L+Pit.open
 }
 function wingPart(c,type,zone){
   return c.stock&&type==='wing'?(zone==='front'?'bumper':'lip'):type
@@ -1765,14 +1768,20 @@ function collide(){
 }
 
 function score(c){
+  // Through traffic can defer a stop to the following lap. Let a driver's
+  // request carry over, but don't send AI in for a stale tire strategy.
+  if(c.order&&c.s>(raceLaps-(c.human?0:1))*L+Pit.open)c.order=null
   if(c.finished||c.walk||c.d.out||c.s<(c.completed+1)*L)return
+  // Some pit boxes are beyond the timing stripe. On the final pass the
+  // committed stop must count in full, whichever side the bay is on.
+  if(c.completed+1===raceLaps&&c.pit&&!c.pit.served)return
   const now=clock+retireTime
   c.lastLap=now-c.lapStart
   c.bestLap=c.bestLap?min(c.lastLap,c.bestLap):c.lastLap
   c.lapStart=now
   if(++c.completed===raceLaps){
     c.place=1+cars.filter(b=>b.finished&&!b.d.out).length
-    c.finishTime=now;c.finished=true
+    c.finishTime=now;c.finished=true;c.pit=null;c.order=null
   }
 }
 

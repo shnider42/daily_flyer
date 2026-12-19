@@ -48,7 +48,7 @@ const RaceEvents=(()=>{
       for(const c of cars)if(!c.walk&&!c.d.out)progress=max(progress,unit(c.s/(L*raceLaps)))
       for(const c of cars)c.event.progress=progress
     }else if(raceEvent==='junkyard'&&raceLaps===1){
-      // No pit road on a one-lap race. At the service gate the crew
+      // In a one-lap race the service gate still gives a free patch. The crew
       // straightens the worst end once. Crossing backwards never rearms it.
       for(const c of cars){
         const e=c.event

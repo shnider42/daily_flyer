@@ -151,7 +151,7 @@ const Garage=(()=>{
     $('driver').style.borderLeft='5px solid '+entry().color
     $('tireNote').textContent=Strategy.compounds[tire].description+' depending on driving style.'
     const distance=v8?(laps*L/1609.344).toFixed(2)+' mi':(track==='nord'?'Nordschleife · ':'')+(laps*L/1000).toFixed(3)+' km'
-    $('raceNote').textContent=distance+'  ·  '+(!car?'No pit stops':laps===1?'Sprint, no pit stops':'Pit calls available before the last lap')
+    $('raceNote').textContent=distance+'  ·  '+(!car?'No pit stops':'Pit calls on every lap')
     if(typeof RaceDesk!=='undefined')RaceDesk.setup()
   }
   function update(){
@@ -240,19 +240,28 @@ const Garage=(()=>{
     modal()
     if(!Online.active)last=performance.now()
   }
+  function quickPit(){
+    if(state!=='run'||openSheet||!canBox(me))return
+    // Use the regular request channel, without pausing or dropping steering.
+    const order={box:me.compound,repair:true}
+    if(Online.active)Online.order=order
+    else me.order=order
+  }
+  function pitLabels(){
+    textAt('pitTitle','Lap '+lapOf(me)+' / '+raceLaps+'  ·  '+(Online.active?'Race continues':'Pit strategy'))
+    textAt('requestStop',me.s>0&&wrap(me.s)>L+Pit.open?'Box next lap':'Box this lap')
+  }
   function selectPit(){
     if(state!=='run'||!canBox(me))return
     if(openSheet==='pitPlan')return closePit()
     const order=Online.active?Online.order:me.order
     change=order?.box||me.compound
     $('repairs').checked=order?.repair??true
-    $('pitInfo').textContent='Auto entry on the '+(Pit.side<0?'left':'right')+'. The limiter holds '+
+    $('pitInfo').textContent='Hold Pit for fresh tires of the same type and repairs. Auto entry on the '+(Pit.side<0?'left':'right')+'. The limiter holds '+
       (me.stock?'55 mph':'80 km/h')+' until pit exit. Leave a gap or the crew may defer your stop. '+
       (me.event?.fuel!=null?(me.kind==='chariot'?'Each stop feeds and rests the team. ':'Each stop refuels and cools the drivetrain. '):'')+
       'Mechanical faults stay with the car.'
-    $('pitTitle').textContent='Lap '+lapOf(me)+' / '+raceLaps+'  ·  '+(Online.active?'Race continues':'Pit strategy')
-    $('requestStop').textContent=me.s>0&&wrap(me.s)>L+Pit.open?'Box next lap':'Box this lap'
-    estimate();modal('pitPlan')
+    pitLabels();estimate();modal('pitPlan')
   }
   function orderStop(request){
     if(canBox(me)){
@@ -357,7 +366,28 @@ const Garage=(()=>{
       modal('styles')
     }
     $('toSetup').onclick=back
-    $('pitBtn').onclick=selectPit
+    const pit=$('pitBtn')
+    // The button may belong to the second thumb while the first steers.
+    // Secondary touches do not generate a click. Activate on release and
+    // reserve click for keyboard, assistive and wheel activation.
+    let press=null
+    pit.onpointerdown=e=>{
+      if(e.button===0&&!press)press={id:e.pointerId,at:e.timeStamp,driver:me}
+    }
+    pit.onpointercancel=pit.onpointerleave=e=>{if(press?.id===e.pointerId)press=null}
+    pit.oncontextmenu=e=>e.preventDefault()
+    // A synthesized tap at the same coordinates would dismiss the new sheet.
+    pit.addEventListener?.('touchend',e=>{if(e.cancelable)e.preventDefault()},{passive:false})
+    pit.onpointerup=e=>{
+      if(press?.id!==e.pointerId)return
+      const {at,driver}=press
+      press=null
+      const r=pit.getBoundingClientRect()
+      if(driver!==me||e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return
+      if(e.timeStamp-at>=400)quickPit()
+      else selectPit()
+    }
+    pit.onclick=e=>{if(!e?.detail)selectPit()}
     $('repairs').onchange=estimate
     $('requestStop').onclick=()=>orderStop({box:change,repair:$('repairs').checked})
     $('stayOut').onclick=()=>orderStop(null)
@@ -380,7 +410,10 @@ const Garage=(()=>{
     $('hud').classList.toggle('retired',out)
     $('acknowledge').hidden=!out
     $('pause').hidden=out
-    if(openSheet==='pitPlan'&&!canBox(me))closePit()
+    if(openSheet==='pitPlan'){
+      if(!canBox(me))closePit()
+      else if(Online.active)pitLabels()
+    }
     if(typeof timed==='undefined'||!timed)textAt('lapText','Lap '+lapOf(me)+'/'+raceLaps)
     textAt('carLabel',(special(me.kind)?me.kind:'Car')+' '+me.number)
     const life=Math.round(100*Strategy.life(me)),rubber=$('rubber')
@@ -410,5 +443,5 @@ const Garage=(()=>{
     if(clock<me.released)return 'Take control'
     return ''
   }
-  return {init,options,rememberRide,rememberPod,get podModel(){return podModel},get isChaos(){return isChaos()},select:(series,track)=>choose(track,setupFor(series)),setVoice,get voice(){return voice},driverFor,compoundFor,refresh,hud,modal,back,selectPit,label,get sheet(){return openSheet}}
+  return {init,options,rememberRide,rememberPod,get podModel(){return podModel},get isChaos(){return isChaos()},select:(series,track)=>choose(track,setupFor(series)),setVoice,get voice(){return voice},driverFor,compoundFor,refresh,hud,modal,back,selectPit,quickPit,label,get sheet(){return openSheet}}
 })()

@@ -48,3 +48,17 @@ test('Escape starts both pursuits at green, without requiring an offence or a di
   }
   assert.equal(ids.size,2)
 })
+
+test('a one-lap room accepts an unplanned call, a tire change and cancellation for one seat',async t=>{
+  const {peers,tick}=await chaosRoom(t,[0,1],{event:'standard',footStart:false,laps:1})
+  const [host,guest]=peers
+  await tick(40)
+  const driver=guest.app.me
+  for(const request of [{box:driver.compound,repair:true},{box:'hard',repair:false},null]){
+    guest.app.Online.order=request
+    await tick(2)
+    assert.deepEqual(host.app.cars[driver.id].order,request)
+    assert.deepEqual(guest.app.me.order,request)
+    assert.equal(host.app.me.order,null)
+  }
+})
