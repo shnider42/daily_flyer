@@ -11,9 +11,11 @@ For Render use a single Node web service rooted at `games/pocket-atv`. Build wit
 ## Riding
 
 - Pick Red Mesa or Timberline and tap the adjacent mode selector. Free Ride has eight optional cyan aerial rings on each map. Freestyle scores stunts over two minutes. Circuit and Chaos use two laps of 34 gates. Solo racers face five simulated rivals.
+- Choose Train Yard or open `/?map=train-yard` for 2.6 km × 2.6 km of open terrain. Free Ride and Chaos have no finish line or timer. Freestyle is a timed option. One locomotive pulls eight wagons around the map, with its position set by the room clock. There are no lap gates or collectible rings here.
+- Tap the Train Yard minimap to view landmarks, jump directions and the moving train. **Meet the train** moves only your ATV to an upcoming pass. The two ramps by the starting point can clear a moving car. To board a flatbed, match the train at about 51 mph, point slightly toward the wagon and pop from alongside it.
 - Steer with the left stick. Hold Gas to accelerate and Brake to stop or reverse. Use both pedals to drift. Automatic throttle is available in Settings.
 - Hold Pop on the ground and release at a lip. Hold Trick midair for no hands, add lateral input for a nac or pull back for a Superman. Release both before landing. Lean vertically without Trick to flip. Nitro recharges on clean landings.
-- In Chaos, Drop plants a mine. A rider is immune to their own mines. Hit the outer boundary in any mode for a trip back in.
+- In Chaos, Drop plants a mine. A rider is immune to their own mines. Pass the outer boundary on any map and the rider and ATV are thrown back on separate trajectories. They remount after both have landed. A train strike can also eject you.
 - Basic keyboard inputs are WASD, Q/E for lean, Space for Pop and Trick, left Shift for nitro, M to drop, C for camera, R for reset and Escape for the menu.
 - The note icon opens an original synthesized instrumental and links to external listening services. Audio from those services is never fetched by the game. Playback and track versions depend on the service, territory and device.
 

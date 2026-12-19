@@ -3,14 +3,20 @@
 const core = ['x','y','z','yaw','pitch','roll','speed','steer','air','crash',
   'crashAge','boost','compression','score','nitro','vx','vy','vz','safety'];
 const rag = ['ragX','ragY','ragZ','hitYaw','impact'];
-const keys = core.concat(rag);
+// Keep normal traffic compact and accept the original ordinary crash shape.
+const split = ['ragSpin','ragRoll','launched'];
+const keys = core.concat(rag,split);
 const tricks = ['', 'nac', 'superman', 'nohands'];
 const angles = new Set(['yaw','pitch','roll','hitYaw']);
-const lerpKeys = keys.filter(k => k !== 'score');
+const lerpKeys = keys.filter(k => k !== 'score' && k !== 'launched');
 
 export function packState(s) {
+  // A rider on a freight car uses deck-relative physics. Other clients
+  // predict the next position in world space, including the moving floor.
+  if (s.deck) s = {...s, vx:s.vx+s.deck.speed*Math.sin(s.deck.yaw),
+                        vz:s.vz-s.deck.speed*Math.cos(s.deck.yaw)};
   const data = [Math.max(0, tricks.indexOf(s.trick))];
-  const n = s.crash > 0 ? keys.length : core.length;
+  const n = s.crash > 0 ? (s.launched ? keys.length : core.length+rag.length) : core.length;
   for (let i = 0; i < n; i++) {
     const k = keys[i];
     const scale = angles.has(k) ? 1000 : k === 'score' ? 1 : 100;
@@ -20,7 +26,7 @@ export function packState(s) {
   return data;
 }
 export function readState(data) {
-  if (!Array.isArray(data) || (data.length !== core.length+1 && data.length !== keys.length+1)
+  if (!Array.isArray(data) || (data.length !== core.length+1 && data.length !== core.length+rag.length+1 && data.length !== keys.length+1)
     || !data.every(Number.isFinite) || !Number.isInteger(data[0]) || tricks[data[0]] === undefined) return null;
   const state = {trick:tricks[data[0]]};
   for (let i = 1; i < data.length; i++) state[keys[i-1]] = data[i];
@@ -203,7 +209,7 @@ export class Network {
     }
     const t = Math.max(0,(time-a.at)/(end.at-a.at));
     const result = {...(t<0.5?a.s:end.s)};
-    if (!!a.s.crash !== !!end.s.crash) return result;
+    if (!!a.s.crash !== !!end.s.crash || !!a.s.launched !== !!end.s.launched) return result;
     for (const k of lerpKeys) {
       if (a.s[k] === undefined || end.s[k] === undefined) continue;
       let d = end.s[k]-a.s[k];

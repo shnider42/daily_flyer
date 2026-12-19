@@ -419,9 +419,21 @@ export function makeATV(color='#ff5b24',number=27) {
     const bob=.005*sin(clock*4)+.003*cos(clock*21)*Math.min(1,Math.abs(speed)*.05);
     const load=clamp(Math.abs(speed)*.045,0,1);
     const crouch=clamp(air*4,0,1);
-    const resting=clamp((t-.81)/.8,0,1);
+    const split=fall&&!!s.launched
+    const resting=split?clamp((.95-s.crash)/.6,0,1):clamp((t-.81)/.8,0,1);
     let kick=0;
-    if(fall) {
+    if(split) {
+      // The detached pelvis has a world-space trajectory of its own. The
+      // other joints trail it until the rider comes to rest on the ground.
+      kick=(1-resting)*(.76*sin(t*9.4)+.24*cos(t*15))
+      const rise=Math.max(0,s.ragY-(s.ragGround??s.ragY))
+      gap=.25+.1*(1-resting)+rise
+      rider.position.set(s.ragX-x,s.ragY-y+.25+.1*(1-resting),s.ragZ-z)
+      rider.rotation.set(s.ragSpin,-hitYaw+.23*sin(t*4.8)*(1-resting),s.ragRoll,'YXZ')
+      torso.position.set(0,0,0)
+      torso.rotation.set(.09+kick*.39,.19*kick,.16*kick)
+      floorNormal.copy(up).applyQuaternion(tilt.copy(rider.quaternion).invert())
+    } else if(fall) {
       // Ballistic ejection, a hard first contact and two diminishing bounces.
       // Resolve the ragdoll from crash age so reconnects see the same pose.
       const side=number%2?1:-1;
@@ -463,6 +475,7 @@ export function makeATV(color='#ff5b24',number=27) {
       end.lerp(target.set(i*.712,.629+.024*i,-.08).applyQuaternion(torso.quaternion).add(torso.position),free);
       if(fall) {
         end.set(i*(.548+.138*kick),.41+i*.24+.19*kick,.097+.16*kick-.176*resting);
+        if(split)end.add(target.set(.09*sin(i+8*t),.28*cos(i+t*6),.29*sin(i+t*7)).multiplyScalar(1-resting))
         floor(end,.081);
       }
       bend(start,end,.85*i,(fall?.51:.36),fall?.07:.92,.294,.301,upper,lower,fall&&floor);
@@ -474,6 +487,7 @@ export function makeATV(color='#ff5b24',number=27) {
       end.lerp(target.set(i<0?.388:.377,i<0?1.242:.621,i<0?.975:.116),nac);
       if(fall) {
         end.set(i*(.307+.091*kick),-.663+.113*i*kick,.105-.163*kick-.09*resting);
+        if(split)end.add(target.set(.13*sin(7*t+i),.14*cos(i+7*t),.37*sin(i+t*6)).multiplyScalar(1-resting))
         floor(end,.152);
       }
       bend(start,end,i*.53,0,fall?-.32:-1,.402,.407,thigh,shin,fall&&floor);

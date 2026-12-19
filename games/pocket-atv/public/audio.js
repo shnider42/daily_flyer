@@ -63,6 +63,71 @@ function motor(ctx, dest, sample, rear) {
   return { pan, level, tone: tone.frequency, rate: loop.playbackRate };
 }
 
+// The freight train uses three looped mono voices regardless of its car count.
+// All partials on the horn and diesel complete whole cycles in one second.
+function freightSamples(ctx) {
+  const horn = ctx.createBuffer(1, RATE, RATE);
+  const diesel = ctx.createBuffer(1, RATE, RATE);
+  const wheels = ctx.createBuffer(1, Math.round(RATE * 17.5 / 23), RATE);
+  const brass = horn.getChannelData(0), motor = diesel.getChannelData(0);
+  const rail = wheels.getChannelData(0);
+  // Five slightly beating air chimes through a saturated brass bell.
+  const wave = new Float32Array(2048);
+  for (let i = 0; i < wave.length; ++i) {
+    const p = TAU * i / wave.length;
+    wave[i] = Math.tanh(1.45 * Math.sin(p) + .91 * Math.sin(2 * p) +
+      .68 * Math.sin(3 * p) + .41 * Math.sin(4 * p) + .22 * Math.sin(5 * p));
+  }
+  let low = 0, air = 0;
+  for (let i = 0; i < RATE; ++i) {
+    const p = TAU * i / RATE, n = Math.random() - .5;
+    const flutter = 4 * Math.sin(5 * p) + 10 * Math.sin(2 * p);
+    const j = i * wave.length / RATE;
+    brass[i] = .31 * wave[(311 * j + flutter) & 2047] + .28 * wave[(369 * j + 173) & 2047]
+      + .26 * wave[(416 * j - flutter + 450) & 2047] + .23 * wave[(493 * j + 775) & 2047]
+      + .17 * wave[(624 * j + flutter) & 2047] + .09 * n;
+    low += .069 * (n - low);
+    const pulse = .76 + .24 * Math.sin(15 * p);
+    motor[i] = pulse * Math.tanh(.57 * Math.sin(60 * p) + .27 * Math.sin(121 * p)
+      + .24 * Math.sin(179 * p) + .13 * Math.sin(612 * p) + 2 * low);
+  }
+  for (let i = 0; i < rail.length; ++i) {
+    const n = Math.random() - .5;
+    low += .046 * (n - low);
+    air += .49 * (n - air);
+    rail[i] = 2.7 * low + .38 * air + .041 * Math.sin(367 * TAU * i / rail.length);
+  }
+  // Two bogies per car, each carrying a pair of axles over a rail joint.
+  for (const axle of [1.4, 3.4, 14.1, 16.1]) {
+    const at = Math.round(axle * RATE / 23);
+    for (let i = 0; i < RATE * .18; ++i) {
+      const t = i / RATE;
+      rail[(at + i) % rail.length] += .56 * Math.sin(TAU * 126 * t) * Math.exp(-37 * t)
+        + .25 * Math.sin(TAU * 811 * t) * Math.exp(-47 * t)
+        + (Math.random() - .5) * Math.exp(-92 * t);
+    }
+  }
+  return {horn, diesel, wheels};
+}
+
+function freightVoice(ctx, dest, sample) {
+  const pan = ctx.createStereoPanner?.();
+  if (pan) pan.connect(dest);
+  const out = gain(ctx, pan || dest, 0);
+  const tone = filter(ctx, out, 'lowpass', 1500);
+  const loop = source(ctx, tone, sample, true);
+  loop.start();
+  return {loop, pan, level: out.gain, tone: tone.frequency};
+}
+
+function moveVoice(v, now, distance, lateral, closing, volume, rate = 1) {
+  const falloff = clamp(1 - distance / 400) / (1 + distance / 78);
+  target(v.level, falloff * volume, now, .052);
+  target(v.tone, 850 + 5500 * falloff, now, .09);
+  target(v.loop.playbackRate, rate * 343 / (343 - closing), now, .06);
+  if (v.pan) target(v.pan.pan, .88 * lateral / Math.max(10, distance), now, .075);
+}
+
 // Guitar, bass and percussion one-shots for the original track "Switchback".
 // A short pick impulse excites a fractional-delay string. Damping the high
 // partials faster than the fundamental leaves a ringing tail on open chords.
@@ -307,7 +372,7 @@ export class AudioEngine {
     master.ratio.value = 7;
     master.attack.value = .003;
     master.release.value = .16;
-    master.connect(ctx.destination);
+    master.connect(gain(ctx,ctx.destination,.93));
     this.effects = gain(ctx, master, this.sfx);
     this.soundtrack = gain(ctx, master, this.music);
     this.band = new Band(ctx, this.soundtrack);
@@ -344,6 +409,7 @@ export class AudioEngine {
     this.sfx = clamp(sfx);
     this.music = clamp(music);
     if (!this.ctx) return;
+    if (!this.sfx) this.train(null, null);
     const t = this.ctx.currentTime;
     target(this.effects.gain, this.sfx, t);
     target(this.soundtrack.gain, this.music, t);
@@ -355,6 +421,7 @@ export class AudioEngine {
     const t = this.ctx.currentTime;
     const m = this.engine, r = this.rival;
     if (!s || !this.sfx || document.hidden) {
+      this.train(null, null);
       if (!this.stopped) {
         for (const v of [m.level, r.level, this.wind, this.gravel]) target(v, 0, t);
         this.stopped = true;
@@ -412,6 +479,77 @@ export class AudioEngine {
       const x = (other.x - s.x) * Math.cos(a) + (other.z - s.z) * Math.sin(a);
       target(r.pan.pan, x / Math.max(distance, 2) * .88, t);
     }
+  }
+
+  train(cars, rider) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const loco = cars?.[0];
+    let f = this.freight;
+    let distance = Infinity, side = 0, cab = Infinity, cabSide = 0, approach = 0, rolling = 0;
+    if (loco && rider && this.sfx && !document.hidden) {
+      const yaw = rider.yaw || 0, cos = Math.cos(yaw), sin = Math.sin(yaw);
+      const ear = (rider.y || 0) + 1.4;
+      let vx = rider.vx ?? (rider.speed || 0) * sin;
+      let vz = rider.vz ?? -(rider.speed || 0) * cos;
+      if (rider.deck) {
+        vx += rider.deck.speed * Math.sin(rider.deck.yaw);
+        vz -= rider.deck.speed * Math.cos(rider.deck.yaw);
+      }
+      // Project onto the consist so the pan doesn't jump left/right at every coupling.
+      for (let i = 0; i < cars.length; i++) {
+        const car = cars[i];
+        let dx = car.x - rider.x, dz = car.z - rider.z;
+        if (i) {
+          const ax = cars[i - 1].x - car.x, az = cars[i - 1].z - car.z;
+          const u = clamp(-(ax * dx + az * dz) / (ax * ax + az * az));
+          dx += u * ax;
+          dz += u * az;
+        }
+        const d = Math.hypot(dx, .55 - ear, dz);
+        if (d >= distance) continue;
+        const radial = (vx - car.speed * Math.sin(car.yaw)) * dx +
+          (vz + car.speed * Math.cos(car.yaw)) * dz;
+        distance = d;
+        side = dx * cos + dz * sin;
+        rolling = Math.max(-70, Math.min(70, radial / Math.max(1, d)));
+        if (!i) {
+          cab = Math.hypot(dx, car.height - ear, dz);
+          cabSide = side;
+          approach = Math.max(-70, Math.min(70, radial / Math.max(1, cab)));
+        }
+      }
+    }
+    if (distance > (f ? 425 : 400)) {
+      if (f) {
+        for (const voice of [f.horn, f.diesel, f.wheels]) {
+          target(voice.level, 0, now, .012);
+          voice.loop.stop(now + .065);
+        }
+        this.freight = null;
+      }
+      return;
+    }
+    if (!f) {
+      const samples = this.railSamples ??= freightSamples(this.ctx);
+      const make = buffer => freightVoice(this.ctx, this.effects, buffer);
+      f = this.freight = {horn: make(samples.horn), diesel: make(samples.diesel),
+        wheels: make(samples.wheels), warning: -Infinity, armed: true};
+    }
+    // Long–long–short–long crossing signal. Arm again only after a fresh approach.
+    if (cab > 215) f.armed = true;
+    if (f.armed && cab < 170 && approach > 2 && now - f.warning > 12) {
+      f.warning = now;
+      f.armed = false;
+    }
+    const t = now - f.warning;
+    const start = t >= 4.6 ? 4.6 : t >= 3.72 ? 3.72 : t >= 1.86 ? 1.86 : 0;
+    const end = t >= 4.6 ? 6.78 : t >= 3.72 ? 4.19 : t >= 1.86 ? 3.32 : 1.48;
+    const pressure = t < end ? 1 : Math.exp(-10 * (t - end));
+    const bend = 1 - .036 * Math.exp(-16 * (t - start)) - .018 * (1 - pressure);
+    moveVoice(f.horn, now, cab, cabSide, approach, pressure, bend);
+    moveVoice(f.diesel, now, cab, cabSide, approach, .69);
+    moveVoice(f.wheels, now, distance, side, rolling, .83, loco.speed / 23);
   }
 
   event(type) {

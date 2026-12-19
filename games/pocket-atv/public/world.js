@@ -1,7 +1,9 @@
+import {createYard} from './yard.js'
 // Shared by simulation, minimap, server and renderer. All lengths in metres.
 export const tracks = [
   {name: 'Red Mesa', region: 'Arizona'},
-  {name: 'Timberline', region: 'Colorado'}
+  {name: 'Timberline', region: 'Colorado'},
+  {name: 'Train Yard', region: 'Open range', open:true}
 ];
 
 const controls = [
@@ -67,7 +69,14 @@ function buckets(objects, range) {
   return (x,z) => store.get(key(Math.floor(x/size), Math.floor(z/size))) || empty;
 }
 
+export function rideMode(index,mode){
+  return tracks[index]?.open&&mode==='race'?'free':mode
+}
+export function isRace(index,mode){
+  return !tracks[index]?.open && (mode==='race'||mode==='chaos')
+}
 export function createWorld(index = 0) {
+  if(index===2)return Object.assign(createYard(),{open:true})
   index = index === 1 ? 1 : 0;
   const {length, route} = spline(controls[index]);
   const limit = 440, random = randomStream(index ? 43207 : 8809);
@@ -187,6 +196,7 @@ export function createWorld(index = 0) {
 // The eight optional goals sit on the natural arc of jumps off the circuit.
 // They can be cleared in any order, even when approaching from the far side.
 export function makeRings(w){
+  if(w.open)return []
   const extras=w.ramps.filter(r=>r.h>=8)
   const perimeter=extras.slice(-8)
   return [...extras.slice(0,5),perimeter[0],perimeter[2],perimeter[4]].map(r=>({

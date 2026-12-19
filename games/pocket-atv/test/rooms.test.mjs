@@ -7,7 +7,7 @@ import { WebSocket } from 'ws';
 import { attachRooms } from '../rooms.mjs';
 import { Network, packState, readState } from '../public/net.js';
 import { createWorld } from '../public/world.js';
-import { createRider } from '../public/physics.js';
+import { createRider, step } from '../public/physics.js';
 
 async function until(check, label='condition',timeout=2500) {
   const start=Date.now();
@@ -228,4 +228,30 @@ test('the host can switch mode and terrain without ejecting friends or resetting
   await until(()=>other.room.track===0 && other.room.mode==='chaos')
   assert.equal(other.room.code,code)
   assert.equal(host.room.players.length,2)
+})
+
+test('Train Yard room shares a start with late riders and sends split launch poses', async t=>{
+  const {host,make,code,advance,world}=await setup(t,'race',2)
+  assert.equal(host.room.mode,'free')
+  host.setup(2,'chaos')
+  await until(()=>host.room.mode==='chaos')
+  const guest=await make().enter(code)
+  host.start()
+  await until(()=>guest.room.phase==='playing')
+  advance(4200)
+  const s=createRider(world)
+  Object.assign(s,{z:-1299.9,y:0,vz:-30})
+  for(let i=0;i<90;i++)step(s,{gas:true},world,1/60)
+  assert.ok(s.launched)
+  host.send(s)
+  await until(()=>guest.remote(host.id)?.launched,'split launch')
+  const pose=guest.remote(host.id)
+  assert.ok(Math.abs(s.ragSpin-pose.ragSpin)<.01&&Math.abs(s.ragZ-pose.ragZ)<.01)
+  assert.equal(host.me.next,0)
+  advance(150000)
+  const late=await make().enter(code)
+  assert.equal(late.room.startAt,guest.room.startAt)
+  assert.equal(late.room.phase,'playing')
+  assert.equal(late.room.track,2)
+  assert.equal(late.me.finish,null)
 })

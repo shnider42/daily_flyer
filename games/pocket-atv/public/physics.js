@@ -23,16 +23,17 @@ function slope(s, w) {
 }
 
 function grid(w,slot,gateIndex) {
-  const g=w.gates[gateIndex] || w.gates[0]
+  const g=w.gates[gateIndex] || w.gates[0], yaw=g.yaw || 0
   const lane=[0,-3.8,3.8][slot%3], back=5*Math.floor(slot/3) + (lane ? 1.5 : 0)
-  const x=g.x+lane*cos(g.yaw)-back*sin(g.yaw)
-  const z=g.z+lane*sin(g.yaw)+back*cos(g.yaw)
+  const x=g.x+lane*cos(yaw)-back*sin(yaw)
+  const z=g.z+lane*sin(yaw)+back*cos(yaw)
   const s={
-    x, y:w.height(x,z), z, yaw:g.yaw, slot, pitch:0, roll:0, speed:0, steer:0, lean:0,
+    x, y:w.height(x,z), z, yaw, slot, pitch:0, roll:0, speed:0, steer:0, lean:0,
     vx:0, vy:0, vz:0, slip:0, turn:0, grade:0, bank:0, rate:0,
     boost:0, nitro:1, empty:false, compression:0, charge:0, drifting:false,
     air:0, trick:'', pose:0, stunts:0, spin:0, startPitch:0, launched:false,
     crash:0, crashAge:0, hitYaw:0, impact:0, ragX:x, ragY:0, ragZ:z,
+    ragSpin:0, ragRoll:0, flight:null, deck:null, offDeckUntil:0,
     score:0, safety:0, contact:0, surface:w.surface(x,z),
     aiGate:-1, aiDistance:Infinity, aiStuck:0
   }
@@ -113,17 +114,139 @@ function tumble(s,w,dt) {
   }
 }
 
-function slingshot(s,emit) {
-  s.yaw=atan2(-s.x,s.z)
-  s.vx=sin(s.yaw)*53
-  s.vz=-cos(s.yaw)*53
-  s.vy=45
-  s.pitch=.6; s.roll=0
-  s.launched=true; s.air=1/60
-  s.turn=s.spin=s.stunts=s.boost=s.charge=s.rate=0
+// The rail and the edge of the world throw two independent bodies. Their
+// angular velocities, impact damping, rebound heights and skid lengths differ.
+function eject(s,yaw,speed,lift,side,boundary) {
+  const fx=sin(yaw), fz=-cos(yaw), rx=-fz*side, rz=fx*side
+  const spread=boundary?1.95:3.65
+  s.yaw=s.hitYaw=yaw
+  s.deck=null
+  s.launched=true
+  s.crashAge=s.air=1/60
+  s.crash=2*lift/GRAVITY+3
+  s.impact=min(48,hypot(speed,lift))
+  s.turn=s.spin=s.stunts=s.boost=s.charge=s.rate=s.compression=s.steer=s.lean=0
   s.trick=''; s.drifting=false
+  s.vx=fx*speed; s.vz=fz*speed; s.vy=lift
+  s.pitch=wrap(s.pitch); s.roll=wrap(s.roll)
+  s.ragX=s.x+.62*rx; s.ragY=s.y+1.28; s.ragZ=s.z+.62*rz
+  s.ragSpin=-.35; s.ragRoll=-side*.16
+  const spin={bounces:0,rest:false}
+  s.flight={
+    boundary, still:0,
+    quad:{...spin,spinRate:-5.2,rollRate:side*3.5},
+    rider:{...spin,spinRate:7.55,rollRate:-side*4.7,
+      x:s.ragX,y:s.ragY,z:s.ragZ,
+      vx:fx*(speed-1.1)+rx*spread,vy:lift+2,vz:fz*(speed-1.1)+rz*spread}
+  }
   velocity(s)
+}
+
+function slingshot(s,w,emit) {
+  const inward=atan2(-s.x,s.z), speed=53, lift=46
+  // Prefer the direct route back. If a tall bluff blocks the arc, aim a few
+  // degrees to either side rather than launching straight through the rock.
+  let yaw=inward, best=Infinity
+  for(const delta of [0,.08,-.08,.16,-.16,.24,-.24,.34,-.34,.44,-.44]) {
+    const a=inward+delta, dx=sin(a), dz=-cos(a)
+    let cost=abs(delta)
+    for(const o of w.obstacles || []) {
+      const x=o.x-s.x, z=o.z-s.z, along=x*dx+z*dz
+      if(along<0 || along>350) continue
+      const clearance=abs(x*dz-z*dx)-o.r-min(12,2+along*.04)
+      if(clearance>=0) continue
+      const t=(along+(along>130?o.r:-o.r))/speed
+      if(s.y+t*(lift-.5*GRAVITY*t)<w.height(o.x,o.z)+(o.h || 2*o.r)+2) cost+=1-clearance
+    }
+    if(cost<best) {best=cost; yaw=a}
+    if(cost<1) break
+  }
+  eject(s,yaw,speed,lift,s.slip<0?-1:1,true)
   emit('launch','Out of bounds',0)
+}
+
+export function trainHit(s,car,emit=quiet) {
+  if(s.crash || s.safety>0) return
+  const yaw=car.yaw+(car.speed<0?PI:0)
+  const side=sign((s.x-car.x)*cos(yaw)+(s.z-car.z)*sin(yaw)) || 1
+  const relative=hypot(s.vx-sin(yaw)*abs(car.speed),s.vz+cos(yaw)*abs(car.speed))
+  const along=clamp(abs(car.speed)*.92+6,16,43), across=clamp(9+relative*.15,10,19)
+  const lift=clamp(12+relative*.27+(car.height || 4)*.4,16,28)
+  eject(s,wrap(yaw+side*atan2(across,along)),hypot(along,across),lift,side,false)
+  emit('crash','Train strike',0)
+}
+
+function fly(p,b,w,dt,rider) {
+  p.x=clamp(p.x+p.vx*dt,-w.limit,w.limit)
+  p.z=clamp(p.z+p.vz*dt,-w.limit,w.limit)
+  const h=w.height(p.x,p.z)
+  if(!b.rest) {
+    p.y+=dt*(p.vy-.5*GRAVITY*dt)
+    p.vy-=GRAVITY*dt
+    if(p.y>h) return
+    b.bounces++
+    p.vy=max(0,-p.vy*(rider?.22:.265))
+    b.rest=p.vy<3.2 || b.bounces>=3
+    const grip=rider?.39:.51
+    p.vx*=grip; p.vz*=grip
+    b.spinRate*=-.59; b.rollRate*=.67
+  }
+  p.y=h
+  if(b.rest) {
+    p.vy=0
+    const friction=Math.exp(-dt*(rider?5.75:4.75))
+    p.vx*=friction; p.vz*=friction
+  }
+}
+
+// Damp excess separation along its own axis. This only matters when one
+// projectile hits a slope much earlier than the other.
+function limitSeparation(s,r,w) {
+  const dx=r.x-s.x,dz=r.z-s.z,d=hypot(dx,dz)
+  if(d<=13.25) return
+  const nx=dx/d,nz=dz/d
+  r.x-=nx*(d-13.25); r.z-=nz*(d-13.25)
+  const speed=max(0,(r.vx-s.vx)*nx+(r.vz-s.vz)*nz)
+  r.vx-=nx*speed; r.vz-=nz*speed
+  const h=w.height(r.x,r.z)
+  r.y=r.rest?h:max(h,r.y)
+}
+
+function remount(s,w) {
+  // A projectile can come down inside a solid prop. Search outward from its
+  // resting spot for a clear patch with room for all four wheels.
+  const x=s.x,z=s.z
+  for(let i=0;i<1600;i++) {
+    const radius=1.55*Math.sqrt(i), angle=i*2.39996323
+    const px=clamp(x+radius*sin(angle),1-w.limit,w.limit-1)
+    const pz=clamp(z+radius*cos(angle),1-w.limit,w.limit-1)
+    if(objects(w,px,pz)?.some(o=>hypot(o.x-px,o.z-pz)<o.r+1)) continue
+    s.x=px; s.z=pz; break
+  }
+  s.y=w.height(s.x,s.z)
+  slope(s,w)
+  s.pitch=atan(s.grade); s.roll=atan(s.bank)
+  s.speed=s.slip=s.vx=s.vy=s.vz=s.air=s.crash=s.crashAge=0
+  s.launched=false; s.flight=null; s.safety=1.5
+}
+
+function ejectionStep(s,w,dt,emit) {
+  const f=s.flight, q=f.quad, r=f.rider, hits=q.bounces
+  s.crashAge+=dt; s.crash=max(.1,s.crash-dt)
+  fly(s,q,w,dt,false)
+  fly(r,r,w,dt,true)
+  limitSeparation(s,r,w)
+  s.ragX=r.x; s.ragY=r.y; s.ragZ=r.z
+  s.air=q.rest?0:s.crashAge
+  const settle=(a,target)=>a+wrap(target-a)*min(1,dt*12)
+  s.pitch=q.rest?settle(s.pitch,0):s.pitch+q.spinRate*dt
+  s.roll=q.rest?settle(s.roll,sign(s.roll)*PI*.5):s.roll+q.rollRate*dt
+  s.ragSpin=r.rest?settle(s.ragSpin,-PI*.5):s.ragSpin+r.spinRate*dt
+  s.ragRoll=r.rest?settle(s.ragRoll,0):s.ragRoll+r.rollRate*dt
+  velocity(s)
+  if(!hits && q.bounces && f.boundary) emit('crash','Return to sender',0)
+  if(q.rest && r.rest) f.still+=dt
+  if(f.still>=.62) remount(s,w)
 }
 
 function ground(s,c,w,dt,emit) {
@@ -190,7 +313,6 @@ function land(s,w,emit) {
   const pitch=atan(s.grade), roll=atan(s.bank)
   const hard=(s.speed*s.grade-s.slip*s.bank-s.vy)/Math.sqrt(1+s.grade*s.grade+s.bank*s.bank)
   const miss=abs(wrap(s.pitch-pitch))
-  if(s.launched) return wipeout(s,'Return to sender',emit,9)
   if(s.air>.22 && !s.safety) {
     if(miss>1.03) return wipeout(s,wrap(s.pitch-pitch)>0?'Over backwards':'Nose dive',emit)
     if(abs(wrap(s.roll-roll))>1.06 || (abs(s.slip)>12 && abs(s.slip)>.98*abs(s.speed)))
@@ -292,7 +414,9 @@ function obstacles(s,w,emit) {
     if(approach>11 && !s.safety) {
       // Stop the quad at the wall and turn it out so recovery isn't a loop.
       s.yaw=atan2(nx,-nz)
-      wipeout(s,o.type==='fir'?'Timber!':'Rock strike',emit,6)
+      const reason=o.type==='fir'||o.type==='tree'?'Timber!':o.type==='rock'?'Rock strike':
+        o.type==='hay'?'Hay bale':o.type==='container'?'Container hit':'Hard impact'
+      wipeout(s,reason,emit,6)
       s.impact=max(s.impact,approach*.82)
       return
     }
@@ -330,6 +454,7 @@ export function bump(s,other,chaos=false,emit=quiet) {
 
 export function step(s,control,w,dt,emit=quiet) {
   impacts.delete(s)
+  if(s.flight) return ejectionStep(s,w,dt,emit)
   if(s.crash) return tumble(s,w,dt)
   s.safety=max(0,s.safety-dt)
   s.contact=max(0,s.contact-dt)
@@ -340,7 +465,7 @@ export function step(s,control,w,dt,emit=quiet) {
   if(s.air) airborne(s,control,w,dt,emit)
   else ground(s,control,w,dt,emit)
   if(!s.crash) {
-    if(!s.launched && (abs(s.x)>w.limit || abs(s.z)>w.limit)) slingshot(s,emit)
+    if(abs(s.x)>w.limit || abs(s.z)>w.limit) slingshot(s,w,emit)
     if(!s.launched) obstacles(s,w,emit)
   }
 }
@@ -348,6 +473,7 @@ export function step(s,control,w,dt,emit=quiet) {
 // Riders follow the road by sampling a look-ahead target on the current gate
 // section. Each slot has a lane, a preferred pace and a different risk appetite.
 export function botControl(s,w,nextGate,slot=s.slot) {
+  if(w.gates.length<2) return {}
   const g=w.gates[nextGate], dx=g.x-s.x, dz=g.z-s.z
   const dist=hypot(dx,dz), v=max(0,s.speed)
   if(s.crash) return {}

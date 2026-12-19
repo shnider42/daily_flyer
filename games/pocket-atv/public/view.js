@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {makeATV,makeDistantATV} from './atv.js'
 import {buildScenery} from './scenery.js'
+import {buildYard} from './yard-scene.js'
+import {buildTrain} from './train.js'
 
 const {cos,sin,abs,min,max,PI,random}=Math
 const mix=(a,b,f)=>a+(b-a)*f
@@ -181,11 +183,12 @@ export class View{
     if(this.scene)dispose(this.scene)
     this.world=world
     const sc=this.scene=new T.Scene()
-    sc.fog=new T.Fog(world.index?0xcddff4:0xffdeb4,45,560)
-    this.sky=makeSky(world.index)
+    sc.fog=new T.Fog(world.open?0xffdfb6:world.index?0xcddff4:0xffdeb4,45,world.open?530:560)
+    this.sky=makeSky(world.index===1)
     const sun=new T.DirectionalLight(0xfff3d6,2);sun.position.set(70,100,40)
     sc.add(this.sky,new T.HemisphereLight(0xffffff,0xffe0c6,1.75),sun)
-    this.scenery=buildScenery(sc,world)
+    this.scenery=world.open?buildYard(sc,world):buildScenery(sc,world)
+    this.train=world.open?buildTrain(sc):null
     this.rigs=new Map()
     this.particles=new Particles(sc)
     this.tracks=new Tracks(sc)
@@ -210,13 +213,13 @@ export class View{
     }
   }
   reset(){
-    this.snap=true
+    this.snap=true;this.split=false;this.menuTime=0
     this.tracks.pos.array.fill(0);this.tracks.pos.needsUpdate=true
     for(const p of this.particles.pool)p.life=0
     for(const rig of this.rigs.values())rig.prev=null
   }
   event(type,s){
-    if(type==='land'||type==='crash'||type==='bump'||type==='mine'){
+    if(type==='launch'||type==='land'||type==='crash'||type==='bump'||type==='mine'){
       this.shake=type==='land'?.085:type==='bump'?.13:.27
       for(let i=0;i<(type==='mine'?58:16);i++)this.particles.add(s,type==='mine'?2:i%2)
     }
@@ -240,7 +243,34 @@ export class View{
     this.yaw=angle
     this.snap=true
   }
+  splitCamera(s,dt){
+    // Frame the midpoint. Project both centres into camera space and widen
+    // only as far as the narrower screen dimension and separation require.
+    const dx=s.ragX-s.x,dy=s.ragY-s.y-.19,dz=s.ragZ-s.z
+    const x=s.x+dx*.5,y=s.y+.56+dy*.5,z=s.z+dz*.5
+    const side=Math.sign(dx*cos(s.yaw)+dz*sin(s.yaw))||1
+    const a=this.yaw=s.yaw-side*.22*min(1,s.crashAge*1.25)
+    const ax=sin(a),az=-cos(a)
+    const fov=this.wide?60:68,tan=Math.tan(fov*PI/360),asp=this.w/this.h
+    const forward=dx*ax+dz*az,lateral=dx*cos(a)+dz*sin(a)
+    const pitch=.35+.16*min(1,s.crashAge/2)
+    const vertical=dy*cos(pitch)+forward*sin(pitch)
+    const depth=forward*cos(pitch)-dy*sin(pitch)
+    const target=max(7.6,abs(depth)*.5+max((abs(lateral)*.5+1.35)/(.86*tan*asp),(abs(vertical)*.5+1.37)/(.68*tan)))
+    this.pull=this.split?max(target,mix(this.pull,target,1-Math.exp(-dt*4))):target
+    const d=this.pull*cos(pitch)
+    const cx=x-ax*d,cz=z-az*d
+    let cy=y+this.pull*sin(pitch)
+    for(let i=1;i<=5;i++){
+      const t=i/5
+      cy=max(cy,y+(this.world.height(mix(x,cx,t),mix(z,cz,t))+.72-y)/t)
+    }
+    this.cy=cy;this.fov=fov;this.snap=false;this.split=true;this.shake=0
+    this.setCamera(cx,cy,cz,x,y,z,fov,.5,.5)
+  }
   follow(s,dt,grid){
+    if(s.launched&&s.crash)return this.splitCamera(s,dt)
+    if(this.split){this.split=false;this.snap=true}
     const prev=this.yaw, w=this.world,view=this.prefs.cam
     const f=this.snap?1:1-Math.exp(-dt*8.7)
     const a=this.yaw=prev+angle(s.yaw-prev)*f
@@ -264,14 +294,18 @@ export class View{
     this.setCamera(x+roll,this.cy+roll,z,s.x,s.y+.86,s.z,this.fov,.5,v)
     this.snap=false
   }
-  draw(players,local,mines,next,dt,inMenu=false){
+  draw(players,local,mines,next,dt,inMenu=false,seconds=0){
     this.t+=dt
     if(inMenu)this.hero(local,dt);else this.follow(local,dt,players.length>1)
     const w=this.world
     for(const ring of this.rings.children)ring.visible=!ring.userData.goal.found
     this.scenery.update(local.x,local.z,next,this.camera.position)
+    if(this.train){
+      if(inMenu)this.menuTime+=dt
+      this.train.update(local.x,local.z,inMenu?6.2+this.menuTime*.085:seconds)
+    }
     for(const [id,r] of this.rigs)if(!players.some(p=>p.id===id&&p.color===r.color)){
-      dispose(r.obj.root);if(r.lite)dispose(r.lite.root);dispose(r.sha);this.rigs.delete(id)
+      dispose(r.obj.root);if(r.lite)dispose(r.lite.root);dispose(r.sha);if(r.ragShadow)dispose(r.ragShadow);this.rigs.delete(id)
     }
     for(const p of players){
       const s=p.s
@@ -290,17 +324,29 @@ export class View{
       r.obj.root.visible=visible&&!lite
       if(r.lite)r.lite.root.visible=lite
       r.sha.visible=visible
+      if(r.ragShadow)r.ragShadow.visible=false
       if(!visible){r.prev=null;continue}
+      if(s.launched&&s.crash){
+        if(!r.ragShadow){
+          r.ragShadow=shadow()
+          r.ragShadow.scale.set(.53,1,.61)
+          this.scene.add(r.ragShadow)
+        }
+        const h=s.ragGround=w.height(s.ragX,s.ragZ)
+        r.ragShadow.visible=true
+        r.ragShadow.position.set(s.ragX,h+.067,s.ragZ)
+        r.ragShadow.material.opacity=clamp(1-(s.ragY-h)*.06,.15,1)
+      }
       if(lite)r.lite.update(s)
       else r.obj.update(s,dt)
-      const y=w.height(s.x,s.z)
+      const y=s.deck?.height??w.height(s.x,s.z)
       r.sha.position.set(s.x-.1,y+.057,s.z-.07)
       r.sha.rotation.set(Math.atan((w.height(s.x,s.z-1)-w.height(s.x,s.z+1))*.5),0,Math.atan((w.height(s.x+1,s.z)-w.height(s.x-1,s.z))*.5),'ZXY')
       r.sha.rotateY(-s.yaw)
       r.sha.material.opacity=clamp(1-(s.y-y)*.08,.25,1)
-      if(!inMenu&&dist<35){
+      if(!inMenu&&dist<35&&!s.deck){
         this.tracks.add(r,s,w)
-        if(!s.air&&abs(s.speed)>3){
+        if(!s.air&&!s.crash&&abs(s.speed)>3){
           for(let i=0;i<min(5,Math.floor(dt*abs(s.speed)*2.7+random()));i++)this.particles.add(s,random()<.65?0:1)
         }
         if(s.boost)this.particles.add(s,3)

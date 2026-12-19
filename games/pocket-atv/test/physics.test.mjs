@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createWorld, tracks } from '../public/world.js'
-import { createRider, respawn, step, blast, bump, botControl } from '../public/physics.js'
+import { createRider, respawn, step, blast, bump, botControl, trainHit } from '../public/physics.js'
 import { packState, readState } from '../public/net.js'
 
 const dt = 1/60
@@ -62,16 +62,59 @@ test('a mirrored head-on impact affects both riders and mine poses survive the w
   }
 })
 
-test('leaving the map launches the quad inwards and ends in a crash', () => {
-  const s=createRider(mesa)
-  s.z=-mesa.limit+.1; s.y=mesa.height(0,s.z); s.vz=-24
-  step(s,{gas:true},mesa,dt)
-  assert.ok(s.launched && s.vz>0 && s.vy>0)
-  for(let i=0;i<420 && !s.crash;i++) step(s,{},mesa,dt)
-  assert.ok(s.crash>0 && Math.abs(s.z)<mesa.limit-100)
+test('train impacts throw the quad forward and away from the rails on either side', () => {
+  const w=createWorld(2)
+  for(const sign of [-1,1]) {
+    const s=createRider(w)
+    s.z+=sign
+    trainHit(s,{x:0,z:-1060,speed:26,yaw:Math.PI/2,height:4})
+    assert.ok(s.crash && s.launched && s.vx>15 && s.vz*sign>6 && s.vy>12)
+    for(let i=0;i<480 && s.crash;i++) step(s,{},w,dt)
+    assert.ok(!s.crash && !s.launched && s.safety>0)
+    assert.ok(s.x>30 && (s.z+1060)*sign>10)
+    s.deck={index:0}; s.offDeckUntil=7
+    respawn(s,w,1)
+    assert.equal(s.deck,null)
+    assert.equal(s.offDeckUntil,0)
+    assert.equal(s.z,-1060)
+  }
 })
 
 for(const [index,track] of tracks.entries()) {
+  test(track.name+' ejects rider and quad immediately, then waits for both to settle', () => {
+    const w=createWorld(index)
+    for(const dir of [-1,1]) {
+      const s=createRider(w)
+      s.z=dir*(w.limit-.1); s.y=w.height(0,s.z)
+      s.yaw=dir===1?Math.PI:0; s.vz=24*dir
+      step(s,{gas:true},w,dt)
+      assert.ok(s.launched && s.crash && s.crashAge>0)
+      assert.ok(s.vz*dir<0 && s.vy>0 && s.ragY>s.y)
+      let peak=0, spread=0, contact=0, ragContact=0, recovered=false
+      for(let i=0;i<720;i++) {
+        assert.ok(s.launched && s.crash>0 && s.crashAge>0)
+        const remote=readState(packState(s))
+        assert.ok(remote.launched && Math.abs(remote.ragSpin-s.ragSpin)<.006)
+        const h=s.y-w.height(s.x,s.z), rh=s.ragY-w.height(s.ragX,s.ragZ)
+        const settled=h<.001 && rh<.001 && Math.abs(Math.cos(s.ragSpin))<.02
+        peak=Math.max(peak,h,rh)
+        spread=Math.max(spread,Math.hypot(s.ragX-s.x,s.ragZ-s.z))
+        if(i>120 && h<.001)contact++
+        if(i>120 && rh<.001)ragContact++
+        step(s,{boost:true,lean:1},w,dt)
+        if(!s.launched) {
+          recovered=true
+          assert.ok(settled && !s.crash && s.safety>0)
+          assert.ok(Math.abs(s.z)<w.limit-100)
+          assert.ok(w.obstacles.every(o=>Math.hypot(o.x-s.x,o.z-s.z)>o.r+.88))
+          break
+        }
+      }
+      assert.ok(recovered && peak>35 && spread>8 && spread<14)
+      assert.ok(contact>20 && ragContact>20)
+    }
+  })
+  if(track.open)continue
   test('five solo rivals can finish a lap of '+track.name+' without recovery teleports', () => {
     const w=createWorld(index)
     const bots=Array.from({length:5},(_,i)=>({s:createRider(w,i+1),next:1}))

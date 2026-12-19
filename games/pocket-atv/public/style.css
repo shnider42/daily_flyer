@@ -162,3 +162,12 @@ input[type=range]{width:44%;height:30px;accent-color:var(--gold);touch-action:pa
   .splash{top:calc(var(--st) + var(--pad) + clamp(58px,7.6vh,96px))}
   h1{font-size:min(20vw,calc((100vh - var(--st) - var(--sb))*.096))}
 }
+#map.yard{pointer-events:auto;cursor:zoom-in}
+#atlas{display:block;width:min(100%,58vh);aspect-ratio:1;margin:auto;border-radius:8px}
+#panel[data-dialog=overview] p{font-size:15px;text-align:center;margin-bottom:4px}
+@media(orientation:landscape) and (max-height:610px){
+  #panel[data-dialog=overview]{display:grid;grid-template-columns:auto 1fr;column-gap:18px;width:min(720px,100%)}
+  #panel[data-dialog=overview] header{grid-column:1/-1;padding-top:5px;padding-bottom:5px}
+  #atlas{grid-row:2/span 3;width:min(60vh,43vw)}
+  #panel[data-dialog=overview] .cta{margin:5px 2px;font-size:21px;padding:0 20px}
+}

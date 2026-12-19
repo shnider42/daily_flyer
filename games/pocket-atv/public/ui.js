@@ -1,3 +1,4 @@
+import {railAt,railLength,trainAt} from './rail.js'
 export const $=s=>document.querySelector(s)
 const glyphs={
  pin:'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0 M15 10a3 3 0 1 0-6 0 3 3 0 0 0 6 0',
@@ -87,7 +88,8 @@ export function controls(action) {
   document.addEventListener('contextmenu',e=>{if(e.target.tagName!=='INPUT')e.preventDefault()})
   document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)action(b.dataset.act,b)})
 }
-export function map(canvas,w,players=[],me=null,next=-1,rings=[]) {
+export function map(canvas,w,players=[],me=null,next=-1,rings=[],cars=null) {
+  if(w.open)return yardMap(canvas,w,players,me,cars)
   const c=canvas.getContext('2d'),mid=canvas.width/2,scale=mid/(me?460:407)
   c.clearRect(0,0,mid*2,mid*2)
   c.save();c.translate(mid,mid)
@@ -109,5 +111,56 @@ export function map(canvas,w,players=[],me=null,next=-1,rings=[]) {
     c.beginPath();c.moveTo(0,-18);c.lineTo(12,13);c.lineTo(0,7);c.lineTo(-12,13);c.closePath()
     c.fillStyle='#61eaff';c.fill();c.lineWidth=4;c.strokeStyle='#021821';c.stroke()
   }
+  c.restore()
+}
+
+// A square map preserves the open corners outside the line. The gold train
+// is driven by simulation time and never resampled against the local clock.
+const line=Array.from({length:160},(_,i)=>railAt(i*railLength/160))
+function yardMap(canvas,w,players,me,cars){
+  const c=canvas.getContext('2d'),large=canvas.width>300
+  const scale=112/w.limit
+  c.save();c.scale(canvas.width/256,canvas.height/256)
+  c.clearRect(0,0,256,256)
+  c.translate(128,128)
+  function dot(p,r,color){
+    c.beginPath();c.arc(p.x*scale,p.z*scale,r,0,Math.PI*2)
+    c.fillStyle=color;c.fill();c.strokeStyle='#07131e';c.lineWidth=large?1:2;c.stroke()
+  }
+  function pointer(p,color,size){
+    c.save();c.translate(p.x*scale,p.z*scale);c.rotate(p.yaw)
+    c.beginPath();c.moveTo(0,-size);c.lineTo(size*.76,size*.86);c.lineTo(0,size*.48);c.lineTo(-size*.76,size*.86);c.closePath()
+    c.fillStyle=color;c.fill();c.lineWidth=size*.21;c.strokeStyle='#07131e';c.stroke();c.restore()
+  }
+  c.fillStyle=large?'#10252c':'#071b25d9'
+  c.beginPath();c.roundRect(-126,-126,252,252,large?3:22);c.fill()
+  c.strokeStyle='#b1d6e127';c.lineWidth=.75
+  for(let x=-112;x<=112;x+=28){
+    c.beginPath();c.moveTo(x,-112);c.lineTo(x,112);c.moveTo(-112,x);c.lineTo(112,x);c.stroke()
+  }
+  c.beginPath();for(const p of line)c.lineTo(p.x*scale,p.z*scale)
+  c.closePath();c.strokeStyle=large?'#9aaeb0':'#e4eff0';c.lineWidth=large?3:5;c.stroke()
+  if(large){
+    c.setLineDash([1,2]);c.strokeStyle='#081b29';c.lineWidth=1.8;c.stroke();c.setLineDash([])
+    c.fillStyle='#ff9256'
+    for(const r of w.ramps){
+      c.save();c.translate(r.x*scale,r.z*scale);c.rotate(r.yaw)
+      c.beginPath();c.moveTo(0,-2.3);c.lineTo(1.75,1.3);c.lineTo(-1.75,1.3);c.fill();c.restore()
+    }
+  }
+  for(const p of w.landmarks){
+    dot(p,large?1.65:5.5,'#eff8d4')
+    if(large){
+      c.font='800 7.5px body, sans-serif'
+      const x=p.x*scale,z=p.z*scale+9
+      c.textAlign='center';c.lineWidth=2.5;c.strokeStyle='#0a212c';c.strokeText(p.name,x,z)
+      c.fillStyle='#fafcf9';c.fillText(p.name,x,z)
+    }
+  }
+  const train=cars||trainAt(6)
+  for(const wagon of train.slice(1))dot(wagon,large?2.4:4.5,'#ffac2d')
+  for(const p of players)if(p.s&&p.s!==me)dot(p.s,large?4:8,p.color)
+  if(me)pointer(me,'#5eeaff',large?6.2:14)
+  pointer(train[0],'#ffdb24',large?5.6:me?11:16)
   c.restore()
 }

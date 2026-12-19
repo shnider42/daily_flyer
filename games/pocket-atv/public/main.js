@@ -1,4 +1,6 @@
-import {tracks,createWorld,makeRings,throughRing} from './world.js'
+import {trainAt,meetTrain} from './rail.js'
+import {yardStep} from './yard-ride.js'
+import {tracks,createWorld,makeRings,throughRing,rideMode,isRace} from './world.js'
 import {createRider,respawn,botControl,step,blast,bump} from './physics.js'
 import {View} from './view.js'
 import {Network} from './net.js'
@@ -16,6 +18,9 @@ const modes={
 const prefs={sfx:.74,music:0,mute:false,track:0,mode:'free',color:paints[0],name:'',quality:'auto',cam:0,opacity:.85,auto:false,bests:{}}
 function save(){try{localStorage.setItem('pocket-atv-1',JSON.stringify(prefs))}catch{}}
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('pocket-atv-1')))}catch{}
+if(new URLSearchParams(location.search).get('map')==='train-yard'){
+  prefs.track=2;prefs.mode='free'
+}
 const audio=new AudioEngine()
 function mix(){
   audio.levels(prefs.mute?0:prefs.sfx,prefs.mute?0:prefs.music)
@@ -30,7 +35,8 @@ const net=new Network(onNetwork)
 function menu(){
   world=courses[prefs.track];view.load(world);view.reset();view.setRings([])
   hero={id:'home',name:'',slot:0,color:prefs.color,s:createRider(world)}
-  Object.assign(hero.s,{x:0,z:-1.7,y:world.height(0,-1.7),steer:-.45,roll:.05})
+  if(world.open)Object.assign(hero.s,{x:0,z:-1205,y:world.height(0,-1205),yaw:0,steer:-.38,roll:.03})
+  else Object.assign(hero.s,{x:0,z:-1.7,y:world.height(0,-1.7),steer:-.45,roll:.05})
   $('#home').hidden=false;$('#play').hidden=true
   $('#where').textContent=tracks[prefs.track].name;$('#what').textContent=modes[prefs.mode][0]
 }
@@ -82,7 +88,7 @@ function close(){
 function back(){
   if(dialog==='results'||dialog==='lobby')return home()
   if(dialog==='connecting')net.leave()
-  if(dialog==='pause'||!game)close()
+  if(dialog==='pause'||dialog==='overview'||!game)close()
   else pause()
 }
 function home(){
@@ -92,7 +98,9 @@ function home(){
 }
 function choose(k){
   const isTrack=k==='course',selected=isTrack?prefs.track:prefs.mode
-  const entries=isTrack?tracks.map((r,i)=>[i,r.name,r.region+'   ·   '+(courses[i].length/1000).toFixed(2)+' km circuit']):Object.entries(modes).map(([id,m])=>[id,...m])
+  const entries=isTrack?tracks.map((r,i)=>[i,r.name,r.open?'2.6 km × 2.6 km · Open terrain with one moving freight train':r.region+'   ·   '+(courses[i].length/1000).toFixed(2)+' km circuit']):
+    Object.entries(modes).filter(([id])=>rideMode(prefs.track,id)===id).map(([id,m])=>[id,m[0],
+      !world.open?m[1]:id==='chaos'?'Free roam with mines and heavier collisions. No laps or time limit.':id==='free'?'Explore the yard, chase the freight train or launch over the tracks.':m[1],m[2]])
   panel(k,isTrack?'Terrain':'Ride mode',entries.map(([id,name,desc,icon])=>
     '<button class="choice '+(selected===id?'selected':'')+'" data-act="choose" data-value="'+id+'">'+(isTrack?'<canvas width="256" height="256"></canvas>':'<i data-icon="'+icon+'"></i>')+'<span><b>'+name+'</b><small>'+desc+'</small></span></button>').join(''))
   if(isTrack)$('#panel').querySelectorAll('canvas').forEach((c,i)=>map(c,courses[i]))
@@ -123,8 +131,9 @@ function help(){
     <h3>Steer & slide</h3><p>Hold <strong>Gas</strong> and drag the left stick sideways to steer. Pull down for a wheelie. Hold <strong>Brake</strong> to reverse. Press both pedals to drift.</p>
     <h3>Jumps & tricks</h3><p>Hold <strong>Pop</strong> to compress the suspension. Release at the lip. In the air, hold <strong>Trick</strong> for no hands, add left or right for a nac, or pull down for a Superman.</p>
     <p>For a flip, move the stick up or down in the air without holding Trick. <strong>Release before touchdown</strong> to level out. Land tricks to refill nitro.</p>
-    <h3>Find your line</h3><p>In Free Ride or Freestyle, fly through the cyan rings for 500 points and a full nitro tank. Find all eight in one ride.</p><p>In a race, hit each gold gate in order. The arrow points to the next one. In Chaos, tap <strong>Drop</strong> to leave an explosive mine. Your own mines are safe.</p>
-    <p>Use the camera icon for a closer or wider view. Pause to reset at the previous gate or turn on automatic throttle.</p>
+    <h3>Train Yard</h3><p>Follow the yellow engine on the map. Run straight ahead to beat it or use the ramps on either side. Pause and select <strong>Meet the train</strong> to move near its next pass. Tap the minimap to see the whole yard.</p><p>To ride a flatbed, match its speed at about 51 mph and release a charged <strong>Pop</strong> alongside it. Aim slightly toward the train.</p>
+    <h3>Find your line</h3><p>On Red Mesa and Timberline in Free Ride or Freestyle, fly through the cyan rings for 500 points and a full nitro tank. Find all eight in one ride.</p><p>In a race, hit each gold gate in order. The arrow points to the next one. In Chaos, tap <strong>Drop</strong> to leave an explosive mine. Your own mines are safe.</p>
+    <p>Use the camera icon for a closer or wider view. Cross the outer boundary to send your ATV and rider flying back separately. Pause to reset your position or turn on automatic throttle.</p>
     <h3>With friends</h3><p>Choose terrain and mode, then open <strong>Multiplayer</strong>. Create a room and send the link. The host starts the ride for everyone.</p>
     `+cta('back','Got it',true))
 }
@@ -140,7 +149,7 @@ const host=()=>net.room?.host===net.id
 function lobby(){
   const r=net.room
   game=null;audio.frame(null);$('#play').hidden=true;$('#home').hidden=false
-  const setup=host()&&r.phase==='lobby'?'<div class="line room-settings"><select id="roomTrack" aria-label="Room terrain">'+tracks.map((t,i)=>'<option value="'+i+'" '+(i===r.track?'selected':'')+'>'+t.name+'</option>').join('')+'</select><select id="roomMode" aria-label="Room mode">'+Object.keys(modes).map(k=>'<option value="'+k+'" '+(k===r.mode?'selected':'')+'>'+modes[k][0]+'</option>').join('')+'</select></div>':'<p>'+tracks[r.track].name+' · '+modes[r.mode][0]+'</p>'
+  const setup=host()&&r.phase==='lobby'?'<div class="line room-settings"><select id="roomTrack" aria-label="Room terrain">'+tracks.map((t,i)=>'<option value="'+i+'" '+(i===r.track?'selected':'')+'>'+t.name+'</option>').join('')+'</select><select id="roomMode" aria-label="Room mode">'+Object.keys(modes).filter(k=>rideMode(r.track,k)===k).map(k=>'<option value="'+k+'" '+(k===r.mode?'selected':'')+'>'+modes[k][0]+'</option>').join('')+'</select></div>':'<p>'+tracks[r.track].name+' · '+modes[r.mode][0]+'</p>'
   panel('lobby','Private room','<div class="line"><strong class="number" id="roomCode">'+r.code+'</strong><button class="link" data-act="share">Share link</button></div>'+setup+'<h3>Riders · '+r.players.length+' / 6</h3>'+
     r.players.map(p=>'<div class="row"><b><i class="dot" style="--paint:'+p.color+'"></i>'+esc(p.name)+(p.id===net.id?' (you)':'')+'</b><span>'+(!p.online?'Reconnecting':p.id===r.host?'Host':'Ready')+'</span></div>').join('')+
     (host()?cta('start','Start ride',true):'<p>Waiting for the host to start.</p>')+cta('home','Leave room'),'home')
@@ -161,7 +170,7 @@ function pause(){
   const online=game.online
   panel('pause',online?'Ride menu':'Paused',
     (online?'<div class="line"><b>Room '+net.room.code+' · Ride continues</b><button class="link" data-act="share">Share link</button></div>':'')+
-    cta('back','Resume',true)+cta('reset',game.race?'Reset at last gate':'Return to start')+
+    cta('back','Resume',true)+(world.open?cta('meet','Meet the train'):'')+cta('reset',game.race?'Reset at last gate':'Return to start')+
     '<div class="line"><button class="link" data-act="help">How to ride</button><button class="link" data-act="music">Music</button><button class="link" data-act="settings">Settings</button></div>'+
     (!online?cta('solo','Restart ride'):host()?cta('lobby','Regroup everyone'):'')+cta('home',online?'Leave room':'Main menu'))
 }
@@ -184,7 +193,11 @@ function action(k,b){
     case 'solo':startRide(false);break
     case 'multi':multiplayer();break
     case 'modes':case 'course':choose(k);break
-    case 'choose':if(dialog==='course')prefs.track=+b.dataset.value;else prefs.mode=b.dataset.value
+    case 'choose':if(dialog==='course'){
+      prefs.track=+b.dataset.value
+      prefs.mode=rideMode(prefs.track,prefs.mode)
+      if(location.search.includes('map='))history.replaceState(null,'',location.pathname)
+    }else prefs.mode=b.dataset.value
       save();close();menu();break
     case 'paint':prefs.color=b.dataset.value;save();hero.color=prefs.color
       for(const el of document.querySelectorAll('.swatches button'))el.classList.toggle('selected',el===b)
@@ -214,6 +227,17 @@ function action(k,b){
     case 'lobby':net.lobby();break
     case 'pause':pause();break
     case 'camera':prefs.cam=(prefs.cam+1)%3;save();toast(['Chase','Wide','Close'][prefs.cam]);break
+    case 'overview':if(game&&world.open){
+      panel('overview','Train Yard','<canvas id="atlas" width="768" height="768"></canvas><p>Yellow marks the train. Blue marks your ATV. Orange arrows show takeoffs.</p>'+cta('meet','Meet the train',true)+cta('resume','Resume'),'resume')
+      drawAtlas()
+    }break
+    case 'resume':close();break
+    case 'meet':if(game&&world.open){
+      const s=game.players[0].s, spot=meetTrain(game.online?net.elapsed:game.elapsed,s.slot)
+      respawn(s,world)
+      Object.assign(s,spot,{y:world.height(spot.x,spot.z),grade:0,bank:0,pitch:0,roll:0})
+      view.snap=true;close()
+    }break
     case 'reset':if(game){
       const g=game,p=g.players[0],next=g.online?net.me.next:p.next
       respawn(p.s,world,g.race?(next+world.gates.length-1)%world.gates.length:0)
@@ -269,19 +293,21 @@ function startRide(online){
   close();clearTimeout(timer);$('#toast').hidden=true
   const {track,mode}=online?net.room:prefs
   world=courses[track];view.load(world);view.reset()
-  const race=['race','chaos'].includes(mode),me=online?net.me:null
+  const race=isRace(track,mode),me=online?net.me:null
   const players=[player(me?.slot||0,me)]
   if(!online&&race)for(let i=1;i<6;i++)players.push(player(i))
   game={players,track,mode,online,race,elapsed:online?net.elapsed:mode==='free'?0:-3,ended:false,mines:[],next:1,count:'',mapTime:0}
   game.rings=race?[]:makeRings(world);game.found=0
+  game.cars=world.open?trainAt(game.elapsed):null
+  $('#map').classList.toggle('yard',!!world.open)
   view.setRings(game.rings)
   $('#home').hidden=true;$('#play').hidden=false;$('#bomb').hidden=mode!=='chaos'
   $('#play').style.setProperty('--alpha',prefs.opacity)
   $('#riders').replaceChildren();$('#gate').hidden=!race
   for(const id of ['notice','count','float','stat','clock','link'])$('#'+id).textContent=''
-  if(mode==='free'&&!online)message('Free ride',1.3)
+  if(mode==='free'&&!online)message(world.open?'Train Yard':'Free ride',1.3)
   if(online)syncRiders()
-  view.draw(players,players[0].s,[],race?1:-1,0)
+  view.draw(players,players[0].s,[],race?1:-1,0,false,game.elapsed)
   previous=performance.now();acc=0
 }
 function syncRiders(){
@@ -302,12 +328,13 @@ function emit(type,label,pts=0){
   audio.event(type)
   view.event(type,game.players[0].s)
   if(type==='crash')message('Wipeout · '+label,1.8)
-  if(type==='launch')message('Return to sender!',1.9)
+  if(type==='launch')message('Out of bounds!',1.1)
+  if(type==='deck')message('On board!',1.2)
   if(type==='land'&&pts)message(label+'  +'+pts,1.4)
 }
 function drop(p){
   const g=game,s=p.s
-  if(g.elapsed<0||g.elapsed-p.mineAt<5.1||s.crash||s.air||g.ended)return
+  if(g.elapsed<0||g.elapsed-p.mineAt<5.1||s.crash||s.air||s.deck||g.ended)return
   const x=s.x-Math.sin(s.yaw)*1.9,z=s.z+Math.cos(s.yaw)*1.9
   const m={owner:p.id,x,z,y:world.height(x,z),expires:g.elapsed+15}
   if(g.online)net.mine(m)
@@ -356,7 +383,8 @@ function simulate(g,input){
   if(!g.online)g.elapsed+=tick
   if(g.elapsed<0)return
   const list=g.players,local=list[0],chaos=g.mode==='chaos'
-  step(local.s,input,world,tick,emit)
+  if(world.open)yardStep(local.s,input,world,tick,emit,g.elapsed-(g.online?Math.max(0,acc-tick):0))
+  else step(local.s,input,world,tick,emit)
   for(const r of g.rings){
     if(!throughRing(local.s,r))continue
     r.found=true;g.found++;local.s.nitro=1;local.s.empty=false;local.s.score+=500
@@ -389,6 +417,10 @@ function simulate(g,input){
 }
 const hud=Object.fromEntries('speed nitro stat clock map gate link riders count notice float pop bomb boost'.split(' ').map(k=>[k,$('#'+k)]))
 const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
+function drawAtlas(){
+  const el=$('#atlas')
+  if(el&&game)map(el,world,game.players,game.players[0].s,-1,[],game.cars)
+}
 function updateHud(g,p,s,now){
   const {race,mode,elapsed}=g,c=Math.ceil(-elapsed)
   const n=c>0?String(c):elapsed<.8&&(mode!=='free'||g.online)?'GO!':''
@@ -399,15 +431,15 @@ function updateHud(g,p,s,now){
   set(hud.speed,String(Math.round(Math.abs(s.speed)*2.237)))
   hud.nitro.style.transform='scaleX('+s.nitro+')'
   set(hud.stat,race?'P'+p.rank+'/'+(net.room?.players.length||g.players.length)+'   ·   LAP '+p.lap+'/2':s.score.toLocaleString('en-US')+' PTS')
-  set(hud.clock,mode==='style'?fmt(120-Math.max(0,elapsed)):mode==='free'?'Rings '+g.found+'/8':fmt(elapsed))
+  set(hud.clock,mode==='style'?fmt(120-Math.max(0,elapsed)):world.open?(s.deck?'On board':'Train '+Math.round(dist(g.cars[0],s))+' m'):mode==='free'?'Rings '+g.found+'/8':fmt(elapsed))
   if(now>noticeUntil)set(hud.notice,'')
-  set(hud.float,s.air>.19?((s.trick?({nac:'Nac',nohands:'No hands',superman:'Superman'})[s.trick]+' · ':'')+s.air.toFixed(1)+'s'):s.charge>.1?'Pop '+Math.round(s.charge*100)+'%':s.drifting?'Drift':'')
+  set(hud.float,s.launched?'':s.air>.19?((s.trick?({nac:'Nac',nohands:'No hands',superman:'Superman'})[s.trick]+' · ':'')+s.air.toFixed(1)+'s'):s.charge>.1?'Pop '+Math.round(s.charge*100)+'%':s.drifting?'Drift':'')
   set(hud.pop.lastElementChild,s.air>.06?'Trick':'Pop')
   hud.pop.classList.toggle('charging',s.charge>.85)
   hud.boost.disabled=s.empty||!s.nitro
   if(mode==='chaos'){
     const wait=Math.ceil(5.1-(elapsed-p.mineAt))
-    hud.bomb.disabled=wait>0||!!s.air||elapsed<0||!!s.crash
+    hud.bomb.disabled=wait>0||!!s.deck||!!s.air||elapsed<0||!!s.crash
     set(hud.bomb.lastElementChild,wait>0?wait+'s':'Drop')
   }
   if(g.online){
@@ -424,7 +456,8 @@ function updateHud(g,p,s,now){
     set(hud.gate.lastElementChild,Math.ceil(dist(s,gate))+' M')
   }
   if(now>g.mapTime){
-    map(hud.map,world,g.players,s,race?p.next:-1,g.rings)
+    map(hud.map,world,g.players,s,race?p.next:-1,g.rings,g.cars)
+    if(dialog==='overview')drawAtlas()
     g.mapTime=now+75
   }
   for(let i=1;i<g.players.length;i++){
@@ -462,9 +495,11 @@ function runFrame(dt,ms){
   if(g.online&&p.finish==null)net.send(s)
   if(p.finish!=null||(!g.online&&g.mode==='style'&&g.elapsed>=120)){finish();return}
   if(!document.hidden&&!dialog)view.adapt(ms)
-  view.draw(g.players.filter(q=>q.finish==null),s,g.mines,g.race?p.next:-1,dt)
+  if(world.open)g.cars=trainAt(g.elapsed)
+  view.draw(g.players.filter(q=>q.finish==null),s,g.mines,g.race?p.next:-1,dt,false,g.elapsed)
   updateHud(g,p,s,performance.now())
   audio.frame(s,input,g.players.slice(1).map(p=>p.s),dt)
+  if(world.open)audio.train(g.cars,s)
 }
 controls(action)
 init()

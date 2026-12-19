@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
-import { createWorld, tracks } from './public/world.js';
+import { createWorld, tracks, rideMode, isRace } from './public/world.js';
 import { readState } from './public/net.js';
 
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -10,7 +10,7 @@ const worlds = new Map();
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 const uid = n => randomBytes(n).toString('base64url');
 const online = p => p.ws?.readyState === WebSocket.OPEN;
-const racing = r => r.mode === 'race' || r.mode === 'chaos';
+const racing = r => isRace(r.track,r.mode);
 
 function roster(r) {
   const {code,mode,track,host,phase,round,startAt,endAt} = r;
@@ -39,7 +39,7 @@ function announce(r, except) {
   broadcast(r, {type:'room',room:roster(r),rows:rows(r),mines:r.mines},except);
 }
 function clearRider(r,p,at) {
-  Object.assign(p,{passed:0,next:1,lap:1,finish:null,rank:1,score:0,pose:null,
+  Object.assign(p,{passed:0,next:r.world.open?0:1,lap:1,finish:null,rank:1,score:0,pose:null,
     state:null,at:0,sample:0,lastGateAt:Math.max(at,r.startAt),mineAt:0});
 }
 function rank(r) {
@@ -129,7 +129,7 @@ export function attachRooms(server,{clock=Date.now}={}) {
     if (!worlds.has(m.track)) worlds.set(m.track,createWorld(m.track));
     let code;
     do { code = Array.from({length:5},()=>ABC[randomInt(ABC.length)]).join(''); } while (rooms.has(code));
-    const r = {code,mode:m.mode,track:m.track,world:worlds.get(m.track),players:[],mines:[],
+    const r = {code,mode:rideMode(m.track,m.mode),track:m.track,world:worlds.get(m.track),players:[],mines:[],
       host:null,round:0,phase:'lobby',startAt:0,endAt:0};
     rooms.set(code,r);
     return r;
@@ -210,7 +210,8 @@ export function attachRooms(server,{clock=Date.now}={}) {
         if (r.host!==p.id || r.phase!=='lobby') return error('Only the host can change the lobby setup.');
         if (!Number.isInteger(m.track) || !tracks[m.track] || !MODES.includes(m.mode)) return;
         if (!worlds.has(m.track)) worlds.set(m.track,createWorld(m.track));
-        Object.assign(r,{world:worlds.get(m.track),track:m.track,mode:m.mode});
+        Object.assign(r,{world:worlds.get(m.track),track:m.track,mode:rideMode(m.track,m.mode)});
+        for(const q of r.players)clearRider(r,q,now);
         announce(r);
         return;
       }
