@@ -148,8 +148,9 @@ const Pursuit=(()=>{
       v.v=v.u=0
       return walk(v,p,to,cars,!foot||range>23,stars,dt)
     }
-    if(foot&&!heavy&&range<14&&abs(v.v)<1.1){
+    if(foot&&!heavy&&(v.watch?abs(ds)<6:range<14)&&abs(v.v)<1.1){
       v.v=v.u=0;v.parked=true
+      if(v.watch)return
       p.wait+=dt
       if(p.wait>(stars?.28:.62)){deploy(v,p,to,cars);p.wait=0}
       return
@@ -170,7 +171,7 @@ const Pursuit=(()=>{
     let speed=clamp(along+dir*close,-13,top)
     if(foot)speed=dir*min(top,max(0,close),sqrt(32*max(0,distance)))
     const lead=clamp(abs(ds)*.012,0,.62)
-    const offset=foot?(to.t>0?-3.6:3.6):ram?0:(v.id%2?1:-1)*1.1
+    const offset=v.watch?0:foot?(to.t>0?-3.6:3.6):ram?0:(v.id%2?1:-1)*1.1
     if((p.think-=dt)<=0||p.foot!==foot||p.ram!==ram){
       p.think=.105
       p.foot=foot;p.ram=ram

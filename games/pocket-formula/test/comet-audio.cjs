@@ -785,3 +785,36 @@ test('missing turbines go quiet on the correct side and in traffic, and each dam
   assert.equal(a.gain.value+b.gain.value+s.air.value+passing.level.value,0)
   assert.equal(count(),n)
 })
+
+for(const mono of [false,true])test('helicopter rotor and flyby channels in '+(mono?'mono':'stereo'),()=>{
+  const {grid,me,tick,s,count,audio}=session({kind:'formula',mono})
+  const k=me.kart={...comet(false,0),comet:false,fleet:'helicopter',v:0,vz:0}
+  me.walk={kart:true}
+  const guest=grid[1].kart={...k,id:22,t:7,z:4}
+  tick()
+  assert.ok(!s.sides[0].motor)
+  const pilot=s.sides[0].blades,other=s.sides[1].blades,idle=pilot.rate.value,near=other.level.value
+  assert.ok(idle>0&&near>0&&pilot.level.value>0)
+  assert.ok(mono?!other.pan:other.pan.value>0)
+  guest.t=87
+  k.z=4;k.vz=3
+  tick()
+  assert.ok(pilot.rate.value>idle&&other.level.value<near)
+  guest.t=247
+  tick()
+  assert.equal(other.level.value,0)
+  k.fleet='bicycle'
+  tick()
+  assert.equal(pilot.level.value,0)
+  k.fleet='cruiser'
+  tick()
+  assert.ok(s.sides[0].motor.level.value>0)
+  const n=count()
+  k.fleet='helicopter'
+  for(let i=0;i<100;i++)tick()
+  assert.equal(s.sides[0].motor.level.value,0)
+  assert.ok(pilot.level.value>0)
+  assert.equal(count(),n)
+  audio.silence()
+  assert.equal(pilot.level.value,0)
+})

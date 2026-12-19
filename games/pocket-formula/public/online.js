@@ -190,7 +190,7 @@ const Online=(()=>{
     if(joining&&!/^[A-Z0-9]{6}$/.test(code))return status('Enter a six-character room code.')
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
-    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,singleClass:true,chaos:true,theft:true,combat:true,police:true,code,laps:opts.laps,level:opts.level,track:opts.track,
+    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,singleClass:true,chaos:true,theft:true,combat:true,police:true,helicopter:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     packet.worlds=true
     if(typeof RaceDesk!=='undefined'){
@@ -219,7 +219,7 @@ const Online=(()=>{
         // track, laps and starting mode apply to subsequent heats.
         if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.recovery||!msg.solos||!msg.stunts||!msg.karts||
            !room&&packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||
-           !Roster.seriesIds.includes(msg.series)||msg.series==='chaos'&&(!msg.chaos||!msg.theft||!msg.combat||!msg.police)||
+           !Roster.seriesIds.includes(msg.series)||msg.series==='chaos'&&(!msg.chaos||!msg.theft||!msg.combat||!msg.police||!msg.helicopter)||
            packet.type==='create'&&msg.series!==packet.series)
           return lobbyError('The race server is updating. Try again in a minute.')
         waiting(msg)
@@ -318,7 +318,7 @@ const Online=(()=>{
         if(pending?.action==='flip'&&pending.turn==null){
           pending.turn=command.turn;pending.throttle=command.throttle
         }
-        if(me.walk?.kart?me.kart?.comet:me.kind&&guestRig(me))command.boost=!!axes.boost
+        if(me.walk?.kart?me.kart?.comet||me.kart?.fleet==='helicopter':me.kind&&guestRig(me))command.boost=!!axes.boost
       }
     }
     localInput=command
@@ -470,10 +470,14 @@ const Online=(()=>{
           const a=n.impact||n.d.out||n.sliding?0:ahead
           k.s+=a*(n.s-prior.s);k.t+=a*(n.t-prior.t)
           k.yaw+=a*angle(n.yaw-prior.yaw)
+          if(n.fleet==='helicopter'&&n.z>0&&prior.z>0){
+            k.z=clamp(n.z+a*(n.z-prior.z),0,Helicopter.ceiling)
+            k.pitch+=a*(n.pitch-prior.pitch);k.bank+=a*(n.bank-prior.bank)
+          }
           if(n.comet&&n.z>0&&prior.z>0)k.z=clamp(n.z+a*(n.z-prior.z),0,n.park?25:5.5)
           if(!k.park&&elapsed&&n.impact>.12&&n.impact>prior.impact+.05)scatter(k,'spark',1)
         }
-        if(!k.park&&elapsed>0)Skid.step(k,elapsed,k.pedal,clock)
+        if(!k.park&&elapsed>0&&k.fleet!=='helicopter')Skid.step(k,elapsed,k.pedal,clock)
       }
       if(next.rockets?.pop===-1&&old?.rockets?.pop===-1&&next.rockets.age>old.rockets.age){
         const r=c.rockets={...next.rockets}

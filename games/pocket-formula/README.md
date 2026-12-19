@@ -30,7 +30,7 @@ In a multiplayer cup the server scores human finishers by overall place when the
 
 Use **Actions → Trackside**, the **/** shortcut or the Trackside button after retirement. In a solo game the picker pauses the action. An online race continues while the picker is open. To get a ride, stop and step out first or wait for the wreck to settle.
 
-- [Drive a service vehicle or single-rider bicycle](test/fleet.md). The safety car, tow truck, fire engine, ambulance and bicycle are available in Casual and Total Chaos. The police cruiser joins the fleet in Total Chaos. Tap the action beside **Hop out** or press **E**.
+- [Drive a service vehicle or single-rider bicycle](test/fleet.md). The safety car, tow truck, fire engine, ambulance and bicycle are available in Casual and Total Chaos. The police cruiser and helicopter join the fleet in Total Chaos. Tap the action beside **Hop out** or press **E**.
 - [Take a job after retirement](test/roles.md). Marshal, help a pit crew or follow the race as a commentator. Use **[** and **]** to change drivers, **C** to switch cameras and **Y** to send a report or prepare a stop. AI can volunteer to marshal or assist a stop. Choosing cameras and broadcasting commentary are human spectator controls.
 - [Launch a parachute or invade the track](test/stunts.md). Deploy from an airborne Comet or launch on foot. Steer toward a clear landing and flare close to the ground. In Total Chaos try to reach the orange target before security catches you. AI uses the same landing and crossing rules.
 
@@ -127,9 +127,9 @@ These tools, motorcycle combat, mixed fields and vulnerable rescue crews are exc
 
 ### Calling the police
 
-Press **O**, choose **Call police** in Actions (under More on foot or Stunts in the Comet) or hold D-pad Left for 0.45 seconds. Even a downed player can call. The patrol drives to the place you called from and an officer steps out. A call has a 30-second cooldown.
+Press **O**, choose **Call police** in Actions (under More on foot or Stunts in the Comet) or hold D-pad Left for 0.45 seconds. Even a downed player can call. The patrol drives to the place you called from and an officer steps out. The patrol stays at that scene for up to 60 seconds from dispatch, even if you drive away. After 30 seconds you can call again to renew or move that patrol. Repeating a call keeps one response per caller.
 
-The driver who provokes the police gets the stars. Hitting the patrol or officer, running them down or attacking others in sight of police raises your own level. Weapons, dropped traps and kart impacts all keep track of who caused them. Losing the patrol for ten seconds removes a star. Stop causing trouble and the search will eventually wind down even in view. Changing vehicles keeps the pursuit going.
+The driver who provokes the police gets the stars. Hitting the patrol or officer, running them down or attacking others in sight of police raises your own level. Weapons, dropped traps and kart impacts all keep track of who caused them. Stay out of sight for 18 seconds to lose a star. Even in view, 30 seconds without another offence starts the same 18-second countdown. Changing vehicles keeps the pursuit going. Once the last star clears, the remaining cruiser watches the area for 15 seconds. It stops chasing you but can still witness a new offence. The Great Escape keeps its mandatory pursuit.
 
 | Stars | Response |
 | --- | --- |
@@ -139,6 +139,24 @@ The driver who provokes the police gets the stars. Hitting the patrol or officer
 | 4 | Helicopter provides air support |
 | 5 | Armored tank fires heavy shots |
 | 6 | Roadblocks appear ahead and relocate after you pass |
+
+### Flying the helicopter
+
+In [Total Chaos on foot](https://dfe-pocket-formula.onrender.com/?series=chaos&mode=foot), choose **Actions → Trackside → Helicopter**. From the grid, stop and step out first. The helicopter needs a clear spot inside the barriers. Each player can fly their own aircraft. Police air support stays under dispatch control.
+
+| Action | Touch | Keyboard | Default Xbox |
+| --- | --- | --- | --- |
+| Open Trackside | Actions → Trackside | / | Hold Actions and select Trackside |
+| Lift to an 8 m hover | Take off | E | B |
+| Follow the circuit forward or backward | Accelerate or brake | W / S | RT / LT |
+| Bank left or right | Steering pad | A / D | Left stick |
+| Climb up to 16 m | Hold Climb | Hold Space | Hold A |
+| Land or interrupt descent | Land / Hover | E | B |
+| Land and step out | Land & exit | F or K | Y or D-pad down |
+
+Release the controls to slow to a hover. Height is relative to the road. The helicopter can cross barriers in flight. A blocked landing brings it back to a low hover so you can move to clear pavement. Keep an eye on cars entering your landing spot. A disabled helicopter loses lift. A parked one can be stolen. The original car stays on the circuit and flying earns no laps or kart times.
+
+A stranded AI driver occasionally volunteers after the first seven seconds. An urgent rescue, nearby wanted driver, approaching traffic or another volunteer can rule out a flight. The pilot makes a short pass, checks the shoulder and moves on if traffic blocks the landing. Drivers give low and descending helicopters room and pass underneath at cruising height.
 
 ### Stealing a ride
 
@@ -401,7 +419,7 @@ Choose **Crash replays** beside Damage for eight Indianapolis examples using the
 
 Local yellow flags show the distance to an incident. The minimap highlights the approach and the hazard. Slow for a yellow and be prepared to stop for a double yellow. A short green signal clears the warning. AI drivers slow in the affected area and look for space around a blocked lane. Local flags are advisory. In Casual with trackside activities enabled and in Total Chaos, a driver in a safety car can also call a full-course yellow for up to 12 seconds. The field slows to the safety car’s pace. A shared cooldown prevents back-to-back calls.
 
-Open **Actions → Trackside** or press `/` on foot or after a wreck stops. Drive a safety car, tow truck, ambulance, fire engine or single-rider bicycle. Total Chaos also includes a police cruiser. Use the vehicle action or press `E`, then tap **Hop out** or press `K` to get out. See the [fleet guide](test/fleet.md) for dispatch ranges, crew points and AI decisions.
+Open **Actions → Trackside** or press `/` on foot or after a wreck stops. Drive a safety car, tow truck, ambulance, fire engine or single-rider bicycle. Total Chaos also includes a police cruiser and helicopter. Use the vehicle action or press `E`, then tap **Hop out** or press `K` to get out. See the [fleet guide](test/fleet.md) for dispatch ranges, crew points and AI decisions.
 
 ## Racing the field
 

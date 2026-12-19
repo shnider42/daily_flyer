@@ -99,6 +99,141 @@ const FleetArt=(()=>{
     dot(g,u.helmetThrown?'#c08259':hi,.177,p(lean,-.25,1.54))
     line(g,glass,.106,p(lean-.105,-.35,1.55),p(lean+.105,-.35,1.55))
   }
+  // Ground pass, before any traffic. A pool of light marks the pavement
+  // underneath the cockpit, even when there's a vehicle between the skids.
+  function shadow(g,k,time){
+    const z=k.z||0,live=k.occupied&&!k.engineOff&&!k.d.out
+    g.save()
+    g.lineCap='round'
+    if(live){
+      const lamp=[0,-2.28-z*.25],r=1.13+z*.15
+      dot(g,'#ffeda421',r,lamp)
+      dot(g,'#fffad62b',r*.66,lamp)
+      if(z<4.5){
+        // Downwash expands over the landing zone and dies away at height.
+        for(let i=0;i<8;i++){
+          const a=i*2.39+time*.75,u=(time*1.6+i*.317)%1,r=1.1+u*3.3
+          g.globalAlpha=.29*(1-z/4.5)*(1-u)
+          line(g,'#e7f1ff',.09+.17*u,[r*cos(a),r*sin(a)],[(r+.77)*cos(a+.09),(r+.77)*sin(a+.09)])
+        }
+      }
+    }
+    g.globalAlpha=.52/(1+z*.105)
+    line(g,ink,1.92,[0,-1.45],[0,.97])
+    line(g,ink,.39,[0,1.65],[0,4.92])
+    line(g,ink,.37,[-1.41,3.85],[1.41,3.85])
+    g.restore()
+  }
+  // Local axes are right, aft, up. Use the same frame for the flying
+  // surfaces, turbine nacelles, rotor hub and skids.
+  function helicopter(g,k,time,view,{ax,ay,bx,by,zx,zy}){
+    const dead=!!k.d.out,live=k.occupied&&!k.engineOff&&!dead
+    const fine=!view||view.center.k>=10
+    const paint=dead?steel:k.color||gold,trim=dead?ink:k.accent||white
+    const phase=live?time*34+(k.id||0):.41
+    const p=(x,y,z)=>[ax*x+bx*y+zx*z,ay*x+by*y+zy*z]
+    g.lineJoin=g.lineCap='round'
+    function skid(s){
+      for(const y of [-1.21,.76]){
+        line(g,ink,.145,p(.57*s,y,.87),p(s,y+.16,.07))
+        if(fine)line(g,rim,.076,p(.57*s,y,.87),p(s,y+.16,.07))
+      }
+      line(g,ink,.158,p(s,1.52,.08),p(s,-1.74,.08),p(s,-2.11,.27))
+      if(fine)line(g,steel,.072,p(s,1.42,.13),p(s,-1.72,.13))
+    }
+    function tail(){
+      // Swept tailplane, fin and a three-blade anti-torque rotor.
+      for(const s of [-1,1]){
+        face(g,paint,p(0,3.39,1.49),p(s*1.43,3.78,1.49),p(s*1.43,4.08,1.49),p(0,3.95,1.49))
+        const tip=p(s*1.42,3.91,1.51)
+        line(g,trim,.13,p(s*1.42,3.8,1.5),p(s*1.42,4.06,1.5))
+        if(live){
+          dot(g,s<0?'#ff363c62':'#39ffab62',.22,tip)
+          dot(g,s<0?'#ff4d48':'#53ffb9',.109,tip)
+        }
+      }
+      face(g,paint,p(0,4.01,1.51),p(0,4.78,2.63),p(0,5.09,2.63),p(0,4.89,.84),p(0,4.61,.84))
+      line(g,ink,.46,p(0,1.31,1.24),p(0,4.82,1.68))
+      line(g,paint,.34,p(0,1.31,1.29),p(0,4.82,1.73))
+      line(g,trim,.12,p(0,3.01,1.52),p(0,4.77,1.78))
+      line(g,paint,.14,p(0,4.79,1.11),p(0,4.93,2.57))
+      line(g,trim,.17,p(0,4.75,2.61),p(0,5.04,2.61))
+      const hub=p(.27,4.74,1.72)
+      for(let i=0;i<3;i++){
+        const a=phase*4.4+i*2*PI/3
+        const rotor=r=>p(.27,4.74+r*cos(a),1.72+r*sin(a))
+        line(g,ink,.135,hub,rotor(.77))
+        if(fine)line(g,gold,.106,rotor(.59),rotor(.77))
+      }
+      dot(g,steel,.144,hub)
+      if(live&&sin(time*8)>.71){
+        dot(g,'#ff282d63',.37,p(0,4.95,2.71))
+        dot(g,'#ffdec5',.135,p(0,4.95,2.71))
+      }
+    }
+    const near=bx*zy-by*zx>0?1:-1,aft=zx*ay-zy*ax>0
+    skid(-near);skid(near)
+    if(!aft)tail()
+    // Loft the glazing and cabin between tapered cross-sections. Discard
+    // back faces so the curved windscreen works in a rotating side view.
+    const ring=(y,width,h,r)=>[
+      p(-.52*width,y,h+r),p(.52*width,y,h+r),p(.93*width,y,h+.51*r),
+      p(width,y,h-.23*r),p(.69*width,y,h-.78*r),p(0,y,h-r),
+      p(-.69*width,y,h-.78*r),p(-width,y,h-.23*r),p(-.93*width,y,h+.51*r)]
+    let a=ring(-2.54,.01,1.05,.01)
+    function skin(b,window){
+      for(let i=0;i<a.length;i++){
+        const j=(i+1)%a.length,u=a[i],v=a[j],w=b[i]
+        if((v[0]-u[0])*(w[1]-u[1])<=(v[1]-u[1])*(w[0]-u[0]))continue
+        const band=min(i,9-i),pane=window&&band<=2
+        const color=pane?dead?ink:band===0?'#49758b':band===1?'#29516b':glass:band===4?ink:band===3?trim:paint
+        face(g,color,u,v,b[j],w)
+        if(fine){
+          if(pane)line(g,ink,.056,u,v,b[j],w,u)
+          else if(band===2)face(g,'#06132745',u,v,b[j],w)
+        }
+      }
+      a=b
+    }
+    skin(ring(-2.04,.79,1.17,.54),true)
+    skin(ring(-.95,1,1.23,.84),true)
+    skin(ring(-.18,1.03,1.24,.85),true)
+    skin(ring(.96,.94,1.25,.78),false)
+    skin(ring(2.29,.24,1.35,.24),false)
+    skin(ring(2.35,.01,1.35,.01),false)
+    if(!aft||fine){
+      line(g,ink,.082,p(0,-2.53,1.08),p(0,-2.04,1.72),p(0,-.94,2.07))
+      if(!dead)for(const s of [-1,1])line(g,'#acdef2',.065,p(s*.27,-1.86,1.79),p(s*.43,-1.37,1.95))
+    }
+    if(live&&!aft)dot(g,'#fff7d4',.161,p(0,-2.42,.89))
+    for(const s of [-near,near]){
+      line(g,ink,.484,p(s*.49,-.15,1.94),p(s*.44,1.22,1.83))
+      line(g,paint,.383,p(s*.49,-.15,1.98),p(s*.44,1.06,1.91))
+      if(fine){
+        line(g,trim,.078,p(s*.49,-.01,2.12),p(s*.45,.95,2.04))
+        if(aft){
+          dot(g,rim,.181,p(s*.44,1.32,1.81))
+          dot(g,ink,.124,p(s*.44,1.36,1.81))
+        }
+      }
+    }
+    if(aft)tail()
+    // Keep the rotor disc tangent to the mast through pitch and roll.
+    line(g,ink,.23,p(0,0,1.94),p(0,0,2.57))
+    for(let i=0;i<3;i++){
+      const a=phase+i*2*PI/3,len=dead?1.62:4.27
+      const blade=(r,lag=0)=>p(r*cos(a-lag),r*sin(a-lag),2.55)
+      if(live&&fine){
+        face(g,'#06253c27',blade(.3),blade(len),blade(len,.28),blade(len,.56),blade(.3,.56))
+        face(g,'#c9eeff38',blade(.39),blade(len),blade(len,.17),blade(.39,.17))
+      }
+      line(g,ink,.189,blade(0),blade(len))
+      line(g,steel,.107,blade(.3),blade(len*.92))
+      if(!dead)line(g,gold,.162,blade(len-.31),blade(len))
+    }
+    dot(g,ink,.26,p(0,0,2.57))
+    dot(g,trim,.153,p(0,0,2.61))
+  }
   function draw(g,k,d,time,view,x,y,roll){
     const type=k.fleet,model=Fleet.models[type],w=model.hull.width,b=model.hull.length
     const truck=type==='towTruck',medic=type==='ambulance',fire=type==='fireEngine',pace=type==='safetyCar'
@@ -217,5 +352,5 @@ const FleetArt=(()=>{
     if(cs<0)shell(g,p,steel,ink,w-.12,-b+.23,b-.23,.13,.04)
     g.restore()
   }
-  return {draw}
+  return {draw,helicopter,shadow}
 })()

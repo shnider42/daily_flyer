@@ -69,6 +69,11 @@ const Kart=(()=>{
     const a=footprint(k)
     for(const b of bodies){
       if(b.finished||b===c.kart||clearAbove(k,b))continue
+      if(k.fleet==='helicopter'){
+        for(const person of [b.officer,b.medic,b.rescue?.body]){
+          if(person&&abs(roadGap(person,k))<3.45&&abs(person.t-k.t)<1.8)return false
+        }
+      }
       const w=b.walk
       if(b!==c&&w&&!w.kart&&!w.safe){
         if(k.fleet){
@@ -244,6 +249,7 @@ const Kart=(()=>{
       const next=create(c,cars.length,comet),side=sign(w.t)||1
       const bodies=fleet?trafficField():field(cars)
       if(fleet)Object.assign(next,{fleet,beacon:0,gearWait:saved?.gearWait||0,link:null,crank:0})
+      if(fleet==='helicopter')Helicopter.init(next)
       let found=false
       search:for(const ds of fleet?[0,1.6,-1.6,3.2,-3.2]:[0]){
         for(const dt of fleet?[0,.4,-.4,.8,-.8,1.2,-1.2,1.8,-1.8]:[0,.2,-.2,.55,-.55,.92,-.92]){
@@ -319,6 +325,7 @@ const Kart=(()=>{
     if(name==='kart'||name==='enter'||name==='comet'&&k.comet){
       if(stopped(k))return leave(c,cars)
       k.stopping=!k.stopping
+      if(k.fleet==='helicopter')Helicopter.exit(k)
     }
     if(name==='use'&&!k.d.out&&!k.hornWait){k.horn=.55;k.hornWait=.85}
     if(!k.comet||k.d.out||k.stopping)return
@@ -366,6 +373,7 @@ const Kart=(()=>{
     k.horn=max(0,k.horn-dt);k.hornWait=max(0,k.hornWait-dt)
     const model=k.fleet&&Fleet.models[k.fleet]
     if(model)Fleet.tick(k,dt)
+    if(k.fleet==='helicopter')return Helicopter.step(c,dt,input,free)
     if(k.comet){
       k.serveWait=max(0,k.serveWait-dt)
       if(stuntStep(c,k,dt,input))return

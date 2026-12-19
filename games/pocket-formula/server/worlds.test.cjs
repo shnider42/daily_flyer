@@ -4,7 +4,7 @@ const assert=require('node:assert/strict')
 const {setup}=require('./room-fixture.cjs')
 
 const flags={maxPlayers:4,foot:true,karts:true,extras:true,stunts:true,compact:true,worlds:true,
-  singleClass:true,stock:true,chaos:true,theft:true,combat:true,police:true,nord:true,indy:true,sonoma:true}
+  singleClass:true,stock:true,chaos:true,theft:true,combat:true,police:true,helicopter:true,nord:true,indy:true,sonoma:true}
 const session=id=>String(id).repeat(64)
 
 for(const [series,track] of [['chariot','mugello'],['stock','lemans'],['formula','foundry'],['bike','isleman'],

@@ -184,6 +184,29 @@ const RaceAudio=(()=>{
     for(let i=0;i<pcm.length;i++)pcm[i]=(pcm[i]-mean)*1.46
     return data
   }
+  // Three slightly different blade passes per revolution. A short pressure
+  // pulse, a longer wash and the continuous turbine share one mono loop.
+  const bladePeriod=1024
+  function rotorSample(ctx){
+    const loop=ctx.createBuffer(1,27*bladePeriod,ctx.sampleRate),pcm=loop.getChannelData(0)
+    const blades=[1,.77,.88]
+    let seed=907,air=0
+    for(let i=0;i<pcm.length;i++){
+      const j=Math.floor(i/bladePeriod),u=i%bladePeriod/bladePeriod
+      const phase=2*PI*i/pcm.length
+      const beat=blades[j%3]*(1+.09*sin(2.5*j))
+      const t=u*(1+.022*sin(5*j))
+      seed=(Math.imul(1664525,seed)+1013904223)>>>0
+      air=.79*air+.21*(seed/2147483648-1)
+      const slap=.79*sin(31*t)+.36*sin(57*t)+.18*sin(114*t)
+      const envelope=(1-exp(-64*u))*min(1,(1-u)*19)
+      pcm[i]=beat*envelope*(slap*exp(-5*t)+1.07*air*exp(-2.8*t))+
+        .046*sin(916*phase+.81*sin(phase))+.019*sin(1607*phase+.51*cos(phase*3))
+    }
+    const mean=pcm.reduce((sum,x)=>sum+x,0)/pcm.length
+    for(let i=0;i<pcm.length;i++)pcm[i]-=mean
+    return loop
+  }
 
   // Early reflections from barriers and grandstands. No feedback loop:
   // the last return dies away even if the game is muted between frames.
@@ -499,11 +522,11 @@ const RaceAudio=(()=>{
     }
     // Create these voices only when the relevant side game starts.
     // Respawning, honking and bouncing never allocate another source.
-    let sample
-    function kartVoice(index){
+    let sample,rotorLoop
+    function kartVoice(index,helicopter=false){
       const local=index===0
       const src=sourceNode(ctx.createBufferSource())
-      src.buffer=sample??=kartSample(ctx)
+      src.buffer=helicopter?(rotorLoop??=rotorSample(ctx)):(sample??=kartSample(ctx))
       src.loop=true
       const pan=local?null:ctx.createStereoPanner?.()
       pan?.connect(field)
@@ -1640,30 +1663,46 @@ const RaceAudio=(()=>{
       for(const [after,amount] of [[.09,.10],[.23,.067],[.47,.04]])hit(v.crack,at+after,amount,.018)
     }
   }
+  const motorChannels=['motor','blades']
   function kartMotor(s,side,k,index,p,d,listener,ca,sa,set){
-    if(!k?.occupied||k.fleet==='bicycle'||k.d.out||k.d.cut||k.engineOff||d>=240){
-      if(side.motor?.live){
-        set(side.motor.level,0,.026)
-        side.motor.live=false
+    const flying=k?.fleet==='helicopter',channel=flying?'blades':'motor'
+    const running=k?.occupied&&k.fleet!=='bicycle'&&!k.d.out&&!k.d.cut&&!k.engineOff&&d<240
+    for(const name of motorChannels){
+      const previous=side[name]
+      if(previous?.live&&(!running||name!==channel)){
+        set(previous.level,0,.026)
+        previous.live=false
       }
-      return
     }
-    const v=side.motor??=s.kartVoice(index)
+    if(!running)return
+    const v=side[channel]??=s.kartVoice(index,flying)
     const speed=Math.abs(k.v),u=clip(speed/(k.comet?56:35)),load=clip((k.reverse?-1:1)*(k.pedal||0))
     const damage=clip(k.d.engine||0)
     const time=s.elapsed+index*.19
-    // The clutch flares before it grabs, then a single fixed ratio to
-    // the rear axle. A hot engine breaks up as it reaches the rev limit.
-    const rpm=max(2480+load*3620,11780*u)*(1+.021*sin(37*time)+damage*.046*sin(77*time))
-    let hz=rpm/(k.fleet?116:k.comet?89:60),gain=1
+    let shift=1,gain=1
     if(index){
       const dx=p.x-listener.x,dy=p.y-listener.y,dz=p.height-listener.height
       const ray=q=>max(-92,min(92,(dx*q.vx+dy*q.vy+dz*(q.vz||0))/max(1,d)))
-      hz*=(343+ray(listener))/(343+ray(p))
+      shift=(343+ray(listener))/(343+ray(p))
       if(v.pan)set(v.pan,max(-.9,min(.9,(dy*ca-dx*sa)/max(3,d))),.032)
       const blend=clip((d-45)/135)
       gain=.62*(mix.near+(mix.far-mix.near)*blend)*(1-d/240)/(1+d/16)
     }
+    if(flying){
+      // The governor holds rotor speed in flight. Climbing loads the blades,
+      // with the more pronounced pitch change reserved for lift-off.
+      const lift=clip((k.z||0)*2),climb=clip((k.vz||0)/5)
+      const hz=13.6+3.1*lift+.55*climb+.36*u+.13*sin(2*time)
+      set(v.rate,hz*shift*bladePeriod/s.ctx.sampleRate,v.live?.124:.014)
+      set(v.filter,(1450+840*lift+1270*climb)/(1+d/62),.044)
+      set(v.level,(.24+.13*lift+.14*climb+.065*u)*gain*(1-.48*damage),.045)
+      v.live=true
+      return
+    }
+    // The clutch flares before it grabs, then a single fixed ratio to
+    // the rear axle. A hot engine breaks up as it reaches the rev limit.
+    const rpm=max(2480+load*3620,11780*u)*(1+.021*sin(37*time)+damage*.046*sin(77*time))
+    const hz=rpm/(k.fleet?116:k.comet?89:60)*shift
     const limiter=1-load*clip((u-.96)*25)*(.21+.2*sin(91*time))
     set(v.rate,hz*kartPeriod/s.ctx.sampleRate,v.live?.044:.008)
     set(v.filter,(900+1460*u+3100*load)/(1+d/77),.025)

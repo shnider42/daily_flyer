@@ -398,6 +398,11 @@ function trapPath(c,h,scale){
   return {s:h.s,gap,left:h.t-room,right:h.t+room,trap:true}
 }
 
+// Give approaching traffic a little warning as the pilot comes in to land.
+function aboveTraffic(b){
+  return b.z>1.5&&!(b.fleet==='helicopter'&&b.landing&&b.z<4.5)
+}
+
 // Check the swept area every step. A medic or a runner can approach
 // from a different stretch of the track than the car they left behind.
 function clearBehind(c,desired){
@@ -410,7 +415,7 @@ function clearBehind(c,desired){
       const gap=roadGap(h,c)*scale
       if(h.pop<0&&gap> -reach-3&&gap<0&&h.t>low-2&&h.t<high+2)return false
     }
-    if(b===c||b.finished||b.z>1.5)continue
+    if(b===c||b.finished||aboveTraffic(b))continue
     const w=b.walk||b.medic||b.officer||(b.rescue?.safe?null:b.rescue?.body)
     if(w&&!w.kart&&!w.safe&&w.ride==null){
       const gap=roadGap(w,c)*scale
@@ -803,7 +808,7 @@ const Speedway=(()=>{
       if(gap<7.6&&abs(dy)<width)blocked=true
     }
     for(const b of trafficField()){
-      if(b===c||b.finished||b.comet&&b.z>1.5)continue
+      if(b===c||b.finished||aboveTraffic(b))continue
       const gap=roadGap(b,c)*scale
       if(b.order){
         target=min(target,Pit.yieldSpeed(c,b,gap))
@@ -1114,7 +1119,7 @@ function traffic(c,p,grip,hill){
       const path=trapPath(c,h,scale)
       if(path)(blocks??=[]).push(path)
     }
-    if(b===c||b.finished||b.comet&&b.z>1.5)continue
+    if(b===c||b.finished||aboveTraffic(b))continue
     // The driver can be on another stretch of road from their wreck.
     const w=b.walk||b.medic||b.officer||(b.rescue?.safe?null:b.rescue?.body)
     if(w&&!w.kart){
@@ -1915,7 +1920,7 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
         if(raceActivities||!['pitCrew','marshal'].includes(action))Roles.act(c,action,cars)
       }else if(raceActivities&&typeof Fleet!=='undefined'&&Fleet.actions.includes(action)){
         c.actionSeq=command.actionSeq
-        if(action!=='cruiser'||mixedSeries){
+        if(Fleet.allowed(action)){
           if(!c.walk&&c.d.out&&action!=='fleetUse'&&Foot.canExit(c))Foot.startOnFoot(c,cars)
           Fleet.act(c,action,cars)
           if(c.walk?.kart&&c.kart?.fleet)c.role=null

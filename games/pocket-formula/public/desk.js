@@ -219,10 +219,11 @@ const RaceDesk=(()=>{
     const heading=count>0?'Available after the start':!w&&!retired?'Stop, cut the engine and step out':
       available?'Choose a ride':w?.kart?'Hop out to change vehicles':w?.hit?'Call a medic to recover':'Stand clear with empty hands'
     const rides=section(heading)
-    if(w?.kart)add(rides,'kart','Hop out','Brake and leave this ride.')
+    if(w?.kart&&me.kart?.fleet==='helicopter')add(rides,'kart',me.kart.stopping?'Cancel exit':'Land & exit','Land on clear pavement and step out.')
+    else if(w?.kart)add(rides,'kart','Hop out','Brake and leave this ride.')
     else if(!w&&!retired)add(rides,'exit','Step out','Return to Trackside once on foot.',Foot.canExit(me)&&count<=0)
     for(const [id,m] of Object.entries(Fleet.models)){
-      if(id!=='cruiser'||mixedSeries)add(rides,id,m.name,m.tip,!!available&&count<=0)
+      if(Fleet.allowed(id))add(rides,id,m.name,m.tip,!!available&&count<=0)
     }
     const stunts=section('Stunts')
     add(stunts,'chute',w?.chute?'Flare':'Parachute','Launch on foot or bail out of an airborne Comet.',Stunts.canChute(me))
@@ -232,13 +233,19 @@ const RaceDesk=(()=>{
     if(!raceActivities)$('leaveCar').hidden=true
     const w=me.walk,k=me.kart,f=Fleet.hud(me,cars)
     if(f){
-      textAt('where',f.name+' · '+(me.stock?Math.round(k.v/.44704)+' mph':Math.round(k.v*3.6)+' km/h'))
+      const helicopter=k.fleet==='helicopter'
+      const speed=helicopter?Math.hypot(k.v,k.u):k.v
+      textAt('where',f.name+' · '+(me.stock?Math.round(speed/.44704)+' mph':Math.round(speed*3.6)+' km/h'))
       textAt('crewTask',f.name+' · '+f.status)
-      textAt('crewHint',w.ttl?w.notice:f.tip)
-      $('crewBar').hidden=true
-      textAt('useText',f.action)
-      textAt('useTip',touch?f.status:'E · '+f.status)
-      $('useKit').disabled=!!k.d.out||!!k.stopping
+      textAt('crewHint',w.ttl&&(!helicopter||!k.z)?w.notice:f.tip)
+      $('crewBar').hidden=!helicopter
+      if(helicopter){
+        $('crewBar').firstElementChild.style.transform='scaleX('+k.z/Helicopter.ceiling+')'
+      }else{
+        textAt('useText',f.action)
+        textAt('useTip',touch?f.status:'E · '+f.status)
+        $('useKit').disabled=!!k.d.out||!!k.stopping
+      }
     }
     const stunt=Stunts.hint(me)
     if(stunt){

@@ -187,8 +187,9 @@ function camera(){
   const jp=grid&&circuit==='suzuka',it=grid&&circuit==='imola'
   const car=focus?.car||(me.walk?.kart&&me.kart&&!grid?me.kart:me)
   const s=grid?(jp?-155:it?-89:car.s+20):car.s
+  const helicopter=car.fleet==='helicopter'&&!grid
   const comet=car.comet&&!grid
-  const speed=clamp(car.v/(comet?58:car.isKart?38:90),0,1)
+  const speed=clamp(car.v/(helicopter?62:comet?58:car.isKart?38:90),0,1)
   // Keep the chase filter running in all modes. The short mount follows
   // the chassis more closely, but never rotates toward the next bend.
   const p=point(s,grid?0:car.t)
@@ -202,7 +203,7 @@ function camera(){
   const riding=car.kind==='chariot'||car.kind==='pod'||car.kind==='bike'
   const chase=mode==='chase'?close*(car.isKart?.65:riding?.78:1):mode==='onboard'&&riding?close:0
   const onboard=mode==='onboard'&&!riding?close:0
-  const pitch=grid?(cars.length>6?.63:.24):tilted?(sideMode?57+9*chase:comet?55:60-16*wreck+10*chase+(portrait?15:18)*onboard)*PI/180:0
+  const pitch=grid?(cars.length>6?.63:.24):tilted?(helicopter?42+8*chase:sideMode?57+9*chase:comet?55:60-16*wreck+10*chase+(portrait?15:18)*onboard)*PI/180:0
   let y=H*(grid?(portrait?.188:.48):(portrait?.643-.12*wreck:.695-.17*wreck)+
     chase*(portrait?.092:.05)+onboard*(portrait?.196:.19))
   const x=W*(grid&&!portrait?(jp?.83:it?.669:.74):.5)
@@ -238,6 +239,12 @@ function camera(){
       y=min(y,max(clearance,H*.43,space.bottom-scale*1.35-10))
     }
   }
+  if(helicopter){
+    // Frame the rotor disc and its footprint together. A tall hover still
+    // leaves room for the next bend and for the controls on narrow phones.
+    y=H*(portrait?.64:.7)
+    scale=min(W/(18+speed*6+car.z*.28),H/(22+speed*13+car.z*1.65))*(1+chase*.14)
+  }
   // Leave enough visible track to brake at top speed, with the vanishing
   // point safely past the top scanline in either screen orientation.
   const range=car.isKart?116:car.stock?165:circuit==='indy'?175:200
@@ -250,6 +257,7 @@ function camera(){
   let k=max(corner/range,sideMode?scale:scale*(1+.43*wreck)*(car.isKart&&!comet?1.21-.12*speed:1))
   if(!grid&&cameraZoom!==1){
     k*=cameraZoom
+    if(helicopter)k=min(k,W/11,H/(13+car.z*1.9))
     // A wider lens can push the far corners off the cached road tile.
     // Relax perspective at the far end before limiting the local scale.
     const reach=car.isKart?116:200
@@ -317,12 +325,12 @@ function ground(cam,p){
   if(z<=.2)return null
   return {x:cam.x+dx/z,y:cam.y+dy*cam.cr/z,k:cam.k/z,z,row}
 }
-function project(cam,p,yaw,lift=0){
+function project(cam,p,yaw,lift=0,headroom=0){
   const center=ground(cam,p)
   if(!center)return false
   if(lift)center.y-=lift*center.k*cam.sr
   const {x:u,y:v,k,z}=center
-  if(u< -k*10||v< -k*14||u>W+k*10||v>H+k*10)return false
+  if(u< -k*10||v< -k*14||u>W+k*10||v>H+k*(10+headroom))return false
   // Local derivatives of the road projection. Both axes, including shear
   // near the edges, must match the metre-sized hitbox even on small screens.
   const hill=cam.hill
@@ -384,13 +392,15 @@ function drawWorld(t,cam){
     if(!center)continue
     // Paint the shadow under traffic before sorting the flying chassis.
     if(c.comet&&project(cam,p,p.a+PI/2+c.yaw))CarArt.cometShadow(g,c,t)
-    const depth=c.comet&&c.z?center.z-c.z*cam.k*cam.cr/cam.f:center.z
+    const aircraft=c.fleet==='helicopter'
+    if(aircraft&&project(cam,p,p.a+PI/2+c.yaw))FleetArt.shadow(g,c,t)
+    const depth=(c.comet||aircraft)&&c.z?center.z-c.z*cam.k*cam.cr/cam.f:center.z
     visible.push({c,p,center,depth})
   }
   visible.sort((a,b)=>b.depth-a.depth)
   for(const {c,p,center} of visible){
     const yaw=p.a+PI/2+c.yaw
-    if(!project(cam,p,yaw))continue
+    if(!project(cam,p,yaw,0,c.fleet==='helicopter'?c.z:0))continue
     if(c.kind==='chariot'||c.kind==='pod'||c.kind==='bike'){
       ChaosArt.draw(g,c,t,{cam,center,rotation:yaw+cam.rot})
       continue
@@ -773,7 +783,9 @@ function flightHud(k,key,speed){
 }
 function gearHud(w,key,locked){
   const comet=w.kart&&me.kart?.comet
-  $('flightActions').hidden=!comet||locked
+  const heli=w.kart&&me.kart?.fleet==='helicopter'
+  $('flightActions').hidden=!(comet||heli)||locked
+  if(comet||heli)textAt('flyText',heli?'Climb':'Boost')
   const available=!locked&&w.post&&!w.kart&&!w.scoot&&!w.camera&&w.ride==null
   $('openGear').hidden=!available
   const open=typeof gearOpen!=='undefined'&&gearOpen
@@ -885,6 +897,19 @@ function crewHud(w,key,locked,steal){
     if(exit){
       const speed=me.stock?Math.round(k.v/.44704)+' mph':Math.round(k.v*3.6)+' km/h'
       if(k.comet)return flightHud(k,key,speed)
+      if(k.fleet==='helicopter'){
+        const exitKey=hint('car','F / K','')
+        textAt('kartText',k.stopping?'Cancel':still?'Hop out':'Land & exit')
+        textAt('kartTip',exitKey||(k.stopping?'Hover':still?'On foot':'Auto'))
+        $('fly').disabled=!!(k.stopping||k.d.out)
+        $('fly').classList.toggle('inUse',k.vz>.1)
+        textAt('flyTip',hint('jump','Space',k.z>=Helicopter.ceiling?'Max':'Hold'))
+        textAt('useText',Helicopter.hud(k).action)
+        textAt('useTip',hint('engine','E',k.z.toFixed(1)+' m'))
+        $('useKit').disabled=!!k.d.out||!!k.stopping
+        $('crewInfo').classList.toggle('ready',k.z>0&&!k.blocked&&!k.d.out)
+        return
+      }
       const seconds=n=>n?(n/1000).toFixed(2)+'s':'—'
       const left=clamp(Kart.distance-(k.s-k.start),0,Kart.distance)
       const roll=Damage.roll(k)
@@ -1189,7 +1214,7 @@ function policeHud(){
   }
   const nearby=active?(unitNames[role]||'Patrol')+' '+Math.ceil(closest)+' m':''
   const status=law.ttl>0&&law.notice?law.notice:
-    stars&&law.fade>0&&(!law.seen||law.fade<10)?'Lose 1 star in '+Math.ceil(law.fade)+'s':
+    stars&&law.fade>0&&(!law.seen||law.fade<Police.fadeSeconds)?'Lose 1 star in '+Math.ceil(law.fade)+'s':
     stars&&law.seen?'Spotted'+(nearby?' · '+nearby:''):nearby||(stars?'Searching':'')
   textAt('litStars','★'.repeat(stars))
   textAt('emptyStars','☆'.repeat(6-stars))
@@ -1216,6 +1241,7 @@ function loadoutHud(){
 }
 function drawHud(throttle=0){
   const comet=me.walk?.kart&&me.kart?.comet&&me.kart
+  $('hud').classList.toggle('helicopter',!!me.walk?.kart&&me.kart?.fleet==='helicopter')
   $('hud').classList.toggle('comet',!!comet)
   $('hud').classList.toggle('inPark',!!comet?.park)
   $('hud').classList.toggle('blazing',!!comet?.blaze)

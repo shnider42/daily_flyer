@@ -25,8 +25,11 @@ test('four compact clients see one neutral patrol when a moving rider holds Call
   assert.ok(patrol.s<a.s&&patrol.hp>0&&patrol.wreck<0)
   assert.equal(a.law.stars,0)
   assert.ok(a.law.wait>0)
-  await tick(4)
+  // The unit belongs to the original scene, even once the caller
+  // passes the ordinary 220 m pursuit culling distance.
+  await tick(40)
   sameLaw(peers)
+  assert.ok(a.s-a.law.units[0].s>220)
   assert.deepEqual(a.law.units.map(u=>u.id),[patrol.id])
   for(const p of peers.slice(0,-1))assert.equal(p.app.me.law.units.length,0)
 })

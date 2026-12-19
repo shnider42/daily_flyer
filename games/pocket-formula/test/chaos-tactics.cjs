@@ -128,7 +128,7 @@ test('formula and stock AI have no access to the Chaos loadout or police',()=>{
 test('side activities never take a moving driver off the grid, and pursuit stays in Chaos',()=>{
   const {Stunts,Roles,Fleet,Foot}=sim
   const decisions=['invade','chute','marshal','pitCrew','roleUse','towTruck','safetyCar',
-    'ambulance','fireEngine','cruiser','bicycle','fleetUse']
+    'ambulance','fireEngine','cruiser','helicopter','bicycle','fleetUse']
   const spectator=['commentator','rolePrev','roleNext','offDuty']
   assert.deepEqual([...Stunts.actions,...Fleet.actions,...Roles.actions].sort(),
     [...decisions,...spectator].sort(),'Classify new actions and exercise the AI decision or spectator exception')

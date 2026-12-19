@@ -45,7 +45,7 @@ const Foot=(()=>{
     const p=point(s,t)
     let blocked=false
     for(const b of field(cars)){
-      if(b.finished||b.comet&&b.z>1.85||b.breaks?.[0]?.roll&&Damage.roll(b)?.lift>1.6)continue
+      if(b.finished||b.z>1.85||b.breaks?.[0]?.roll&&Damage.roll(b)?.lift>1.6)continue
       const q=point(b.s,b.t),dx=p.x-q.x,dy=p.y-q.y
       if(dx*dx+dy*dy>16||abs(p.height-q.height)>3)continue
       const heading=q.a+b.yaw,x=cos(heading),y=sin(heading)
@@ -183,7 +183,7 @@ const Foot=(()=>{
     const shape={length:.32+.63*w.tip,width:.37,offset:0}
     const person=footprint(w,shape),near=[]
     for(const c of field(cars)){
-      if(!c.finished&&!(c.comet&&c.z>.45)&&abs(roadGap(c,w))<24){
+      if(!c.finished&&!(c.z>.45)&&abs(roadGap(c,w))<24){
         const b=footprint(c)
         if(hypot(person.p.x-b.p.x,person.p.y-b.p.y)<9){
           near.push(b)

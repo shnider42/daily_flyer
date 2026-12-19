@@ -31,18 +31,19 @@ test('all vehicle classes share the service fleet and race positions stay put',(
       const {c,b,cars,tick,room,press}=start(series)
       const parked=[c.s,c.t,c.completed,b.s,b.t]
       press(fleet)
-      if(fleet==='cruiser'&&series!=='chaos'){assert.ok(!c.kart);continue}
+      if(['cruiser','helicopter'].includes(fleet)&&series!=='chaos'){assert.ok(!c.kart);continue}
       const k=c.kart
       assert.equal(k?.fleet,fleet,series)
       assert.equal(Fleet.hud(c,cars).name,model.name)
       assert.equal(Kart.roof(k),model.height)
-      tick(60,{throttle:1,turn:.24})
+      if(fleet==='helicopter'){press('fleetUse');tick(160)}
+      tick(60,{throttle:1,turn:fleet==='helicopter'?.08:.24})
       assert.ok(k.v>0&&k.yaw>0)
       assert.equal(room.snapshot().cars[c.id].kart.fleet,fleet)
       assert.deepEqual(parked,[c.s,c.t,c.completed,b.s,b.t])
       assert.ok(!c.crew.kartBest&&!k.result)
       press('enter')
-      tick(75)
+      tick(fleet==='helicopter'?350:75)
       assert.ok(!c.walk.kart&&!k.occupied)
     }
   }
@@ -251,7 +252,7 @@ test('Chaos volunteers choose each real input and release the tow on the shoulde
     if(fleet==='cruiser'){b.s=439;sim.Police.provoke(b)}
     Foot.startOnFoot(a,cars)
     a.walkedOut=true
-    a.outing={age:.36,turn:1,roll:fleet==='bicycle'?.58:.52,retry:0,drive:{},warned:true}
+    a.outing={age:.36,turn:1,roll:fleet==='helicopter'?.6:fleet==='bicycle'?.58:.52,retry:0,drive:{},warned:true}
     assert.ok(!Fleet.volunteer(a,{...a.outing,roll:.1},cars))
     const uses=[]
     for(let i=0;i<285;i++){
@@ -324,4 +325,89 @@ test('every chassis renders its network pose at distance, on a bank and from abo
       assert.equal(depth,0)
     }
   }
+})
+
+test('solo pilot can hover, back up, abort a landing, climb and land without scoring laps',()=>{
+  sim.reset('medium',()=>.5,{series:'chaos',track:'indy',footStart:true,gridSize:22})
+  const c=sim.cars.at(-1)
+  const parked=[c.s,c.t,c.completed]
+  const hold=(n,turn=0,throttle=0,boost=false)=>{
+    for(let i=0;i<n;i++)sim.simulate(dt,turn,throttle,null,{boost})
+  }
+  const send=action=>sim.simulate(dt,0,0,null,{action,actionSeq:c.actionSeq+1})
+  send('helicopter')
+  const k=c.kart
+  assert.equal(k.fleet,'helicopter')
+  const start=k.s
+  hold(45,1,1)
+  assert.equal(k.s,start)
+  send('fleetUse')
+  hold(200)
+  assert.equal(k.z,8)
+  hold(90,0,-1)
+  assert.ok(k.reverse&&k.s<start-4)
+  hold(100)
+  assert.equal(k.v,0)
+  send('fleetUse')
+  hold(50)
+  assert.ok(k.landing&&k.vz<0)
+  send('fleetUse')
+  hold(100)
+  assert.ok(k.z>3&&k.z<8&&!k.vz&&!k.landing)
+  hold(320,0,0,true)
+  assert.equal(k.z,16)
+  hold(80)
+  assert.equal(k.z,16)
+  k.s=101
+  hold(110)
+  send('fleetUse')
+  hold(420)
+  assert.equal(k.z,0)
+  assert.equal(k.occupied,true)
+  send('kart')
+  assert.ok(!k.occupied&&!c.walk.kart)
+  assert.deepEqual([c.s,c.t,c.completed],parked)
+})
+
+test('a pilot can overfly a runner and a parked car but cannot land on either or outside the rail',()=>{
+  const {c,b,cars,tick,press}=start('chaos')
+  press('helicopter')
+  press('fleetUse')
+  tick(200)
+  const k=c.kart
+  Object.assign(b.walk,{s:70,t:0})
+  for(const point of [b,b.walk,{s:148,t:13}]){
+    Object.assign(k,{s:point.s,t:point.t})
+    assert.equal(Foot.contact(k.s,k.t,cars),point===b?'blocked':null)
+    press('kart')
+    tick(220)
+    assert.ok(k.blocked&&k.z>3&&!k.landing&&!k.stopping&&k.occupied)
+    assert.ok(!b.walk.hit&&!b.d.body)
+    tick(60,{turn:-.22,boost:true})
+    assert.ok(!k.blocked)
+    tick(100)
+  }
+  k.t=2;k.s=215
+  press('kart')
+  tick(400)
+  assert.ok(!k.occupied&&!k.z&&!c.walk.kart)
+})
+
+test('a disabled aircraft loses lift and settles before exit, then uses the fleet replacement delay',()=>{
+  const {c,tick,press}=start('chaos')
+  press('helicopter')
+  tick(390,{boost:true})
+  const k=c.kart
+  k.s=115;k.t=0
+  k.d.out='Engine failure'
+  press('kart')
+  tick(45)
+  assert.ok(c.walk.kart&&k.z>0&&k.vz<0)
+  tick(225)
+  assert.ok(!k.occupied&&!c.walk.kart&&!k.z&&k.engineOff)
+  press('helicopter')
+  assert.ok(!c.walk.kart&&c.walk.notice.includes('Replacement'))
+  tick(820)
+  press('helicopter')
+  assert.ok(c.walk.kart&&c.kart!==k&&!c.kart.d.out)
 })

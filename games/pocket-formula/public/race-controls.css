@@ -288,3 +288,10 @@
   }
   [data-layout=wide] #hud.touch #caution{right:var(--edge-r);bottom:calc(var(--power-bottom) + var(--power-h) + 57px)}
 }
+
+/* Keep lift and landing beside each other, with a separate automatic exit. */
+#hud.helicopter #flightActions button:not(#fly),#hud.helicopter #kartHelp{display:none}
+#gameRoot #hud.helicopter:not(.gearOpen) #footButtons #getKart{order:2;grid-column:1/-1;flex-direction:row;gap:6px}
+#gameRoot #hud.helicopter:not(.gearOpen) #footButtons #getKart small{margin:0}
+#gameRoot #hud.helicopter #footButtons #getKart:enabled{background:#09131bdd;color:#f1f6fa;border-color:#aec4d87a}
+#gameRoot #hud.helicopter #footButtons #getKart:enabled small{color:#c1d5e5}

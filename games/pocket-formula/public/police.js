@@ -7,7 +7,9 @@ const Police=(()=>{
   const q=x=>round(x*1000)/1000
   const levels=['Clear','Patrol in pursuit','Interceptors','Shots fired','Air support','Tanks deployed','Roadblocks ahead']
   const roles={patrol:1,interceptor:2,heli:4,tank:5,block:6}
+  const callSeconds=60,watchSeconds=15,quietSeconds=30,fadeSeconds=18
   const vehicle=c=>c.walk?.kart?c.kart:c.walk||c
+  const patrol=l=>l.units.find(u=>u.role==='patrol'&&u.wreck<0&&!u.d.out)
   const distance=TrackCrew.distance
   let grid,ground=[],flying=[],serial=0
   const vehicles=cars=>grid===cars?ground:[]
@@ -47,7 +49,8 @@ const Police=(()=>{
     const v={id:200+(serial++),isPolice:true,role,age:0,wreck:-1,officer:null,shot:null,
       hp:1,wait:neutral?3:1.4,round:0,stock:true,color:'#144793',accent:'#f6f8f8',number:'PD',
       parked:block,goal:{s:a.s,t:a.t},s,t,yaw:0,v:block?0:neutral?13:min(65,(a.v||0)+8),u:0,
-      z:heli?9:0,steer:0,impact:0,retired:0,wallLock:0,slick:0,neutral}
+      z:heli?9:0,steer:0,impact:0,retired:0,wallLock:0,slick:0,
+      neutralUntil:neutral?callSeconds:0,watch:false}
     if(block||tank)v.hull={length:block?1:3,width:block?2.6:1.5,offset:0}
     Damage.init(v,'basic',c.d.random)
     Strategy.fit(v,'medium')
@@ -59,16 +62,27 @@ const Police=(()=>{
   function call(c,cars){
     if(!canCall(c))return false
     const l=c.law
-    if(!l.stars&&!summon(c,'patrol',cars,true))return false
+    if(!l.stars){
+      // A repeat call can renew the response or move it to a new scene.
+      // Only release a distant crew once dispatch has found an open lane.
+      const v=patrol(l)
+      const a=vehicle(c)
+      if(v&&distance(v,a)<80){
+        v.goal={s:a.s,t:a.t};v.neutralUntil=v.age+callSeconds;v.watch=false
+      }else{
+        if(!summon(c,'patrol',cars,true))return false
+        if(v){retire(v);l.units.splice(l.units.indexOf(v),1)}
+      }
+    }
     l.wait=30
     radio(l,l.stars?'Dispatch has your location':'Patrol en route')
-    if(l.stars){l.quiet=0;l.spawn=0}
+    if(l.stars){l.quiet=0;l.spawn=0;l.fade=fadeSeconds}
     return true
   }
   function provoke(c,amount=1){
     const l=c?.law
     if(!l||c.finished||c.walk?.hit||c.rescue?.absent)return
-    l.quiet=0;l.fade=10
+    l.quiet=0;l.fade=fadeSeconds
     if(l.lock)return
     l.lock=.78
     const previous=l.stars
@@ -141,6 +155,16 @@ const Police=(()=>{
       Combat.damage(a,power,v,src)
     }
   }
+  // On a clean escape the last cruiser watches the area. Give a moving
+  // patrol braking room, and keep a dismounted officer where they stopped.
+  function standDown(l){
+    l.seen=false
+    const v=patrol(l)
+    if(!v)return
+    v.watch=true;v.neutralUntil=v.age+watchSeconds;v.shot=null
+    v.goal=v.officer?{s:v.officer.s,t:v.officer.t}:
+      {s:v.s+12+v.v*abs(v.v)/46,t:v.t<0?-9:9}
+  }
   function tick(v,c,cars,dt){
     v.age+=dt
     if(v.shot&&(v.shot.age+=dt)>.15)v.shot=null
@@ -151,11 +175,12 @@ const Police=(()=>{
     }
     if(v.d.out){disable(v);return true}
     const l=c.law
-    if(!l.stars&&(!v.neutral||v.age>25)||l.stars&&roles[v.role]>l.stars)return false
-    if(l.stars)v.neutral=false
-    const gap=roadGap(vehicle(c),v)
-    if(v.role==='block'&&(gap>16||v.age>15))return false
-    if(v.role!=='block'&&abs(gap)>220)return false
+    if(l.stars){
+      if(roles[v.role]>l.stars)return false
+      v.neutralUntil=0;v.watch=false
+      const gap=roadGap(vehicle(c),v)
+      if(v.role==='block'?(gap>16||v.age>15):abs(gap)>220)return false
+    }else if(v.age>=v.neutralUntil)return false // Neutral calls stay at the scene even if the caller leaves.
     v.impact=max(0,v.impact-dt*2);v.wait=max(0,v.wait-dt)
     if(!v.hull&&v.role!=='heli'){
       const grip=Damage.step(v,dt,v.parked?0:.8)
@@ -202,12 +227,13 @@ const Police=(()=>{
       }
       const pressed=!!(c.human?(inputs?inputs[c.slot]:local):c.walk?c.outing?.drive:c.tactics?.input)?.police
       if(l.wait)l.wait=max(0,l.wait-dt)
+      if(l.lock)l.lock=max(0,l.lock-dt)
       if(l.blockWait)l.blockWait=max(0,l.blockWait-dt)
       if(l.volley)l.volley=max(0,l.volley-dt)
       if(pressed&&!l.held)call(c,cars)
       l.held=pressed
       if(!l.units.length&&!l.stars&&!l.ttl)continue
-      for(const key of ['ttl','spawn','lock'])l[key]=max(0,l[key]-dt)
+      l.ttl=max(0,l.ttl-dt);l.spawn=max(0,l.spawn-dt)
       if(c.finished||c.rescue?.absent||l.escape&&c.d.out&&!c.walk){
         for(const v of l.units)retire(v)
         l.units.length=l.stars=l.ttl=0;continue
@@ -221,11 +247,11 @@ const Police=(()=>{
         if(l.down>=2.5){l.stars=0;l.down=0;l.fade=0;l.seen=false;radio(l,'Pursuit ended')}
         else if(l.escape>=l.stars)l.fade=0
         else{
-          if(!l.seen||l.quiet>18)l.fade=max(0,l.fade-dt)
-          else l.fade=10
+          if(!l.seen||l.quiet>quietSeconds)l.fade=max(0,l.fade-dt)
+          else l.fade=fadeSeconds
           if(!l.fade){
-            l.stars--;l.fade=l.stars?10:0;l.quiet=0
-            if(!l.stars)l.seen=false
+            l.stars--;l.fade=l.stars?fadeSeconds:0;l.quiet=0
+            if(!l.stars)standDown(l)
             radio(l,l.stars?'Lost a star':'All clear')
           }
         }
@@ -254,5 +280,5 @@ const Police=(()=>{
         hp:q(v.hp),wreck:q(v.wreck),officer:v.officer?{...v.officer,motion:undefined,rig:undefined,touching:undefined}:null,
         shot:v.shot?{...v.shot,age:q(v.shot.age)}:null}))}
   }
-  return {reset,canCall,call,provoke,contact,hurt,witness,step,snapshot,vehicles,air}
+  return {reset,canCall,call,provoke,contact,hurt,witness,step,snapshot,vehicles,air,fadeSeconds}
 })()

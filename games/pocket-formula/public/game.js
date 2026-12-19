@@ -347,11 +347,11 @@ flipPad.onpointercancel=flipPad.onlostpointercapture=e=>{
 flipPad.onclick=e=>{if(!e.detail&&!e.pointerType)requestAction('flip')}
 const fly=$('fly')
 fly.onpointerdown=e=>{
-  if(fly.disabled||boostPointer!==null||!me.walk?.kart||!me.kart?.comet)return
+  if(fly.disabled||boostPointer!==null||!me.walk?.kart||!(me.kart?.comet||me.kart?.fleet==='helicopter'))return
   e.preventDefault()
   boostPointer=e.pointerId
   fly.setPointerCapture?.(boostPointer)
-  requestAction('jump')
+  if(me.kart.comet)requestAction('jump')
 }
 fly.onpointerup=fly.onpointercancel=fly.onlostpointercapture=e=>{
   if(e.pointerId===boostPointer)boostPointer=null
@@ -632,7 +632,7 @@ onkeydown=e=>{
   if(state==='run'&&me.walk&&['Space','KeyH'].includes(e.code)){
     e.preventDefault()
     if(e.code==='Space'){
-      if(me.walk.kart&&me.kart?.comet)keys.Space=1
+      if(me.walk.kart&&(me.kart?.comet||me.kart?.fleet==='helicopter'))keys.Space=1
       requestAction('jump')
     }
     else useHelmet()
@@ -687,6 +687,7 @@ function controls(action){
   }
   if(onFoot&&me.walk.instrument)
     command.jamHold=!!(musicPointer!==null||keys.KeyE||musicKeys.some(code=>keys[code])||pad?.jamHold)
+  if(me.walk?.kart&&me.kart?.fleet==='helicopter')command.boost=!!(keys.Space||boostPointer!==null||pad?.boost)
   if(me.walk?.kart&&me.kart?.comet){
     command.boost=!!(keys.Space||boostPointer!==null||pad?.boost)
     // A thumb on Boost can't also reach the accelerator.

@@ -17,10 +17,13 @@ const Fleet=(()=>{
       hull:hull(3.1,1.24),height:2.51,top:31,accel:6.3,brake:12,grip:.74,drag:1.34,air:.005},
     cruiser:{name:'Police cruiser',action:'Radio',tip:'Report a wanted driver within 65 m to dispatch',
       hull:hull(2.38,1.04),height:1.49,top:58,accel:12,brake:17,grip:1,drag:1.25,air:.003},
+    helicopter:{name:'Helicopter',action:'Take off',tip:'Lift off, fly above the circuit and land on clear pavement',
+      hull:hull(2.85,1.13),height:2.6,top:62,accel:13,brake:22},
     bicycle:{name:'Bicycle',action:'Sprint',tip:'Pedal for a three-second sprint',
       hull:hull(.99,.39),height:1.64,top:11,accel:3.1,brake:6.2,grip:.91,drag:.29,air:.022}
   }
   const actions=[...Object.keys(models),'fleetUse']
+  const allowed=type=>mixedSeries||type!=='cruiser'&&type!=='helicopter'
   const name=k=>models[k?.fleet]?.name||(k?.comet?'Comet':'Kart')
   const open=()=>!timed&&count<=0&&raceActivities&&raceRules!=='competitive'
   const ready=k=>!!(k?.fleet&&k.occupied&&!k.d.out&&!k.stopping)
@@ -109,13 +112,14 @@ const Fleet=(()=>{
       c.stagger||c.rescue?.absent||Rescue.busy(c))return
     const tell=t=>TrackCrew.tell(w,t)
     if(action!=='fleetUse'){
-      if(!Object.hasOwn(models,action)||w.kart||action==='cruiser'&&!mixedSeries)return
+      if(!Object.hasOwn(models,action)||w.kart||!allowed(action))return
       Kart.board(c,cars,false,action)
-      if(w.kart)tell(models[action].tip)
+      if(w.kart)tell(action==='helicopter'?'Take off to hover at 8 m':models[action].tip)
       return
     }
     if(!w.kart||!ready(k))return
     const type=k.fleet
+    if(type==='helicopter')return Helicopter.use(k)
     if(type==='safetyCar'&&k.beacon){park(k);return tell('Green flag')}
     if(type==='towTruck'&&k.link!=null){park(k);return tell('Hook released')}
     const wait=max(k.gearWait,type==='safetyCar'&&grid===cars?lock:0)
@@ -149,7 +153,7 @@ const Fleet=(()=>{
         // A sighting recalls existing units. It never files a new offence,
         // assigns extra stars or creates a duplicate patrol.
         const l=b.law
-        l.quiet=l.spawn=0;l.fade=10;l.notice='Cruiser spotted you';l.ttl=2.6
+        l.quiet=l.spawn=0;l.fade=Police.fadeSeconds;l.notice='Cruiser spotted you';l.ttl=2.6
         k.beacon=5;k.gearWait=12
         tell('Dispatch · #'+b.number+' sighted')
       }
@@ -211,7 +215,7 @@ const Fleet=(()=>{
     }
   }
   function snapshot(k,q){
-    return {fleet:k.fleet,beacon:q(k.beacon),gearWait:q(k.gearWait),link:k.link,
+    return {fleet:k.fleet,...(k.fleet==='helicopter'?Helicopter.snapshot(k,q):{}),beacon:q(k.beacon),gearWait:q(k.gearWait),link:k.link,
       end:k.end?{x:q(k.end.x),y:q(k.end.y)}:null,...(k.fleet==='bicycle'?{crank:q(k.crank)}:{})}
   }
   function dispatch(c,cars){
@@ -225,6 +229,7 @@ const Fleet=(()=>{
   function hud(c,cars){
     const k=c?.kart
     if(!k?.fleet||!c.walk?.kart)return null
+    if(k.fleet==='helicopter')return Helicopter.hud(k)
     const model=models[k.fleet]
     const action=k.link!=null?'Unhook':k.fleet==='safetyCar'&&k.beacon?'Green':model.action
     const status=k.d.out?'Wrecked':k.stopping?'Stopping':k.link!=null?'Towing #'+cars[k.link].number:
@@ -245,6 +250,7 @@ const Fleet=(()=>{
     if(cars.some(b=>b!==c&&b.d.out&&!b.finished&&distance(c.walk,b)<120)&&
       !(grid===cars&&lock)&&!pacer(cars))return 'safetyCar'
     if(a.roll<.56&&target(c,'towTruck',cars))return 'towTruck'
+    if(a.roll>=.59&&clock+retireTime>7&&!c.law?.stars)return 'helicopter'
     return 'bicycle'
   }
   function pilot(c,a,cars){
@@ -260,5 +266,122 @@ const Fleet=(()=>{
     a.worked=true
     return 'fleetUse'
   }
-  return {models,actions,act,step,speed,force,name,limit,pacer,yellow,tick,park,snapshot,hud,dispatch,pedalDamage,volunteer,pilot}
+  return {models,allowed,actions,act,step,speed,force,name,limit,pacer,yellow,tick,park,snapshot,hud,dispatch,pedalDamage,volunteer,pilot}
+})()
+
+// The pilot controls speed and lateral movement in the circuit frame.
+// Releasing the controls arrests drift and holds height above the road.
+// Only inputs cross into the host. A hover or touchdown earns no race miles.
+const Helicopter=(()=>{
+  const {abs,sign,max,min}=Math
+  const ceiling=16,cruise=8,approach=3.6
+  const toward=(v,to,by)=>v+clamp(to-v,-by,by)
+  function init(k){
+    Object.assign(k,{z:0,vz:0,pitch:0,bank:0,altitude:0,landing:false,blocked:false})
+  }
+  function use(k){
+    k.blocked=false
+    if(k.landing){
+      k.altitude=max(approach,k.z)
+      k.landing=false
+    }else if(!k.z&&!k.altitude)k.altitude=cruise
+    else k.landing=true
+  }
+  function exit(k){
+    k.blocked=false
+    k.landing=k.stopping
+    if(!k.stopping)k.altitude=max(k.z,approach)
+  }
+  function step(c,dt,input,free){
+    const k=c.kart,model=Fleet.models.helicopter
+    const pilot=k.occupied&&!k.stopping&&!k.d.out
+    const climb=pilot&&input.boost===true
+    if(climb){
+      // First press also launches. A held button raises the hover set point.
+      if(k.landing){k.landing=false;k.altitude=max(approach,k.z)}
+      k.blocked=false
+      if(!k.altitude)k.altitude=cruise
+      else if(k.altitude-k.z<1.3)k.altitude=min(ceiling,k.altitude+dt*5)
+    }
+    if(!k.occupied&&(k.z||k.altitude))k.landing=true
+    const flying=k.z>0||k.altitude>0
+    const steer=pilot&&!k.landing&&k.z>2.7
+    const throttle=steer?clamp(input.throttle||0,-1,1):0
+    const side=steer?clamp(input.turn||0,-1,1):0
+    if(k.blocked&&(side||throttle))k.blocked=false
+    const health=Damage.step(k,dt,throttle)
+    k.wallLock=max(0,k.wallLock-dt)
+    k.pedal=throttle;k.steer=side
+    k.tireSlip=0;k.gravel=false
+    if(k.d.out){
+      k.engineOff=true;k.blocked=false
+      k.landing=!!k.z
+      if(!k.z){
+        k.altitude=k.vz=k.bank=k.pitch=0
+        if(!k.slide&&(k.v||k.u))k.slide={along:k.reverse?-k.v:k.v,spin:0}
+        return drive(k,dt,0,0)
+      }
+    }
+    if(!flying&&!k.v&&!k.u&&!k.skating){
+      k.landing=false
+      return
+    }
+    // Retain a ground collision's impulse, including while parked.
+    const prev=k.skating?.along??(k.reverse?-k.v:k.v)
+    k.skating=null
+    const goal=throttle*(throttle<0?13:model.top)*health.power
+    const accel=prev*goal<0||abs(prev)>abs(goal)?model.brake:model.accel
+    const along=toward(prev,goal,accel*dt)
+    k.v=abs(along);k.reverse=along<0
+    k.u=toward(k.u,side*13,dt*(side?22:32))
+    k.s+=along*dt/clamp(1-at(k.s).k*k.t,.65,1.35)
+    k.t+=k.u*dt
+    const tilt=clamp(k.z/3,0,1)
+    k.yaw=toward(k.yaw,clamp(k.u*.035,-.46,.46)*tilt,dt*1.8)
+    k.bank=toward(k.bank,clamp((side*13-k.u)*.025+k.u*.009+at(k.s).k*along*.25,-.39,.39)*tilt,dt*1.65)
+    k.pitch=toward(k.pitch,clamp((prev-along)/dt*.012-along*.002,-.27,.24)*tilt,dt*1.2)
+    // At altitude the pilot can cross the barriers. Keep the bend radius
+    // positive on street circuits even at the inside of a hairpin.
+    const edge=sign(k.t)||1
+    const limit=k.z>2.7?Kart.airLimit(k.s,edge):barrier(k.s,edge)-stockSpan(k,edge)
+    if(abs(k.t)>limit){k.t=edge*limit;k.u=0}
+    if(k.d.out){
+      k.vz=max(-14,k.vz-9.81*dt)
+      k.z=max(0,k.z+k.vz*dt)
+      if(!k.z){k.vz=0;k.impact=1;k.slide={along,spin:k.bank*4}}
+      return
+    }
+    if(k.landing){
+      // Arrest horizontal travel first. Test the footprint at ground level
+      // against cars, other pilots, people, service units and the barriers.
+      k.altitude=along||k.u?min(k.z,approach):0
+      if(!k.altitude&&k.z<=approach+.1&&k.z>0&&!free({...k,z:0},c,trafficField())){
+        k.altitude=approach;k.blocked=true;k.landing=k.stopping=false
+        k.vz=max(0,k.vz)
+        if(c.walk)TrackCrew.tell(c.walk,'Landing blocked · Move to clear pavement',2.6)
+      }
+    }
+    const gap=k.altitude-k.z
+    const speed=gap<0?-min(4.8,Math.sqrt(16*abs(gap))):min(6,Math.sqrt(20*gap))
+    k.vz=toward(k.vz,speed,dt*12)
+    if(abs(gap)<.002||gap*k.vz>0&&abs(gap)<=abs(k.vz*dt)){
+      k.z=k.altitude;k.vz=0
+    }else k.z=clamp(k.z+k.vz*dt,0,ceiling)
+    if(!k.z&&!k.altitude){
+      k.landing=false;k.bank=k.pitch=k.vz=0
+    }
+  }
+  function snapshot(k,q){
+    return {z:q(k.z),vz:q(k.vz),pitch:q(k.pitch),bank:q(k.bank),landing:k.landing,blocked:k.blocked}
+  }
+  function hud(k){
+    const up=k.z>0||k.vz>0||k.altitude>0
+    const action=k.landing?'Hover':up?'Land':'Take off'
+    const status=k.d.out?'Disabled':k.blocked?'Blocked':k.landing?'Landing':!up?'Ready':
+      (k.vz>.1?'↑ ':k.vz<-.1?'↓ ':'')+k.z.toFixed(1)+' m'
+    const tip=k.d.out?'Wait for touchdown to exit':k.blocked?'Move over clear pavement':
+      k.landing?'Braking for touchdown':up?'Release controls to hover':'Lift off to hover at '+cruise+' m'
+    return {name:'Helicopter',action,status,tip}
+  }
+  return {init,use,exit,step,snapshot,hud,ceiling}
 })()

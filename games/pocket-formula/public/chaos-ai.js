@@ -8,7 +8,7 @@ const ChaosAI=(()=>{
   const bearing=(a,b)=>atan2(b.t-a.t,roadGap(b,a)*max(.55,1-at(a.s).k*a.t))
   const action=name=>({action:name})
   const clear=(p,field,time)=>!field.some(b=>{
-    if(b.finished||b.v<3||b.park||b.z>1.5)return false
+    if(b.finished||b.v<3||b.park||aboveTraffic(b))return false
     const x=roadGap(p,b),vx=(b.reverse?-1:1)*b.v*cos(b.yaw)
     const when=clamp(x/(vx||.01),0,time)
     return abs(x-when*vx)<4.8&&abs(b.t+(b.u||0)*when-p.t)<2.6
@@ -186,11 +186,48 @@ const ChaosAI=(()=>{
     c.triedTheft=true
     return {steal:true}
   }
+  // Take off once and cross the incident at altitude. Brake to a hover
+  // over the shoulder before requesting the normal land-and-exit action.
+  function overflight(k,a,cars){
+    if(!a.lifted){
+      if(!clear(k,Combat.field(cars),.85))return action('kart')
+      a.lifted=a.age
+      a.approach=k.s+125+12*(k.ownerId%4)
+      return action('fleetUse')
+    }
+    if(!k.z&&a.age>a.lifted+1)return action('kart')
+    if(k.z<3&&!k.blocked)return {}
+    // A driver can enter the landing zone after the pilot commits.
+    // Try the next stretch instead of spamming the same blocked spot.
+    if(k.blocked&&a.descending){
+      a.descending=false
+      a.approach=k.s+18
+    }
+    const side=rail(k),park=k.s>=a.approach
+    const line=side*min(park?11:3,Foot.wall(k.s,side)-2.25)
+    const turn=clamp((line-k.t-.22*k.u)*.28,-1,1)
+    if(!park)return {turn,throttle:clamp((27-k.v)*.24,0,1)}
+    if(k.v>.4||abs(k.u)>.4||abs(k.t-line)>.6)return {turn}
+    const field=Combat.field(cars)
+    if(!clear(k,field,1.8)||field.some(b=>{
+      if(b===k||b.finished)return false
+      const w=b.walk||b.medic||b.officer
+      return w&&!w.safe&&!w.kart&&distance(w,k)<6||
+        !aboveTraffic(b)&&abs(roadGap(b,k))<8&&abs(b.t-k.t)<3.5
+    })){
+      a.approach=k.s+18
+      return {}
+    }
+    a.descending=true
+    return action('kart')
+  }
   function pilot(c,a,cars,dt){
     const k=c.kart
     if(k.blaze&&typeof Stunts!=='undefined'&&Stunts.canChute(c))return action('chute')
     if(k.stopping||k.burst||k.pilot)return {}
-    if(k.d.out||k.blaze||a.age>23)return action(k.blaze?'eject':'kart')
+    if(k.d.out||k.blaze)return action(k.blaze?'eject':'kart')
+    if(k.fleet==='helicopter')return overflight(k,a,cars)
+    if(a.age>23)return action('kart')
     if(k.fleet){
       const use=Fleet.pilot(c,a,cars)
       if(use)return action(use)
@@ -204,7 +241,7 @@ const ChaosAI=(()=>{
     let jump=false,warn=false
     const field=Combat.field(cars)
     for(const b of field){
-      if(k===b||b.finished||b.park||b.z>1.5)continue
+      if(k===b||b.finished||b.park||aboveTraffic(b))continue
       const gap=roadGap(b,k)
       if(gap<.2||gap>look+13||abs(b.t-k.t)>contactHull(b).width+1.3)continue
       if(park)return action('kart')

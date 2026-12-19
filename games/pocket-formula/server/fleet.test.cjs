@@ -31,3 +31,35 @@ test('a players-only room shares the real safety car, independent pedalling and 
   assert.deepEqual([a.s,b.s],parked)
   assert.equal(a.completed+b.completed,0)
 })
+
+test('four players can fly independently and all clients agree on altitude, banking and exit',{timeout:20000},async t=>{
+  const {peers,tick}=await chaosRoom(t,[0,1,3,4])
+  const [a,b,c,d]=peers
+  const parked=peers.map(p=>p.app.me.s)
+  for(const p of peers)p.app.Online.action('helicopter')
+  await tick()
+  for(const p of peers){
+    assert.equal(p.app.me.kart?.fleet,'helicopter')
+    assert.equal(p.app.me.kart.z,0)
+  }
+  a.app.Online.action('fleetUse')
+  b.controls.boost=true
+  await tick(20,[{z:1000,pitch:99,bank:60,landing:true},{},{z:16}])
+  assert.equal(a.app.me.kart.z,8)
+  assert.equal(b.app.me.kart.z,16)
+  assert.equal(c.app.me.kart.z,0)
+  assert.equal(d.app.me.kart.z,0)
+  b.controls.boost=false
+  Object.assign(b.controls,{turn:.18,throttle:1})
+  await tick(4)
+  const craft=b.app.me.kart
+  assert.ok(craft.s>parked[1]&&craft.bank>0&&craft.pitch<0)
+  for(const p of peers)assert.deepEqual(p.app.cars[b.app.me.id].kart,craft)
+  a.app.Online.action('kart')
+  Object.assign(b.controls,{turn:0,throttle:0})
+  await tick(15)
+  assert.ok(!a.app.me.walk.kart&&!a.app.me.kart.occupied&&!a.app.me.kart.z)
+  assert.equal(c.app.cars[b.app.me.id].kart.z,16)
+  assert.deepEqual(peers.map(p=>p.app.me.s),parked)
+  for(const p of peers)assert.equal(p.app.me.completed,0)
+})

@@ -1943,7 +1943,7 @@ for(const series of ['stock','formula']){
 test('Total Chaos rejects unsupported clients and changes only the sender’s ride before launch',{timeout:6000},async t=>{
   const {connect,advance}=await setup(t,true)
   const host=await connect(),guest=await connect()
-  const caps={series:'chaos',chaos:true,theft:true,combat:true,police:true,foot:true,karts:true,stunts:true,extras:true,maxPlayers:4}
+  const caps={series:'chaos',chaos:true,theft:true,combat:true,police:true,helicopter:true,foot:true,karts:true,stunts:true,extras:true,maxPlayers:4}
   for(const choice of [{chaos:false},{combat:false},{police:false},{driver:5},{gridSize:33}]){
     host.send({type:'create',...caps,...choice})
     assert.match((await host.read('error')).message,/Reload|driver|settings/)
@@ -1951,6 +1951,10 @@ test('Total Chaos rejects unsupported clients and changes only the sender’s ri
   host.send({type:'create',...caps,driver:3})
   const {code,gridSize,chaos}=await host.read('room')
   assert.ok(chaos&&gridSize===12)
+  const legacy=await connect()
+  legacy.send({type:'join',...caps,code,helicopter:undefined})
+  assert.match((await legacy.read('error')).message,/Reload/)
+  legacy.ws.close()
   guest.send({type:'join',...caps,code,series:'formula',chaos:false})
   assert.match((await guest.read('error')).message,/Reload/)
   guest.send({type:'join',...caps,code,driver:3})
@@ -2049,7 +2053,7 @@ test('four Total Chaos clients choose independently via invites and share surge 
 test('Total Chaos players only starts on foot with identical chariots and no placeholder cars',{timeout:6000},async t=>{
   const {connect}=await setup(t,true)
   const host=await connect(),guest=await connect()
-  const caps={series:'chaos',chaos:true,theft:true,combat:true,police:true,foot:true,karts:true,stunts:true,extras:true,maxPlayers:4,driver:2}
+  const caps={series:'chaos',chaos:true,theft:true,combat:true,police:true,helicopter:true,foot:true,karts:true,stunts:true,extras:true,maxPlayers:4,driver:2}
   host.send({type:'create',...caps,noAI:true,footStart:true})
   const {code}=await host.read('room')
   guest.send({type:'join',...caps,code})

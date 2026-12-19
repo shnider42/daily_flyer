@@ -1519,7 +1519,7 @@ const CarArt = (() => {
   // horizontal spin axis for a diagonal dodge is (forward, right, 0).
   // Turn once about that axis, then apply the normal bank and pitch.
   // Independent Euler spins would cancel at the midpoint of a diagonal.
-  function cometAxes(c,x,y,roll,progress=c.flip){
+  function flightAxes(c,x,y,roll,progress=c.flip){
     const bank=(c.bank||0)+(roll?.angle||0),pitch=c.pitch||0
     const cb=cos(bank),sb=sin(bank),cp=cos(pitch),sp=sin(pitch)
     const ax=cb-x*cp*sb,ay=-(sp+y*cp)*sb
@@ -1548,7 +1548,7 @@ const CarArt = (() => {
     g.globalAlpha*=1/(1+.36*z)
     if(c.flip){
       // The outline of a projected box has three pairs of parallel edges.
-      const {ax,ay,bx,by,zx,zy}=cometAxes(c,0,0)
+      const {ax,ay,bx,by,zx,zy}=flightAxes(c,0,0)
       const axes=[[.83*ax,.83*ay],[1.55*bx,1.55*by],[.52*zx,.52*zy]]
       let x=0,y=0
       for(const a of axes){
@@ -1573,7 +1573,7 @@ const CarArt = (() => {
 
   // Height follows the beach ball's perspective division, even when the
   // car is directly over its own shadow in the flat camera.
-  function liftComet(g,view,x,y,z){
+  function liftAircraft(g,view,x,y,z){
     if(!z)return
     const scale=view?1/max(.35,1-z*view.center.k*view.cam.cr/view.cam.f):1
     g.translate(x*z*scale,y*z*scale)
@@ -1586,7 +1586,7 @@ const CarArt = (() => {
     // Rotate the chassis about its centre of mass. X is the axle, Y
     // points aft, Z points up. Each projected plane survives an edge-on
     // turn without dividing by a vanishing width.
-    const {ax,ay,bx,by,zx,zy}=cometAxes(c,x,y,roll)
+    const {ax,ay,bx,by,zx,zy}=flightAxes(c,x,y,roll)
     const side=bx*zy-by*zx,aft=zx*ay-zy*ax,roof=ax*by-ay*bx
     const nose=m.noNose?-.63:-1.58+.52*m.f,tail=m.noTail?.57:1.54-.48*m.b
     const lamp=c.occupied&&!d.out?(c.pedal<-.15?'#ffec8f':'#ff313d'):'#77192b'
@@ -1603,7 +1603,7 @@ const CarArt = (() => {
       g.closePath();g.fill()
     }
     g.save()
-    liftComet(g,view,x,y,(c.z||0)+(roll?.lift||0))
+    liftAircraft(g,view,x,y,(c.z||0)+(roll?.lift||0))
     if(c.flip){
       // Trace the rear wing tips through their actual arc for a brief
       // afterglow. The streaks fade before the next wheel contact.
@@ -1612,7 +1612,7 @@ const CarArt = (() => {
       for(let i=0;i<6;i++){
         const f=c.flip-i*.026
         if(f<=0)break
-        const previous=cometAxes(c,x,y,roll,max(0,f-.026)),now=cometAxes(c,x,y,roll,f)
+        const previous=flightAxes(c,x,y,roll,max(0,f-.026)),now=flightAxes(c,x,y,roll,f)
         for(const s of [-1,1]){
           const tip=r=>[.8*s*r.ax+1.48*r.bx+.5*r.zx+.48*x,.8*s*r.ay+1.48*r.by+.5*r.zy+.48*y]
           const a=tip(previous),b=tip(now)
@@ -1782,6 +1782,16 @@ const CarArt = (() => {
     const raised=view && view.cam.sr>0
     const {x,y}=raised?rise(view):{x:0,y:0}
     const roll=view&&c.breaks?.[0]?.roll&&typeof Damage!=='undefined'&&Damage.roll(c)
+    if(c.fleet==='helicopter'){
+      g.save()
+      const axes=flightAxes(c,x,y,roll)
+      liftAircraft(g,view,x,y,(c.z||0)+(roll?.lift||0))
+      // Rotate around the centre of the cabin, above the landing skids.
+      g.translate(1.21*(x-axes.zx),1.21*(y-axes.zy))
+      FleetArt.helicopter(g,c,time,view,axes)
+      g.restore()
+      return
+    }
     if(c.fleet)return FleetArt.draw(g,c,d,time,view,x,y,roll)
     if(c.comet)return comet(g,c,d,time,view,x,y,roll)
     if(c.isKart)return kart(g,c,d,time,view,x,y,roll)
@@ -2086,7 +2096,7 @@ const CarArt = (() => {
     const t=c.burst,z=c.z||0
     if(t<1.24){
       g.save()
-      liftComet(g,view,up.x,up.y,z+.46)
+      liftAircraft(g,view,up.x,up.y,z+.46)
       burst(g,t,view)
       g.restore()
     }
@@ -2109,7 +2119,7 @@ const CarArt = (() => {
       g.save()
       g.globalAlpha=alpha*min(1,(life-t)*4)
       disc(g,'#0407154d',x,y,.35)
-      liftComet(g,view,up.x,up.y,height)
+      liftAircraft(g,view,up.x,up.y,height)
       g.translate(x,y)
       if(i<12&&t<.57){
         const len=(.57-t)*speed*.42
@@ -2218,13 +2228,15 @@ const CarArt = (() => {
     const motor=stock?(missingMotor?-.68:-1.67+.36*max(d.crush?.[0]||0,d.crush?.[1]||0)):(noTail?.71:1.4)
     const roll=view&&c.breaks?.[0]?.roll&&typeof Damage!=='undefined'&&Damage.roll(c)
     const plume=burning||d.engine>=.4
-    const up=(roll||plume||c.comet&&c.z)&&view?.cam.sr?rise(view):{x:0,y:0}
-    if(c.comet)liftComet(g,view,up.x,up.y,c.z)
+    const helicopter=c.fleet==='helicopter'
+    const up=(roll||plume||(c.comet||helicopter)&&c.z)&&view?.cam.sr?rise(view):{x:0,y:0}
+    if(c.comet||helicopter)liftAircraft(g,view,up.x,up.y,c.z)
     if(roll)g.translate(up.x*roll.lift,up.y*roll.lift)
-    if(c.comet)g.scale(.68,.83)
+    if(helicopter)g.translate(up.x*1.68,up.y*1.68)
+    else if(c.comet)g.scale(.68,.83)
     else if(c.isKart)g.scale(.5,.47)
     // The kart carries its motor off-center behind the driver's right elbow.
-    const motorX=c.isKart&&!c.comet&&!noTail?.44*(roll?cos(roll.angle):1):0
+    const motorX=c.isKart&&!c.comet&&!helicopter&&!noTail?.44*(roll?cos(roll.angle):1):0
     const drain=missingMotor?max(0,1-age/6):1
     const steam=min(1,.75*(d.leak||0)+max(0,(d.heat||0)-.56)*1.55)*drain
     if(steam>0&&!burning){
@@ -2290,7 +2302,7 @@ const CarArt = (() => {
       sparks(g,.32,.6,time,4,'#8addea')
       line(g,'#c8faff',.076,.13,.52,.51,.66,.35,.77,.74,.92)
     }
-    if(c.v>2&&(!roll||roll.lift<.15)&&!(c.comet&&c.z>.15)){
+    if(!helicopter&&c.v>2&&(!roll||roll.lift<.15)&&!(c.comet&&c.z>.15)){
       if(d.floor>.04&&!c.gravel&&flow*(.3+d.floor)>.33+.24*sin(31*time)){
         sparks(g,(d.bodySide||1)*.57,noTail?.59:2.07,time,3+Math.round(9*d.floor),'#ffb233')
       }
