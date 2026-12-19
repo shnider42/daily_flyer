@@ -1,7 +1,7 @@
 // Canvas fallback. The rider uses the very same skeleton as the WebGL renderer.
 // Its small software depth buffer stays independent of screen resolution.
 import {makeRider,placeRider} from './rider.js';
-import {makeTrafficGeometry} from './resort.js';
+import {makeTrafficGeometry,trafficPose} from './resort.js';
 import {clamp, rng, damp} from './run.js';
 const {max,min,abs,sin,cos,floor,ceil,PI}=Math;
 const TAU=PI*2;
@@ -121,9 +121,38 @@ class RiderBuffer extends Raster{
 class TrafficViews extends Raster{
  constructor(type){
   const geo=makeTrafficGeometry(type);
-  super(geo.attributes,176,176);
+  const width=type==='ride'||type==='chopper'||type==='rotor'?272:176;
+  super(geo.attributes,width,width);
   geo.dispose();
-  this.frames=[];this.size=type==='snowcat'?6.18:3.36;
+  this.frames=[];
+  this.size=({snowcat:6.18,patrol:4,ride:4,heli:11,chopper:11,rotor:7.5,rival:3.4,
+   barricade:4,crate:2.5,ball:4.3})[type]||3.36;
+ }
+ // Use the true three-dimensional transform near the camera. This prevents
+ // the rotor from turning into a fixed ellipse and keeps the wheels and skids
+ // attached to the slope while the rider is piloting a vehicle.
+ moving(scene,matrix){
+  const {src,xy,W,H}=this,m=matrix.elements;
+  const {ox,oy,cx,cy,cs,S,C,F,c}=scene;
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+  for(let i=0;i<src.length;i+=3){
+   const a=src[i],b=src[i+1],d=src[i+2];
+   const X=m[0]*a+m[4]*b+m[8]*d+m[12]-cx;
+   const Y=m[1]*a+m[5]*b+m[9]*d+m[13]-cy;
+   const Z=m[2]*a+m[6]*b+m[10]*d+m[14]+cs;
+   const D=-C*Z-S*Y,k=F/max(.18,D);
+   const x=ox+X*k,y=oy-(Y*C-Z*S)*k;
+   xy[i]=x;xy[i+1]=y;xy[i+2]=D;
+   if(D>.18){x0=min(x0,x);x1=max(x1,x);y0=min(y0,y);y1=max(y1,y)}
+  }
+  if(x0>=scene.W||y0>=scene.H||x1<=0||y1<=0)return;
+  const scale=min(1.35,(W-3)/(x1-x0),(H-3)/(y1-y0));
+  const left=(x0+x1-W/scale)*.5,top=(y0+y1-H/scale)*.5;
+  for(let i=0;i<src.length;i+=3){
+   xy[i]=(xy[i]-left)*scale;xy[i+1]=(xy[i+1]-top)*scale;
+  }
+  this.render(m);
+  c.drawImage(this.canvas,left,top,W/scale,H/scale);
  }
  frame(yaw){
   const key=(Math.round(yaw*32/TAU)%32+32)%32;
@@ -289,7 +318,7 @@ export class Fallback{
  }
  setCourse(c,board){
   this.cour=c;this.board=board;this.theme=themes[c.index];this.resetCamera();
-  this.movers=[];
+  this.movers=[];this.vehiclePose=trafficPose(c);
   this.rider?.dispose();this.rider=new RiderBuffer(board);
   this.pines=Array.from({length:5},(_,i)=>pine(this.theme,4356+i*10278));
   this.rock=boulder(this.theme);
@@ -306,12 +335,22 @@ export class Fallback{
     {type:'finish',s:c.length}].sort((a,b)=>b.s-a.s);
  }
  resetCamera(){
-  this.turn=0;this.trail=[];this.follow=0;this.wide=0;this.impact=0;this.boost=0;
+  this.flight=this.machine=0;this.turn=0;this.trail=[];this.follow=0;this.wide=0;this.impact=0;this.boost=0;
  }
  point(x,s,e=0){
   const Y=this.cour.y(x,s)-this.cy+e,D=s-this.cs;
   const k=this.F/max(.1,D*this.C-Y*this.S);
   return {x:this.ox+(x-this.cx)*k,y:this.oy-(Y*this.C+D*this.S)*k,k};
+ }
+ // Same perspective as point(), in the requested overlay buffer. Front-facing
+ // positions remain projectable beyond the viewport for cones and trails.
+ project(x,s,h=0,W=innerWidth,H=innerHeight){
+  const Y=this.cour.y(x,s)-this.cy+h,D=s-this.cs;
+  const depth=D*this.C-Y*this.S;
+  if(depth<=.15)return null;
+  const k=this.F/depth;
+  return {x:(this.ox+(x-this.cx)*k)*W/this.W,
+   y:(this.oy-(Y*this.C+D*this.S)*k)*H/this.H,k:k*H/this.H};
  }
  strip(a,b,half,col){
   fill(this.c,col,[a.x-a.k*half,a.y,a.x+a.k*half,a.y,b.x+b.k*half,b.y,b.x-b.k*half,b.y]);
@@ -561,24 +600,36 @@ export class Fallback{
   if(!r.traffic?.length)return;
   const {c,cour:t,movers,W,H}=this;
   movers.length=0;
-  for(const o of r.traffic)if(o.s>=r.s-1.6&&o.s-r.s<=146)movers.push(o);
-  movers.sort((a,b)=>b.s-a.s);
+  for(const o of r.traffic)if(!o.hidden&&o.s>=r.s-1.6&&o.s-r.s<=146)movers.push(o);
+  movers.sort((a,b)=>(!!a.player-!!b.player)||b.s-a.s);
   for(const o of movers){
    const {x,s,type}=o,h=o.air||0;
    const p=this.point(x,s,h),cat=type==='snowcat',bird=type==='mascot';
-   const extent=(cat?3:1.6)*p.k;
+   const flying=type==='heli'||type==='chopper',bike=type==='patrol'||type==='ride';
+   const fence=type==='barricade',barrel=type==='ball',pickup=type==='crate';
+   const extent=(cat?3:flying?5.5:2)*p.k;
    if(p.x+extent<0||p.x-extent>W||p.y+extent<0||p.y-extent>H)continue;
    const tiles=this.vehicles[type]??=new TrafficViews(type);
-   const a=this.point(x,s),w=p.k*tiles.size;
+   const a=this.point(x-.18-.36*h,s-.106),w=p.k*tiles.size;
    const fade=clamp((146+r.s-s)/62);
+   c.globalAlpha=.48*fade/(1+h*.16);
+   disc(c,a.x,a.y,(cat?1.93:flying?1.6:fence?1.78:barrel?1.29:bird?.59:.82)*a.k,
+    (cat||flying?.56:bike||barrel?.35:fence?.14:.23)*a.k,this.theme.shadow);
+   c.globalAlpha=fade;
+   if(o.player||flying||barrel||((bike||o.hit)&&s-r.s<24)){
+    const pose=this.vehiclePose(r,o);
+    tiles.moving(this,pose.body);
+    if(pose.rotor){
+     const blades=this.vehicles.rotor??=new TrafficViews('rotor');
+     blades.moving(this,pose.rotor);
+    }
+    continue;
+   }
    const angle=(o.angle||0)+(o.spin||0)-Math.atan2(x-this.cx,s-this.cs);
-   const wobble=(cat?.012:bird?.133:.046)*sin(r.time*(bird?8.3:6.3)+x*.4);
+   const wobble=(fence||pickup?0:cat?.012:bird?.133:.046)*sin(r.time*(bird?8.3:6.3)+x*.4);
    const jolt=o.hit?sin(o.spin)*min(.83,h*.62):0;
    const bank=Math.atan(t.y(x+.5,s)-t.y(x-.5,s));
-   c.globalAlpha=.48*fade/(1+h);
-   disc(c,a.x-.11*a.k,a.y,(cat?1.93:bird?.59:.82)*a.k,(cat?.51:.23)*a.k,this.theme.shadow);
    c.save();
-   c.globalAlpha=fade;
    c.translate(p.x,p.y-p.k*(cat?1.5:.91));
    c.rotate(jolt-wobble-bank);
    c.drawImage(tiles.frame(angle),-w*.5,-w*.74+p.k*(cat?1.5:.91),w,w);
@@ -651,7 +702,7 @@ export class Fallback{
  tracks(p){
   const {c,trail:t,cs,theme:m}=this;
   while(t.length&&t[0].s<cs+1)t.shift();
-  if(!t.length||p.s-t.at(-1).s>.18)t.push({x:p.x,s:p.s,clear:p.air>.01||p.lift>.01||p.crash>0});
+  if(!t.length||p.s-t.at(-1).s>.18)t.push({x:p.x,s:p.s,clear:p.air>.01||p.lift>.01||p.crash>0||p.wild?.mount});
   const paths=this.board?[0]:[-.193,.193];
   c.globalAlpha=.62;
   for(const e of paths){
@@ -709,7 +760,9 @@ export class Fallback{
   this.lastStation=r.s;
   const base=t.y(r.x,r.s),air=r.crash&&r.doll?max(0,r.doll.pelvis.y-base-.45):r.air+r.lift;
   const off=clamp((abs(r.x-t.center(r.s))-.42*t.width)/t.width);
-  const aspect=W/H;
+  const aspect=W/H,mount=!r.crash&&r.wild?.mount;
+  const flight=this.flight=mount==='chopper'?1:damp(this.flight,0,4,dt);
+  const machine=this.machine=mount?1:damp(this.machine,0,5,dt);
   this.turn=damp(this.turn,r.crash?0:r.angle,7,dt);
   this.boost=damp(this.boost,r.boost&&!r.crash?1:0,7,dt);
   this.impact=damp(this.impact,r.crash?1:0,r.crash?9:4,dt);
@@ -722,26 +775,35 @@ export class Fallback{
    }
   }
   this.follow=damp(this.follow,min(4,.37*gear),4,dt);
-  const back=5.55+r.speed*.015+this.impact*2.65+this.follow+this.wide*1.31+this.boost*.71;
-  const grade=t.grade*.73+t.gradeAt(r.s)*.27,angle=Math.atan(grade)+.071;
+  const back=5.55+r.speed*.015+this.impact*2.65+this.follow+this.wide*1.31+this.boost*.71+1.62*machine+flight*(4.36+1.4*clamp(1-aspect));
+  const grade=t.grade*.73+t.gradeAt(r.s)*.27,angle=Math.atan(grade)+.071+.198*flight;
   this.S=sin(angle);this.C=cos(angle);
-  this.F=H*clamp(aspect*.72,.675,.92)*(1-.035*r.tuck-.062*this.boost-.085*this.impact);
+  this.F=H*clamp(aspect*.72,.675,.92)*(1-.035*r.tuck-.062*this.boost-.085*this.impact-.04*machine-.065*flight);
   // Look along the carve even beyond the marked trail, without changing the
   // player's projected steering origin or pulling the view back to centre.
   const lead=clamp(this.turn*(.72+.12*off),-.7,.7);
   this.cx=r.x-back*lead;
   this.cs=r.s-back;
-  const rideHeight=2.61+(back-5.9)*.38;
-  this.cy=base+back*grade+rideHeight+air*(.71+.095*this.wide);
+  const rideHeight=2.61+(back-5.9)*.38+flight*3.93;
+  const altitude=air*((.71+.095*this.wide)*(1-machine)+machine);
+  this.cy=base+back*grade+rideHeight+altitude;
   this.ox=W*.5-this.F*(back*lead/(back*this.C+(back*grade+rideHeight)*this.S)+
     .052*this.turn+(1-off)*clamp((t.center(r.s+24)-r.x)/75,-.07,.07));
   this.oy=H*(.5-.058*this.impact);
+  const shoulder=flight*min(4,aspect*4.5);
+  this.cx+=shoulder;this.ox+=this.F*shoulder*.017;
+  const shake=r.wild?.shake||0;
+  if(shake>0){
+   this.ox-=H*.009*shake*sin(r.time*86);
+   this.oy+=H*.007*shake*sin(r.time*101);
+  }
   this.sky.style.transform='translateX('+(-50-clamp(this.turn*4+r.x*.073,-9,9))+'%)';
   this.snowfield();this.tracks(r);this.boundary();
   if(t.pads)for(const o of t.pads)if(o.s>r.s-1&&o.s<this.cs+145)this.turbo(o);
   this.terrainProps();
   this.chairlifts(r.time);
   this.traffic(r);
+  if(mount){this.streaks(r);return}
   const g=this.point(r.x,r.s,air);
   const a=this.point(r.x,r.s,r.lift);
   c.globalAlpha=.38/(1+air*.8);

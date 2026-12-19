@@ -300,8 +300,8 @@ function makeSnow(scene){
   const edge=abs(r.steer),speed=clamp(r.speed/32);
   const power=.048+speed*(edge*.67+r.brake*.98+r.powder*.72+(r.boost?.24:0));
   const crash=r.crash&&!prevCrash;
-  const impact=crash||(r.land>.24&&prevLand<=.24);
-  balance+=dt*(r.air||!r.time?0:r.crash?300*speed:power*535);
+  const impact=crash||(!r.wild?.mount&&r.land>.24&&prevLand<=.24);
+  balance+=dt*(r.air||!r.time||r.wild?.mount?0:r.crash?300*speed:power*535);
   const count=(impact?(crash?154:93):0)+Math.floor(balance);
   balance%=1;
   prevCrash=r.crash;prevLand=r.land;
@@ -387,7 +387,7 @@ function makeTracks(scene,board){
  const obj=new T.Mesh(g,new T.MeshBasicMaterial({color:0x346298,side:T.DoubleSide,transparent:true,opacity:.48,depthWrite:false}));
  obj.frustumCulled=false;scene.add(obj);
  return r=>{
-  const pos={x:r.x,s:r.s,a:r.angle,y:r.c.y(r.x,r.s)+.048+r.lift,up:r.air||r.crash};
+  const pos={x:r.x,s:r.s,a:r.angle,y:r.c.y(r.x,r.s)+.048+r.lift,up:r.air||r.crash||r.wild?.mount};
   if(!store.length||r.s<store.at(-1).s)store.length=0;
   if(!store.length||r.s-store.at(-1).s>.135)store.push(pos);
   if(store.length>120)store.shift();
@@ -406,7 +406,7 @@ function makeTracks(scene,board){
 }
 export class World{
  constructor(canvas,sky){
-  this.sky=sky;
+  this.sky=sky;this.viewPoint=new T.Vector3();
   this.renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
   this.scene=new T.Scene();this.cam=new T.PerspectiveCamera(60,1,.15,324);
   this.quality='auto';this.autoScale=1;this.slow=this.stable=0;
@@ -446,7 +446,18 @@ export class World{
    this.resize();
   }
  }
+ // Map a local snow-relative effect into the overlay's own pixel budget.
+ // Use camera space for the near-plane check and projected metre scale.
+ project(x,s,h=0,W=innerWidth,H=innerHeight){
+  const cam=this.cam;
+  const p=this.viewPoint.set(x,this.course.y(x,s)+h,-s).applyMatrix4(cam.matrixWorldInverse);
+  if(p.z>=-cam.near)return null;
+  const k=H*.5*cam.projectionMatrix.elements[5]/-p.z;
+  p.applyMatrix4(cam.projectionMatrix);
+  return {x:W*.5*(1+p.x),y:H*.5*(1-p.y),k};
+ }
  setCourse(c,board){
+  this.course=c;
   const scene=this.scene;clear3d(scene);
   const i=c.index,mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
   scene.fog=new T.Fog(c.fog,35,195);
@@ -472,23 +483,32 @@ export class World{
   });
   scene.add(this.rider.root,this.ghost.root);
   this.shadow=mark(this.rider,c);this.spray=makeSnow(scene);this.tracks=makeTracks(scene,board);this.streaks=makeStreaks(scene);
-  this.yaw=this.air=this.bank=this.turbo=this.crash=0;
+  this.flight=this.machine=this.yaw=this.air=this.bank=this.turbo=this.crash=0;
   this.pitch=c.gradeAt(0);
  }
  draw(r,dt,ghost,frameDt=dt){
   const {scene,cam}=this,c=r.c,x=r.x,s=r.s,y=c.y(x,s),h=r.crash?0:r.lift+r.air;
   const grade=c.y(x,s-.5)-c.y(x,s+.5),cant=c.y(x+.5,s)-c.y(x-.5,s);
   if(!r.time){this.air=this.turbo=this.crash=this.yaw=this.bank=0;this.pitch=grade}
+  const mount=!r.crash&&r.wild?.mount;
+  if(!r.time)this.flight=this.machine=0;
+  // Open the camera immediately for the tail boom. Ease inward after ejection.
+  this.flight=mount==='chopper'?1:damp(this.flight,0,4,dt);
+  this.machine=mount?1:damp(this.machine,0,5,dt);
+  const flight=this.flight,machine=this.machine;
   for(const a of this.sections)a.mesh.visible=s>a.k-202&&s<a.k+88;
   this.updateResort(r.time,s);this.updateTraffic(r);
   const ramp=r.lift>0?c.ramps[r.lip]:null;
   const rampSlope=ramp?ramp.h/ramp.len:0;
   const pitch=-Math.atan(grade)+rampSlope+clamp(r.air)*r.vy*.019;
   const root=this.rider.root;
-  root.position.set(x,y+h+.041,-s);
-  placeRider(root,r,pitch);
-  this.rider.pose(r);
-  this.shadow(y+r.lift,s,grade-rampSlope,x,cant);
+  root.visible=!mount;
+  if(root.visible){
+   root.position.set(x,y+h+.041,-s);
+   placeRider(root,r,pitch);
+   this.rider.pose(r);
+   this.shadow(y+r.lift,s,grade-rampSlope,x,cant);
+  }
   this.ghost.root.visible=!!ghost&&abs(ghost.s-s)<125&&Math.hypot(ghost.s-s,ghost.x-x)>1.15;
   if(this.ghost.root.visible){
    const g=this.ghost;
@@ -507,19 +527,31 @@ export class World{
   this.turbo=damp(this.turbo,r.boost&&!r.crash?1:0,r.boost?7:4,dt);
   this.crash=damp(this.crash,r.crash?1:0,r.crash?7:4,dt);
   const focusHeight=r.doll&&r.crash?Math.max(0,r.doll.pelvis.y-y-.28):h;
-  this.air=damp(this.air,focusHeight,10,dt);
+  this.air=mount?focusHeight:damp(this.air,focusHeight,10,dt);
   this.pitch=damp(this.pitch,(c.height(s)-c.height(s+23))/23,4.5,dt);
-  this.bank=damp(this.bank,r.steer*.037,4,dt);
+  this.bank=damp(this.bank,r.steer*(.037+.026*flight),4,dt);
   const airborne=clamp(this.air*.3);
-  const back=4.9+.024*r.speed+.65*portrait+.63*airborne+.4*this.turbo+1.05*this.crash;
-  cam.fov=57.5+r.speed*.19+portrait*12.5+6*this.turbo+5*this.crash+2.3*airborne;
+  const back=4.9+.024*r.speed+.65*portrait+.63*airborne+.4*this.turbo+1.05*this.crash+1.72*machine+(4.12+1.65*portrait)*flight;
+  cam.fov=57.5+r.speed*.19+portrait*12.5+6*this.turbo+5*this.crash+2.3*airborne+2.2*machine+3*flight;
   const slope=Math.atan(this.pitch);
-  const dip=slope+.065+.012*portrait+.12*this.crash+.02*airborne;
-  const framing=.301-.06*portrait-.115*this.crash-.036*airborne-.018*this.turbo;
+  const dip=slope+.065+.012*portrait+.12*this.crash+.02*airborne+.198*flight;
+  const framing=.301-.06*portrait-.115*this.crash-.036*airborne-.018*this.turbo-.043*machine-.051*flight;
   const rise=back*Math.tan(dip+Math.atan(2*Math.tan(cam.fov*PI/360)*framing));
   const right=sin(this.yaw),front=cos(this.yaw);
-  cam.position.set(x-right*back,y+rise+this.air*.74,-s+front*back);
+  const altitude=this.air*(.74+.26*machine)+.48*flight;
+  cam.position.set(x-right*back,y+rise+altitude,-s+front*back);
   cam.rotation.set(-dip,-this.yaw,-this.bank,'YXZ');
+  // A shoulder view clears the downhill firing line beside the helicopter.
+  if(flight>.001){
+   const shoulder=flight*Math.min(4,cam.aspect*4.5);
+   cam.translateX(shoulder);cam.rotateY(shoulder*.017);
+  }
+  const shake=r.wild?.shake||0;
+  if(shake>0){
+   cam.translateX(.077*shake*sin(r.time*86));
+   cam.translateY(.056*shake*sin(r.time*101));
+   cam.rotateZ(.019*shake*sin(r.time*69));
+  }
   cam.updateProjectionMatrix();
   this.cut[0].normal.set(right,0,-front);
   this.cut[0].constant=.7-x*right-s*front;

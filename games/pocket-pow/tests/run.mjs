@@ -66,7 +66,9 @@ for(let index=0;index<3;index++)for(const mode of ['Race','Freestyle','Chaos']){
     assert.equal(r.traffic.length>0,chaos);
     let sample=0;
     while(!r.done&&r.time<180){
-      r.step(dt,free?freestyleLine(r,line):raceLine(r));
+      const input=free?freestyleLine(r,line):raceLine(r);
+      if(chaos)input.fire=true;
+      r.step(dt,input);
       if(r.time>=sample){
         inspect(r);update(r.time,r.s);traffic(r);validateScene(scene);sample+=1;
       }
@@ -201,7 +203,7 @@ for(const board of [false,true]){
   tick(near,16);
   assert.equal(near.near,1);assert(near.charge>40&&!near.crash);
 
-  // Only boosted impacts with movable actors should punt them downhill.
+  // Only a boosted impact with a light actor awards a smash and avoids the fall.
   for(const type of ['sled','mascot','snowcat'])for(const boost of [true,false]){
     const r=start(isolated(true),board,{s:9.5,speed:24});
     const actor=r.traffic.find(o=>o.type===type);
@@ -210,7 +212,7 @@ for(const board of [false,true]){
     if(boost&&type!=='snowcat'){
       assert(actor.hit&&!r.crash&&r.smashes===1&&r.score===500);
       tick(r,40);assert(actor.s>10&&actor.air>0&&actor.spin!==0);
-    }else assert(r.crash&&r.doll&&!actor.hit&&r.gear<100);
+    }else assert(r.crash&&r.doll&&actor.hit===(type!=='snowcat')&&r.gear<100&&r.smashes===0);
   }
   const yard=start(isolated(true),board,{speed:28,traffic:[]});
   tick(yard,1,{bail:true});settle(yard);
@@ -262,3 +264,5 @@ for(const e of ['gate','miss','jump','trick','land','grab','crash','finish','swi
   'stance','spin','impact','boost','pad','yard','smash','near'])assert(events.has(e),e);
 assert.equal(format(61.2399),'1:01.23');
 console.log('Stances, aerials, traffic, gear, recovery and terminal falls passed.');
+
+await import('./chaos.mjs');

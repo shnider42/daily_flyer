@@ -475,14 +475,314 @@ function groomer(){
   return g.geometry();
 }
 
-const trafficModels={sled,mascot,snowcat:groomer};
+// Cross sections run nose to tail along local +Z. Each is defined by
+// [station, centre height, half width, half height]. Chamfering the corners
+// keeps windows, jackets and vehicle bodies legible in the small chase view.
+function shell(g,color,...sections){
+  const rings=sections.map(([z,y,w,h])=>[
+    [.64*w,y-h,z],[w,y-.49*h,z],[w,y+.53*h,z],[.62*w,y+h,z],
+    [-.62*w,y+h,z],[-w,y+.53*h,z],[-w,y-.49*h,z],[-.64*w,y-h,z]
+  ]);
+  const last=rings.length-1;
+  for(let i=0;i<8;i++){
+    const j=(i+1)%8;
+    for(let k=0;k<last;k++){
+      const a=rings[k],b=rings[k+1];
+      g.quad(color,a[i],a[j],b[j],b[i]);
+    }
+    if(i>0&&j){
+      g.tri(color,rings[0][0],rings[0][j],rings[0][i]);
+      g.tri(color,rings[last][0],rings[last][i],rings[last][j]);
+    }
+  }
+}
+
+// Static struts and articulated limbs are baked directly into the shared mesh.
+function strut(g,col,a,b,width,end=width,n=6){
+  const dir=new THREE.Vector3().subVectors(new THREE.Vector3(...b),new THREE.Vector3(...a)).normalize();
+  const u=new THREE.Vector3(Math.abs(dir.y)>.95?1:0,Math.abs(dir.y)>.95?0:1,0).cross(dir).normalize();
+  const v=new THREE.Vector3().crossVectors(dir,u);
+  function ring(p,r){
+    return Array.from({length:n},(_,i)=>{
+      const t=i*2*Math.PI/n;
+      return new THREE.Vector3(...p).addScaledVector(u,r*Math.cos(t)).addScaledVector(v,r*Math.sin(t)).toArray();
+    });
+  }
+  const near=ring(a,width),far=ring(b,end);
+  for(let i=0;i<n;i++){
+    const j=(i+1)%n;
+    g.quad(col,near[i],near[j],far[j],far[i]);
+    g.tri(col,a,near[j],near[i]);g.tri(col,b,far[i],far[j]);
+  }
+}
+
+const signalRed=0xfa2331,signalBlue=0x177bff,glass=0x136c96,iceGlass=0x79ecff;
+function helmet(g,y,z,color){
+  const {box}=g;
+  shell(g,color,[z-.18,y,.156,.14],[z,y+.012,.217,.215],[z+.192,y,.16,.159]);
+  box(black,0,y-.012,z,.445,.075,.265);
+  box(black,0,y-.02,z-.166,.399,.161,.105);
+  box(gold,0,y-.024,z-.225,.341,.113,.028);
+  box(snow,-.081,y+.005,z-.242,.115,.022,.012,.13);
+  box(dark,0,y-.046,z+.18,.346,.102,.048);
+  box(pale,0,y-.045,z+.212,.179,.043,.028);
+}
+
+function snowmobile(stolen){
+  const g=batch(),{box}=g;
+  const coat=stolen?orange:signalBlue,paint=stolen?0xfc5c1f:cherry;
+  // A single continuous track with exposed traction lugs at the back.
+  shell(g,black,[-.42,.29,.32,.19],[.83,.266,.34,.227],[1.32,.334,.32,.157]);
+  for(let i=0;i<8;i++)box(dark,0,.063,.022+i*.156,.699,.096,.067);
+  for(const y of [.201,.324,.446])box(steel,0,y,1.32,.65,.044,.052);
+  box(steel,0,.506,.375,.93,.112,1.89);
+  box(black,0,.698,.481,.577,.279,1.51);
+  box(navy,0,.834,.53,.583,.111,1.221);
+  shell(g,paint,[-1.35,.626,.236,.123],[-.87,.759,.529,.336],[-.22,.714,.436,.261]);
+  shell(g,navy,[-1.344,.524,.248,.058],[-.847,.559,.545,.115],[-.196,.53,.433,.071]);
+  box(snow,0,.668,-1.36,.398,.112,.055);
+  shell(g,glass,[-.875,1.043,.38,.076],[-.56,1.164,.314,.19],[-.521,1.168,.308,.19]);
+  box(iceGlass,0,1.351,-.54,.411,.043,.067);
+  box(black,0,1.153,-.35,.924,.069,.079);
+  // Rear light bar sits just above the cargo box.
+  box(navy,0,.855,1.001,.882,.298,.519);
+  box(pale,0,1.01,1.001,.918,.062,.455);
+  box(cherry,0,.763,1.279,.483,.14,.04);
+  box(gold,0,.763,1.303,.235,.062,.025);
+  for(const side of [-1,1]){
+    const x=.602*side,knee=[side*.285,.827,-.133];
+    box(black,x,.067,-.74,.227,.132,1.396);
+    strut(g,black,[x,.071,-1.403],[x,.247,-1.621],.105,.073);
+    strut(g,paint,[x,.254,-1.613],[x,.316,-1.492],.076,.064);
+    strut(g,steel,[x,.14,-.777],[.321*side,.668,-.751],.054);
+    strut(g,navy,[x,.14,-.777],[side*.306,.468,-.273],.043);
+    box(snow,.522*side,.775,-.825,.04,.085,.284);
+    box(stolen?gold:side<0?signalRed:signalBlue,side*.32,1.11,.99,.23,.17,.295);
+    box(black,side*.325,.62,.165,.192,.162,.369);
+    strut(g,dark,[side*.31,.674,.221],knee,.098,.118);
+    strut(g,navy,knee,[side*.161,.991,.359],.132,.159);
+    const elbow=[side*.338,1.212,.116];
+    strut(g,coat,[side*.202,1.453,.149],elbow,.119,.094);
+    strut(g,coat,elbow,[side*.398,1.152,-.254],.094,.081);
+    box(black,side*.403,1.152,-.324,.151,.15,.19);
+  }
+  strut(g,coat,[0,.974,.357],[0,1.505,.138],.245,.301,8);
+  box(navy,0,1.273,.445,.398,.432,.176);
+  box(stolen?orange:snow,0,1.277,.539,.311,.293,.028);
+  if(stolen){
+    for(const d of [-1,1])box(snow,d*.06,1.285,.56,.184,.043,.016,-d*.811);
+  }else box(cherry,0,1.279,.558,.193,.057,.02);
+  box(stolen?gold:cherry,0,1.284,.558,.061,.193,.022);
+  helmet(g,1.736,.051,stolen?navy:snow);
+  return g.geometry();
+}
+
+export const rotorHeight=2.86;
+function mainRotor(){
+  const g=batch();
+  strut(g,steel,[0,-.115,0],[0,.069,0],.185,.139,8);
+  for(let i=0;i<3;i++){
+    const a=i*2*Math.PI/3,s=Math.sin(a),c=Math.cos(a);
+    const p=(r,h,w)=>[c*r-s*w,h,s*r+c*w];
+    for(const [col,r,t] of [[steel,.12,.59],[black,.59,3.12],[snow,3.12,3.33],[signalRed,3.33,3.65]]){
+      g.quad(col,p(r,.022,.123),p(t,.022,.123),p(t,-.021,-.118),p(r,-.021,-.118));
+      g.quad(col,p(r,.022,.123),p(r,-.032,.123),p(t,-.032,.123),p(t,.022,.123));
+    }
+  }
+  return g.geometry();
+}
+
+function helicopter(stolen){
+  const g=batch(),{box}=g;
+  const paint=stolen?0xff600a:signalRed,band=stolen?0x0878d2:navy;
+  // Sloped canopy, chin lamp and tapered engine fairing.
+  shell(g,paint,[-2.48,1.116,.337,.173],[-1.68,1.243,.913,.683],
+    [-.69,1.356,1.037,.929],[.58,1.388,.946,.897],[1.446,1.517,.543,.458]);
+  shell(g,glass,[-2.391,1.387,.546,.22],[-1.548,1.673,.94,.569],[-.743,1.728,1.051,.552]);
+  strut(g,band,[0,1.466,-2.43],[0,2.265,-1.548],.061);
+  shell(g,snow,[-2.422,1.095,.48,.098],[-1.711,1.032,.97,.131],
+    [-.681,1.061,1.084,.116],[.619,1.089,.974,.121],[1.212,1.248,.579,.079]);
+  shell(g,band,[-1.315,.616,.544,.102],[.441,.637,.7,.18],[1.325,1.287,.402,.309]);
+  shell(g,navy,[-2.324,.579,.186,.166],[-2.051,.659,.238,.237],[-1.747,.713,.17,.186]);
+  box(0xfff082,0,.541,-2.349,.282,.22,.069);
+  shell(g,band,[-.84,2.219,.437,.133],[-.13,2.278,.621,.326],[1.167,2.112,.497,.217]);
+  strut(g,steel,[0,2.53,0],[0,rotorHeight,0],.092);
+  // Tapered tail boom and angled fin, with warning bands.
+  shell(g,paint,[.91,1.615,.462,.409],[3.344,1.821,.195,.191],[4.73,1.936,.116,.104]);
+  shell(g,snow,[2.681,1.762,.288,.273],[3.083,1.804,.239,.233]);
+  shell(g,band,[4.046,1.87,.094,.18],[4.679,2.193,.075,.573],[4.948,2.272,.065,.494]);
+  box(snow,0,2.729,4.783,.158,.082,.34);
+  box(paint,0,1.779,3.465,2.074,.077,.278);
+  box(navy,0,1.946,4.579,.57,.152,.147);
+  for(const d of [-1,1]){
+    strut(g,black,[.26,1.946,4.579],[.26,1.946+.55*d,4.579+.29*d],.074,.063,4);
+    strut(g,snow,[.26,1.946+.55*d,4.579+.29*d],[.26,1.946+.68*d,4.579+.357*d],.068,.067,4);
+    box(d<0?signalRed:aqua,d*1.024,1.808,3.462,.118,.121,.205);
+    // Cabin doors, windows, runners and foot rails.
+    const x=d*.974;
+    box(paint,x,1.462,-.292,.142,1.225,1.067);
+    box(navy,x*1.064,1.771,-.286,.067,.625,.934);
+    box(glass,x*1.09,1.789,-.282,.045,.497,.798);
+    box(iceGlass,x*1.12,1.957,-.372,.022,.061,.49);
+    box(snow,x*1.077,1.055,-.278,.086,.224,1.102);
+    box(band,x*1.087,1.329,.016,.058,.081,.247);
+    strut(g,steel,[d*.34,2.126,.974],[d*.34,2.186,1.412],.146,.171,8);
+    box(black,d*.34,2.193,1.421,.246,.202,.023);
+    strut(g,band,[x,.09,-1.754],[x,.09,1.44],.086);
+    strut(g,band,[x,.09,-1.754],[x,.316,-2.143],.086,.077);
+    for(const z of [-1.082,.681])strut(g,steel,[x,.083,z],[d*.525,.636,z],.066);
+    box(snow,d*.941,1.481,.61,.047,.446,.144);
+    box(snow,d*.941,1.481,.61,.048,.147,.456);
+  }
+  return g.geometry();
+}
+
+function rival(){
+  const g=batch(),{box}=g,lime=0xc3ff19,violet=0x6630be;
+  for(const d of [-1,1]){
+    const x=d*.236,knee=[x+.078,.546,-.196];
+    box(violet,x,.038,0,.157,.065,1.889);
+    box(lime,x,.074,.717,.159,.016,.149);
+    box(lime,x,.123,-.929,.155,.156,.107);
+    box(black,x,.178,.033,.196,.244,.363);
+    box(aqua,x,.247,.048,.221,.046,.34);
+    strut(g,dark,[x,.288,.071],knee,.081,.114);
+    strut(g,navy,knee,[d*.115,.91,.174],.12,.129);
+    const hand=[d*.559,1.027,-.292],elbow=[d*.412,1.112,.032];
+    strut(g,lime,[d*.203,1.389,-.029],elbow,.113,.091);
+    strut(g,violet,elbow,hand,.091,.068);
+    strut(g,steel,hand,[d*.663,.102,.903],.018);
+    box(black,d*.659,.166,.823,.09,.044,.092);
+    box(black,...hand,.144,.133,.168);
+  }
+  strut(g,lime,[0,.842,.211],[0,1.419,-.059],.245,.287,8);
+  box(violet,0,1.233,.329,.396,.51,.207);
+  box(black,0,1.146,.446,.33,.221,.082);
+  box(aqua,0,1.354,.446,.356,.061,.064);
+  box(lime,0,1.16,.49,.181,.033,.015);
+  helmet(g,1.638,-.168,violet);
+  return g.geometry();
+}
+
+function barricade(){
+  const g=batch(),{box}=g;
+  for(const d of [-1,1]){
+    const x=1.279*d;
+    box(black,x,.068,0,.375,.127,.956);
+    box(steel,x,.686,0,.167,1.274,.142);
+    box(black,x,1.317,0,.312,.087,.247);
+    box(brass,x,1.425,0,.197,.151,.183);
+    box(gold,x,1.441,0,.213,.064,.198);
+  }
+  for(const y of [.453,1.011]){
+    box(snow,0,y,0,3.548,.429,.173);
+    for(let i=-3;i<=3;i++){
+      const x=i*.458;
+      box(signalRed,x,y,0,.243,.382,.196,-.53);
+    }
+    box(navy,0,y-.217,0,3.548,.04,.178);
+  }
+  return g.geometry();
+}
+
+function repairBox(){
+  const g=batch(),{box}=g,teal=0x008d7a,mint=0x16e6b1;
+  box(teal,0,.635,0,1.429,1.224,1.427);
+  box(mint,0,.642,0,1.461,1.082,1.461);
+  box(navy,0,.087,0,1.494,.159,1.494);
+  box(navy,0,1.195,0,1.5,.09,1.5);
+  box(mint,0,1.303,0,1.497,.121,1.497);
+  for(const side of [-1,1]){
+    for(const z of [-1,1])box(teal,side*.633,.658,z*.637,.203,.985,.206);
+    box(snow,0,.657,side*.735,.782,.264,.044);
+    box(snow,0,.657,side*.735,.266,.769,.046);
+    box(snow,side*.735,.657,0,.045,.261,.786);
+    box(snow,side*.735,.657,0,.048,.772,.265);
+  }
+  box(snow,0,1.371,0,.815,.023,.257);
+  box(snow,0,1.371,0,.263,.024,.815);
+  return g.geometry();
+}
+
+function snowball(){
+  const g=batch(),shell=new THREE.IcosahedronGeometry(1.3,2),a=shell.attributes.position;
+  const p=i=>[a.getX(i),a.getY(i)+1.3,a.getZ(i)];
+  for(let i=0;i<a.count;i+=3){
+    const tone=[0xe8f6ff,0xc4defa,0xf6fbff,0xeafaff,0xd0efff,0xb6d6f6,0xe6f8ff][(i*11)%7];
+    g.tri(tone,p(i),p(i+1),p(i+2));
+  }
+  shell.dispose();
+  // Pieces of a runaway snowman leave a visible reference for the roll.
+  for(const d of [-1,1])g.box(black,d*.445,1.627,1.135,.239,.239,.178,d*.2);
+  for(let i=-2;i<=2;i++)g.box(navy,i*.248,.748+i*i*.053,1.145,.145,.14,.165);
+  strut(g,orange,[0,1.213,1.209],[.159,1.169,1.556],.169,.029);
+  return g.geometry();
+}
+
+const trafficModels={sled,mascot,snowcat:groomer,patrol:()=>snowmobile(false),ride:()=>snowmobile(true),
+  heli:()=>helicopter(false),chopper:()=>helicopter(true),rotor:mainRotor,rival,
+  barricade,crate:repairBox,ball:snowball};
 export function makeTrafficGeometry(type){return trafficModels[type]()}
+
+// Reuse the same pose and metre-scale shadows in the instanced and Canvas
+// views. Returned matrices are scratch values, consumed before the next actor.
+export function trafficPose(c){
+  const dummy=new THREE.Object3D();
+  const rotorPivot=new THREE.Matrix4(),rotorSpin=new THREE.Matrix4(),rotorWorld=new THREE.Matrix4();
+  const value={body:new THREE.Matrix4(),rotor:null,shadow:dummy.matrix};
+  return (r,o)=>{
+    const {type,x,s,player}=o;
+    const y=c.y(x,s),yaw=-(o.angle||0)-(o.spin||0);
+    const pitch=Math.atan(c.y(x,s+.5)-c.y(x,s-.5));
+    const cant=Math.atan(c.y(x+.5,s)-c.y(x-.5,s));
+    const lift=o.air||0,mass=type==='snowcat',bird=type==='mascot',ski=type==='rival';
+    const flying=type==='chopper'||type==='heli',bike=type==='patrol'||type==='ride';
+    const barrel=type==='ball',fence=type==='barricade',pickup=type==='crate';
+    const wobble=(fence||pickup?0:mass?.012:bird?.133:bike?.019:.046)*Math.sin(r.time*(bird?8.3:6.3)+x*.4);
+    const jolt=o.hit?Math.min(.84,lift*.64):0;
+    const steer=player?r.steer||0:Math.sin(o.angle||0);
+    dummy.scale.setScalar(1);
+    dummy.position.set(x,y+.048+lift,-s);
+    if(flying){
+      dummy.position.y+=.065*Math.sin(r.time*5);
+      dummy.rotation.set(-.1+jolt+.02*Math.sin(r.time*3.2),yaw,-.25*steer+wobble,'YXZ');
+    }else if(barrel){
+      // Roll around the centre of the ball rather than its point on the snow.
+      dummy.position.y+=1.3;
+      dummy.rotation.set(-s/1.3,yaw,0,'YXZ');
+      dummy.translateY(-1.3);
+    }else{
+      const lean=bike?-.19*steer:ski?-.24*steer:0;
+      dummy.rotation.set(pitch+jolt,yaw,cant+lean+wobble,'ZXY');
+    }
+    dummy.updateMatrix();
+    value.body.copy(dummy.matrix);
+    value.rotor=null;
+    if(flying){
+      rotorPivot.makeTranslation(0,rotorHeight,0);
+      rotorSpin.makeRotationY(r.time*19.4);
+      rotorWorld.multiplyMatrices(dummy.matrix,rotorPivot).multiply(rotorSpin);
+      value.rotor=rotorWorld;
+    }
+    const a=flying?1.63:mass?1.88:fence?1.78:barrel?1.29:bird?.625:.74;
+    const b=flying?2.37:mass?2.33:fence?.55:barrel?1.29:bike?1.42:1.03;
+    dummy.scale.set(a,b,1);
+    const sx=x-.18-.36*lift,ss=s-.106;
+    dummy.position.set(sx,c.y(sx,ss)+.072,-ss);
+    dummy.rotation.set(pitch-Math.PI/2,0,cant,'ZXY');
+    dummy.updateMatrix();
+    return value;
+  };
+}
 
 export function addTraffic(scene,c,clip=null){
   const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   material.clippingPlanes=clip;material.clipIntersection=true;
-  const meshes={};
-  const dummy=new THREE.Object3D();
+  // Patrol traffic behind the chase camera can be cut away like trees.
+  // The pilot's own tail boom and rotor need their full rear clearance.
+  const playerMaterial=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+  const meshes={},geometry={};
+  const transform=trafficPose(c);
   let capacity=0,shadow;
   function register(mesh){
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -507,6 +807,12 @@ export function addTraffic(scene,c,clip=null){
   }
   const reset=m=>{m.count=0;m.visible=false};
   const commit=m=>{if(m.count){m.instanceMatrix.needsUpdate=true;m.visible=true}};
+  function put(type,player,matrix){
+    const key=player?'player-'+type:type;
+    const geo=geometry[type]??=makeTrafficGeometry(type);
+    const mesh=meshes[key]??=register(new THREE.InstancedMesh(geo,player?playerMaterial:material,capacity));
+    mesh.setMatrixAt(mesh.count++,matrix);
+  }
   return r=>{
     const count=r.traffic?.length||0;
     if(count>capacity)reserve(count);
@@ -515,28 +821,15 @@ export function addTraffic(scene,c,clip=null){
     for(const k in meshes)reset(meshes[k]);
     if(!count)return;
     for(const o of r.traffic){
-      const d=o.s-r.s;
-      if(d < -15||d>175)continue;
-      const type=o.type;
-      const mesh=meshes[type]||(meshes[type]=register(new THREE.InstancedMesh(makeTrafficGeometry(type),material,capacity)));
-      const {x,s}=o,y=c.y(x,s),yaw=-o.angle-o.spin;
-      const pitch=Math.atan(c.y(x,s+.5)-c.y(x,s-.5));
-      const cant=Math.atan(c.y(x+.5,s)-c.y(x-.5,s));
-      const lift=o.air||0,mass=type==='snowcat',bird=type==='mascot';
-      const wobble=(mass?.012:bird?.133:.046)*Math.sin(r.time*(bird?8.3:6.3)+x*.4);
-      const jolt=o.hit?Math.min(.84,lift*.64):0;
-      dummy.scale.setScalar(1);
-      dummy.position.set(x,y+.048+lift,-s);
-      dummy.rotation.set(pitch+jolt,yaw,cant+wobble,'ZXY');
-      dummy.updateMatrix();
-      mesh.setMatrixAt(mesh.count++,dummy.matrix);
-      const a=mass?1.88:bird?.625:.74,b=mass?2.33:1.03;
-      dummy.scale.set(a,b,1);
-      const sx=x-.18-.36*lift,ss=s-.106;
-      dummy.position.set(sx,c.y(sx,ss)+.072,-ss);
-      dummy.rotation.set(pitch-Math.PI/2,0,cant,'ZXY');
-      dummy.updateMatrix();
-      shadow.setMatrixAt(shadow.count++,dummy.matrix);
+      const {s,type,player}=o;
+      const d=s-r.s;
+      if(o.hidden||d < -15||d>175)continue;
+      const pose=transform(r,o);
+      // Keep a tumbling vehicle intact while the player jumps clear.
+      const full=player||(o.explode>r.time&&d>=-.15);
+      put(type,full,pose.body);
+      if(pose.rotor)put('rotor',full,pose.rotor);
+      shadow.setMatrixAt(shadow.count++,pose.shadow);
     }
     for(const k in meshes)commit(meshes[k]);
     commit(shadow);

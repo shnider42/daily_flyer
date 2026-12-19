@@ -206,3 +206,53 @@ h1{width:103%;margin-left:-3.5%;margin-bottom:4.8dvh;line-height:0;filter:drop-s
  .distance{font-size:17px}
 }
 @media(max-width:366px){#stunts button{padding:0 7px}#actions{--sz:55px;gap:6px}.meters div{grid-template-columns:2.3em 8vw 1.3em}}
+/* Chaos actions share the two thumb zones. */
+#chaosFx{pointer-events:none}
+#chaosStats,#wildControls{display:none}
+.mayhem #chaosStats{display:flex;gap:4px;flex-direction:column;align-items:flex-start;position:absolute;left:var(--left);top:calc(var(--top) + clamp(155px,18.5dvh,213px))}
+#heat,#bindings,#wildInfo{background:#052245e5;border-radius:7px;color:white;line-height:1.15;padding:4px 9px 6px;font-size:clamp(16px,2.1dvh,21px)}
+#heat{color:#ffd448;letter-spacing:.075em;font:700 clamp(16px,2.15dvh,22px)/1 sans-serif;padding:7px 9px 6px}
+#bindings{white-space:pre;color:#c7ffff}
+#app.touch #bindings,#wildInfo:empty{display:none}
+#wildInfo.urgent{background:#ab321e;color:white}
+.mayhem.touch #wildControls{display:flex;gap:8px;position:absolute;bottom:calc(var(--bottom) + clamp(62px,12vmin,98px)*2.18 + 25px);right:var(--right);width:calc(clamp(62px,12vmin,98px)*2.18 + 9px)}
+#wildControls button{flex:1;background:#082850cf;min-width:0;pointer-events:auto;touch-action:none;border:2px solid #fff;border-radius:28px;text-transform:uppercase;height:clamp(46px,8vmin,61px);font:700 clamp(16px,2.65vmin,23px)/1 Race;gap:5px;box-shadow:0 2px 5px #04265366}
+#wildControls #fire{background:#ba3623}
+#rounds{background:#771f18;border-radius:16px;font-size:.9em;padding:.13em .33em}
+#wildControls #take.ready{background:#ffd139;color:var(--navy);border-color:white}
+#wildControls button.on{transform:scale(.94);background:#f26939}
+#wildControls #fire.empty{background:#572435d4}
+#stunts button:disabled{opacity:.47}
+@media(max-aspect-ratio:1/1){
+ .mayhem #chaosStats{top:calc(var(--top) + clamp(54px,6.6dvh,74px) + 47px);gap:3px}
+ #heat{font-size:14px;letter-spacing:0;padding:5px 7px}
+ #wildInfo,#bindings{font-size:14px;padding:2px 6px 4px}
+ .mayhem #toast{top:20.7%;max-width:82vw}
+ #app.mayhem[data-state=play] #tip{font-size:13px}
+}
+@media(max-height:590px) and (orientation:landscape){
+ .mayhem #chaosStats{top:calc(var(--top) + 109px);gap:3px}
+ #heat{font-size:14px;padding:4px 7px 5px}
+ #bindings,#wildInfo{font-size:14px;padding:3px 8px}
+ #app.mayhem.touch #wildControls{bottom:calc(var(--bottom) + 154px)}
+ #wildControls button{height:43px}
+ .mayhem #toast{top:23%;font-size:18px}
+}
+@media(max-width:366px){
+ #app.mayhem.touch #wildControls{width:127px;gap:5px;bottom:calc(var(--bottom) + 142px)}
+ .mayhem #toast{top:23%}
+ #app.mayhem[data-state=play] #tip{top:30%}
+}
+
+#wildControls #fire.triple{background:#0b656b;border-color:#a2fff6}
+#wildControls #fire.triple #rounds{background:#05344a}
+@media(max-aspect-ratio:1/1){
+ #app.mayhem .timing{font-size:clamp(17px,5.1vw,24px)}
+ #app.mayhem .distance{width:25vw;left:51%}
+ #app.mayhem .track{width:95%;margin-inline:auto}
+ #app.mayhem #route{font-size:clamp(12px,3.2vw,16px)}
+}
+@media(max-width:365px) and (orientation:portrait){
+ #app.mayhem .timing{font-size:16px}
+ #app.mayhem #route{font-size:11px}
+}

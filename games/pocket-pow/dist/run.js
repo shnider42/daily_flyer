@@ -1,3 +1,4 @@
+import {Chaos} from './chaos.js';
 import {Ragdoll} from './ragdoll.js';
 import {resortClearing} from './resort.js';
 // World coordinates are metres. Trail station s increases downhill along -Z.
@@ -19,7 +20,7 @@ export class Course{
  constructor(index,free=false,chaos=false){
   this.chaos=chaos;free=free||chaos;this.limit=51;this.pads=[];this.structures=[];
   Object.assign(this,trails[index]);
-  this.index=index;this.free=free;
+  this.index=index;this.free=free;this.goal=(chaos?[125000,175000,225000]:[4500,8000,12000])[index];
   const random=rng(89621+index*535);
   this.gates=[];this.ramps=[];this.hazards=[];this.trees=[];
   const spacing=(this.length-119)/(this.count-1);
@@ -106,15 +107,16 @@ function traffic(c){
  return a;
 }
 export class Run{
- constructor(course,board,event=()=>{}){
+ constructor(course,board,event=()=>{},seed=0){
   Object.assign(this,{c:course,board,event,s:0,x:0,time:0,speed:4,peak:0,angle:0,steer:0,tuck:0,brake:0,air:0,vy:0,grab:0,land:0,powder:0,spin:0,crash:0,invuln:0,falls:0,penalty:0,hits:0,next:0,hazard:0,score:0,combo:0,comboTo:0,airTime:0,maxAir:0,grabTime:0,spinV:0,lip:0,lift:0,done:false,bestTrick:0,trace:[],held:false,
    switched:false,flip:0,flipV:0,grabStyle:'mute',gear:100,charge:40,boost:false,boostTime:0,terminal:false,reason:'',doll:null,crashTime:0,longestFall:0,traffic:traffic(course),smashes:0,near:0,passed:new Set(),switchMetres:0});
+  if(course.chaos)this.wild=new Chaos(this,rng(seed+course.index*9701+382));
  }
  get total(){return this.time+this.penalty}
  get medal(){
   if(this.terminal)return '';
   const c=this.c;
-  const n=c.free?this.score/([4500,8000,12000][c.index]):(c.gold+(this.board?2:0))/this.total;
+  const n=c.free?this.score/c.goal:(c.gold+(this.board?2:0))/this.total;
   return n>=1?'Gold':n>=(c.free?.60:.85)?'Silver':n>=(c.free?.30:.70)?'Bronze':'';
  }
  get grabName(){return this.grabStyle==='method'?(this.board?'Method':'Japan'):this.grabStyle==='tail'?'Tail grab':this.board?'Indy':'Mute'}
@@ -135,6 +137,7 @@ export class Run{
   this.damage=force?100:Math.round(9+severity*severity*64+(hard>.78&&speed>34?30:0));
   this.gear=Math.max(0,this.gear-this.damage);
   this.reason=reason;this.terminal=force||this.gear<=0;
+  this.wild?.drop(this,true);
   this.doll=new Ragdoll(this,{reason,severity,nx,ns});
   this.crashTime=2.6+severity*1.65;
   this.crash=.001;this.falls++;
@@ -184,6 +187,11 @@ export class Run{
    this.score+=points;this.bestTrick=Math.max(points,this.bestTrick);
    this.charge=Math.min(100,this.charge+Math.min(53,points/23));
    const trick=[turns?turns*180+'°':'',flips?(abs(flips)>1?abs(flips)+'× ':'')+(flips>0?'Frontflip':'Backflip'):'',grab?this.grabName:''].filter(Boolean).join(' ')||'Big air';
+   if(this.wild&&(grab||turns||flips)){
+    this.wild.styleUntil=this.time+4.6;
+    this.wild.volleyReady=true;
+    this.wild.ammo=Math.min(5,this.wild.ammo+1);
+   }
    this.event('trick',{points,trick,combo:this.combo});
   }
  }
@@ -195,7 +203,7 @@ export class Run{
     if(o.air<0){
      o.air=0;o.vy=Math.max(0,-o.vy*.36-.45);o.vx*=1-3.4*dt;o.v*=1-3.4*dt;
     }
-   }else{
+   }else if(!o.special){
     const old=o.x;
     o.s+=o.v*dt;
     const cat=o.type==='snowcat';
@@ -211,10 +219,8 @@ export class Run{
    if(abs(ds)>radius+1.7||abs(dx)>radius+1.7||this.air+this.lift>top)return;
    const d=Math.hypot(dx,ds);
    if(d<radius){
-    if(mobile&&o.type!=='snowcat'&&this.boost&&this.speed>=17){
-     o.hit=true;o.vx=(dx<0?1:-1)*11;o.v=this.speed*.85;o.vy=8;o.air=.2;
-     this.score+=500;this.smashes++;this.speed*=.88;this.event('smash',o.type);
-    }else this.fall(names[o.type],dx/(d||1),ds/(d||1));
+    if(mobile)this.wild.collision(this,o,dx,ds,d);
+    else this.fall(names[o.type],dx/(d||1),ds/(d||1));
    }else if(ds>=0&&d<radius+.95&&!this.passed.has(o)&&this.speed>13){
     this.passed.add(o);this.near++;this.charge=Math.min(100,this.charge+12);
     this.score+=125;this.event('near');
@@ -237,7 +243,11 @@ export class Run{
     this.fall('Lodge',nx*co+nz*si,nx*si-nz*co);
    }
   }
-  for(const o of this.traffic)if(!o.hit&&!this.crash)circle(o,o.radius+.35,o.type==='snowcat'?3.1:1.6,true);
+  for(const o of this.traffic){
+   if(o.hit||o.player||o.hidden||this.crash||this.invuln||o.type==='crate'||o.type==='heli')continue;
+   if(o.type==='barricade'&&abs(this.s-o.s)>.81)continue;
+   circle(o,o.radius+.35,o.type==='snowcat'?3.1:o.type==='ball'?o.air+2.48:o.type==='barricade'?.79:1.6,true);
+  }
  }
  aerial(dt,input,steer,slope){
   this.airTime+=dt;
@@ -336,7 +346,9 @@ export class Run{
   this.powder=clamp((abs(this.x-c.center(this.s))-c.width+.85)/2);
   this.moveTraffic(dt);
   if(bail&&!this.crash)this.fall();
+  this.wild?.before(this,dt,input);
   if(this.crash)this.tumble(dt);
+  else if(this.wild?.mount)this.wild.drive(this,dt,input,press);
   else this.ride(dt,input,press,swap);
   const g=c.gates[this.next];
   if(g&&this.s>=g.s){

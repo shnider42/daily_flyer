@@ -1,7 +1,91 @@
-// Four filtered noise beds share a mono sample. All transients use AudioContext
+// Filtered noise beds share a mono sample. All transients use AudioContext
 // time, so a missed animation frame doesn't stretch the start beeps or impacts.
 const unit = n => Math.min(1, Math.max(0, Number(n) || 0));
 const mix = (a, b, f) => a + (b - a) * f;
+const chaosCue = {rocket: .074, blast: .09, repair: .21, siren: .83, hijack: .32,
+  warning: .52, eject: .25, escape: .42};
+
+// A single engine, rotor and patrol siren follow the closest vehicles. The
+// graph is allocated only for Chaos, and reused across respawns and runs.
+class ChaseMix {
+  constructor(audio) {
+    const c = audio.ctx;
+    const bus = this.bus = c.createGain();
+    bus.connect(audio.master);
+    this.tails = new Set();
+    this.cooldown = new Map();
+    this.active = true;
+    this.last = -1;
+    function voice(wave, hz, outlet = bus) {
+      const source = c.createOscillator(), gain = c.createGain();
+      gain.gain.value = 0;
+      source.type = wave;
+      source.frequency.value = hz;
+      source.connect(gain).connect(outlet);
+      source.start();
+      return (level, frequency, t) => {
+        gain.gain.setTargetAtTime(level, t, .07);
+        source.frequency.setTargetAtTime(frequency, t, .055);
+      };
+    }
+    this.siren = voice('sine', 700);
+    this.engine = voice('triangle', 74);
+    // Pulse the air and drivetrain on the audio clock so slower video frames
+    // don't alias the rotor beats into a pulsing volume envelope.
+    const rotor = c.createGain(), depth = c.createGain();
+    const blades = c.createOscillator();
+    rotor.gain.value = .55;
+    depth.gain.value = .44;
+    blades.frequency.value = 12;
+    blades.connect(depth).connect(rotor.gain);
+    blades.start();
+    rotor.connect(bus);
+    this.rpm = blades.frequency;
+    this.chop = voice('triangle', 93, rotor);
+    this.wash = audio._bed('bandpass', 350, .7, .69, false, rotor);
+    this.slip = audio._bed('lowpass', 170, 1, .78, false, bus);
+  }
+
+  hush(t) {
+    if (!this.active) return;
+    this.active = false;
+    this.last = -1;
+    this.bus.gain.setTargetAtTime(0, t, .007);
+    this.siren(0, 700, t);
+    this.engine(0, 74, t);
+    this.chop(0, 93, t);
+    this.wash(0, 0, t);
+    this.slip(0, 0, t);
+    for (const src of this.tails) src.stop(t + .036);
+    this.cooldown.clear();
+  }
+
+  follow(wild, t, v, boost, brake) {
+    if (!this.active) this.bus.gain.setTargetAtTime(1, t, .021);
+    this.active = true;
+    const ride = wild.mount === 'ride', pilot = wild.mount === 'chopper';
+    const patrol = unit(1 - wild.patrolDistance / 54);
+    const distance = Number.isFinite(wild.patrolDistance) ? wild.patrolDistance : Infinity;
+    const elapsed = t - this.last;
+    const closing = this.last >= 0 && elapsed > 0 && elapsed < .22 && Number.isFinite(this.distance + distance)
+      ? Math.max(-40, Math.min(40, (this.distance - distance) / elapsed)) : 0;
+    this.last = t;
+    this.distance = distance;
+    const pitch = 1 + closing / 355;
+    const heat = unit(wild.heat / 5);
+    const sweep = .5 + .5 * Math.sin(t * 4.8 + Math.sin(t * 2.5));
+    this.siren(patrol * patrol * (.022 + .015 * heat), pitch * (560 + 356 * sweep), t);
+    const rev = unit(v + .13 * boost - .21 * unit(brake));
+    this.engine(ride ? .051 + .024 * rev : .035 * patrol,
+      ride ? 66 + 123 * rev + Math.sin(t * 26) * 2.3 : pitch * 121, t);
+    const rotor = pilot ? 1 : .73 * unit(1 - wild.heliDistance / 74);
+    this.rpm.setTargetAtTime(11.4 + (pilot ? rev * 2.6 : .4), t, .15);
+    this.chop(.095 * rotor, 86 + (pilot ? rev * 25 : 8), t);
+    this.wash(.52 * rotor, 325 + 156 * rotor, t);
+    const wall = unit(1 - wild.gap / 70);
+    this.slip(.89 * wall * (.93 + .07 * Math.sin(t * 5)), 113 + wall * 183, t);
+  }
+}
 
 export class MountainAudio {
   constructor() {
@@ -36,6 +120,8 @@ export class MountainAudio {
         this.air = this._bed('bandpass', 1100, 0.8, 1.02);
         this.snow = this._bed('bandpass', 3300, 0.72, 1.13);
         this.edge = this._bed('bandpass', 620, 1.8, 0.98, true);
+        this.chase = null;
+        this.running = false;
         this.last = -1;
         this.nextHit = this.nextPass = this.nextBoost = 0;
       }
@@ -49,10 +135,12 @@ export class MountainAudio {
 
   mute(value) {
     this.muted = !!value;
-    if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.012);
+    if (!this.ctx) return;
+    if (this.muted) this.chase?.hush(this.ctx.currentTime);
+    this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.012);
   }
 
-  _bed(type, freq, q, rate, directional = false) {
+  _bed(type, freq, q, rate, directional = false, outlet = this.master) {
     const c = this.ctx;
     const src = c.createBufferSource(), filter = c.createBiquadFilter(), gain = c.createGain();
     src.buffer = this.sample;
@@ -64,8 +152,8 @@ export class MountainAudio {
     gain.gain.value = 0;
     const pan = directional && c.createStereoPanner ? c.createStereoPanner() : null;
     src.connect(filter).connect(gain);
-    if (pan) gain.connect(pan).connect(this.master);
-    else gain.connect(this.master);
+    if (pan) gain.connect(pan).connect(outlet);
+    else gain.connect(outlet);
     src.start(0, Math.random() * this.sample.duration);
     return (volume, hz, t, side = 0) => {
       gain.gain.setTargetAtTime(volume, t, 0.037);
@@ -74,10 +162,11 @@ export class MountainAudio {
     };
   }
 
-  update({running, speed, steer, brake, tuck, air, board, powder, crash, boost}, dt) {
+  update({running, speed, steer, brake, tuck, air, board, powder, crash, boost, wild}, dt) {
     this.board = !!board;
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    if (!wild || !running || this.muted) this.chase?.hush(t);
     if (!running || this.muted) {
       if (this.running) for (const bed of [this.wind, this.air, this.snow, this.edge]) bed(0, 0, t);
       this.running = false;
@@ -89,6 +178,7 @@ export class MountainAudio {
     this.last = t;
     const v = unit(speed / 37), p = unit(powder), turn = unit(Math.abs(steer));
     const jet = boost ? 1 : unit((speed - 36) / 12);
+    if (wild) (this.chase ??= new ChaseMix(this)).follow(wild, t, v, jet, brake);
     const a = this.phase;
     const gust = 1 + 0.085 * Math.sin(a * 2.6) + 0.06 * Math.sin(a * 5.7);
     const exposed = (1 - unit(tuck) * 0.28) * gust * (crash ? 0.4 : 1);
@@ -112,7 +202,8 @@ export class MountainAudio {
       (board ? 315 : 480) + 345 * v + 240 * carve - 190 * p, t, (steer || 0) * -0.45);
   }
 
-  _burst(noise, from, to, volume, duration, delay, shape, rise = 0) {
+  _burst(noise, from, to, volume, duration, delay, shape, rise = 0, chase = null) {
+    if (chase && chase.tails.size >= 16) return;
     const c = this.ctx, t = c.currentTime + delay, end = t + duration;
     const source = noise ? c.createBufferSource() : c.createOscillator();
     const gain = c.createGain();
@@ -134,7 +225,11 @@ export class MountainAudio {
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(volume, t + (rise || Math.min(0.018, duration * 0.06)));
     gain.gain.exponentialRampToValueAtTime(0.0001, end);
-    gain.connect(this.master);
+    gain.connect(chase ? chase.bus : this.master);
+    if (chase) {
+      chase.tails.add(source);
+      source.onended = () => chase.tails.delete(source);
+    }
     if (noise) source.start(t, Math.random() * (this.sample.duration - duration));
     else source.start(t);
     source.stop(end + 0.01);
@@ -142,16 +237,56 @@ export class MountainAudio {
 
   event(name, value = 1) {
     if (this.muted || !this.ctx || this.ctx.state === 'closed') return;
-    const tone = (hz, vol, sec, delay = 0, to = hz, wave = 'sine') =>
-      this._burst(false, hz, to, vol, sec, delay, wave);
-    const rush = (hz, to, vol, sec, delay = 0, q = 0.75, rise = 0) =>
-      this._burst(true, hz, to, vol, sec, delay, q, rise);
     const t = this.ctx.currentTime;
+    const wild = Object.hasOwn(chaosCue, name);
+    const chase = wild ? (this.chase ??= new ChaseMix(this)) : null;
+    const intensity = wild ? unit(value) : 1;
+    if (chase) {
+      if (!intensity || t < (chase.cooldown.get(name) || 0)) return;
+      chase.cooldown.set(name, t + chaosCue[name]);
+    }
+    const tone = (hz, vol, sec, delay = 0, to = hz, wave = 'sine') =>
+      this._burst(false, hz, to, vol * intensity, sec, delay, wave, 0, chase);
+    const rush = (hz, to, vol, sec, delay = 0, q = 0.75, rise = 0) =>
+      this._burst(true, hz, to, vol * intensity, sec, delay, q, rise, chase);
     const pole = delay => {
       tone(480 + Math.random() * 75, 0.054, 0.08, delay, 210, 'triangle');
       rush(3600, 450, 0.32, 0.14, delay);
     };
     switch (name) {
+      case 'rocket':
+        tone(242, .16, .16, 0, 64, 'triangle');
+        rush(640, 4300, .73, .35, .012, .82, .046);
+        tone(1320, .055, .36, .039, 380);
+        break;
+      case 'blast':
+        rush(3250, 580, .81, .17);
+        tone(151, .24, .43, .006, 38);
+        rush(710, 120, 1.32, .78, .015);
+        rush(2310, 430, .45, .58, .073, .73, .062);
+        break;
+      case 'repair':
+        [659, 988, 1319].forEach((hz, i) => tone(hz, .111, .33, i * .056));
+        break;
+      case 'siren':
+        tone(498, .088, .34, 0, 995, 'triangle');
+        tone(935, .076, .46, .14, 528);
+        break;
+      case 'hijack':
+        rush(2760, 610, .32, .09);
+        tone(82, .18, .41, .05, 283, 'triangle');
+        tone(740, .092, .21, .18, 989);
+        break;
+      case 'warning':
+        for (const delay of [0, .155]) tone(698, .104, .164, delay, 523, 'triangle');
+        break;
+      case 'eject':
+        rush(420, 2390, .68, .44, 0, .71, .052);
+        tone(312, .14, .31, .016, 1260);
+        break;
+      case 'escape':
+        [494, 740, 988, 1480].forEach((hz, i) => tone(hz, .1, .42, i * .075, hz, 'triangle'));
+        break;
       case 'click': tone(630, 0.064, 0.085, 0, 910); break;
       case 'count': tone(740, 0.16, 0.29, 0, 740, 'triangle'); break;
       case 'go':
