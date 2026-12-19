@@ -63,3 +63,50 @@ test('seed refresh atomically replaces the fallback after all sources succeed', 
     assert.deepEqual(await readdir(directory), ['seed.json']);
   });
 });
+
+function withTeamFeeds(ids, articlesForTeam) {
+  const base = fixtureFetcher();
+  return async url => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname.endsWith('/teams')) {
+      const teams = ids.map(id => ({ team: { id } }));
+      return { sports: [{ leagues: [{ abbreviation: 'NFL', teams }] }] };
+    }
+    if (searchParams.has('team')) return { articles: articlesForTeam(searchParams.get('team')) };
+    return base(url);
+  };
+}
+
+test('team backfill merges duplicate reports, keeps newer revisions and respects seven-day retention', async () => {
+  await withSeed(async ({ outputPath }) => {
+    const article = (id, published, headline) => ({
+      id, published, headline, links: { web: { href: `https://www.espn.com/nfl/story/_/id/${id}` } },
+    });
+    const seen = new Set();
+    const fetcher = withTeamFeeds(teams.map((_, i) => i + 1), id => {
+      seen.add(id);
+      return [
+        article('1', '2026-12-10T18:00:00Z', 'Earlier version'),
+        article('2', '2026-12-06T15:00:00Z', 'Player 2 misses practice'),
+        article('3', '2026-12-01T15:00:00Z', 'Expired report'),
+      ];
+    });
+    const summary = await refreshSeed({ outputPath, teamNews: true, clock: () => now, fetcher });
+    const news = JSON.parse(await readFile(outputPath, 'utf8')).sources.news.data;
+    assert.equal(seen.size, 32);
+    assert.equal(summary.reports, 2);
+    assert.deepEqual(news.map(n => n.id), ['1', '2']);
+    assert.equal(news[0].title, 'Player 1 returns to practice');
+    assert.deepEqual(news[1].players, ['2']);
+  });
+});
+
+test('incomplete team directories and failed team feeds preserve the existing fallback', async () => {
+  await withSeed(async ({ outputPath, original }) => {
+    const options = { outputPath, clock: () => now, teamNews: true };
+    await assert.rejects(refreshSeed({ ...options, fetcher: withTeamFeeds(Array(32).fill('1')) }), /team directory/);
+    const fetcher = withTeamFeeds(teams.map((_, i) => i + 1), () => []);
+    await assert.rejects(refreshSeed({ ...options, fetcher }), /team news/);
+    assert.equal(await readFile(outputPath, 'utf8'), original);
+  });
+});
