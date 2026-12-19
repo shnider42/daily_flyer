@@ -4,7 +4,7 @@
     "featureEligible": false,
     "title": "Pocket Pow",
     "subtitle": "Carve a line from peak to finish.",
-    "description": "Ski or snowboard down three open trails. Race through the gates, land flips and grabs in Freestyle or dodge runaway sleds with a burst of turbo in Chaos.",
+    "description": "Ski or snowboard down three open trails. Race the gates, spin into a switch landing or steal a ski patrol helicopter in Chaos.",
     "type": "games",
     "subtype": "Sports",
     "tags": [
@@ -20,7 +20,12 @@
       "Ragdoll",
       "Switch",
       "Chaos",
-      "Arcade"
+      "Arcade",
+      "Avalanche",
+      "Helicopter",
+      "Ski patrol",
+      "Snow rockets",
+      "Snowmobile"
     ],
     "art": "pocket-pow",
     "url": "https://dfe-pocket-pow.onrender.com/",
@@ -37,14 +42,17 @@
       "Snowboard race",
       "Sunpeak Pass",
       "Ember Ridge",
-      "Aurora Bowl"
+      "Aurora Bowl",
+      "Pocket Pow Chaos",
+      "Pow Chaos",
+      "Downhill Chaos"
     ],
     "updatedAt": "2026-12-19",
-    "updateSummary": "Land a 180 to ride backwards. A hard landing can send you tumbling, pop a ski loose or end your run. Race a ghost of your best time on this device.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/37e7e629add15444439f18e510f18897ce94ce15",
+    "updateSummary": "Chain wrecks for up to 8× points. Steal a snowmobile, eject into a trick and outrun an avalanche. Green crates repair your gear.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6e9283ebc00e81c3c6fdf95576c5c0732681cc4d",
     "device": {
       "best": "mobile",
-      "note": "Drag with your left thumb to carve and hold Jump to grab. You can also use a keyboard or gamepad."
+      "note": "Drag to carve and hold Jump to grab. In Chaos, tap Fire to draw patrol and Steal when the gold brackets appear. Keyboard and gamepad supported."
     },
     "featureWeight": 2
   },

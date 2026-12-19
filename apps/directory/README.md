@@ -19,6 +19,10 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.5.1 · December 19, 2026
+
+The [Pocket Pow Chaos shortcut](https://dfe-pocket-pow.onrender.com/?mode=chaos) opens the game with Chaos selected. The original Pocket Pow card keeps its ID and standard launch link so returning players can resume their preferred mode. The updated card covers the five-star patrol chase, stolen snowmobiles, helicopter flight and avalanche escapes.
+
 ### Version 2.5.0 · December 19, 2026
 
 The directory has **80 themes**, including **49 games, 20 tools, 7 catch-ups and 4 stories**. [Pocket Pow](https://dfe-pocket-pow.onrender.com/) joins Games under Sports with downhill skiing and snowboarding on three trails. [Midnight Wire](https://dfe-midnight-wire.onrender.com/) joins Strategy, and [ThrowScope](https://dfe-throwscope.onrender.com/) joins Tools for local throwing video review.

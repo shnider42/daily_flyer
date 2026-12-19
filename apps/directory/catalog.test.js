@@ -244,7 +244,7 @@ test('the catalog refresh preserves the approved Featured pool and cites each re
 });
 
 test('Pocket Pow is one mobile sports game for both skiing and snowboarding',()=>{
-  for(const query of ['Pocket Pow','downhill skiing','snowboarding']){
+  for(const query of ['Pocket Pow','downhill skiing','snowboarding','Pocket Pow Chaos','ski patrol','snow rockets']){
     const results=selectProjects(catalog,{query,type:'games',kind:'Sports',device:'mobile'});
     assert.deepEqual(featureIds(results),['pocket-pow']);
     assert.equal(projectLink(results[0]),'https://dfe-pocket-pow.onrender.com/');
