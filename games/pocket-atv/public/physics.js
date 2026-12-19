@@ -1,0 +1,400 @@
+// The quad is a sprung contact patch with independent longitudinal and lateral
+// grip. In flight its heading and momentum are independent. Units: m, s, rad.
+const {sin, cos, atan2, atan, hypot, abs, sign, round, min, max, PI} = Math
+const TAU = PI * 2, GRAVITY = 18.5, CRASH_TIME = 2.4
+const clamp = (n, lo, hi) => min(hi, max(lo,n))
+const toward = (v,t,d) => v + clamp(t-v,-d,d)
+const wrap = a => a - TAU * round(a / TAU)
+const quiet = () => {}
+const surfaces = {
+  // grip, rolling resistance, engine multiplier
+  dirt:  [10, .95, 1],
+  grass: [8.2, 1.5, .97],
+  sand:  [6.6, 2.25, .96],
+  mud:   [4.2, 4, .88]
+}
+
+function slope(s, w) {
+  const {x,z,yaw} = s, r=.76
+  const dx = (w.height(x+r,z) - w.height(x-r,z))/(2*r)
+  const dz = (w.height(x,z+r) - w.height(x,z-r))/(2*r)
+  s.grade = dx*sin(yaw)-dz*cos(yaw)
+  s.bank = -dx*cos(yaw)-dz*sin(yaw)
+}
+
+function grid(w,slot,gateIndex) {
+  const g=w.gates[gateIndex] || w.gates[0]
+  const lane=[0,-3.8,3.8][slot%3], back=5*Math.floor(slot/3) + (lane ? 1.5 : 0)
+  const x=g.x+lane*cos(g.yaw)-back*sin(g.yaw)
+  const z=g.z+lane*sin(g.yaw)+back*cos(g.yaw)
+  const s={
+    x, y:w.height(x,z), z, yaw:g.yaw, slot, pitch:0, roll:0, speed:0, steer:0, lean:0,
+    vx:0, vy:0, vz:0, slip:0, turn:0, grade:0, bank:0, rate:0,
+    boost:0, nitro:1, empty:false, compression:0, charge:0, drifting:false,
+    air:0, trick:'', pose:0, stunts:0, spin:0, startPitch:0, launched:false,
+    crash:0, crashAge:0, hitYaw:0, impact:0, ragX:x, ragY:0, ragZ:z,
+    score:0, safety:0, contact:0, surface:w.surface(x,z),
+    aiGate:-1, aiDistance:Infinity, aiStuck:0
+  }
+  slope(s,w)
+  s.pitch=atan(s.grade)
+  s.roll=atan(s.bank)
+  return s
+}
+
+export function createRider(world,slot=0) {
+  return grid(world,slot,0)
+}
+
+export function respawn(s,world,gateIndex=0) {
+  Object.assign(s,grid(world,s.slot,gateIndex),{score:s.score,nitro:s.nitro,safety:1.5})
+}
+
+function velocity(s) {
+  s.speed=s.vx*sin(s.yaw)-s.vz*cos(s.yaw)
+  s.slip=s.vx*cos(s.yaw)+s.vz*sin(s.yaw)
+}
+
+function wipeout(s,why,emit,lift=5,side=0) {
+  if(s.crash) return
+  const v=hypot(s.vx,s.vz)
+  s.crash=CRASH_TIME
+  s.crashAge=0
+  s.impact=clamp(max(v,lift*1.6),5,48)
+  s.hitYaw=v>2 ? atan2(s.vx,-s.vz) : s.yaw
+  s.ragX=s.x; s.ragY=s.y; s.ragZ=s.z
+  s.ragSide=side || (s.slip<0?-1:1)*min(5,s.impact*.24)
+  s.recoverYaw=s.yaw
+  s.hitPitch=wrap(s.pitch)
+  s.hitRoll=wrap(s.roll)
+  s.vx=s.vx*.68+s.ragSide*cos(s.yaw)
+  s.vz=s.vz*.68+s.ragSide*sin(s.yaw)
+  s.vy=lift
+  s.air=s.spin=s.stunts=s.turn=s.rate=s.charge=s.boost=s.compression=0
+  s.trick=''; s.launched=s.drifting=false
+  velocity(s)
+  emit('crash',why,0)
+}
+
+export function blast(s,emit=quiet) {
+  if(s.crash || s.safety>0) return
+  wipeout(s,'Mine blast',emit,12,cos(s.x+s.z)>0?13:-13)
+}
+
+function tumble(s,w,dt) {
+  const t=s.crashAge+=dt
+  s.crash=max(0,CRASH_TIME-t)
+  const drag=Math.exp(-dt*(s.vy===0?4:.78))
+  s.vx*=drag; s.vz*=drag
+  s.x=clamp(s.x+s.vx*dt,-w.limit,w.limit)
+  s.z=clamp(s.z+s.vz*dt,-w.limit,w.limit)
+  const h=w.height(s.x,s.z)
+  s.vy-=23*dt
+  s.y+=s.vy*dt
+  if(s.y<h) {
+    s.y=h
+    s.vy=s.vy < -4 ? -.26*s.vy : 0
+  }
+  // A rider slides farther than the quad; the rig articulates around this point.
+  const d=dt*Math.exp(-t*1.68)
+  s.ragX=clamp(s.ragX+(s.impact*sin(s.hitYaw)-s.ragSide*cos(s.hitYaw)*.7)*d,-w.limit,w.limit)
+  s.ragZ=clamp(s.ragZ-(s.impact*cos(s.hitYaw)+s.ragSide*sin(s.hitYaw)*.7)*d,-w.limit,w.limit)
+  s.ragY=w.height(s.ragX,s.ragZ)
+  const f=1-Math.pow(1-min(1,t/1.6),2.5)
+  s.roll=s.hitRoll*(1-f)+sign(s.ragSide)*f*(s.impact>24?2.54:.53)*PI
+  s.pitch=s.hitPitch*(1-f)-(s.impact>17?TAU*f:1.2*sin(f*PI))
+  velocity(s)
+  if(!s.crash) {
+    s.y=h; s.yaw=s.recoverYaw
+    slope(s,w)
+    s.pitch=atan(s.grade); s.roll=atan(s.bank)
+    s.speed=s.slip=s.vx=s.vy=s.vz=s.steer=s.crashAge=0
+    s.safety=1.35
+  }
+}
+
+function slingshot(s,emit) {
+  s.yaw=atan2(-s.x,s.z)
+  s.vx=sin(s.yaw)*53
+  s.vz=-cos(s.yaw)*53
+  s.vy=45
+  s.pitch=.6; s.roll=0
+  s.launched=true; s.air=1/60
+  s.turn=s.spin=s.stunts=s.boost=s.charge=s.rate=0
+  s.trick=''; s.drifting=false
+  velocity(s)
+  emit('launch','Out of bounds',0)
+}
+
+function ground(s,c,w,dt,emit) {
+  const av=abs(s.speed)
+  const [grip,drag,power]=surfaces[s.surface] || surfaces.sand
+  s.drifting=!!(c.gas && c.brake && av>5)
+  if(s.nitro>.21) s.empty=false
+  if(c.boost && s.nitro>0 && !s.empty && !c.brake) {
+    if(!s.boost) emit('boost','Nitro',0)
+    s.boost=.15
+    s.nitro=max(0,s.nitro-dt*.46)
+    if(!s.nitro) s.empty=true
+  } else if(av>5) {
+    s.nitro=min(1,s.nitro+dt*(s.drifting && abs(s.slip)>4 ? .18 : .024))
+  }
+  const yawRate=sign(s.speed)*min(av*.28, 2.08-.019*min(38,av))
+  const steer= s.steer * yawRate * (s.drifting?1.25:1)
+  s.turn=toward(s.turn,steer,dt*11)
+  s.yaw=wrap(s.yaw+s.turn*dt)
+  // Reproject momentum into the new wheel frame before applying side grip.
+  velocity(s)
+  s.slip*=Math.exp(-dt*grip*(s.drifting?.28:1))
+  if(s.drifting) {
+    s.speed=toward(s.speed,0,dt*3.2)
+  } else if(c.brake) {
+    s.speed=toward(s.speed,-9,dt*(s.speed>0?21:9))
+  } else if(c.gas || s.boost) {
+    const thrust=power*15.9*(1-.28*clamp(s.speed/35,0,1))
+    s.speed+=(thrust+(s.boost?18:0))*dt
+  }
+  if(av>1 || c.gas || c.brake) s.speed-=dt*13*clamp(s.grade,-1,1)
+  s.speed=toward(s.speed,0,dt*(drag+.0081*s.speed*s.speed+(!c.gas&&!c.brake&&!s.boost?2.4:0)))
+  s.speed=clamp(s.speed,-35,49)
+  s.vx=s.speed*sin(s.yaw)+s.slip*cos(s.yaw)
+  s.vz=-s.speed*cos(s.yaw)+s.slip*sin(s.yaw)
+  s.x+=dt*s.vx; s.z+=dt*s.vz
+  const h=w.height(s.x,s.z), rise=(h-s.y)/dt
+  slope(s,w)
+  // Store upward momentum over convex crests, but ignore the small discontinuities
+  // that would otherwise make a spring chatter on short ripples.
+  // A stationary suspension bounce cannot yield the same lift as a moving quad.
+  const pop=!c.action && s.charge>=.14 ? (3.7+5*s.charge)*clamp(av/12,.3,1) : 0
+  s.charge=c.action ? min(1,s.charge+dt*1.75) : 0
+  s.compression=max(s.charge,toward(s.compression,0,dt*3.4))
+  const up=max(s.vy-dt*GRAVITY,rise)
+  const wheelie=max(0,-s.lean)*clamp((av-3)/10,0,1)*(c.gas?.36:.1)
+  const load=s.boost?.095:c.brake&&s.speed>0?-.105:0
+  s.pitch+=(atan(s.grade)+wheelie+load-.09*s.compression-s.pitch)*min(1,dt*16)
+  s.roll+=(atan(s.bank)-s.turn*s.speed*.0036-s.roll)*min(1,dt*14)
+  s.vy=up
+  s.y=h
+  if(pop || (av>3 && up>rise+.75)) {
+    s.vy=clamp(up+pop,-30,40)
+    if(pop) s.pitch+=.13
+    s.y+=max(0,s.vy-rise)*dt
+    s.air=dt; s.startPitch=s.pitch; s.spin=0; s.stunts=0; s.pose=0
+    s.rate=0; s.trick=''; s.charge=s.compression=0; s.drifting=false
+    if(pop || s.vy>3) emit('jump','',0)
+  }
+}
+
+function land(s,w,emit) {
+  slope(s,w)
+  const pitch=atan(s.grade), roll=atan(s.bank)
+  const hard=(s.speed*s.grade-s.slip*s.bank-s.vy)/Math.sqrt(1+s.grade*s.grade+s.bank*s.bank)
+  const miss=abs(wrap(s.pitch-pitch))
+  if(s.launched) return wipeout(s,'Return to sender',emit,9)
+  if(s.air>.22 && !s.safety) {
+    if(miss>1.03) return wipeout(s,wrap(s.pitch-pitch)>0?'Over backwards':'Nose dive',emit)
+    if(abs(wrap(s.roll-roll))>1.06 || (abs(s.slip)>12 && abs(s.slip)>.98*abs(s.speed)))
+      return wipeout(s,'Caught an edge',emit)
+    if(hard>29) return wipeout(s,'Hard landing',emit,7)
+    if(s.trick && s.pose>.16) return wipeout(s,'Held too long',emit)
+  }
+  const flips=round((s.pitch-s.startPitch)/TAU)
+  const spins=round(abs(s.spin)/PI)
+  const tricks=[]
+  if(flips) tricks.push((abs(flips)>1?abs(flips)+'× ':'')+(flips>0?'Backflip':'Frontflip'))
+  if(spins) tricks.push((spins*180)+'°')
+  if(s.stunts&1) tricks.push('No hands')
+  if(s.stunts&2) tricks.push('Nac')
+  if(s.stunts&4) tricks.push('Superman')
+  const n=tricks.length
+  let pts=abs(flips)*500+spins*200+((s.stunts&1)?120:0)+((s.stunts&2)?175:0)+((s.stunts&4)?240:0)
+  if(s.air>.7) pts+=round(60*s.air)
+  if(pts && s.air>.22 && hypot(s.vx,s.vz)>6) {
+    pts=5*round(pts*(1+.24*max(0,n-1))/5)
+    s.score+=pts
+    s.nitro=min(1,s.nitro+pts/1050)
+    emit('land',n?tricks.join(' + '):s.air.toFixed(1)+'s air',pts)
+  } else if(s.air>.22) emit('land','',0)
+  const drag=clamp(.03*(hard-16)+.3*(miss-.51),0,.52)
+  s.vx*=1-drag; s.vz*=1-drag
+  velocity(s)
+  s.pitch=clamp(wrap(s.pitch),pitch-.37,pitch+.37)
+  s.roll=clamp(wrap(s.roll),roll-.28,roll+.28)
+  s.compression=clamp(hard/21,0,1)
+  s.vy=s.speed*s.grade-s.slip*s.bank
+  s.air=s.turn=s.pose=s.rate=s.spin=s.stunts=0; s.trick=''
+}
+
+function airborne(s,c,w,dt,emit) {
+  s.air+=dt
+  const trick=c.action && !s.launched ? s.lean<-.5 ? 'superman' : abs(s.steer)>.46 ? 'nac' : 'nohands' : ''
+  if(trick!==s.trick) s.pose=0
+  s.trick=trick
+  if(trick) {
+    s.pose+=dt
+    if(s.pose>.16) s.stunts|=trick==='superman'?4:trick==='nac'?2:1
+  }
+  // A loose stick recenters toward the nearest upright orientation. A held
+  // stick carries the rotation through; the rider has to time the release.
+  const lean=trick ? 0 : sign(s.lean)*max(0,abs(s.lean)-.32)/.68
+  const neutral=atan2(s.vy,22+hypot(s.vx,s.vz))*.75
+  const desired=lean ? -lean*6.3 : clamp(wrap(neutral-s.pitch)*4.6,-4,4)
+  s.rate=toward(s.rate,desired,dt*(lean?26:32))
+  s.pitch+=s.rate*dt
+  const steer=trick ? 0 : s.steer
+  s.turn=toward(s.turn,steer*(1.3+4.4*steer*steer),dt*19)
+  s.spin+=s.turn*dt; s.yaw=wrap(s.yaw+s.turn*dt)
+  s.roll+=(-steer*.49-s.roll)*dt*4
+  s.vy-=dt*GRAVITY
+  s.x+=dt*s.vx; s.z+=dt*s.vz; s.y+=dt*s.vy
+  velocity(s)
+  const h=w.height(s.x,s.z)
+  if(s.y<=h) {
+    s.y=h
+    land(s,w,emit)
+  }
+}
+
+// Populate spatial cells once per course, including objects straddling edges.
+const grids=new WeakMap()
+function objects(w,x,z) {
+  let cells=grids.get(w)
+  if(!cells) {
+    cells=new Map()
+    for(const o of w.obstacles || []) {
+      const r=o.r+1
+      for(let i=Math.floor((o.x-r)/24);i<=Math.floor((o.x+r)/24);i++)
+        for(let j=Math.floor((o.z-r)/24);j<=Math.floor((o.z+r)/24);j++) {
+          const key=i+128*j
+          if(!cells.has(key)) cells.set(key,[])
+          cells.get(key).push(o)
+        }
+    }
+    grids.set(w,cells)
+  }
+  return cells.get(Math.floor(x/24)+128*Math.floor(z/24))
+}
+
+function obstacles(s,w,emit) {
+  const near=objects(w,s.x,s.z)
+  if(!near) return
+  for(const o of near) {
+    const dx=s.x-o.x, dz=s.z-o.z, r=o.r+.88
+    if(dx*dx+dz*dz>=r*r || s.y>w.height(o.x,o.z)+(o.h || 2*o.r+1)) continue
+    const d=hypot(dx,dz), nx=d?dx/d:1, nz=d?dz/d:0
+    s.x=o.x+nx*r; s.z=o.z+nz*r
+    const groundY=w.height(s.x,s.z)
+    s.y=s.air?max(s.y,groundY):groundY
+    const approach=-s.vx*nx-s.vz*nz
+    if(approach<=0) continue
+    s.vx+=1.28*approach*nx; s.vz+=1.28*approach*nz
+    velocity(s)
+    if(approach>11 && !s.safety) {
+      // Stop the quad at the wall and turn it out so recovery isn't a loop.
+      s.yaw=atan2(nx,-nz)
+      wipeout(s,o.type==='fir'?'Timber!':'Rock strike',emit,6)
+      s.impact=max(s.impact,approach*.82)
+      return
+    }
+    if(approach>4 && !s.contact) emit('bump','Scrape',0)
+    s.contact=.35
+  }
+}
+
+// Apply only the local rider's half of an impact. When both riders are
+// simulated here, the second half must see the original closing speed too.
+const impacts=new WeakMap()
+export function bump(s,other,chaos=false,emit=quiet) {
+  const hit=impacts.get(other)
+  const mirror=hit?.peer===s
+  if(mirror) {
+    impacts.delete(other)
+    other=hit
+  }
+  if(!other || s===other || s.crash || s.safety>0 || other.crash || other.safety>0 ||
+     s.launched || abs(s.y-other.y)>1.48) return
+  const dx=s.x-other.x, dz=s.z-other.z, d2=dx*dx+dz*dz
+  if(d2>=1.86*1.86) return
+  if(!mirror) impacts.set(s,{x:s.x,y:s.y,z:s.z,vx:s.vx,vz:s.vz,peer:other})
+  const d=Math.sqrt(d2), nx=d?dx/d:mirror?-1:1, nz=d?dz/d:0
+  const approach=(other.vx-s.vx)*nx+(other.vz-s.vz)*nz
+  s.x+=nx*(1.86-d)*.52; s.z+=nz*(1.86-d)*.52
+  if(approach<=0 || s.contact>0) return
+  s.contact=.19
+  const impulse=min(chaos?26:15,approach*(chaos?.83:.52)+.8)
+  s.vx+=nx*impulse; s.vz+=nz*impulse
+  velocity(s)
+  if(approach>(chaos?11:24)) return wipeout(s,'Shunted',emit,chaos?9:5)
+  if(approach>3.5) emit('bump','Shunt',0)
+}
+
+export function step(s,control,w,dt,emit=quiet) {
+  impacts.delete(s)
+  if(s.crash) return tumble(s,w,dt)
+  s.safety=max(0,s.safety-dt)
+  s.contact=max(0,s.contact-dt)
+  s.boost=max(0,s.boost-dt)
+  s.steer=toward(s.steer,clamp(control.steer || 0,-1,1),dt*7.2)
+  s.lean=toward(s.lean,clamp(control.lean || 0,-1,1),dt*10)
+  s.surface=w.surface(s.x,s.z)
+  if(s.air) airborne(s,control,w,dt,emit)
+  else ground(s,control,w,dt,emit)
+  if(!s.crash) {
+    if(!s.launched && (abs(s.x)>w.limit || abs(s.z)>w.limit)) slingshot(s,emit)
+    if(!s.launched) obstacles(s,w,emit)
+  }
+}
+
+// Riders follow the road by sampling a look-ahead target on the current gate
+// section. Each slot has a lane, a preferred pace and a different risk appetite.
+export function botControl(s,w,nextGate,slot=s.slot) {
+  const g=w.gates[nextGate], dx=g.x-s.x, dz=g.z-s.z
+  const dist=hypot(dx,dz), v=max(0,s.speed)
+  if(s.crash) return {}
+  if(s.aiGate!==nextGate || dist<s.aiDistance-.5) {
+    s.aiGate=nextGate; s.aiDistance=dist; s.aiStuck=0
+  } else if(++s.aiStuck>60*5) {
+    respawn(s,w,(nextGate+w.gates.length-1)%w.gates.length)
+    return {}
+  }
+  if(s.air) {
+    // A few riders throw tricks on the way up. The fastest commits to a full
+    // rotation on the opening straight when there is room to finish it.
+    const opening=s.z < -65 && s.z > -150 && abs(s.x)<10 && abs(s.yaw)<.22
+    if(slot===2 && opening && s.vy+GRAVITY*s.air>11) {
+      return {gas:true,lean:s.air<1?-1:0}
+    }
+    const style=(nextGate+3*slot)%7
+    if(style<3 && s.vy>2 && s.air<.85) {
+      return {gas:true,action:true,lean:style===0?-1:0,steer:style===1?.76:0}
+    }
+    return {gas:true,steer:0}
+  }
+  const pace=[30,28.5,31.3,26,29.8,28][slot%6]
+  let tx=dx,tz=dz, speed=pace, offset=0
+  if(w.at && Number.isFinite(g.s)) {
+    const gap=w.length/w.gates.length
+    // Approximate arc position from the chord, then project onto the tangent.
+    let pos=g.s-clamp(dist,0,gap+10)
+    for(let j=0;j<2;j++) {
+      const q=w.at(pos)
+      pos=clamp(pos+(s.x-q.x)*sin(q.yaw)-(s.z-q.z)*cos(q.yaw),g.s-gap-14,g.s)
+    }
+    const here=w.at(pos), look=clamp(6+v*.58,9,25)
+    const target=w.at(pos+look), far=w.at(pos+look*1.7)
+    const curve=wrap(far.yaw-here.yaw)
+    const lane=[0,-2.8,2.8,.9,-4,4][slot%6]+1.1*sin(pos*.031+slot*6.7)
+    offset=(s.x-here.x)*cos(here.yaw)+(s.z-here.z)*sin(here.yaw)
+    if(abs(offset)<11 && pos<g.s-.25) {
+      tx=target.x+lane*cos(target.yaw)-s.x
+      tz=target.z+lane*sin(target.yaw)-s.z
+    }
+    speed-=min(14,abs(curve)*13)
+    if(abs(offset)>8) speed=min(speed,19)
+  }
+  const angle=wrap(atan2(tx,-tz)-s.yaw)
+  const steer=clamp(angle*1.75-s.turn*.09,-1,1)
+  speed=min(speed,36-24*min(1,abs(angle)))
+  return {steer, gas:v<speed, brake:v>speed+3, lean:0,
+    boost:slot%3===2 && abs(angle)<.035 && abs(offset)<4 && speed>29 && s.nitro>.6}
+}

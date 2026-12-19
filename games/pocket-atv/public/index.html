@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#121a21">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Pocket ATV • Daily Flyer</title>
+<link rel="icon" href="/icon.svg">
+<link rel="preload" href="/lib/barlow-condensed-900-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">{"imports":{"three":"/lib/three.module.js","three/addons/":"/lib/addons/"}}</script>
+</head>
+<body>
+<canvas id="screen" aria-label="ATV course"></canvas>
+<div id="home" hidden>
+  <div class="bar">
+    <div class="brand"><i class="streak"></i>DFE</div>
+    <nav>
+      <button data-act="music" aria-label="Music" data-icon="music"></button>
+      <button data-act="help" aria-label="How to ride" data-icon="help"></button>
+      <button data-act="settings" aria-label="Settings" data-icon="settings"></button>
+    </nav>
+  </div>
+  <div class="splash">
+    <h1 aria-label="Pocket ATV"><span>POCKET</span><strong>ATV</strong><i></i></h1>
+  </div>
+  <div class="actions">
+    <div class="picks">
+      <button data-act="course"><i data-icon="pin"></i><span id="where"></span><i data-icon="down"></i></button>
+      <button data-act="modes"><i data-icon="flag"></i><span id="what"></span><i data-icon="down"></i></button>
+    </div>
+    <button class="cta gold" data-act="solo"><i data-icon="ride"></i>Ride solo<i data-icon="go"></i></button>
+    <button class="cta" data-act="multi"><i data-icon="friends"></i>Multiplayer<i data-icon="go"></i></button>
+  </div>
+</div>
+<section id="play" hidden>
+  <div id="hud">
+    <div id="telemetry"><div><b id="speed">0</b><span>MPH</span></div><div class="fuel"><i id="nitro"></i></div></div>
+    <div id="info"><div id="stat"></div><div id="clock"></div></div>
+    <div id="tools"><button data-act="camera" data-icon="camera" aria-label="Camera"></button><button data-act="pause" data-icon="pause" aria-label="Pause"></button></div>
+    <canvas id="map" width="256" height="256"></canvas>
+    <div id="gate" hidden><i data-icon="arrow"></i><span></span></div>
+    <div id="notice"></div><div id="count"></div><div id="float"></div><div id="link"></div>
+    <div id="riders"></div>
+  </div>
+  <div id="controls">
+    <div id="steerZone"><div id="stick">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M10 50l7-5v10zm80 0-7-5v10zM50 10l5 7H45zm0 80 5-7H45z" fill="currentColor"/></svg><i></i>
+    </div></div>
+    <div id="pedals">
+      <button id="bomb" data-act="mine"><i data-icon="mine"></i><span>Drop</span></button>
+      <button id="pop" data-key="action"><i data-icon="pop"></i><span>Pop</span></button>
+      <button id="boost" data-key="boost"><i data-icon="bolt"></i><span>Nitro</span></button>
+      <button id="brake" data-key="brake"><i data-icon="brake"></i><span>Brake</span></button>
+      <button id="gas" data-key="gas"><i data-icon="gas"></i><span>Gas</span></button>
+    </div>
+  </div>
+</section>
+<div id="overlay" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="title"></section></div>
+<div id="toast" role="status" hidden></div>
+<div id="loading"><div class="brand"><i class="streak"></i>DFE</div><p>Starting the engine…</p></div>
+<script type="module" src="/main.js"></script>
+</body>
+</html>

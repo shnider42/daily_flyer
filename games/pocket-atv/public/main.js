@@ -1,0 +1,471 @@
+import {tracks,createWorld,makeRings,throughRing} from './world.js'
+import {createRider,respawn,botControl,step,blast,bump} from './physics.js'
+import {View} from './view.js'
+import {Network} from './net.js'
+import {AudioEngine} from './audio.js'
+import {songs,playlist} from './music.js'
+import {$,icons,controls,control,release,map} from './ui.js'
+
+const paints=['#ff4d1c','#00a1ff','#bae82d','#ffcd17','#bb71ff','#ff4681','#eaeef4']
+const modes={
+ free:['Free ride','Hunt eight hidden jump rings or ride beyond the boundary for a surprise.','free'],
+ race:['Circuit','Two laps through the gold gates. Race five rivals solo or your friends online.','flag'],
+ style:['Freestyle','Land as many tricks as you can in two minutes. Chain moves for a bonus.','style'],
+ chaos:['Chaos','Two laps with hard contact and explosive mines. Drop one to shake off a rival.','mine']
+}
+const prefs={sfx:.74,music:0,mute:false,track:0,mode:'free',color:paints[0],name:'',quality:'auto',cam:0,opacity:.85,auto:false,bests:{}}
+function save(){try{localStorage.setItem('pocket-atv-1',JSON.stringify(prefs))}catch{}}
+try{Object.assign(prefs,JSON.parse(localStorage.getItem('pocket-atv-1')))}catch{}
+const audio=new AudioEngine()
+function mix(){
+  audio.levels(prefs.mute?0:prefs.sfx,prefs.mute?0:prefs.music)
+  if(prefs.mute)audio.ctx?.suspend().catch(()=>{})
+}
+mix()
+document.addEventListener('pointerdown',()=>{if(!prefs.mute)audio.unlock()},{capture:true})
+const courses=tracks.map((_,i)=>createWorld(i))
+let view,world,hero,game=null,dialog='',timer,noticeUntil=0,previous=0,acc=0
+let invite=new URLSearchParams(location.search).get('room')?.toUpperCase().replace(/[^A-Z2-9]/g,'').slice(0,5)||''
+const net=new Network(onNetwork)
+function menu(){
+  world=courses[prefs.track];view.load(world);view.reset();view.setRings([])
+  hero={id:'home',name:'',slot:0,color:prefs.color,s:createRider(world)}
+  Object.assign(hero.s,{x:0,z:-1.7,y:world.height(0,-1.7),steer:-.45,roll:.05})
+  $('#home').hidden=false;$('#play').hidden=true
+  $('#where').textContent=tracks[prefs.track].name;$('#what').textContent=modes[prefs.mode][0]
+}
+function frame(t){
+  const ms=t-previous;previous=t
+  const dt=Math.max(0,Math.min(.18,ms/1000))
+  if(!game){
+    if(!dialog&&t-(view.lastMenu||0)>48){
+      view.draw([hero],hero.s,[],-1,Math.min(.1,(t-(view.lastMenu||0))/1000),true);view.lastMenu=t
+    }
+  }else if(!dialog||game.online)runFrame(dt,ms)
+  requestAnimationFrame(frame)
+}
+function init(){
+  icons()
+  try{
+    view=new View($('#screen'),prefs)
+    menu()
+    view.draw([hero],hero.s,[],-1,0,true)
+    $('#loading').hidden=true
+    requestAnimationFrame(frame)
+  }catch(err){
+    console.error(err)
+    $('#loading p').textContent='Unable to start 3D. Enable WebGL 2 and reload.'
+  }
+}
+
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+function fmt(t) {
+  const tenths=Math.round(Math.max(t,0)*10)
+  return Math.floor(tenths/600)+':'+((tenths%600)/10).toFixed(1).padStart(4,'0')
+}
+const cta=(id,title,gold=false)=>'<button class="cta '+(gold?'gold':'')+'" data-act="'+id+'">'+title+'</button>'
+const swatches=()=>'<div class="swatches">'+paints.map((p,i)=>'<button style="--paint:'+p+'" class="'+(prefs.color===p?'selected':'')+'" aria-label="'+['Orange','Blue','Lime','Yellow','Violet','Pink','White'][i]+'" data-act="paint" data-value="'+p+'"></button>').join('')+'</div>'
+function toast(text){
+  clearTimeout(timer);$('#toast').textContent=text;$('#toast').hidden=false
+  timer=setTimeout(()=>$('#toast').hidden=true,3000)
+}
+function panel(key,title,html,back='back'){
+  release();dialog=key
+  if(!game?.online)audio.frame(null)
+  const el=$('#panel');el.dataset.dialog=key
+  el.innerHTML='<header><h2 id="title">'+title+'</h2><button class="close" aria-label="Close" data-act="'+back+'" data-icon="close"></button></header>'+html
+  icons(el);$('#overlay').hidden=false;el.scrollTop=0
+}
+function close(){
+  $('#overlay').hidden=true;dialog='';$('#panel').innerHTML='';previous=performance.now();acc=0;release()
+}
+function back(){
+  if(dialog==='results'||dialog==='lobby')return home()
+  if(dialog==='connecting')net.leave()
+  if(dialog==='pause'||!game)close()
+  else pause()
+}
+function home(){
+  net.leave();game=null;invite='';close();audio.frame(null)
+  if(location.search)history.replaceState(null,'',location.pathname)
+  menu()
+}
+function choose(k){
+  const isTrack=k==='course',selected=isTrack?prefs.track:prefs.mode
+  const entries=isTrack?tracks.map((r,i)=>[i,r.name,r.region+'   ·   '+(courses[i].length/1000).toFixed(2)+' km circuit']):Object.entries(modes).map(([id,m])=>[id,...m])
+  panel(k,isTrack?'Terrain':'Ride mode',entries.map(([id,name,desc,icon])=>
+    '<button class="choice '+(selected===id?'selected':'')+'" data-act="choose" data-value="'+id+'">'+(isTrack?'<canvas width="256" height="256"></canvas>':'<i data-icon="'+icon+'"></i>')+'<span><b>'+name+'</b><small>'+desc+'</small></span></button>').join(''))
+  if(isTrack)$('#panel').querySelectorAll('canvas').forEach((c,i)=>map(c,courses[i]))
+}
+function slider(id,label,min=0){
+  return '<div class="row"><span><b>'+label+'</b><small id="val'+id+'">'+Math.round(prefs[id]*100)+'%</small></span><input aria-label="'+label+'" type="range" data-setting="'+id+'" min="'+min+'" max="100" value="'+Math.round(prefs[id]*100)+'"></div>'
+}
+function settings(){
+  panel('settings','Settings',(!game?'<h3>ATV paint</h3>'+swatches():'')+
+    '<div class="row"><b>Graphics</b><select id="quality" aria-label="Graphics">'+['auto','eco','high'].map((k,i)=>'<option value="'+k+'" '+(prefs.quality===k?'selected':'')+'>'+['Auto','Economy','High'][i]+'</option>').join('')+'</select></div>'+
+    '<div class="row"><span><b>Automatic throttle</b><small>Free your right thumb for tricks.</small></span><button class="link" id="auto" data-act="auto">'+(prefs.auto?'On':'Off')+'</button></div>'+
+    slider('opacity','Controls',25)+slider('sfx','Engine & effects')+slider('music','Music')+
+    '<div class="row"><b>Mute all audio</b><button class="link" id="mute" data-act="mute">'+(prefs.mute?'On':'Off')+'</button></div>'+
+    '<div class="row"><b>Graphics & network</b><button class="link" data-act="report">Details</button></div>'+
+    '<p id="report" hidden></p>'+cta('back','Done',true))
+  $('#quality').onchange=e=>{prefs.quality=e.target.value;save();view.resize()}
+}
+function music(){
+  const ext=' target="_blank" rel="noopener noreferrer" '
+  panel('music','Music',slider('music','Switchback · Original instrumental')+
+    '<div class="row"><span><b>Mute game audio</b><small>Use this while playing music in another app.</small></span><button class="link" id="mute" data-act="mute">'+(prefs.mute?'On':'Off')+'</button></div>'+
+    '<h3>Off-road classics · 2001</h3><p>Open the playlist in Spotify, start playback and return to the game. Individual songs open in your music app. Versions and availability vary.</p>'+
+    '<a class="cta gold" href="'+playlist+'"'+ext+'>Spotify playlist<i data-icon="go"></i></a>'+
+    songs.map(s=>'<div class="row"><span><b>'+s.title+'</b><small>'+s.artist+(s.bonus?' · Bonus track':'')+(s.spotifyNote?' · Spotify '+s.spotifyNote:'')+'</small></span><span class="links"><a href="'+s.spotify+'"'+ext+'>Spotify</a>'+(s.applePreviewOnly?'':'<a href="'+s.url+'"'+ext+'>Apple</a>')+'</span></div>').join(''))
+}
+function help(){
+  panel('help','How to ride',`
+    <h3>Steer & slide</h3><p>Hold <strong>Gas</strong> and drag the left stick sideways to steer. Pull down for a wheelie. Hold <strong>Brake</strong> to reverse. Press both pedals to drift.</p>
+    <h3>Jumps & tricks</h3><p>Hold <strong>Pop</strong> to compress the suspension. Release at the lip. In the air, hold <strong>Trick</strong> for no hands, add left or right for a nac, or pull down for a Superman.</p>
+    <p>For a flip, move the stick up or down in the air without holding Trick. <strong>Release before touchdown</strong> to level out. Land tricks to refill nitro.</p>
+    <h3>Find your line</h3><p>In Free Ride or Freestyle, fly through the cyan rings for 500 points and a full nitro tank. Find all eight in one ride.</p><p>In a race, hit each gold gate in order. The arrow points to the next one. In Chaos, tap <strong>Drop</strong> to leave an explosive mine. Your own mines are safe.</p>
+    <p>Use the camera icon for a closer or wider view. Pause to reset at the previous gate or turn on automatic throttle.</p>
+    <h3>With friends</h3><p>Choose terrain and mode, then open <strong>Multiplayer</strong>. Create a room and send the link. The host starts the ride for everyone.</p>
+    `+cta('back','Got it',true))
+}
+function multiplayer(){
+  panel('multi','Multiplayer','<label for="name">Rider name</label><input autocomplete="off" id="name" maxlength="16" placeholder="Rider" value="'+esc(prefs.name)+'"><h3>ATV paint</h3>'+swatches()+
+    '<h3>Join a friend</h3><div class="line"><input id="code" maxlength="5" aria-label="Room code" placeholder="Room code" autocomplete="off" autocorrect="off" autocapitalize="characters" value="'+invite+'">'+cta('join','Join',!!invite)+'</div>'+
+    '<h3>Host up to 6 riders</h3><p>'+tracks[prefs.track].name+' · '+modes[prefs.mode][0]+'</p>'+cta('create','Create room',!invite))
+  $('#name').oninput=e=>{prefs.name=e.target.value;save()}
+  $('#code').oninput=e=>{invite=e.target.value=e.target.value.toUpperCase().replace(/[^A-Z2-9]/g,'')}
+  $('#code').onkeydown=e=>{if(e.key==='Enter')action('join')}
+}
+const host=()=>net.room?.host===net.id
+function lobby(){
+  const r=net.room
+  game=null;audio.frame(null);$('#play').hidden=true;$('#home').hidden=false
+  const setup=host()&&r.phase==='lobby'?'<div class="line room-settings"><select id="roomTrack" aria-label="Room terrain">'+tracks.map((t,i)=>'<option value="'+i+'" '+(i===r.track?'selected':'')+'>'+t.name+'</option>').join('')+'</select><select id="roomMode" aria-label="Room mode">'+Object.keys(modes).map(k=>'<option value="'+k+'" '+(k===r.mode?'selected':'')+'>'+modes[k][0]+'</option>').join('')+'</select></div>':'<p>'+tracks[r.track].name+' · '+modes[r.mode][0]+'</p>'
+  panel('lobby','Private room','<div class="line"><strong class="number" id="roomCode">'+r.code+'</strong><button class="link" data-act="share">Share link</button></div>'+setup+'<h3>Riders · '+r.players.length+' / 6</h3>'+
+    r.players.map(p=>'<div class="row"><b><i class="dot" style="--paint:'+p.color+'"></i>'+esc(p.name)+(p.id===net.id?' (you)':'')+'</b><span>'+(!p.online?'Reconnecting':p.id===r.host?'Host':'Ready')+'</span></div>').join('')+
+    (host()?cta('start','Start ride',true):'<p>Waiting for the host to start.</p>')+cta('home','Leave room'),'home')
+}
+document.addEventListener('change',e=>{
+  if(e.target.id==='roomTrack'||e.target.id==='roomMode')net.setup(+$('#roomTrack').value,$('#roomMode').value)
+})
+async function share(){
+  const url=location.origin+'/?room='+net.room.code
+  try{
+    if(navigator.share)await navigator.share({title:'Pocket ATV',text:'Join my Pocket ATV ride',url})
+    else{await navigator.clipboard.writeText(url);toast('Invite link copied')}
+  }catch(e){if(e.name!=='AbortError')prompt('Copy the invite link',url)}
+}
+function pause(){
+  if(!game)return
+  if(game.ended)return results()
+  const online=game.online
+  panel('pause',online?'Ride menu':'Paused',
+    (online?'<div class="line"><b>Room '+net.room.code+' · Ride continues</b><button class="link" data-act="share">Share link</button></div>':'')+
+    cta('back','Resume',true)+cta('reset',game.race?'Reset at last gate':'Return to start')+
+    '<div class="line"><button class="link" data-act="help">How to ride</button><button class="link" data-act="music">Music</button><button class="link" data-act="settings">Settings</button></div>'+
+    (!online?cta('solo','Restart ride'):host()?cta('lobby','Regroup everyone'):'')+cta('home',online?'Leave room':'Main menu'))
+}
+function results(){
+  const g=game, r=net.room, mine=g.online?net.me:g.players[0]
+  const riders=(r?.players||g.players).slice().sort((a,b)=>a.rank-b.rank)
+  const waiting=r?.phase==='playing'
+  const best=prefs.bests[g.mode+g.track]
+  panel('results',g.race?'Finish':'Time’s up',
+    '<strong class="number">'+(g.race?(mine.finish==null?'DNF':'P'+mine.rank+' · '+fmt(mine.finish)):mine.score+' PTS')+'</strong>'+
+    '<p>'+tracks[g.track].name+' · '+modes[g.mode][0]+(best!=null?' · Best '+(g.race?fmt(best):best+' pts'):'')+'</p>'+
+    riders.map(p=>'<div class="row"><b><i class="dot" style="--paint:'+p.color+'"></i>'+p.rank+'. '+esc(p.name)+(r&&p.id===net.id?' (you)':'')+'</b><span>'+(g.race?(p.finish!=null?fmt(p.finish):r?.phase==='ended'?'DNF':'Lap '+p.lap):p.score+' pts')+'</span></div>').join('')+
+    (waiting?'<p>Other riders are still on the course.</p>':'')+
+    (g.online?(host()?(!waiting?cta('start','Rematch',true):'')+cta('lobby','Regroup everyone'):'<p>Waiting for the host.</p>'):cta('solo','Ride again',true))+
+    cta('home',g.online?'Leave room':'Main menu'),'home')
+}
+function action(k,b){
+  if(!prefs.mute){audio.unlock();audio.event('click')}
+  switch(k){
+    case 'solo':startRide(false);break
+    case 'multi':multiplayer();break
+    case 'modes':case 'course':choose(k);break
+    case 'choose':if(dialog==='course')prefs.track=+b.dataset.value;else prefs.mode=b.dataset.value
+      save();close();menu();break
+    case 'paint':prefs.color=b.dataset.value;save();hero.color=prefs.color
+      for(const el of document.querySelectorAll('.swatches button'))el.classList.toggle('selected',el===b)
+      break
+    case 'settings':settings();break
+    case 'music':music();break
+    case 'mute':case 'auto':
+      prefs[k]=!prefs[k];save();b.textContent=prefs[k]?'On':'Off'
+      if(!prefs.mute)audio.unlock()
+      mix();break
+    case 'report':{
+      const d=view.report(),p=$('#report');p.hidden=!p.hidden
+      p.textContent=[d.gpu,d.quality+' '+d.viewport.join('×')+' @ '+d.dpr,'Buffer '+d.buffer.join('×'),d.calls+' calls',d.triangles+' triangles',d.fps?d.fps+' FPS · p95 '+d.p95+' ms':'Ride for frame stats',net.room?net.ping+' ms ping':''].join(' · ')
+      break
+    }
+    case 'help':help();break
+    case 'back':back();break
+    case 'home':home();break
+    case 'create':case 'join':{
+      const args={name:prefs.name.trim(),color:prefs.color,mode:prefs.mode,track:prefs.track,code:invite}
+      if(k==='join'&&invite.length!==5)return toast('Enter the five-character room code')
+      panel('connecting','Connecting','<p>Joining the ride…</p>'+cta('back','Cancel'))
+      net[k](args);break
+    }
+    case 'share':share();break
+    case 'start':net.start();break
+    case 'lobby':net.lobby();break
+    case 'pause':pause();break
+    case 'camera':prefs.cam=(prefs.cam+1)%3;save();toast(['Chase','Wide','Close'][prefs.cam]);break
+    case 'reset':if(game){
+      const g=game,p=g.players[0],next=g.online?net.me.next:p.next
+      respawn(p.s,world,g.race?(next+world.gates.length-1)%world.gates.length:0)
+      view.snap=true;close()
+    }break
+    case 'mine':if(game?.mode==='chaos')drop(game.players[0]);break
+  }
+}
+document.addEventListener('input',e=>{
+  const k=e.target.dataset.setting
+  if(!k)return
+  prefs[k]=+e.target.value/100;$('#val'+k).textContent=e.target.value+'%'
+  if(k!=='opacity'){
+    if(prefs.mute){prefs.mute=false;$('#mute').textContent='Off';audio.unlock()}
+    mix()
+  }
+  save();$('#play').style.setProperty('--alpha',prefs.opacity)
+})
+document.addEventListener('visibilitychange',()=>{
+  release();acc=0;previous=performance.now()
+  if(document.hidden&&game&&!game.online&&!dialog)pause()
+})
+function onNetwork(event,data){
+  if(event==='status'&&game?.online&&data==='reconnecting'){
+    release();audio.frame(null);set(hud.link,'Reconnecting…')
+  }
+  if(event==='room'){
+    if(data.phase==='lobby'||(!game&&data.phase==='ended'))lobby()
+    else if(game?.online&&game.ended)results()
+  }
+  if(event==='start')startRide(true)
+  if(event==='end'&&game?.online)finish()
+  if(event==='error'){
+    if(!net.room){
+      game=null;audio.frame(null);menu();multiplayer()
+    }
+    toast(data)
+  }
+  if(event==='blast'&&game?.online){
+    if(data.victim===net.id)blast(game.players[0].s,emit)
+    if(dist(game.players[0].s,data)<42){view.event('mine',data);audio.event('mine')}
+  }
+}
+
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
+const botNames=['You','Juno','Knox','Ash','Mako','Kit']
+function player(slot,member){
+  return {slot,id:member?.id??slot,name:member?.name||botNames[slot],
+    color:member?.color||(slot?paints.filter(c=>c!==prefs.color)[slot-1]:prefs.color),
+    s:createRider(world,slot),lap:1,rank:slot+1,next:1,passed:0,finish:null,score:0,mineAt:-20}
+}
+function startRide(online){
+  close();clearTimeout(timer);$('#toast').hidden=true
+  const {track,mode}=online?net.room:prefs
+  world=courses[track];view.load(world);view.reset()
+  const race=['race','chaos'].includes(mode),me=online?net.me:null
+  const players=[player(me?.slot||0,me)]
+  if(!online&&race)for(let i=1;i<6;i++)players.push(player(i))
+  game={players,track,mode,online,race,elapsed:online?net.elapsed:mode==='free'?0:-3,ended:false,mines:[],next:1,count:'',mapTime:0}
+  game.rings=race?[]:makeRings(world);game.found=0
+  view.setRings(game.rings)
+  $('#home').hidden=true;$('#play').hidden=false;$('#bomb').hidden=mode!=='chaos'
+  $('#play').style.setProperty('--alpha',prefs.opacity)
+  $('#riders').replaceChildren();$('#gate').hidden=!race
+  for(const id of ['notice','count','float','stat','clock','link'])$('#'+id).textContent=''
+  if(mode==='free'&&!online)message('Free ride',1.3)
+  if(online)syncRiders()
+  view.draw(players,players[0].s,[],race?1:-1,0)
+  previous=performance.now();acc=0
+}
+function syncRiders(){
+  const g=game,local=g.players[0],entries=[local]
+  for(const m of net.room.players){
+    const mine=m.id===net.id
+    if(!mine&&(!m.online||m.finish!=null))continue
+    const p=mine?local:g.players.find(p=>p.id===m.id)||player(m.slot,m)
+    if(!mine){p.s=net.remote(m.id)||p.s;entries.push(p)}
+    for(const k of ['next','lap','rank','finish','score'])p[k]=m[k]
+  }
+  g.players=entries;g.mines=net.mines
+}
+function message(label,sec=1){
+  $('#notice').textContent=label;noticeUntil=performance.now()+sec*1000
+}
+function emit(type,label,pts=0){
+  audio.event(type)
+  view.event(type,game.players[0].s)
+  if(type==='crash')message('Wipeout · '+label,1.8)
+  if(type==='launch')message('Return to sender!',1.9)
+  if(type==='land'&&pts)message(label+'  +'+pts,1.4)
+}
+function drop(p){
+  const g=game,s=p.s
+  if(g.elapsed<0||g.elapsed-p.mineAt<5.1||s.crash||s.air||g.ended)return
+  const x=s.x-Math.sin(s.yaw)*1.9,z=s.z+Math.cos(s.yaw)*1.9
+  const m={owner:p.id,x,z,y:world.height(x,z),expires:g.elapsed+15}
+  if(g.online)net.mine(m)
+  else g.mines.push(m)
+  p.mineAt=g.elapsed
+  if(p===g.players[0])message('Mine armed',.7)
+}
+function hazards(g){
+  const local=g.players[0]
+  for(let i=g.mines.length-1;i>=0;i--){
+    const m=g.mines[i]
+    if(!g.online&&m.expires<=g.elapsed){g.mines.splice(i,1);continue}
+    for(const p of g.players){
+      const s=p.s
+      if(p.finish!=null||m.owner===p.id||(g.online&&p!==local)||s.safety||s.crash||Math.abs(s.y-m.y)>2||dist(s,m)>2.25)continue
+      if(g.online)net.hit(m.id)
+      else{
+        if(dist(local.s,m)<48){audio.event('mine');view.event('mine',m)}
+        blast(s,p===local?emit:undefined)
+        if(m.owner===local.id)message('Caught '+p.name+'!',1)
+        g.mines.splice(i,1)
+      }
+      break
+    }
+  }
+}
+function progress(g,p){
+  if(!g.race||p.s.crash||p.finish!=null||dist(p.s,world.gates[p.next])>10)return
+  p.passed++
+  if(p.passed===world.gates.length*2){p.finish=g.elapsed;return}
+  p.next=(p.next+1)%world.gates.length
+  if(p.next===1)p.lap=2
+}
+function finish(){
+  const g=game,me=g.online?net.me:g.players[0]
+  if(!g.ended){
+    g.ended=true;audio.frame(null);audio.event('finish')
+    const key=g.mode+g.track,v=g.race?me.finish:me.score
+    const best=prefs.bests[key]
+    if(v!=null&&(best==null||(g.race?v<best:v>best))){prefs.bests[key]=v;save()}
+  }
+  results()
+}
+const tick=1/60
+function simulate(g,input){
+  if(!g.online)g.elapsed+=tick
+  if(g.elapsed<0)return
+  const list=g.players,local=list[0],chaos=g.mode==='chaos'
+  step(local.s,input,world,tick,emit)
+  for(const r of g.rings){
+    if(!throughRing(local.s,r))continue
+    r.found=true;g.found++;local.s.nitro=1;local.s.empty=false;local.s.score+=500
+    message(g.found===8?'All rings!  +500':'Ring '+g.found+'/8  +500',1.35)
+    audio.event(g.found===8?'finish':'gate')
+  }
+  local.score=local.s.score
+  for(let i=1;i<list.length;i++){
+    const p=list[i],s=p.s
+    if(p.finish!=null)continue
+    if(!g.online){
+      step(s,botControl(s,world,p.next,p.slot),world,tick)
+      if(chaos&&g.elapsed>6&&s.speed>16&&g.elapsed-p.mineAt>12+p.slot*2&&
+          list.some(q=>q!==p&&q.finish==null&&dist(s,q.s)<22&&
+            (s.x-q.s.x)*Math.sin(s.yaw)-(s.z-q.s.z)*Math.cos(s.yaw)>5))drop(p)
+    }
+    for(let j=0;j<(g.online?1:i);j++){
+      const q=list[j]
+      if(q.finish!=null)continue
+      bump(q.s,s,chaos,j===0?emit:undefined)
+      if(!g.online)bump(s,q.s,chaos)
+    }
+  }
+  if(chaos)hazards(g)
+  if(!g.online&&g.race){
+    for(const p of list)progress(g,p)
+    const gap=p=>dist(p.s,world.gates[p.next])
+    list.slice().sort((a,b)=>(a.finish??Infinity)-(b.finish??Infinity)||b.passed-a.passed||gap(a)-gap(b)).forEach((p,i)=>p.rank=i+1)
+  }
+}
+const hud=Object.fromEntries('speed nitro stat clock map gate link riders count notice float pop bomb boost'.split(' ').map(k=>[k,$('#'+k)]))
+const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
+function updateHud(g,p,s,now){
+  const {race,mode,elapsed}=g,c=Math.ceil(-elapsed)
+  const n=c>0?String(c):elapsed<.8&&(mode!=='free'||g.online)?'GO!':''
+  if(n!==g.count){
+    set(hud.count,n);g.count=n
+    if(n)audio.event(c>0?'count':'go')
+  }
+  set(hud.speed,String(Math.round(Math.abs(s.speed)*2.237)))
+  hud.nitro.style.transform='scaleX('+s.nitro+')'
+  set(hud.stat,race?'P'+p.rank+'/'+(net.room?.players.length||g.players.length)+'   ·   LAP '+p.lap+'/2':s.score.toLocaleString('en-US')+' PTS')
+  set(hud.clock,mode==='style'?fmt(120-Math.max(0,elapsed)):mode==='free'?'Rings '+g.found+'/8':fmt(elapsed))
+  if(now>noticeUntil)set(hud.notice,'')
+  set(hud.float,s.air>.19?((s.trick?({nac:'Nac',nohands:'No hands',superman:'Superman'})[s.trick]+' · ':'')+s.air.toFixed(1)+'s'):s.charge>.1?'Pop '+Math.round(s.charge*100)+'%':s.drifting?'Drift':'')
+  set(hud.pop.lastElementChild,s.air>.06?'Trick':'Pop')
+  hud.pop.classList.toggle('charging',s.charge>.85)
+  hud.boost.disabled=s.empty||!s.nitro
+  if(mode==='chaos'){
+    const wait=Math.ceil(5.1-(elapsed-p.mineAt))
+    hud.bomb.disabled=wait>0||!!s.air||elapsed<0||!!s.crash
+    set(hud.bomb.lastElementChild,wait>0?wait+'s':'Drop')
+  }
+  if(g.online){
+    const lead=!race&&g.players.length>1?'P'+p.rank+'/'+g.players.length+' · ':''
+    set(hud.link,net.status==='online'?lead+net.room.code+' · '+net.ping+' ms':'Reconnecting…')
+  }
+  if(race){
+    if(g.next!==p.next){
+      audio.event('gate');g.next=p.next
+      if(p.next===1)message('Final lap',1.5)
+    }
+    const gate=world.gates[p.next],yaw=Math.atan2(gate.x-s.x,s.z-gate.z)
+    hud.gate.firstElementChild.style.transform='rotate('+(yaw-view.yaw)+'rad)'
+    set(hud.gate.lastElementChild,Math.ceil(dist(s,gate))+' M')
+  }
+  if(now>g.mapTime){
+    map(hud.map,world,g.players,s,race?p.next:-1,g.rings)
+    g.mapTime=now+75
+  }
+  for(let i=1;i<g.players.length;i++){
+    const q=g.players[i]
+    let tag=hud.riders.children[i-1]
+    if(!tag){tag=document.createElement('span');hud.riders.append(tag)}
+    const ahead=(q.s.x-s.x)*Math.sin(view.yaw)-(q.s.z-s.z)*Math.cos(view.yaw)
+    const xy=ahead>-2.3&&dist(q.s,s)<78&&view.project(q.s)
+    tag.hidden=!xy||q.finish!=null
+    if(!tag.hidden){
+      set(tag,q.name);tag.style.setProperty('--paint',q.color)
+      tag.style.transform='translate('+xy[0]+'px,'+xy[1]+'px) translate(-50%,-100%)'
+    }
+  }
+  while(hud.riders.children.length>=g.players.length)hud.riders.lastChild.remove()
+}
+function runFrame(dt,ms){
+  const g=game
+  if(g.ended){
+    if(g.online&&net.room?.phase==='playing'&&dialog==='results'){
+      const key=net.room.players.map(p=>[p.id,p.finish,p.lap,p.rank].join('/')).join()
+      if(g.resultKey!==key){
+        const y=$('#panel').scrollTop
+        results();$('#panel').scrollTop=y;g.resultKey=key
+      }
+    }
+    return
+  }
+  if(g.online&&net.status!=='online')return
+  if(g.online){g.elapsed=net.elapsed;syncRiders()}
+  const p=g.players[0],s=p.s
+  const input={...control,gas:control.gas||(!dialog&&prefs.auto&&!control.brake)}
+  acc=Math.min(.2,acc+dt)
+  while(acc>=tick){simulate(g,input);acc-=tick}
+  if(g.online&&p.finish==null)net.send(s)
+  if(p.finish!=null||(!g.online&&g.mode==='style'&&g.elapsed>=120)){finish();return}
+  if(!document.hidden&&!dialog)view.adapt(ms)
+  view.draw(g.players.filter(q=>q.finish==null),s,g.mines,g.race?p.next:-1,dt)
+  updateHud(g,p,s,performance.now())
+  audio.frame(s,input,g.players.slice(1).map(p=>p.s),dt)
+}
+controls(action)
+init()
+if(invite.length===5)multiplayer()
