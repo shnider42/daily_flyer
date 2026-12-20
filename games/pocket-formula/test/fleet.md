@@ -1,6 +1,6 @@
 # Trackside vehicles
 
-Start on foot or stop, switch off the engine and step out. After a retirement, wait for the wreck to stop. Open **Actions → Trackside** or press `/` and choose a ride. Drive with the usual controls. Tap the vehicle action, press `E`, or use your mapped engine button (Xbox **B**, PlayStation **Circle** by default). Tap **Hop out** or press `K` to brake and get out. The cyan ring on the map and the distance arrow point to the nearest job.
+Start on foot or stop, switch off the engine and step out. After a retirement, wait for the wreck to stop. Open **Actions → Trackside** or press `/` and choose a ride. Drive with the usual controls. Tap the vehicle action, press `E`, or use your mapped engine button (Xbox **B**, PlayStation **Circle** by default). Tap **Hop out** or press `K` to brake and get out. In multiplayer, an immediate exit after using a service tool waits for the reply and applies only to the same ride. The cyan ring on the map and the distance arrow point to the nearest job.
 
 These rides are available in Casual with trackside activities enabled and in Total Chaos. The cruiser is exclusive to Total Chaos. Competitive racing and timed runs keep the fleet off the circuit. The driver's original car keeps its lap count. A support vehicle cannot earn a lap, a finish or a kart time.
 

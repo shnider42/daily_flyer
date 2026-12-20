@@ -269,6 +269,13 @@ const Online=(()=>{
     if(!started||!latest||final||state!=='run'||Garage.sheet||count>0||
       me.finished||me.walk?.gust||me.walk?.hit&&name!=='medic'&&!['commentator','offDuty','rolePrev','roleNext','roleUse'].includes(name)||socket?.readyState!==1)return
     if(pending){
+      // A service action can still be in flight when Exit is pressed.
+      // Reuse the expiring, vehicle-bound slot. Never repeat a hook or
+      // let a second tap board the truck again after dismount.
+      if(name==='kart'&&pending.action==='fleetUse'&&me.walk?.kart&&me.kart?.fleet){
+        queuedAction={name,serial:me.kart.serial,at:performance.now()}
+        return
+      }
       // Preserve a quick double jump or bailout until the launch arrives.
       // Discard it if the pilot has changed vehicles in the meantime.
       if(me.walk?.kart&&me.kart?.comet&&['jump','flip','eject','fun'].includes(pending.action)){

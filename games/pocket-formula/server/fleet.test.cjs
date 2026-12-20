@@ -81,3 +81,26 @@ test('a guest can board a tow truck while 5v5 is running and both seats see a re
   assert.equal(host.app.cars[0].football.match.players.length,10)
   assert.equal(host.app.cars.length,2)
 })
+
+test('a quick exit after Hook waits for the tow response and leaves the same truck once',async t=>{
+  const {peers:[host,guest],tick}=await chaosRoom(t,[0,1])
+  host.app.Online.action('five')
+  await tick()
+  guest.app.Online.action('towTruck')
+  await tick()
+  const driver=guest.app.me
+  const serial=driver.kart.serial,seq=driver.actionSeq
+  guest.app.Online.action('fleetUse')
+  guest.app.Online.action('kart')
+  guest.app.Online.action('kart')
+  await tick()
+  assert.match(driver.walk.notice,/wreck within 10 m/)
+  await tick(3)
+  for(const p of [host,guest]){
+    const remote=p.app.cars[driver.id]
+    assert.equal(remote.kart.serial,serial)
+    assert.ok(!remote.walk.kart&&!remote.kart.occupied)
+    assert.equal(remote.actionSeq,seq+2)
+    assert.equal(p.app.cars[0].football.match.players.length,10)
+  }
+})
