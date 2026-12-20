@@ -33,7 +33,7 @@ module.exports=async function menus(browser,base,errors){
       assert.equal(await page.evaluate(()=>document.activeElement.dataset.series),'stock')
     }
     await click('#venue')
-    assert.equal(await page.locator('#trackChoice button:visible').count(),14)
+    assert.equal(await page.locator('#trackChoice button:visible').count(),17)
     await click('[data-track="monaco"]')
     await click('#chooseSetup')
     await click('[data-grid="12"]')

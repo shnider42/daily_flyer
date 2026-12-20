@@ -768,3 +768,77 @@ test('beach ball volleys rise in pitch, ducklings answer, and repeating snapshot
   a.silence()
   assert.ok(duck.frequency.events.every(e=>!e.v))
 })
+
+test('manual HUD and engine pitch follow the chosen gear even with the clutch in and sound muted',()=>{
+  for(const kind of ['formula','stock','bike','prototype','rally','atv']){
+    const c={id:17,kind,stock:kind==='stock',v:27,d:damage}
+    const limit=audio.limitFor(kind,c.stock)
+    for(const [mode,gear,rev] of [['sequential',2,.93],['clutch',3,.48],['clutch',3,.8]]){
+      c.trans=Object.freeze({mode,gear,rev,clutch:mode==='clutch'})
+      audio.update(c,.016,.5,0,false)
+      assert.equal(c.gear,gear)
+      assert.equal(c.rpm,limit*rev)
+    }
+  }
+})
+
+test('a mixed pack shares engine spectra, with independent manual revs and no new voices on swaps',()=>{
+  const graph=audioGraph(),{a,oscillators}=graph
+  const me={id:5,kind:'atv',v:25,d:damage,t:0,s:0}
+  const grid=['prototype','atv','rally','bike','formula'].map((kind,id)=>({
+    ...me,id,kind,s:id+3,trans:{mode:'sequential',gear:3,rev:.73}
+  }))
+  const tick=()=>a.update(me,.016,.8,0,true,grid)
+  tick()
+  const large=()=>oscillators.filter(o=>o.wave?.real.length===71&&o.frequency.value>0)
+  const local=large()[0]
+  assert.ok(local)
+  const peaks=()=>large().map(o=>{
+    const {real,imag}=o.wave,amps=Array.from(real,(r,i)=>Math.hypot(r,imag[i]))
+    return amps.indexOf(Math.max(...amps))
+  })
+  assert.deepEqual(peaks(),[1,6,1,4,10])
+  const v6=large()[1],before=v6.frequency.value
+  grid[0].trans.rev=.42
+  tick()
+  assert.ok(Math.abs(v6.frequency.value/before-.42/.73)<1e-6)
+  const swap=()=>{
+    for(const kind of ['prototype','rally','atv']){
+      me.kind=kind;me.vehicleId=kind;tick()
+      assert.equal(local.wave,large()[grid.findIndex(b=>b.kind===kind)+1].wave)
+    }
+  }
+  swap()
+  const allocated=graph.voices
+  for(let i=0;i<10;i++)swap()
+  assert.equal(graph.voices,allocated)
+  assert.equal(oscillators.filter(o=>o.buffer?.length===800*36).length,1)
+})
+
+test('off-road surfaces trade tire squeal for grit and fall silent in the air and for pods',()=>{
+  const {a,filters}=audioGraph()
+  const c={id:17,kind:'rally',v:25,d:damage,t:0,s:0,tireSlip:.8}
+  const tick=()=>a.update(c,.016,.75,0,true)
+  tick()
+  const grit=filters.findLast(f=>f.Q.value===.8&&f.frequency.value===930)
+  const rubber=filters.findLast(f=>f.Q.value===18).level
+  assert.equal(grit.level.value,0)
+  assert.ok(rubber.value>0)
+  const tones=new Set()
+  for(const surface of ['sand','gravel','dirt']){
+    c.surface=surface;tick()
+    tones.add(grit.frequency.value)
+    assert.ok(grit.level.value>0)
+    assert.equal(rubber.value,0)
+  }
+  assert.equal(tones.size,3)
+  c.v=0;c.tireSlip=0;c.trans={mode:'clutch',gear:1,rev:.37,wheelspin:true};tick()
+  assert.ok(grit.level.value>0)
+  c.surface='asphalt';tick()
+  assert.ok(rubber.value>0)
+  c.surface='sand';tick()
+  c.jumpZ=.45;tick()
+  assert.equal(grit.level.value,0)
+  c.kind='pod';c.jumpZ=0;c.gravel=true;tick()
+  assert.equal(grit.level.value+rubber.value,0)
+})

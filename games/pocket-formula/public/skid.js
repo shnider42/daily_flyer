@@ -55,7 +55,7 @@ const Skid=(()=>{
     }
     const wheels=trail.wheels
     const speed=unit((c.v-3)/12)
-    if(!speed||c.comet&&c.z>0||c.gravel||abs(c.t)>9.5||c.finished){
+    if(!speed||c.jumpZ>0||c.comet&&c.z>0||c.gravel||abs(c.t)>9.5||c.finished){
       for(const wheel of wheels)wheel.active=false
       return
     }
@@ -84,11 +84,13 @@ const Skid=(()=>{
       }
       return
     }
-    const bike=c.kind==='bike'
+    const bike=c.kind==='bike',quad=c.kind==='atv'
+    const earth=c.surface&&c.surface!=='asphalt'
+    const ink=earth?(c.surface==='sand'?'#874820':c.surface==='gravel'?'#392d28':'#502b1d'):rubber
     let patch
     for(let i=0;i<4;i+=bike?2:1){
-      const w=wheels[i],rear=i>=2,side=bike?0:(i%2?1:-1)*(c.isKart?.61:1)
-      const along=bike?(rear?-.815:.815):c.isKart?(rear?-.68:.65):rear?-1.51:1.56
+      const w=wheels[i],rear=i>=2,side=bike?0:(i%2?1:-1)*(quad?.59:c.kind==='rally'?.85:c.isKart?.61:1)
+      const along=bike?(rear?-.815:.815):quad?(rear?-.72:.7):c.isKart?(rear?-.68:.65):c.kind==='rally'?(rear?-1.23:1.26):rear?-1.51:1.56
       // At the start of a fishtail, the rear contact patches can scrub
       // the road before the front tires lose their line.
       const sliding=unit((abs(lateral+along*(spin?.rate||0))-3.5)/9)
@@ -103,18 +105,18 @@ const Skid=(()=>{
         continue
       }
       if(bike)patch=along
-      if(slip<.09){
+      if(slip<.09&&!(earth&&rear&&speed>.5)){
         if(!bike)w.active=false
         continue
       }
       c.tireSlip=max(c.tireSlip,slip)
-      if(!bike)trace(w,p.x+along*dx-side*dy,p.y+along*dy+side*dx,slip,c.isKart?.2:rear?.42:.35,c.s,limit)
+      if(!bike)trace(w,p.x+along*dx-side*dy,p.y+along*dy+side*dx,slip,quad?.32:c.isKart?.2:rear?.42:.35,c.s,limit,ink)
     }
     // The two bike tires run in line. Even when sliding sideways, leave
     // only one track, anchored at the rear contact patch during wheelies.
     if(bike){
       if(!c.tireSlip)wheels[0].active=false
-      else trace(wheels[0],p.x+patch*dx,p.y+patch*dy,c.tireSlip,.225,c.s,limit)
+      else trace(wheels[0],p.x+patch*dx,p.y+patch*dy,c.tireSlip,.225,c.s,limit,ink)
     }
   }
   function draw(g,cam){

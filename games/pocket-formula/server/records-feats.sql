@@ -1,7 +1,7 @@
 -- Apply after records.sql. Reuse the race service key without exposing
 -- casual scores to the timed-records function or altering its tables.
 create table pf_private.feats (
-  track text not null check (track in ('spa','laguna','indy','nord','talladega','suzuka','imola','monaco','sonoma','isleman','mugello','lemans','canyon','foundry')),
+  track text not null check (track in ('spa','laguna','indy','nord','talladega','suzuka','imola','monaco','sonoma','isleman','mugello','lemans','canyon','foundry','endurance','mesa','forest')),
   feat text not null check (feat in ('escape','flight','wrecks','rescues','pursuit','steals')),
   driver text not null check (driver ~ '^[a-f0-9]{64}$'),
   alias text not null check (alias ~ '^[A-Za-z0-9 _-]{2,12}$' and alias=btrim(alias)),

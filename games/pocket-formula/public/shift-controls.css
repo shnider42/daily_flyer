@@ -1,0 +1,121 @@
+#garage #transmission button{min-height:44px;font-size:clamp(12px,3.6vw,16px);padding:7px 3px}
+#garage #transmission button:first-child{flex:.9}
+#garage #transmission button:last-child{flex:1.25}
+#garage #shiftLegend,#roomShiftKeys,#padShiftHelp{font-weight:700;color:#a5e6ff}
+#roomShift{grid-column:1/-1;margin-bottom:10px}
+#roomShift label{display:flex;align-items:center;gap:10px;font-size:15px;white-space:nowrap;margin:8px 0}
+#roomShift select{min-width:0}
+#lobby #roomShiftKeys{margin:0;font-size:13px}
+#roomShiftKeys:empty,#waiting:has(#roomEditor:not([hidden])) #roomShift{display:none}
+
+/* Anchor feedback to the speedometer so it follows all cameras and
+   remains visible above the pedals. Keep the tachometer below the speed. */
+#shiftReadout{
+  font:800 clamp(13px,1.1vw,19px)/1.22 Arial;letter-spacing:.02em;color:#c1d5e2;
+  margin-bottom:.35em;white-space:normal
+}
+#shiftMessage{display:block;min-height:1.22em;color:white}
+#shiftReadout.ready :is(#shiftMode,#shiftMessage){color:var(--lime)}
+#shiftReadout.limit :is(#shiftMode,#shiftMessage){color:#ff9b80}
+#shiftHints{display:block;font:600 .88em/1.35 Arial;white-space:pre;text-transform:none;color:#adc3d1}
+#hud.touch #shiftHints{display:none}
+#hud.touch #shiftReadout{font-size:11px;margin-bottom:3px}
+#hud.touch.manual #speed{width:136px;white-space:nowrap;padding:6px}
+#hud.touch.manual #speed small{font-size:11px}
+#hud.touch.manual #gear{font-size:16px}
+
+/* Leave the bike's wheelie and the action wheel operable while shifting.
+   The clutch sits between paddles for a single-thumb sweep either way. */
+#hud.touch.manual{
+  --shifter-edge:var(--edge-r);
+  --shifter-base:calc(var(--base) + var(--drive-h) + 9px);
+  --shifter-w:min(calc(210px * var(--control-size)),100% - var(--edge-l) - var(--edge-r) - 76px - var(--boost-gap));
+  --boost-gap:0px
+}
+#hud.touch.manual:has(#chaosBoost:not([hidden])){--boost-gap:66px}
+#shiftKeys{
+  position:absolute;display:flex;gap:5px;right:var(--shifter-edge);bottom:var(--shifter-base);
+  height:var(--aux-h);width:var(--shifter-w);opacity:var(--control-alpha)
+}
+#shiftKeys button{
+  flex:1;min-width:44px;pointer-events:auto;touch-action:none;-webkit-touch-callout:none;
+  font:900 26px/1 Arial;color:white;background:#0b1725ed;border:1px solid #b5cfdf;
+  border-radius:12px;box-shadow:inset 0 -3px 0 #0004,0 2px 5px #0003
+}
+#shiftKeys #clutchKey{
+  flex:1.3;text-transform:none;letter-spacing:.01em;font:800 clamp(12px,3vw,14px) Arial;
+  color:#a5e6ff;border-color:currentColor
+}
+#shiftKeys button.ready{border-color:var(--lime);color:var(--lime);background:#29391d}
+#shiftKeys button[aria-pressed=true],#shiftKeys #clutchKey.engaged{
+  border-color:white;color:#08131b;background:var(--lime);box-shadow:inset 0 3px 0 #0002
+}
+#hud.touch.manual #pads #pedals #chaosBoost{
+  position:fixed;left:auto;right:calc(var(--shifter-edge) + var(--shifter-w) + 5px);
+  bottom:var(--shifter-base);width:61px;min-width:0;height:var(--aux-h);
+  max-width:none;transform:none;font-size:11px;line-height:1.1;padding:2px
+}
+[data-layout=mirror] #hud.touch.manual{--shifter-edge:var(--edge-l)}
+[data-layout=mirror] #hud.touch.manual #shiftKeys{left:var(--shifter-edge);right:auto}
+[data-layout=mirror] #hud.touch.manual #pads #pedals #chaosBoost{
+  left:calc(var(--shifter-edge) + var(--shifter-w) + 5px);right:auto
+}
+@media(orientation:portrait){
+  #hud.touch.manual{--act-bottom:var(--shifter-base)}
+  #gameRoot #hud.touch.manual :is(#speed:has(#shiftReadout),#leaveCar,#resistTheft){
+    bottom:calc(var(--shifter-base) + var(--aux-h) + 8px);
+    left:auto;right:var(--edge-r);transform:none;max-width:43vw
+  }
+  [data-layout=mirror] #gameRoot #hud.touch.manual :is(#speed:has(#shiftReadout),#leaveCar,#resistTheft){
+    left:var(--edge-l);right:auto
+  }
+  [data-layout=wide] #hud.touch.manual{--shifter-base:var(--power-bottom)}
+  [data-layout=wide] #gameRoot #hud.touch.manual #pads #widePower{
+    bottom:calc(var(--power-bottom) + var(--aux-h) + 8px);max-width:calc(30vw - var(--edge-r) - 6px)
+  }
+  [data-layout=wide] #gameRoot #hud.touch.manual :is(#speed:has(#shiftReadout),#leaveCar,#resistTheft){
+    left:var(--edge-l);right:auto;transform:none;max-width:40vw
+  }
+  [data-layout=wide] #hud.touch.manual #chaosActions{
+    bottom:calc(var(--shifter-base) + var(--aux-h) + 105px)
+  }
+}
+@media(orientation:landscape){
+  #hud.touch.manual{
+    --shifter-w:clamp(148px,calc(36vw - var(--boost-gap)),232px);
+    --shifter-base:calc(var(--base) + var(--drive-h) + 8px)
+  }
+  [data-layout=wide] #hud.touch.manual{
+    --shifter-edge:calc(var(--edge-r) + var(--power-w) + 8px);
+    --shifter-base:calc(var(--base) + 102px);
+    --shifter-w:clamp(148px,calc(33vw - var(--boost-gap)),216px)
+  }
+  #hud.touch.manual #shiftReadout{font-size:11px}
+  #hud.touch.manual #speed{font-size:21px;padding:4px}
+  #hud.touch.manual #map{max-width:calc((100vh - var(--top) - 55px - var(--aux-h) - var(--shifter-base)) / 1.16)}
+}
+@media(orientation:landscape) and (max-width:745px){
+  #gameRoot #hud.touch.manual #chaosActions{
+    left:var(--edge-l);right:auto;bottom:calc(var(--act-bottom) + var(--aux-h) + 6px)
+  }
+  [data-layout=mirror] #gameRoot #hud.touch.manual #chaosActions{left:auto;right:var(--edge-r)}
+  #gameRoot #hud.touch.manual #speed{font-size:18px;width:114px}
+  #hud.touch.manual #shiftReadout{font-size:10px;letter-spacing:0}
+}
+
+@media(orientation:landscape) and (max-width:610px){
+  [data-layout=standard] #gameRoot #hud.touch.manual #speed:has(#shiftReadout){left:calc(50% - 14px)}
+  [data-layout=mirror] #gameRoot #hud.touch.manual #speed:has(#shiftReadout){left:calc(50% + 14px)}
+}
+
+@media(orientation:portrait) and (max-width:365px){
+  #hud.touch.manual #speed{width:116px}
+  #hud.touch.manual #shiftReadout{font-size:10px}
+}
+@media(orientation:landscape) and (max-height:420px){
+  #gameRoot #hud.touch.manual #speed:has(#shiftReadout){padding:4px;line-height:1;font-size:19px}
+  #hud.touch.manual #shiftReadout{font-size:10px;line-height:1.1;letter-spacing:0}
+  #hud.touch.manual #speed #chaosPower{font-size:10px;line-height:1.1}
+  #hud.touch.manual #speed:has(#chaosPower:not([hidden])) #shiftMode{display:none}
+  #hud.touch.manual #shiftMessage{white-space:nowrap}
+}

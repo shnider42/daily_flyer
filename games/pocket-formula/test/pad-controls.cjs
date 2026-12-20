@@ -7,7 +7,7 @@ const {runInNewContext}=require('node:vm')
 
 // Load separate browser scripts in page order so initialization, session
 // recovery and button dispatch run through the same code as a desktop race.
-const source=['gamepad','rumble','controller','game'].map(name=>readFileSync(join(__dirname,'../public',name+'.js'),'utf8'))
+const source=['gearbox','gamepad','rumble','controller','shift-controls','game'].map(name=>readFileSync(join(__dirname,'../public',name+'.js'),'utf8'))
 function desktop(prefs=new Map()){
   const nodes=new Map(),events={},inputs=[]
   const noop=()=>{}
@@ -16,7 +16,7 @@ function desktop(prefs=new Map()){
     return {id,children,style:{setProperty:noop},dataset:{},textContent:'',
       get firstElementChild(){return children[0]||$(id+'i')},
       get lastElementChild(){return children.at(-1)||$(id+'ii')},
-      append(...els){children.push(...els)},
+      append(...els){children.push(...els)},add:noop,insertAdjacentHTML:noop,
       setAttribute(k,v){this[k]=v},querySelector:s=>$(id+s),
       querySelectorAll(){return id==='panel'?[$('start'),$('controllerBtn')]:children},
       getClientRects:()=>[{}],focus:noop,scrollIntoView:noop,click(){this.onclick?.()},
@@ -31,7 +31,9 @@ function desktop(prefs=new Map()){
     buttons:Array.from({length:17},()=>({value:0,pressed:false}))}
   let connected=true,now=0,focus=true
   const env={
-    mixedSeries:false,
+    mixedSeries:false,location:{search:''},URLSearchParams,Option:function(){},
+    Cockpit:{isOpen:false,prefs:{layout:'standard'}},ActionWheel:{isOpen:false,pad:()=>false,init:noop,close:noop},
+    textAt:(name,text)=>$(name).textContent=text,
     $,window:{addEventListener:(name,fn)=>events[name]=fn},
     document:{createElement:create,querySelector:$,querySelectorAll:()=>[],addEventListener:noop,hasFocus:()=>focus},
     navigator:{getGamepads:()=>[null,null,connected?pad:null]},matchMedia:()=>({matches:false}),
@@ -53,7 +55,7 @@ function desktop(prefs=new Map()){
   const tick=()=>api.frame(now+=20)
   const press=(i,v)=>{pad.buttons[i]={value:v,pressed:v>.5};tick()}
   const tap=i=>{press(i,1);press(i,0)}
-  return {api,$,env,pad,inputs,tick,press,tap,connect(v){connected=v;tick()},
+  return {api,$,env,pad,inputs,tick,press,tap,events,connect(v){connected=v;tick()},
     blur(){focus=false;events.blur();env.onblur();tick()},refocus(){focus=true;tick()}}
 }
 
@@ -426,4 +428,93 @@ test('5v5 keeps LB on football through a snap, throw, dead ball and defense',()=
   for(const code of ['KeyV','KeyB'])env.onkeydown({code,preventDefault(){}})
   tick();tick()
   assert.deepEqual(sent.slice(3),['receiver','football'])
+})
+
+test('manual face buttons shift once, preserve pedals and leave ignition and pits on the D-pad',()=>{
+  const {tick,tap,press,api,env,$}=desktop(new Map([['pf.transmission.formula','clutch']]))
+  let pits=0
+  env.canBox=()=>true
+  env.Garage.selectPit=()=>pits++
+  tick();tap(0)
+  assert.equal(api.controls().transmission,'clutch')
+  press(7,1);press(4,1);press(1,1);tick();tick()
+  assert.equal(api.controls().shift,1)
+  assert.equal(api.controls().shiftSeq,1)
+  assert.equal(api.controls().clutch,true)
+  assert.equal(api.controls().throttle,1)
+  press(1,0);press(4,0)
+  assert.equal(api.controls().clutch,false)
+  assert.equal(api.controls().shiftClutch,true)
+  assert.equal(env.me.engineOff,false)
+  tap(2)
+  assert.equal(api.controls().shift,-1)
+  assert.equal(api.controls().shiftSeq,2)
+  assert.equal(api.controls().shiftClutch,false)
+  assert.equal(pits,0)
+  tap(12);tap(13)
+  assert.equal(pits,1)
+  assert.equal(env.me.engineOff,true)
+  assert.match($('shiftLegend').textContent,/X down · B up · Hold LB/)
+  api.clearInput()
+  assert.equal(api.controls().shift,0)
+})
+
+test('manual controls use remapped face buttons and never replay a shift after pit control',()=>{
+  const prefs=new Map([['pf.transmission.formula','sequential']])
+  const {tick,tap,press,api,env,$}=desktop(prefs)
+  tick();$('controllerBtn').click();$('padBindings').children[3].click();tap(4)
+  $('padDone').click();tap(0);tap(4)
+  assert.equal(api.controls().transmission,'sequential')
+  assert.equal(api.controls().shift,1)
+  assert.equal(env.me.engineOff,false)
+  env.me.pit={};tick()
+  assert.equal(api.controls().shift,undefined)
+  env.me.pit=null;tick()
+  assert.equal(api.controls().shift,0)
+  press(1,1)
+  assert.equal(api.controls().clutch,false)
+  assert.equal(api.controls().shiftSeq,1)
+})
+
+test('pods and chariots skip manual controls even with a saved clutch choice',()=>{
+  for(const kind of ['pod','chariot']){
+    const {tick,tap,api,env}=desktop(new Map([['pf.transmission.'+kind,'clutch']]))
+    env.me.kind=kind
+    env.guestRig=()=>true
+    tick();tap(0);tap(1)
+    assert.equal(api.controls().transmission,'auto')
+    assert.equal(api.controls().shiftSeq,undefined)
+    assert.equal(env.me.engineOff,true)
+  }
+})
+
+test('parked service is reachable on D-pad up or the automatic pit button',()=>{
+  for(const mode of ['auto','sequential','clutch']){
+    const {env,tick,tap}=desktop(new Map([['pf.transmission.formula',mode]]))
+    let opened=0
+    env.canBox=()=>false
+    env.Pit={editable:p=>p?.phase==='parked'}
+    env.Garage.selectPit=()=>opened++
+    tick();tap(0)
+    env.me.pit={phase:'parked'};tap(mode==='auto'?2:12)
+    assert.equal(opened,1)
+  }
+})
+
+test('keyboard shift edges survive quick clutch release but never leak through a menu',()=>{
+  const {api,events,env,tick,tap}=desktop(new Map([['pf.transmission.formula','clutch']]))
+  const press=(code,repeat=false)=>events.keydown({code,repeat,preventDefault(){}})
+  tick();tap(0)
+  press('ShiftLeft');press('Period');press('Period',true)
+  events.keyup({code:'ShiftLeft'})
+  assert.equal(api.controls().shiftSeq,1)
+  assert.equal(api.controls().shiftClutch,true)
+  assert.equal(api.controls().clutch,false)
+  env.Garage.modal('soundMix')
+  press('Comma')
+  env.Garage.back()
+  assert.equal(api.controls().shift,0)
+  press('Comma')
+  assert.equal(api.controls().shift,-1)
+  assert.equal(api.controls().shiftSeq,2)
 })

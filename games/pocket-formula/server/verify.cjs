@@ -13,10 +13,21 @@ function unpack({series,mode,ms,proof}){
     text.length%4!==0||!validPod(series,proof.pod))return null
   const bytes=Buffer.from(text,'base64')
   if(bytes.length%4||bytes.toString('base64')!==text)return null
-  let ticks=0
+  let ticks=0,transmission,marker=false
   for(let i=0;i<bytes.length;i+=4){
     const word=bytes.readUInt32LE(i)
-    if((word&4095)===4095||((word>>>12)&4095)===4095)return null
+    if((word&4095)===4095){
+      // The first word fixes the mode. Every later marker precedes a
+      // control sample and can request at most one shift, never a gear.
+      const mode=word&65536?'clutch':'sequential'
+      const dir=(word>>>13)&3
+      if(series==='pod'||series==='chariot'||word>>>17||marker||i===bytes.length-4||
+         i&&mode!==transmission||dir===3||!dir&&(word&32768))return null
+      transmission=mode;marker=true
+      continue
+    }
+    marker=false
+    if(((word>>>12)&4095)===4095)return null
     ticks+=(word>>>26)+1
   }
   // A flying lap must also prove its run-up and every preceding attempt.
@@ -40,7 +51,16 @@ function verify({track,series,mode,ms,splits,pod,bytes}){
   let replay
   for(let i=0;i<bytes.length;i+=4){
     const word=view.getUint32(i,true)
+    if((word&4095)===4095){
+      local.transmission=word&65536?'clutch':'sequential'
+      local.clutch=!!(word&4096)
+      local.shift=word&8192?1:word&16384?-1:0
+      local.shiftClutch=!!(word&32768)
+      if(local.shift)local.shiftSeq=(local.shiftSeq||0)+1
+      continue
+    }
     const turn=((word&4095)-2047)/2047,throttle=(((word>>>12)&4095)-2047)/2047
+    local.turn=turn;local.throttle=throttle
     local.boost=!!(word&(1<<24))
     for(let n=0;n<=(word>>>26);n++){
       if(car.finished||car.d.out)return null

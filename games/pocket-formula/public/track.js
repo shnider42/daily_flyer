@@ -222,6 +222,102 @@ const nordGravel=[
 // Each section starts at a lap metre and groups its bends as
 // [apex metre, span in metres, signed heading change in degrees].
 const worldTracks={
+  // Port Lumière. The 1.85 km pit straight and 1.44 km breakwater
+  // reward a tall final gear. Both end in a change of direction.
+  endurance:{
+    length:7610,heading:-11,map:[400,377,.10312,-.83],
+    sections:[
+      [0,'Quai des Arts'],
+      [750,'Les Docks',[946,177,82.5807],[1131,134,-77.7994]],
+      [1210,'La Jetée',[1343,165,-27.3815],[1687,223,75.9864]],
+      [1910,'Cap Blanc',[2115,238,47.349]],
+      [2330,'Le Phare',[2538,310,70.6913]],
+      [2710,'Digue Sud'],
+      [3980,'Les Écluses',[4180,100,56.837],[4301,104,-85.8852],[4440,127,27.6595]],
+      [4510,'La Corniche',[4841,313,42.132]],
+      [5050,'Belvédère',[5254,230,101.8106]],
+      [5450,'Les Pins',[5603,133,-75.2709],[5768,141,-47.6027]],
+      [5920,'La Descente',[6107,261,70.5604]],
+      [6280,'Porte Ouest',[6500,243,98.3328]],
+      [6660,'Quai des Arts']
+    ],
+    gravel:[[834,1074,-1],[1040,1250,1],[1530,1842,-1],[2334,2740,-1],
+      [4088,4250,-1],[4220,4410,1],[5080,5420,-1],[5500,5880,1],[6320,6690,-1]],
+    elevation:[
+      [0,7,0],[480,6,-.006],[870,3,0],[1330,5,.01],[1710,8,0],
+      [2070,4,0],[2380,12,.045],[2590,17,0],[2910,2,-.012],
+      [3170,0,0],[3550,2,0],[4080,1,0],[4450,8,.043],[4750,26,.067],
+      [5090,46,.028],[5290,48,0],[5540,39,-.065],[5770,35,0],[5940,37,0],
+      [6180,24,-.075],[6490,6,0],[6920,8,0],[7330,7,0]
+    ]
+  },
+  // The twin lobes and infield cutback from Pocket ATV's Red Mesa.
+  // Open up the last hairpin and lengthen the start for the Stock grid.
+  // Every surface change is at a whole lap metre. Jump lips are
+  // [takeoff metre, vertical speed / forward speed].
+  mesa:{
+    length:3120,heading:-90,map:[29,67,.38565,.36],
+    surfaces:[[0,'dirt'],[516,'sand'],[966,'dirt'],[1554,'sand'],[2028,'dirt']],
+    jumps:[[164,.18],[2472,.22]],
+    sections:[
+      [0,'Dust Bowl'],[124,'Tabletop'],
+      [212,'Twin Buttes',[286,102,82.3294],[403,100,74.7337]],
+      [516,'Dry Wash',[584,100,-33.8168],[671,57,49.7978]],
+      [722,'The Bowl',[788,101,59.2983],[891,67,52.6019]],
+      [966,'Axle Bend',[998,72,-121.8909]],
+      [1070,'Rollers'],
+      [1170,'South Rim',[1247,101,69.3097],[1401,98,48.9833]],
+      [1554,'Sand Creek',[1599,126,70.3879],[1866,105,-38.212]],
+      [1950,'Copper Mine',[2009,133,61.2438],[2147,103,86.6321],[2267,79,73.9089]],
+      [2370,'Big Air'],
+      [2600,'Switchback',[2663,92,-47.9489],[2770,67,-127.3582]],
+      [2860,'Dust Bowl']
+    ],
+    gravel:[[218,375,-1],[704,937,-1],[944,1090,1],[1190,1360,-1],
+      [1540,1730,-1],[1930,2120,-1],[2220,2370,-1],[2650,2840,1]],
+    elevation:[
+      [0,6,0],[132,6,0],[158,9.3,.18],[172,10,0],[214,7,0],
+      [330,12,.067],[445,21,0],[540,15,-.094],[716,1,0],[880,4,.036],
+      [1010,10,0],[1064,8,0],[1086,10,0],[1109,8,0],[1132,10.4,0],
+      [1155,8,0],[1178,10,0],[1201,8,0],[1360,23,.128],[1450,30,0],
+      [1600,18,-.125],[1790,0,0],[1930,5,.087],[2110,19,0],[2260,11,-.047],
+      [2424,8,0],[2466,14,.195],[2480,15,0],[2538,9,0],[2694,13,0],
+      [2810,7,-.042],[2980,6,0]
+    ]
+  },
+  // Two gravel climbs, a loose hairpin below the fire lookout and a
+  // fast sealed river road before the final downhill switchbacks.
+  forest:{
+    length:4680,heading:9,map:[-45,258,.24021,-1.22],
+    surfaces:[[0,'asphalt'],[228,'gravel'],[1218,'dirt'],[1806,'gravel'],
+      [2736,'asphalt'],[3372,'dirt'],[3780,'gravel'],[4290,'asphalt']],
+    sections:[
+      [0,'Mill Road'],
+      [228,'Quarry Esses',[323,86,75.9471],[438,73,-88.1826]],
+      [512,'The Elbow',[595,67,84.4244],[682,61,100.1469]],
+      [782,'Spruce Hill',[880,91,-36.5016],[1021,106,72.2464]],
+      [1218,'Fire Tower',[1284,101,-65.2642],[1387,71,-106.0968],[1491,112,-10.4056]],
+      [1570,'High Cut',[1703,142,-46.2915]],
+      [1806,'Ridge Run'],
+      [1990,'Eagle Point',[2081,94,45.8419],[2195,95,106.77],[2313,99,32.746]],
+      [2400,'Log Slide'],
+      [2670,'River Road',[2752,208,26.3227],[2978,126,-40.3685],[3117,135,56.9916]],
+      [3310,'Bear Trap',[3423,116,107.7416],[3569,92,-102.1768],[3661,71,-37.2352]],
+      [3760,'Campground',[3833,103,69.1678],[3976,132,90.5232]],
+      [4090,'Timber Gate',[4229,173,23.6532]],
+      [4320,'Mill Road']
+    ],
+    gravel:[[250,390,-1],[380,508,1],[525,752,-1],[938,1110,-1],[1194,1458,1],
+      [1600,1810,1],[2110,2390,-1],[2870,3070,1],[3310,3518,-1],[3500,3740,1],[3900,4110,-1]],
+    elevation:[
+      [0,4,.01],[210,11,.042],[355,19,0],[490,14,0],[638,25,.092],
+      [810,38,.04],[970,53,.121],[1150,73,.082],[1340,82,0],
+      [1490,76,-.057],[1640,71,0],[1900,93,.108],[2080,104,0],[2240,99,-.057],
+      [2410,84,-.116],[2690,50,-.081],[2850,40,0],[3020,46,0],[3180,42,-.06],
+      [3330,30,0],[3470,36,0],[3660,18,-.096],[3840,4,0],[4000,8,0],
+      [4180,0,0],[4420,3,0]
+    ]
+  },
   // Arcade distances, angles and profiles, with room for the stock grid.
   // Mugello turn order and heights follow mugellocircuit.it/en/the-track.
   // Headings checked against bacinger/f1-circuits (public/LICENSE.txt).
@@ -601,11 +697,15 @@ const worldTracks={
 
 const suzukaUnderpass=2580,suzukaBridge=4790
 function dressWorldTrack(layout){
-  let section=0
+  let section=0,surface=0
   for(let i=0;i<L;i++){
     if(layout.sections[section+1]?.[0]<=i)section++
     const p=road[i]
     p.section=layout.sections[section][1]
+    if(layout.surfaces){
+      if(layout.surfaces[surface+1]?.[0]<=i)surface++
+      p.surface=layout.surfaces[surface][1]
+    }
     if(circuit==='suzuka'){
       p.underpass=abs(i-suzukaUnderpass)<=17
       p.bridge=abs(i-suzukaBridge)<=17
@@ -617,6 +717,16 @@ function dressWorldTrack(layout){
       p.wall=7.75+4.85*apron
     }
   }
+}
+
+// Share the exact lap metre between the tire model, AI and terrain paint.
+// Use floor here so a boundary is crossed at its mark, including in reverse.
+function trackSurface(s){return at(Math.floor(s)).surface||'asphalt'}
+function trackJump(s){
+  if(circuit!=='mesa')return 0
+  const i=wrap(s)
+  for(const [lip,slope] of worldTracks.mesa.jumps)if(i>=lip&&i<lip+6)return slope
+  return 0
 }
 
 function sampleBends(sections,heading){

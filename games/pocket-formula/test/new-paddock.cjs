@@ -5,8 +5,8 @@ const {readFileSync}=require('node:fs')
 const {join}=require('node:path')
 const read=file=>readFileSync(join(__dirname,'../public',file),'utf8')
 
-test('all five travel posters and course outlines draw independently of the active simulation',()=>{
-  const names=['isleman','mugello','lemans','canyon','foundry']
+test('travel posters and course outlines draw independently of the active simulation',()=>{
+  const names=['isleman','mugello','lemans','canyon','foundry','endurance','mesa','forest']
   const palettes=new Set(),outlines=new Map()
   let depth=0,ink=[]
   function check(...points){for(const n of points)assert.ok(Number.isFinite(n))}

@@ -25,7 +25,7 @@ const Bike=(()=>{
     }
     const launch=press&&!side?1:gas
     const thrust=power*(launch*(17.8-.069*c.v)+(c.boosting?6:0))
-    c.v=clamp(c.v+dt*(thrust-.95-.00182*c.v*c.v-26*brake),0,91)
+    c.v=clamp(c.v+dt*(thrust-.95-.00182*c.v*c.v-26*brake),0,Number.isFinite(c.trans?.limit)?max(c.v,c.trans.limit):max(c.v,91))
     // Lean follows steering progressively. Countersteering across an
     // upright bike takes longer than trimming an existing bank.
     const lean=turn*min(1,c.v/14)
@@ -74,11 +74,13 @@ const Bike=(()=>{
   // Defer detaching until the entire contact solver has finished. A
   // second impact during the same pile-up cannot throw a second rider.
   function impact(c,speed){
-    if(c.kind!=='bike'||c.walk||c.finished||c.pit||speed<(c.boosting?13:20))return
-    c.chaos.fall={yaw:c.yaw,tries:0}
+    if((c.kind!=='bike'&&c.kind!=='atv')||c.walk||c.finished||c.pit)return
+    if(speed<(c.kind==='atv'?22:c.boosting?13:20))return
+    const rider=c.kind==='atv'?c:c.chaos
+    rider.fall={yaw:c.yaw,tries:0}
   }
-  function dismount(c,field){
-    const r=c.chaos,p=r.fall
+  function dismount(c,field,r){
+    const p=r.fall
     if(!Foot.startOnFoot(c,field)){
       if(++p.tries>45)delete r.fall
       return
@@ -97,9 +99,11 @@ const Bike=(()=>{
       if(c.kind==='bike'&&!c.walk&&!c.d.out&&!c.engineOff&&
         !c.chaos.connected&&abs(c.bash)>.09&&abs(c.bash)<.4)kick(c,Combat.field(field))
     }
-    for(const c of field)if(c.kind==='bike'&&c.chaos.fall){
-      if(c.walk||c.finished)delete c.chaos.fall
-      else dismount(c,field)
+    for(const c of field){
+      const rider=c.kind==='atv'?c:c.kind==='bike'?c.chaos:null
+      if(!rider?.fall)continue
+      if(c.walk||c.finished)delete rider.fall
+      else dismount(c,field,rider)
     }
   }
   return {hull,step,rival,impact,after}

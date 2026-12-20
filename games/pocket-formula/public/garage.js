@@ -1,8 +1,12 @@
 'use strict'
 const Garage=(()=>{
-  let setups,race,change,voice,openSheet='',lastPit=null
+  let setups,race,change,voice,openSheet='',lastPit=null,editingStop=false,shownStop=false
   let podModel
+  const homeCourse={prototype:'endurance',atv:'mesa',rally:'forest'}
   const venues={
+    endurance:['Port Lumière','Port Lumière','Harbor circuit · Asphalt','Brake under the lamps at the end of the quay. A clean exit onto the back straight pays off all the way to the docks.'],
+    mesa:['Red Mesa','Red Mesa','High desert · Dirt and sand','Line up straight for the two jumps. Carry momentum through the sand and wait for the wheels to settle before turning.'],
+    forest:['Pine Ridge','Pine Ridge','Forest rally · Asphalt, gravel and dirt','Do your braking on the pavement before the gravel starts. Feed the power back in as the switchbacks open up.'],
     canyon:['Shard Canyon','Shard Canyon','Kestrel Reach · Twin suns','Thread the sandstone gates. Bank early through the narrows and boost on the open flats.'],
     foundry:['Ion Foundry','Ion Foundry','Vesper Rift · Smelting district','Brake before the switchbacks. Keep your eyes on the kerbs as the road crosses the lava fields.'],
     isleman:['Isle of Man TT','Mountain Course','Isle of Man · 37.73 miles','Follow the hedgerows out of Douglas and save your concentration for the exposed mountain climb after Ramsey.'],
@@ -24,6 +28,9 @@ const Garage=(()=>{
   const isChaos=()=>race?.series==='chaos'
   const special=kind=>kind==='pod'||kind==='chariot'||kind==='bike'
   const rideNotes={
+    prototype:'Le Mans prototype · Long gearing and downforce reward fast, sweeping corners. Brake early on loose surfaces.',
+    atv:'Pocket ATV · Knobby tires hold a tight line in sand. Stay straight over the lip, then steer after landing.',
+    rally:'All-wheel drive · Good on asphalt, strongest through gravel and dirt. Use the throttle to drive out of tight bends.',
     formula:'Quick off the line. Take a tight line through slower traffic and protect your wings.',
     stock:'Heavy V8. Stay in the draft and use the extra bodywork in a squeeze.',
     chariot:'Slowest ride. Steer and surge to bash. Hard hits can cost you a horse, a wheel or your seat.',
@@ -113,7 +120,7 @@ const Garage=(()=>{
       buttons('series',seriesName(),'series')
       if(mixed)buttons('rides',race.driver,'ride')
       $('title').innerHTML=mixed?'TOTAL<br><em>CHAOS</em>':'POCKET<br><em>'+title.toUpperCase()+'</em>'
-      const field=mixed?'STARTERS':Roster.dedicated(series)?title.toUpperCase():'CARS / '+tire.toUpperCase()
+      const field=mixed?'STARTERS':Roster.dedicated(series)&&!homeCourse[series]?title.toUpperCase():'CARS / '+tire.toUpperCase()
       $('info').textContent=(laps===1?'1 LAP':laps+' LAPS')+' / '+gridSize+' '+field+
         ' / #'+car.number+' '+(mixed?car.name:car.team).toUpperCase()
     }
@@ -136,14 +143,14 @@ const Garage=(()=>{
     const v8=isStock()
     $('gridTitle').textContent=v8?'33 cars · Rolling start':'Grid size'
     $('gridSizes').hidden=v8
-    for(const b of $('gridSizes').querySelectorAll('button'))b.textContent=b.dataset.grid+(mixed?' racers':car?' cars':' '+Roster.labels[series].toLowerCase())
-    $('driverLabel').textContent=mixed?'Your ride':kind==='bike'?'Rider':kind==='pod'?'Pilot':'Driver'
+    for(const b of $('gridSizes').querySelectorAll('button'))b.textContent=b.dataset.grid+(mixed?' racers':kind==='atv'?' ATVs':car?' cars':' '+Roster.labels[series].toLowerCase())
+    $('driverLabel').textContent=mixed?'Your ride':kind==='bike'||kind==='atv'?'Rider':kind==='pod'?'Pilot':'Driver'
     $('podChoice').hidden=kind!=='pod'
     $('podSelect').value=podModel
     $('startingTires').hidden=!car
-    $('rideNote').hidden=!mixed&&car
-    if(mixed||!car)$('rideNote').textContent=kind==='pod'?Roster.pod(podModel).note+' '+racingNotes.pod:
-      mixed?rideNotes[kind]:racingNotes[kind]
+    $('rideNote').hidden=!mixed&&car&&!homeCourse[kind]
+    if(mixed||!car||homeCourse[kind])$('rideNote').textContent=kind==='pod'?Roster.pod(podModel).note+' '+racingNotes.pod:
+      mixed||homeCourse[kind]?rideNotes[kind]:racingNotes[kind]
     $('spotterVoice').hidden=!v8
     $('rosterName').textContent=mixed?'Mixed grid':v8?'Stock car roster':Roster.dedicated(kind)?'Circuit series':'2026 starting roster'
     buttons('trackChoice',track,'track');buttons('lengths',laps,'laps');buttons('gridSizes',gridSize,'grid');buttons('tires',tire,'rubber')
@@ -151,8 +158,9 @@ const Garage=(()=>{
     $('driver').style.borderLeft='5px solid '+entry().color
     $('tireNote').textContent=Strategy.compounds[tire].description+' depending on driving style.'
     const distance=v8?(laps*L/1609.344).toFixed(2)+' mi':(track==='nord'?'Nordschleife · ':'')+(laps*L/1000).toFixed(3)+' km'
-    $('raceNote').textContent=distance+'  ·  '+(!car?'No pit stops':'Pit calls on every lap')
+    $('raceNote').textContent=distance+'  ·  '+(!car?'Drive into pit lane for service':'Pit by request or drive in')
     if(typeof RaceDesk!=='undefined')RaceDesk.setup()
+    if(typeof ShiftControls!=='undefined')ShiftControls.sync()
   }
   function update(){
     const {track,laps,tire}=race
@@ -232,7 +240,8 @@ const Garage=(()=>{
     $('changeNote').textContent=Strategy.compounds[change].description+(endurance?' · '+wet:'')
     const lasting=Strategy.persistent(me)
     const fuel=me.kind==='chariot'?'feed':'fuel'
-    $('estimate').textContent=Strategy.serviceTime(me,$('repairs').checked).toFixed(1)+' s stationary · '+Math.round(100*Strategy.life(me))+'% tires left'+
+    $('estimate').textContent=Strategy.serviceTime(me,$('repairs').checked).toFixed(1)+' s stationary · '+
+      (me.rig?Math.round(100*me.energy)+(me.kind==='pod'?'% charge':'% stamina'):Math.round(100*Strategy.life(me))+'% tires left')+
       (endurance?'\nIncludes '+RaceEvents.stopTime(me).toFixed(1)+' s for '+fuel+' and service · '+Math.ceil(e.fuel*100)+'% '+fuel+' left':'')+
       (lasting.length?'\nStays damaged · '+lasting.join(', '):'')
   }
@@ -240,7 +249,11 @@ const Garage=(()=>{
     modal()
     if(!Online.active)last=performance.now()
   }
+  function atBox(){
+    return Pit.editable(me.pit)&&!Online.order?.service
+  }
   function quickPit(){
+    if(atBox())return selectPit()
     if(state!=='run'||openSheet||!canBox(me))return
     // Use the regular request channel, without pausing or dropping steering.
     const order={box:me.compound,repair:true}
@@ -248,23 +261,41 @@ const Garage=(()=>{
     else me.order=order
   }
   function pitLabels(){
-    textAt('pitTitle','Lap '+lapOf(me)+' / '+raceLaps+'  ·  '+(Online.active?'Race continues':'Pit strategy'))
-    textAt('requestStop',me.s>0&&wrap(me.s)>L+Pit.open?'Box next lap':'Box this lap')
+    const p=me.pit
+    const label=Online.active?'Race continues':'Pit strategy'
+    const waiting=editingStop&&p?.phase==='parked'
+    const time=editingStop&&Online.active?' · '+Math.ceil(p.remaining)+' s':''
+    textAt('pitTitle',editingStop?'Box · #'+me.number+time:'Lap '+lapOf(me)+' / '+raceLaps+'  ·  '+label)
+    textAt('requestStop',editingStop?(waiting?'Start service':'Update service'):me.s>0&&wrap(me.s)>L+Pit.open?'Box next lap':'Box this lap')
+    textAt('stayOut',editingStop?(waiting?'Use defaults':'Keep plan'):'Stay out')
   }
   function selectPit(){
-    if(state!=='run'||!canBox(me))return
+    if(state!=='run'||!canBox(me)&&!atBox())return
     if(openSheet==='pitPlan')return closePit()
-    const order=Online.active?Online.order:me.order
+    editingStop=atBox()
+    const order=editingStop?me.pit:Online.active?Online.order:me.order
     change=order?.box||me.compound
     $('repairs').checked=order?.repair??true
-    $('pitInfo').textContent='Hold Pit for fresh tires of the same type and repairs. Auto entry on the '+(Pit.side<0?'left':'right')+'. The limiter holds '+
-      (me.stock?'55 mph':'80 km/h')+' until pit exit. Leave a gap or the crew may defer your stop. '+
-      (me.event?.fuel!=null?(me.kind==='chariot'?'Each stop feeds and rests the team. ':'Each stop refuels and cools the drivetrain. '):'')+
-      'Mechanical faults stay with the car.'
+    const pod=me.kind==='pod',team=me.kind==='chariot'
+    $('changes').hidden=$('changeNote').hidden=pod||team
+    textAt('pitWork',pod?'Recharge pod':team?'Rest team':'Choose tires')
+    textAt('repairLabel',pod?'Repair turbines and bodywork':team?'Replace missing horses and repair cart':'Repair bodywork and minor alignment')
+    const help=me.pit?.phase==='parked'?'Choose the work before the crew starts.':
+      'Changing the work order restarts the service timer.'
+    $('pitInfo').textContent=editingStop?help+(Online.active?
+      (me.pit.phase==='parked'?' Your current plan starts when time runs out.':' The crew is working while you choose.'):' The race is paused.'):
+      'Drive through the marked opening on the '+(Pit.side<0?'left':'right')+
+      ' to choose service at your box. Or book a guided stop here. Hold Pit for standard service and repairs.'
     pitLabels();estimate();modal('pitPlan')
   }
   function orderStop(request){
-    if(canBox(me)){
+    if(editingStop){
+      if(atBox()&&(request||me.pit.phase==='parked')){
+        const job=request||{box:me.pit.box,repair:me.pit.repair}
+        if(Online.active)Online.order={...job,service:true}
+        else Pit.confirm(me,job)
+      }
+    }else if(canBox(me)){
       if(Online.active)Online.order=request
       else me.order=request
     }
@@ -278,12 +309,12 @@ const Garage=(()=>{
     const number=pref(key+'driverNumber','')
     const id=v8||dedicated?Roster.entrants(series).findIndex(c=>c.number===number):Roster.saved(number,pref('driver','dfe'))
     const lastTrack=pref('track',series==='pod'?'canyon':series==='bike'?'mugello':'spa')
-    const track=pref(series+'Track',v8?'talladega':!dedicated&&lastTrack==='talladega'?'spa':lastTrack)
+    const track=pref(series+'Track',homeCourse[series]||(v8?'talladega':!dedicated&&lastTrack==='talladega'?'spa':lastTrack))
     const size=Number(pref(key+'grid',dedicated?'12':'22'))
     return {series,
       track:Object.hasOwn(venues,track)?track:v8?'talladega':'spa',
       laps:[1,3,5,10].includes(laps)?laps:1,
-      tire:!dedicated&&Object.hasOwn(Strategy.compounds,tire)?tire:'medium',
+      tire:(!dedicated||homeCourse[series])&&Object.hasOwn(Strategy.compounds,tire)?tire:'medium',
       gridSize:v8?33:size===33?22:Roster.size(size),
       driver:id===-1?null:id
     }
@@ -323,7 +354,7 @@ const Garage=(()=>{
     $('driver').onchange=e=>{race.driver=e.target.value===''?null:Number(e.target.value);update()}
     for(const b of document.querySelectorAll('[data-series]'))b.onclick=()=>{
       const next=setupFor(b.dataset.series)
-      choose(isChaos()||next===setups.chaos?next.track:race.track,next)
+      choose(isChaos()||next===setups.chaos||homeCourse[next.series]?next.track:race.track,next)
     }
     for(const b of document.querySelectorAll('[data-ride]'))b.onclick=()=>{
       if(state!=='grid'||!isChaos())return
@@ -410,37 +441,55 @@ const Garage=(()=>{
     $('hud').classList.toggle('retired',out)
     $('acknowledge').hidden=!out
     $('pause').hidden=out
+    if(!me.pit||me.pit.phase!=='parked')shownStop=false
     if(openSheet==='pitPlan'){
-      if(!canBox(me))closePit()
+      if(editingStop?!atBox():!canBox(me))closePit()
       else if(Online.active)pitLabels()
     }
+    if(!shownStop&&!openSheet&&me.pit?.phase==='parked'&&atBox()){
+      shownStop=true
+      selectPit()
+    }
     if(typeof timed==='undefined'||!timed)textAt('lapText','Lap '+lapOf(me)+'/'+raceLaps)
-    textAt('carLabel',(special(me.kind)?me.kind:'Car')+' '+me.number)
+    textAt('carLabel',(me.kind==='atv'?'ATV':special(me.kind)?me.kind:'Car')+' '+me.number)
     const life=Math.round(100*Strategy.life(me)),rubber=$('rubber')
     rubber.style.setProperty('--compound',Strategy.compounds[me.compound].color)
     textAt('rubber',me.compound[0].toUpperCase())
     textAt('remaining',life+'%')
     $('remaining').style.color=life<15?'#ff7766':life<35?'#ffd447':''
-    const box=canBox(me),plan=Online.active?Online.order:me.order
+    const edit=atBox(),box=canBox(me)||edit,plan=Online.active?Online.order:me.order
     $('pitBtn').disabled=!box
-    textAt('boxLabel',me.pit?'Pit':box?(plan?'Box · '+plan.box[0]:'Pit ›'):'')
+    textAt('boxLabel',edit?'Edit stop':me.pit?'Pit':box?(plan?'Box · '+plan.box[0]:'Pit ›'):'')
     $('warning').classList.toggle('service',!!me.pit)
     if(Online.active)Online.hud()
     else $('netInfo').hidden=true
     if(me.pit){
       lastPit=me
       const {phase,remaining}=me.pit
+      if(phase==='parked')return edit?'Box · Select service':'Sending order'
       if(phase==='service')return remaining>0?'Service · '+remaining.toFixed(1)+' s':'Waiting for gap'
+      if(me.pit.manual&&!me.pit.served){
+        const distance=Math.ceil(me.pit.line+me.pit.stop-me.s)
+        return distance<=10?'Your box · Brake':(me.v<.4?'Release brake':'Your box')+' · '+distance+' m'
+      }
       if(phase==='entry')return 'Pit entry · Auto'
       if(phase==='exit')return 'Pit exit · Take over soon'
       return me.stock?'Limiter · 55 mph':'Limiter · 80 km/h'
     }
     if(lastPit){
       if(lastPit===me)me.released=clock+1.35
-      lastPit=null
+      lastPit=null,editingStop=false,shownStop=false
     }
     if(out){textAt('place','OUT');return ''}
     if(clock<me.released)return 'Take control'
+    if(canDriveIn(me)&&me.s>0&&!me.reverse&&Math.cos(me.yaw)>.6){
+      const offset=wrap(me.s)-L
+      if(offset>Pit.open-90&&offset<Pit.limit){
+        const arrow=Pit.side<0?'← Pit':'Pit →'
+        textAt('boxLabel',plan?'Box · '+plan.box[0]:arrow)
+        if(offset>=Pit.open&&Pit.side*me.t>4)return arrow+' · Drive in'
+      }
+    }
     return ''
   }
   return {init,options,rememberRide,rememberPod,get podModel(){return podModel},get isChaos(){return isChaos()},select:(series,track)=>choose(track,setupFor(series)),setVoice,get voice(){return voice},driverFor,compoundFor,refresh,hud,modal,back,selectPit,quickPit,label,get sheet(){return openSheet}}

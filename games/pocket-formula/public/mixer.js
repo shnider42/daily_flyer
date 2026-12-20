@@ -62,12 +62,16 @@ const Mixer=(()=>{
   function show(){
     const mix=values()
     const bike=me.kind==='bike',pod=me.kind==='pod',team=me.kind==='chariot'
-    $('mixSeries').textContent=bike?'Bikes · Twin':pod?'Pods · '+Roster.pod(me.podModel).name:team?'Chariots · Team':me.stock?'Stock cars · V8':'Formula · V10'
-    rows.engine.title.textContent=bike?'Twin engine':pod?'Turbines':team?'Hooves & wheels':me.stock?'V8 engine':'V10 engine'
-    rows.near.title.textContent=bike?'Nearby bikes':pod?'Nearby pods':team?'Nearby teams':'Nearby cars'
-    rows.far.title.textContent=bike?'Distant bikes':pod?'Distant pods':team?'Distant teams':'Distant cars'
+    const name=series()
+    const engine=me.kind==='prototype'?'Hybrid V6':me.kind==='atv'?'Single':me.kind==='rally'?'Turbo four':
+      bike?'Twin':pod?Roster.pod(me.podModel).name:team?'Team':me.stock?'V8':'V10'
+    const group=bike?'bikes':pod?'pods':team?'teams':me.kind==='atv'?'ATVs':'cars'
+    $('mixSeries').textContent=Roster.labels[name]+' · '+engine
+    rows.engine.title.textContent=pod?'Turbines':team?'Hooves & wheels':engine+' engine'
+    rows.near.title.textContent='Nearby '+group
+    rows.far.title.textContent='Distant '+group
     rows.gearbox.wrap.hidden=team||pod
-    rows.tires.title.textContent=team||pod?'Gravel':'Tires & gravel'
+    rows.tires.title.textContent=pod?'Nearby tires':team?'Gravel':'Tires & gravel'
     $('mixRadio').hidden=!me.stock
     for(const b of $('mixChoices').querySelectorAll('button'))b.setAttribute('aria-pressed',String(profile().choice===b.dataset.mix))
     paint('master',sfx?master:0)
@@ -143,7 +147,7 @@ const Mixer=(()=>{
     cue()
   }
   function init(){
-    for(const name of ['formula','stock','bike','pod','chariot'])profiles[name]=read(name)
+    for(const name of Roster.seriesIds)if(name!=='chaos')profiles[name]=read(name)
     const volume=Number(pref('mix.master','100'))
     if(valid(volume)&&volume>0)master=volume
     row('mixVolume','master','Master')

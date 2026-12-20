@@ -582,7 +582,8 @@ function drawProfile(){
   profile.beginPath();profile.arc(x,y,7.5,0,7)
   profile.fillStyle=slope<-4?'#ffaf59':'#dcff39'
   profile.fill();profile.lineWidth=2;profile.strokeStyle='#0c1116';profile.stroke()
-  textAt('sector',p.section||'')
+  const terrain=p.surface&&me.kind!=='pod'
+  textAt('sector',terrain?(me.jumpZ>0?'Airborne':p.surface[0].toUpperCase()+p.surface.slice(1))+' · '+p.section:p.section||'')
   textAt('grade',oval&&me.stock?(p.bank*180/PI).toFixed(1)+'°':oval?(p.turn?'T'+p.turn+' · '+(p.bank*180/PI).toFixed(1)+'°':'Flat'):
     (slope>0?'↗ +':slope<0?'↘ −':'→ ')+abs(slope)+'%')
 }
@@ -1016,7 +1017,7 @@ function crewHud(w,key,locked,steal){
   if(steal){
     const attempt=w.theft,parked=steal.isKart?!cars[steal.ownerId]?.walk?.kart:!!steal.walk
     const off=steal.engineOff,team=steal.kind==='chariot',pod=steal.kind==='pod'
-    const machine=steal.isKart?(steal.fleet?Fleet.name(steal):steal.comet?'Comet':'Kart'):steal.kind==='bike'?'Bike':team?'Chariot':pod?'Pod':steal.stock?'Stock':'Formula'
+    const machine=steal.isKart?(steal.fleet?Fleet.name(steal):steal.comet?'Comet':'Kart'):steal.kind==='bike'?'Bike':team?'Chariot':pod?'Pod':steal.stock?'Stock':steal.kind==='atv'?'ATV':steal.kind==='prototype'?'Prototype':steal.kind==='rally'?'Rally':'Formula'
     const stage=attempt?.phase
     const wire=team?'Take reins':pod?'Sync pod':'Hotwire'
     const step=stage==='wire'?wire:stage==='pull'?'Pull driver':stage?'Take ride':!parked?'Hijack':off?wire:'Steal'
@@ -1359,10 +1360,11 @@ function drawHud(throttle=0){
   textAt('speedUnit',me.stock?'mph':'km/h')
   textAt('speedNum',String(Math.round(me.stock?me.v/.44704:me.v*3.6)))
   const active=machineHud()
-  textAt('gear',me.d.out?'–':me.reverse?'R':me.engineOff?'N':active?(me.boosting?'▲':''):String(me.gear||1))
-  const revs=active?me.energy:me.rpm?clamp(me.rpm/(me.stock?RaceAudio.stockRedline:RaceAudio.redline),0,1):0
+  textAt('gear',me.d.out?'–':me.reverse?'R':me.engineOff?'N':me.trans?String(me.trans.gear):active?(me.boosting?'▲':''):String(me.gear||1))
+  const powerBar=active&&!me.trans
+  const revs=me.trans?me.trans.rev:powerBar?me.energy:me.rpm?clamp(me.rpm/RaceAudio.limitFor(me.kind,me.stock),0,1):0
   $('rpm').style.transform='scaleX('+revs+')'
-  $('rpm').style.background=(active?revs<.18:revs>.95)?'#ff7351':'var(--lime)'
+  $('rpm').style.background=(powerBar?revs<.18:revs>(me.trans?.98:.95))?'#ff7351':'var(--lime)'
   const msg=Damage.status(me),condition=me.rig&&Damage.condition(me)
   $('status').hidden=!(msg||condition)||!!me.walk||!!condition&&count>0
   $('status').classList.toggle('rig',!!condition||me.kind==='bike')
@@ -1375,7 +1377,7 @@ function drawHud(throttle=0){
   const p=at(me.s)
   const pit=Garage.hud()
   const off=circuit==='talladega'?me.t< -7.4:circuit==='indy'?me.t<-(p.halfWidth+1):abs(me.t)>(p.halfWidth??8.6)
-  const warn=pit|| (me.d.out?'Retired':me.engineOff&&throttle>0?(me.kind==='chariot'?'Tap TEAM to go':'Engine off · Tap '+(me.kind==='pod'?'POD':me.kind==='bike'?'BIKE':me.stock?'V8':'V10')):cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':off?(circuit==='talladega'?'Apron':'Off track'):
+  const warn=pit|| (me.d.out?'Retired':me.engineOff&&throttle>0?(me.kind==='chariot'?'Tap TEAM to go':'Engine off · Tap '+(me.kind==='pod'?'POD':me.kind==='bike'?'BIKE':me.kind==='atv'?'ATV':me.kind==='prototype'?'V6':me.kind==='rally'?'I4':me.stock?'V8':'V10')):cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':off?(circuit==='talladega'?'Apron':'Off track'):
     me.v>p.safe-2&&p.safe<85?'Brake':'')
   showLights()
   stockSpotter()
@@ -1419,7 +1421,7 @@ function inspectCar(t){
     return
   }
   const lost=me.d.broken||0,both=(lost&9)===9
-  const k=both?154:lost&9?110:96
+  const k=me.kind==='atv'?185:both?154:lost&9?110:96
   ctx.translate(180,310+(both?0:lost&1?-82:lost&8?82:0));ctx.scale(k,k);ctx.rotate(.08)
   CarArt.draw(ctx,me,t)
   if(!lost)CarArt.effects(ctx,me,t)

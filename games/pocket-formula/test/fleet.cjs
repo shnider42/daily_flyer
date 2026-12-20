@@ -26,7 +26,7 @@ function start(series='formula',extra={}){
 }
 
 test('all vehicle classes share the service fleet and race positions stay put',()=>{
-  for(const series of ['formula','stock','bike','pod','chariot','chaos']){
+  for(const series of ['formula','stock','bike','pod','chariot','prototype','atv','rally','chaos']){
     for(const [fleet,model] of Object.entries(Fleet.models)){
       const {c,b,cars,tick,room,press}=start(series)
       const parked=[c.s,c.t,c.completed,b.s,b.t]
@@ -163,9 +163,12 @@ test('safety car slows a moving racer under full throttle and releases on discon
 })
 
 function towIncident(){
-  const scene=start('chaos',{noAI:false,gridSize:6})
+  // A short grid prioritizes missing classes. Leave the Formula seat
+  // for a computer driver and use a prototype and a rally car for rescue.
+  const scene=start('chaos',{noAI:false,gridSize:6,drivers:[5,7]})
   const {c,cars,press}=scene
   const wreck=cars.find(v=>!v.human&&v.kind==='formula')
+  assert.ok(wreck,'the damaged Formula car must be AI driven')
   for(const v of cars)if(!v.human&&v!==wreck)v.finished=true
   press('towTruck')
   Object.assign(c.kart,{s:392,t:0})
@@ -427,7 +430,9 @@ test('solo pilot can hover, back up, abort a landing, climb and land without sco
   assert.equal(k.z,16)
   hold(80)
   assert.equal(k.z,16)
-  k.s=101
+  // Use the inside lane so the last chariot can pass on the outside
+  // throughout the descent. Blocked landings are exercised below.
+  k.s=101;k.t=-6
   hold(110)
   send('fleetUse')
   hold(420)

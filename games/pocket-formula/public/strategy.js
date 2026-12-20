@@ -106,6 +106,9 @@ const Strategy = (() => {
     if (c.event) seconds += RaceEvents.stopTime(c)
     if (repair) {
       const d = c.d
+      if (c.rig?.integrity) for (const health of c.rig.integrity) seconds += 4*(1-health)
+      if (c.rig?.wheels && c.rig.wheels!==3) seconds += 3
+      if (c.rig?.horses) for (const bit of [1,2,4,8]) if (!(c.rig.horses&bit)) seconds += 2
       if (d.front > 0) seconds += 2 + 3*d.front
       if (d.rear > 0) seconds += 4 + 7*d.rear
       if (d.body > 0) seconds += 1 + 3*d.body
@@ -117,6 +120,18 @@ const Strategy = (() => {
   function service(c, compound, repair) {
     if (!fit(c, compound)) return false
     if (c.event) RaceEvents.service(c)
+    if (c.rig) {
+      c.energy=1
+      c.winded=c.boosting=false
+      if (c.kind==='chariot') {
+        c.chaos.stamina=100
+        c.chaos.winded=false
+        if (repair) {c.rig.wheels=3;c.rig.horses=15}
+      } else if (repair) {
+        c.rig.engines=3
+        c.rig.integrity.fill(1)
+      }
+    }
     // The crew can change nose, wings and panels. The mechanical state,
     // electrical cut cycle and distance to the next fault stay untouched.
     if (repair) {

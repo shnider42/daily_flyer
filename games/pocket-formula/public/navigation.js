@@ -13,7 +13,7 @@ const RaceNav=(()=>{
     for(const id of [...Object.keys(icons),'chaosRecords']){
       $(id).insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+(icons[id]||icons.recordsBtn)+'"/></svg>')
     }
-    const silhouettes={formula:0,stock:1,chariot:2,bike:4,pod:3}
+    const silhouettes={formula:0,stock:1,chariot:2,bike:4,pod:3,prototype:5,atv:6,rally:7}
     for(const b of $('series').children){
       const ride=silhouettes[b.dataset.series]
       if(ride!=null)b.prepend($('rides').children[ride].querySelector('svg').cloneNode(true))
@@ -44,7 +44,7 @@ const RaceNav=(()=>{
     const driver='#'+me.number+' '+(series==='chaos'?me.name:me.team)
     $('entryTag').textContent=(series==='stock'?'Experimental · ':'')+driver
     const brief=laps+(laps===1?' lap':' laps')+' · '+gridSize+' '+(series==='formula'||series==='stock'?'cars':'racers')
-    $('configBrief').textContent=solo?'#'+me.number+' · '+({bike:'Rider',pod:'Pilot'}[kind]||'Driver'):brief
+    $('configBrief').textContent=solo?'#'+me.number+' · '+({bike:'Rider',atv:'Rider',pod:'Pilot'}[kind]||'Driver'):brief
     $('machine').hidden=series!=='chaos'&&!pods
     $('machineType').textContent=series==='chaos'?'Vehicle':'Chassis'
     $('vehiclesTitle').textContent=series==='chaos'?'Choose a ride':'Pod chassis'

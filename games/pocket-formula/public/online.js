@@ -139,9 +139,10 @@ const Online=(()=>{
     }
     const chaos=room.series==='chaos',waiting=room.phase==='waiting'
     const grid=Roster.grid(room.drivers,room.gridSize,room.track,room.series,room.noAI?room.players:0,room.pods)
+    if(typeof ShiftControls!=='undefined')ShiftControls.room(grid.at(-1-room.slot),!waiting)
     const seats=room.drivers.map((_,slot)=>{
       const car=grid.at(-1-slot)
-      const name=chaos||Roster.dedicated(room.series)?car.name:(car.number==='42'?car.team:car.name)+'  ·  '+room.compounds[slot]
+      const name=chaos||Roster.dedicated(room.series)&&!Roster.motorsport(room.series)?car.name:(car.number==='42'?car.team:car.name)+'  ·  '+room.compounds[slot]
       const label=slot===(room.host??0)?'  ·  Host':''
       const presence=room.gone?.includes(slot)?'  ·  Left':room.away?.includes(slot)?'  ·  Reconnecting':
         room.waiting?.includes(slot)?'  ·  Waiting':''
@@ -193,6 +194,7 @@ const Online=(()=>{
     const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,singleClass:true,chaos:true,theft:true,combat:true,police:true,helicopter:true,football:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     packet.worlds=true
+    packet.motors=true
     if(typeof RaceDesk!=='undefined'){
       packet.meeting=true
       if(!joining)Object.assign(packet,RaceDesk.options())
@@ -217,7 +219,7 @@ const Online=(()=>{
       if(msg.type==='room'){
         // Reject an incompatible build on initial join. Host edits to
         // track, laps and starting mode apply to subsequent heats.
-        if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.recovery||!msg.solos||!msg.stunts||!msg.karts||
+        if(msg.maxPlayers!==maxPlayers||!msg.motors||!msg.extras||!msg.recovery||!msg.solos||!msg.stunts||!msg.karts||
            !room&&packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||
            !Roster.seriesIds.includes(msg.series)||msg.series==='chaos'&&(!msg.chaos||!msg.theft||!msg.combat||!msg.police||!msg.helicopter||!msg.football)||
            packet.type==='create'&&msg.series!==packet.series)
@@ -328,6 +330,17 @@ const Online=(()=>{
         if(me.walk.instrument&&axes.jamHold)command.jamHold=true
       }else if(me.walk?.kart||!me.d.out){
         command.turn=axes.turn;command.throttle=axes.throttle
+        if(!me.walk&&axes.transmission){
+          command.transmission=axes.transmission
+          if(axes.transmission!=='auto'){
+            command.clutch=!!axes.clutch
+            if(axes.shift){
+              command.shift=axes.shift
+              command.shiftSeq=axes.shiftSeq
+              command.shiftClutch=!!axes.shiftClutch
+            }
+          }
+        }
         // A swipe can end before its reliable command is acknowledged.
         // Repeating it must preserve the original direction.
         if(pending?.action==='flip'&&pending.turn==null){
@@ -342,7 +355,10 @@ const Online=(()=>{
     }
     localInput=command
     sent.set(++sequence,performance.now());sent.delete(sequence-64)
-    socket.send(JSON.stringify({type:'input',...command,...pending,engineOff:!!me.engineOff,seq:sequence,box:order?.box||null,repair:!!order?.repair}))
+    // A stationary service selection is separate from a call for the
+    // next lap. Keep resending until the authoritative crew accepts it.
+    socket.send(JSON.stringify({type:'input',...command,...pending,engineOff:!!me.engineOff,seq:sequence,
+      box:order?.box||null,repair:!!order?.repair,...(order?.service?{service:true}:{})}))
   }
   const specials=['energy','winded','cooldown','drift','boosting','bash']
   function clearSpecials(c){
@@ -354,6 +370,7 @@ const Online=(()=>{
     if(update.cars)return update
     const cars=update.rows.map(([s,t,v,u,yaw,steer,pedal,impact,place,changes],i)=>{
       const c={...base.cars[i],...changes,s,t,v,u,yaw,steer,pedal,impact,place}
+      if(changes?.trans&&base.cars[i].trans)c.trans={...base.cars[i].trans,...changes.trans}
       if(changes?.kind&&!guestRig(c))clearSpecials(c)
       return c
     })
@@ -408,6 +425,7 @@ const Online=(()=>{
         Garage.modal()
         beginRace()
       }
+      if(typeof ShiftControls!=='undefined')ShiftControls.resume(self.trans?.seq||0,packet.seatTransmission??self.trans?.mode)
       if(!packet.ended){
         sendLoop=setInterval(send,35);send()
       }
@@ -428,7 +446,7 @@ const Online=(()=>{
         if(valid)action(queued.name,queued.aim)
       }
     }
-    if(self.pit||self.d.out||self.finished||self.walk)order=null
+    if(self.d.out||self.finished||self.walk||(order?.service?!Pit.editable(self.pit):!!self.pit))order=null
     if(packet.ended){final=true;clearInterval(sendLoop)}
     if(state!=='run'||self.finished||packet.ended)advance(now)
     if(self.finished&&!self.d.out&&state!=='done')showMenu('done')
@@ -478,6 +496,10 @@ const Online=(()=>{
       const d=c.d,engineOff=c.engineOff,kart=c.kart
       if(transfer&&!guestRig(next))clearSpecials(c)
       Object.assign(c,next)
+      // Derive dust and audio from the same course profile locally.
+      if(typeof trackSurface==='function')c.surface=next.pit?'asphalt':trackSurface(next.s)
+      if(!next.trans&&c.trans)c.trans=null
+      if(!next.jumpZ&&c.jumpZ)c.jumpZ=c.jumpPitch=0
       if(next.football&&typeof Football!=='undefined')c.football=Football.unpack(next.football)
       if(transfer){colors[c.id]=c.color;c.tireSlip=0}
       if(c===me&&!next.pit&&!transfer&&!((room.theft||guestRig(next))&&next.walk))c.engineOff=engineOff
@@ -575,6 +597,10 @@ const Online=(()=>{
         }
         c.s+=a*(next.s-old.s);c.t+=a*(next.t-old.t)
         c.yaw+=a*angle(next.yaw-old.yaw)
+        if(next.jumpZ>0&&old.jumpZ>0){
+          c.jumpZ=max(0,next.jumpZ+a*(next.jumpZ-old.jumpZ))
+          c.jumpPitch=(next.jumpPitch||0)+a*((next.jumpPitch||0)-(old.jumpPitch||0))
+        }
         if(predict&&c===me&&localInput)c.steer+=.45*(localInput.turn-c.steer)
       }
       if(elapsed>0)Skid.step(c,elapsed,c.pedal,clock)

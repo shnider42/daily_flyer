@@ -63,10 +63,11 @@ test('new venues paint each series grid, retain sections across laps and bound t
   const {setup,draw}=harness()
   for(const [id,s,label] of [
     ['mugello',2050,'SAVELLI'],['lemans',1490,'TERTRE ROUGE'],['isleman',52000,'WINDY CORNER'],
-    ['canyon',5200,'THE NARROWS'],['foundry',3600,'TURBINE RUN']
+    ['canyon',5200,'THE NARROWS'],['foundry',3600,'TURBINE RUN'],
+    ['endurance',3980,'LES ÉCLUSES'],['mesa',2370,'BIG AIR'],['forest',1218,'FIRE TOWER']
   ]){
     let length
-    for(const series of ['bike','pod','formula','stock','chariot','chaos']){
+    for(const series of ['bike','pod','formula','stock','chariot','prototype','atv','rally','chaos']){
       length=setup(id,series)
       assert.ok(draw(0,false).track.includes('PIT'),id+' '+series)
       assert.equal(draw(length,false).stamps,0,'reuse terrain on next lap')
@@ -81,7 +82,8 @@ test('new venues paint each series grid, retain sections across laps and bound t
 
 test('bridges are projected only in angled views and distant traffic fades under the planetary skies',()=>{
   const {setup,draw}=harness()
-  for(const [id,bridge,label] of [['lemans',650,'LE MANS'],['mugello',275,'MUGELLO']]){
+  for(const [id,bridge,label] of [['lemans',650,'LE MANS'],['mugello',275,'MUGELLO'],
+    ['endurance',3900,'PORT LUMIÈRE'],['mesa',2430,'RED MESA'],['forest',1758,'PINE RIDGE']]){
     setup(id,'formula')
     assert.ok(draw(bridge-43).scene.includes(label))
     assert.deepEqual(draw(bridge-43,false).scene,[])

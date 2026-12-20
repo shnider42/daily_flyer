@@ -411,7 +411,9 @@ const Kart=(()=>{
     if(k.d.out)return
     k.gravel=!k.z&&gravel(k.s,k.t)
     const hill=hillForces(k),loose=k.gravel?.65:0
-    const grip=k.z?1.55+min(1,k.v/36):health.grip*rubber.grip*hill.load*(1-loose)*(model?model.grip:1)
+    k.surface=k.z?'asphalt':at(k.s).surface||'asphalt'
+    const patch=RoadContact.sample(k,k.surface)
+    const grip=k.z?1.55+min(1,k.v/36):health.grip*rubber.grip*hill.load*patch.grip*(1-loose)*(model?model.grip:1)
     // A brake tap always stops. Continue holding from rest for reverse.
     k.back=throttle<-.5&&!braking&&!k.z&&k.v<.2&&!k.skating?k.back+dt:0
     if(k.back>.55)k.reverse=true
@@ -431,9 +433,9 @@ const Kart=(()=>{
       const launchThrust=12*clamp(1-k.v/20,0,1)*min(1,1+demand)
       driveForce=k.boosting?16+launchThrust+demand*(demand>0?2:20):demand*(demand>0?8:5)
     }
-    else if(demand>0)driveForce=demand*(model?Fleet.force(k):k.reverse?4.8:k.comet?12.5:9.6)*health.power*rubber.traction*(1-loose)
-    else driveForce=demand*(model?model.brake:k.comet?18:14)*health.braking*rubber.braking*(1-loose)
-    const drag=(model?model.drag+k.v*k.v*model.air:(k.z?.25:1.38)+(k.comet?.0031:.0065)*k.v*k.v)+health.drag+(k.gravel?min(18,k.v*.86):0)
+    else if(demand>0)driveForce=demand*(model?Fleet.force(k):k.reverse?4.8:k.comet?12.5:9.6)*health.power*rubber.traction*patch.power*(1-loose)
+    else driveForce=demand*(model?model.brake:k.comet?18:14)*health.braking*rubber.braking*patch.brake*(1-loose)
+    const drag=(model?model.drag+k.v*k.v*model.air:(k.z?.25:1.38)+(k.comet?.0031:.0065)*k.v*k.v)+health.drag+patch.drag*k.v+(k.gravel?min(18,k.v*.86):0)
     const top=model?Fleet.speed(k):k.reverse&&!(k.comet&&k.z)?5:k.comet?58:36
     if(k.v||driveForce>0)k.v=clamp(k.v+dt*(driveForce+(k.z?0:dir*hill.gravity)-drag),0,max(top,k.v-dt*12))
     if(k.skating)advanceSlide(k,dt,turn,throttle,grip,prev,point(k.s))

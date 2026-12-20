@@ -82,7 +82,7 @@ function cameraLabel(){
   shownCamera=mode
   const [name,short]=cameras[mode]
   $('angle').querySelector('strong').textContent=name
-  $('camLabel').textContent=mode==='onboard'?(me.kind==='chariot'?'Reins':me.kind==='pod'?'Pod':me.kind==='bike'?'Bars':me.stock?'Hood':'Nose'):short
+  $('camLabel').textContent=mode==='onboard'?(me.kind==='chariot'?'Reins':me.kind==='pod'?'Pod':me.kind==='bike'||me.kind==='atv'?'Bars':me.stock||me.kind==='rally'?'Hood':me.kind==='prototype'?'Cockpit':'Nose'):short
   $('cycleCam').setAttribute('aria-label',name+' view. Cycle camera (C)')
 }
 function cycleCamera(){
@@ -115,7 +115,7 @@ $('sound').onclick=()=>setAudio(!sfx)
 let engineDisplay=''
 function syncEngine(){
   const retired=!!me.d?.out,auto=!!me.pit&&!retired
-  const label=retired?'IDLE':me.kind==='chariot'?'TEAM':me.kind==='pod'?'POD':me.kind==='bike'?'BIKE':me.stock?'V8':'V10',value=auto?'AUTO':me.engineOff?'OFF':'ON'
+  const label=retired?'IDLE':me.kind==='chariot'?'TEAM':me.kind==='pod'?'POD':me.kind==='bike'?'BIKE':me.kind==='atv'?'ATV':me.kind==='rally'?'I4':me.kind==='prototype'?'V6':me.stock?'V8':'V10',value=auto?'AUTO':me.engineOff?'OFF':'ON'
   if(engineDisplay===label+value)return
   engineDisplay=label+value
   const button=$('engine')
@@ -458,6 +458,7 @@ const wideDrive=touch&&typeof Cockpit!=='undefined'?Cockpit.bindWide?.($('pads')
   change(x,y){steer=x;gas=y}
 }):null
 function clearInput(){
+  if(typeof ShiftControls!=='undefined')ShiftControls.reset()
   wideDrive?.clear()
   if(typeof ActionWheel!=='undefined')ActionWheel.close()
   if(typeof Controller!=='undefined')Controller.clear()
@@ -554,6 +555,7 @@ for(const type of ['touchstart','touchend','touchcancel']){
 window.addEventListener('pagehide',pause)
 window.addEventListener('orientationchange',clearInput)
 function beginRace(){
+  if(state!=='paused'&&typeof ShiftControls!=='undefined')ShiftControls.begin()
   if(state!=='paused')selectedWeapon=me.combat?.weapon||'pistol'
   if(typeof Controller!=='undefined')Controller.spareButtons?.()
   if(Garage.sheet==='soundMix')Garage.modal()
@@ -745,6 +747,7 @@ function controls(action){
     else if(action==='flip')Object.assign(command,flipAim)
     else if(boostPointer!==null&&!command.throttle)command.throttle=1
   }
+  if(typeof ShiftControls!=='undefined')ShiftControls.apply(command)
   return command
 }
 function frame(now){
@@ -791,6 +794,7 @@ function frame(now){
       if(typeof Controller!=='undefined')Controller.feedback(me,impactPulse,dt)
       impactPulse=0
       drawHud(throttle)
+      if(typeof ShiftControls!=='undefined')ShiftControls.update()
       if(typeof FeatsUI!=='undefined'&&mixedSeries)FeatsUI.observe(me,circuit)
     }
   }
@@ -808,4 +812,5 @@ if(typeof RaceNav!=='undefined')RaceNav.init()
 Online.init()
 if(typeof ActionWheel!=='undefined')ActionWheel.init()
 if(typeof Controller!=='undefined')Controller.init()
+if(typeof ShiftControls!=='undefined')ShiftControls.init()
 requestAnimationFrame(frame)

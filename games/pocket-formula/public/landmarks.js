@@ -193,7 +193,67 @@ const Landmark=(()=>{
     poly('#2b623e',-8,-12,-13,-26,-8,-73,-1,-103,5,-57,-1,-19)
     poly('#699649',-12,-31,-8,-73,-1,-103,0,-79,-5,-64,-5,-51)
   }
-  return {brush,wheel,tower,palm,yacht,pylon,hoodoo,spire,cottage,cypress}
+  function floodlight(g){
+    const {box,disc}=brush(g)
+    box(-2,-96,4,96,'#142039')
+    box(-1.5,-96,1,96,'#8a99aa')
+    box(-17,-102,34,13,'#111a2e')
+    for(const x of [-12,-4,4,12]){
+      disc(x,-96,13,'#c8eaff1f')
+      disc(x,-96,5,'#e6f7ff65')
+      disc(x,-96,3.2,'#fffdee')
+    }
+  }
+  function lighthouse(g){
+    const {line,poly,ellipse,box,disc}=brush(g)
+    poly('#e5d9b3',-16,0,-8,-75,8,-75,16,0)
+    poly('#af3640',-13,-23,-11,-45,11,-45,13,-23)
+    poly('#13264577',0,0,0,-75,8,-75,16,0)
+    for(const y of [-64,-40,-17])box(-6,y,4,7,'#18243c')
+    box(-15,-78,30,5,'#1d2540')
+    line('#2a2c44',1,-14,-78,-14,-84,14,-84,14,-78)
+    box(-9,-92,18,15,'#2a3450')
+    disc(0,-85,21,'#ffd79925');disc(0,-85,13,'#ffdd8c47')
+    ellipse(0,-85,7,6,'#fff29a');disc(-1,-85,4,'#fffde0')
+    poly('#ac3646',-12,-92,0,-102,12,-92)
+    box(-1,-105,2,6,'#152647')
+  }
+  function cactus(g,seed){
+    const {line,box}=brush(g)
+    const limb=seed%3*4
+    for(const [ink,width,offset] of [['#153e40',14,0],['#44834f',10,-2],['#a4b749',3,-4]]){
+      box(-width*.65+offset,-98,width*1.3,98,ink)
+      line(ink,width,-26+offset,-77+limb,-26+offset,-48,-19+offset,-41,offset,-41)
+      line(ink,width,19+offset,-83,19+offset,-62,14+offset,-58,offset,-58)
+    }
+    box(-6,-101,12,4,'#c9482a')
+    box(-2,-104,5,4,'#ffad29')
+  }
+  function fir(g,seed=0){
+    const {poly,box}=brush(g)
+    box(-3,-35,6,35,'#5b3c2c')
+    const width=28+4*Math.sin(seed)
+    for(let i=0;i<4;i++){
+      const w=width-4*i,y=-10-18*i
+      poly('#132f30',0,y-39,-w,y,-w*.44,y-3,-w*.54,y+1,0,y-3,w*.67,y+2,w*.5,y-2,w,y)
+      poly(i<2?'#245043':'#3b7249',0,y-39,-w,y,-w*.38,y-10,-w*.57,y-3,5,y-13)
+      poly('#659154',0,y-39,-w*.75,y-10,-w*.46,y-16)
+    }
+  }
+  function lookout(g){
+    const {box,line,poly}=brush(g)
+    for(const side of [-1,1]){
+      line('#472e22',4,20*side,0,10*side,-69)
+      for(let i=0;i<3;i++)line('#bc8350',2,(20-i*3)*side,-22*i,-(17-i*3)*side,-22*(i+1))
+    }
+    box(-23,-72,46,5,'#773f30')
+    box(-17,-91,34,19,'#db864d')
+    for(let i=0;i<5;i++)box(-15+i*6,-89,5,11,i%2?'#203c49':'#60858b')
+    poly('#923c30',-24,-90,0,-103,24,-90)
+    line('#ecb35d',2,-24,-90,0,-103)
+  }
+  return {brush,wheel,tower,palm,yacht,pylon,hoodoo,spire,cottage,cypress,
+    floodlight,lighthouse,cactus,fir,lookout}
 })()
 
 // World-space track furniture. Anchor every sprite, bridge corner and
@@ -201,6 +261,12 @@ const Landmark=(()=>{
 const CircuitArt=(()=>{
   const {box,disc,poly,ellipse,line}=Landmark.brush(g)
   const routes={
+    endurance:{flags:[[-210,210,-1],[4100,4330,-1]],lighthouse:[[2440,-28,23],[3970,-23,22]],
+      spans:[86,3900,6980],banner:['PORT LUMIÈRE','#122540','#79edff']},
+    mesa:{flags:[[-134,126,-1],[2420,2474,-1]],spans:[54,2430],
+      banner:['RED MESA','#7b2733','#ffba39']},
+    forest:{flags:[[-152,174,-1],[3790,4020,1]],lookout:[[1340,22,19],[2070,-24,16]],
+      spans:[184,1758,2688,3324,3732,4242],banner:['PINE RIDGE','#133737','#ffb445']},
     isleman:{flags:[[-248,178,-1],[27100,27380,-1],[37800,38140,1],[49670,49980,-1]]},
     mugello:{flags:[[-172,120,-1],[710,916,-1],[2510,2780,1],[3180,3380,-1],[4470,4700,1]],spans:[275]},
     lemans:{flags:[[-240,186,-1],[440,620,1],[1370,1660,-1],[6940,7200,1],[9370,9610,1],[12900,13240,-1]],
@@ -233,7 +299,7 @@ const CircuitArt=(()=>{
     const wave=x=>-4+.089*x*sin(4*x-6*t+phase)
     for(let j=0;j<9;j++){
       const x=j*.211,y=wave(x),Y=wave(x+.216)
-      const c=kind==='imola'?(phase%3===1?'#e4272f':['#039258','#fffde2','#e32838'][Math.floor(j/3)]):'#fffdf5'
+      const c=routes[kind].banner?(j<3?routes[kind].banner[1]:j>5?routes[kind].banner[2]:'#fff9df'):kind==='imola'?(phase%3===1?'#e4272f':['#039258','#fffde2','#e32838'][Math.floor(j/3)]):'#fffdf5'
       poly(c,x,y,x+.22,Y,x+.22,Y+1.19,x,y+1.19)
       if(kind==='lemans'||kind==='mugello'){
         const band=Math.floor(j/3)
@@ -271,7 +337,7 @@ const CircuitArt=(()=>{
       if(!p||p.x+h*p.k<0||p.x-h*p.k>W||p.y< -4||p.y-h*p.k>H||p.z<.54)return
       list.push({p,h,type,atS,u})
     }
-    for(const kind of ['wheel','tower','palm','pylon'])for(const entry of route[kind]||[])add(...entry,kind)
+    for(const kind of ['wheel','tower','palm','pylon','lighthouse','lookout'])for(const entry of route[kind]||[])add(...entry,kind)
     if(route.spans||circuit==='isleman')roadside(s,radius,add)
     for(const [a,b,side] of route.flags){
       const center=s>L/2&&a<0?s-L:s
@@ -308,7 +374,8 @@ const CircuitArt=(()=>{
   // to the visible slice, including the portion just behind the finish.
   function roadside(s,radius,add){
     const isle=circuit==='isleman',canyon=circuit==='canyon',foundry=circuit==='foundry'
-    const step=isle?36:canyon?24:foundry?42:30
+    const harbor=circuit==='endurance',mesa=circuit==='mesa',woods=circuit==='forest'
+    const step=isle||harbor?36:canyon?24:foundry?42:woods?18:30
     for(let lap=-L;lap<=L;lap+=L){
       const first=max(0,Math.ceil((s-radius-lap)/step)*step)
       const last=min(L-1,s+radius-lap)
@@ -318,7 +385,17 @@ const CircuitArt=(()=>{
         const n=sin(i*1.309)
         const home=i<222||i>L-260
         if(home&&sign===Pit.side)continue
-        if(canyon){
+        if(harbor){
+          if(i>4500&&i<6600)add(i,sign*(d+4),10+2*n,'fir')
+          else add(i,sign*(d+1.4),12,'floodlight')
+        }else if(mesa&&!home){
+          if(i%120===0)add(i,sign*(d+6),13+n*5,'hoodoo')
+          else add(i,sign*(d+2),5+n,'cactus')
+        }else if(woods&&!home){
+          if(sign<0&&i>=2790&&i<3390)continue
+          add(i,sign*(d+4),12+n*4,'fir')
+          add(i+5,sign*(barrier(i+5,sign)+2.7),8+n*2,'fir')
+        }else if(canyon){
           const close=i>=5200&&i<6200||i>=800&&i<2000
           if(i%192===0)add(i,sign*(d+2),12,'spire')
           else add(i,sign*(d+6+4*n),close?20+n*5:12+n*4,'hoodoo')
@@ -383,6 +460,25 @@ const CircuitArt=(()=>{
         }
         poly('#342941',-1.8,-11.6,0,-14,1.8,-11.6,0,-9.2)
         disc(0,-11.6,.8,'#ff6936');disc(0,-11.6,.5,'#fff4b2')
+      }else if(route.banner){
+        const [name,ink,trim]=route.banner
+        for(const side of [-1,1]){
+          box(side*14-.68,-9,1.36,9,ink)
+          for(let i=0;i<4;i++)box(side*14-.49,-1.78*i-1.69,.98,.94,trim)
+        }
+        box(-15,-10.4,30,3.32,ink)
+        box(-15,-10.58,30,.27,trim)
+        for(const side of [-1,1]){
+          g.save();g.scale(side,1)
+          for(let j=0;j<3;j++){
+            const x=10+j*1.55
+            poly(trim,x,-9.99,x+1,-9.99,x+.34,-8.9,x+1,-7.78,x,-7.78,x-.66,-8.9)
+          }
+          g.restore()
+        }
+        g.scale(dx<0?-.03:.03,.03)
+        g.fillStyle='#fffae7';g.font='italic 900 70px Arial';g.textBaseline='middle';g.textAlign='center'
+        g.fillText(name,0,-289,570)
       }else{
         const tire=circuit==='lemans'
         if(tire){

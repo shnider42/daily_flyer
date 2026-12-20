@@ -5,7 +5,7 @@ const Controller=(()=>{
   const Input=PadInput
   const load=key=>{try{return JSON.parse(pref(key,'null'))}catch{return null}}
   const save=(key,obj)=>store(key,JSON.stringify(obj))
-  const series=()=>me.kind==='bike'||me.kind==='pod'||me.kind==='chariot'?me.kind:me.stock?'stock':'formula'
+  const series=()=>me.kind&&profiles[me.kind]?me.kind:me.stock?'stock':'formula'
   const profiles={}
   const profile=()=>profiles[series()]
   const layoutKey=()=>pad&&pad.mapping!=='standard'?'pad.raw':Input.playstation(pad)?'pad.ps':'pad.xbox'
@@ -55,6 +55,7 @@ const Controller=(()=>{
     for(const name of ['leaveCar','enterCar'])$(name).querySelector('kbd').textContent=connected?label(map.car):'F'
     $('acknowledge').textContent=connected?'End race · '+label(map.pause):'End race ↗'
     if(setting())syncPanel()
+    if(typeof ShiftControls!=='undefined')ShiftControls.sync()
   }
   function meters(input){
     for(const [part,amount] of [['Wheel',input?.turn||0],['Gas',input?.gas||0],['Brake',input?.brake||0]]){
@@ -67,7 +68,7 @@ const Controller=(()=>{
     }
   }
   function syncPanel(){
-    $('padProfile').textContent=me.kind==='bike'?'Bikes':me.kind==='pod'?'Pods':me.kind==='chariot'?'Chariots':me.stock?'Stock cars':'Formula'
+    $('padProfile').textContent=typeof Roster!=='undefined'?Roster.labels[series()]:me.stock?'Stock cars':'Formula'
     for(const key of Object.keys(tuning)){
       const {slider,out}=controls[key]
       slider.value=profile()[key]
@@ -242,13 +243,17 @@ const Controller=(()=>{
     }
   }
   function driving(pressed,now){
-    if(pressed.includes(13)&&!me.walk&&typeof Mixer!=='undefined'){
+    // During a manual race the two face buttons bound to pit and ignition
+    // operate the paddles. Their normal actions move to the D-pad. The mix
+    // remains in the action wheel. On foot all original bindings return.
+    const manual=typeof ShiftControls!=='undefined'&&ShiftControls.driving()
+    if(!manual&&pressed.includes(13)&&!me.walk&&typeof Mixer!=='undefined'){
       repeatAt=now+340
       Mixer.open()
       focus($('mix-master'))
       return
     }
-    const hit=name=>pressed.includes(map[name])
+    const hit=name=>pressed.includes(manual&&name==='pit'?12:manual&&name==='engine'?13:map[name])
     if(hit('pause')){
       if(!me.d.out)pause()
       else if(!$('acknowledge').hidden)$('acknowledge').click()
@@ -323,11 +328,12 @@ const Controller=(()=>{
       else if(hit('brake'))requestAction('return')
     }else if(hit('engine'))toggleEngine()
     else if(hit('pit')&&!me.d.out){
-      if(canBox(me))Garage.selectPit()
+      if(canBox(me)||typeof Pit!=='undefined'&&Pit.editable?.(me.pit))Garage.selectPit()
       else notice(me.pit?'Pit stop in progress.':'No pit stop available.')
     }
   }
   function clear(){
+    if(typeof ShiftControls!=='undefined')ShiftControls.releasePad()
     endTheftPress('pad')
     callAt=null
     sample=null;binding=null;focus(null);Rumble.stop()
@@ -432,6 +438,7 @@ const Controller=(()=>{
     sample=input
     if(typeof ActionWheel!=='undefined'&&ActionWheel.pad(pressed,held,gearButton,input.look,now)){
       input.look={x:0,y:0}
+      if(typeof ShiftControls!=='undefined')ShiftControls.releasePad()
       callAt=null
       return
     }
@@ -441,6 +448,8 @@ const Controller=(()=>{
       if(pressed.includes(0))$('roleUse').click()
       if(pressed.some(b=>[0,14,15].includes(b)))return
     }
+    if(typeof ShiftControls!=='undefined'&&ShiftControls.driving())
+      ShiftControls.pad(held.includes(funButton),pressed.includes(map.pit),pressed.includes(map.engine))
     radio(pressed,held,now)
     if(input.gas||input.brake||input.turn||input.walkX||input.walkY||input.look.x||input.look.y||pressed.length)active=true
     if(pressed.length)driving(pressed,now)
@@ -460,7 +469,7 @@ const Controller=(()=>{
     }
   }
   function init(){
-    for(const name of ['formula','stock','bike','pod','chariot'])profiles[name]=Input.profile(name==='stock',load('pad.'+name))
+    for(const name of ['formula','stock','bike','pod','chariot','prototype','atv','rally'])profiles[name]=Input.profile(name==='stock',load('pad.'+name))
     help=$('help').textContent;failed=!navigator.getGamepads
     initPanel();status()
     window.addEventListener('gamepaddisconnected',e=>{if(e.gamepad.index===pad?.index)disconnect()})
@@ -474,6 +483,7 @@ const Controller=(()=>{
     window.addEventListener('keydown',gesture,true)
   }
   return {init,clear,poll,feedback,spareButtons,get look(){return sample?.look},
+    get shiftKeys(){return pad?{down:label(map.pit),up:label(map.engine),clutch:label(funButton)}:null},
     key(name){return pad?label(name==='gear'?gearButton:name==='fun'?funButton:map[name]):''},
     get jamHold(){
       if(!sample||!previous)return false

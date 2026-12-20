@@ -7,21 +7,23 @@ const ghostId = id => typeof id==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0
 // Same centerline lengths in metres as public/track.js.
 const LENGTHS = { spa:7004, laguna:3602, indy:4023, nord:20832, talladega:4281,
   suzuka:5807, imola:4909, monaco:3337, sonoma:3203,
-  isleman:60725, mugello:5245, lemans:13626, canyon:6850, foundry:5390 }
+  isleman:60725, mugello:5245, lemans:13626, canyon:6850, foundry:5390,
+  endurance:7610, mesa:3120, forest:4680 }
 const MAX_BYTES = 1024
 const validAlias = value => typeof value==='string' && /^[a-zA-Z0-9 _-]{2,12}$/.test(value)
 
 function validBoard({track,series,mode}){
   return typeof track==='string' && Object.hasOwn(LENGTHS,track) &&
-    ['formula','stock','bike','pod','chariot'].includes(series) && ['hotlap','trial','sprint'].includes(mode)
+    ['formula','stock','bike','pod','chariot','prototype','atv','rally'].includes(series) && ['hotlap','trial','sprint'].includes(mode)
 }
 
-// Allow for a shorter line around bends at the fastest pod’s 138 m/s cap,
-// keeping the existing 91 m/s car limit and margin for the other classes.
+// Allow for a shorter line through bends, downhill runs and the extra
+// top gear headroom of a well-timed manual. Values in metres per second.
+const sectorLimits={pod:155,chariot:35,prototype:119,rally:80,atv:48}
 function plausible({track,mode,ms,splits,series}){
-  const speedLimit=series==='pod'?155:series==='chariot'?35:105
+  const speedLimit=sectorLimits[series]??109
   const laps=mode==='trial'?3:1
-  const limit=series==='chariot'&&track==='isleman'&&mode==='trial'?18000000:7200000
+  const limit=(series==='chariot'||series==='atv')&&track==='isleman'&&mode==='trial'?18000000:7200000
   if(!Number.isSafeInteger(ms)||ms>limit||!Array.isArray(splits)||
       splits.length!==3*laps||splits.at(-1)!==ms)return false
   let previous=0
@@ -143,9 +145,9 @@ function createBoards({env=process.env,fetchImpl=fetch}={}){
       const result=await response.json()
       if(ghost){
         if(!result.replay)return fail(404,'Ghost unavailable')
-        const {alias,ms,replay:{frames,period,pod,splits}}=result
+        const {alias,ms,replay:{frames,period,pod,splits,air}}=result
         if(!validAlias(alias)||!validPod(data.series,pod)||!plausible({...data,ms,splits}))return unavailable()
-        const row={alias,ms,replay:{frames,period,pod,splits}}
+        const row={alias,ms,replay:{frames,period,pod,splits,air}}
         Ghosts.playback(row)
         return res.end(JSON.stringify(row))
       }

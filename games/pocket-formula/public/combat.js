@@ -143,7 +143,7 @@ const Combat=(()=>{
       const body=contactHull(b)
       if(abs(roadGap(b,h))>body.length+(mine?1.15:oil?2:.36)||abs(b.t-h.t)>body.width+(mine?1.15:2))continue
       if(mine){h.pop=0;explode(h,c,cars,bodies);break}
-      if(b.walk||b.v<1)continue
+      if(b.walk||b.v<1||b.kind==='pod'||b.jumpZ>0)continue
       if(b.isPolice&&(!oil||!b.slick))Police.hurt(b,oil?.04:.25,c)
       if(oil){
         if(!b.slick)b.u+=min(9,b.v*.37)*(b.t<h.t?-1:1)
@@ -151,7 +151,7 @@ const Combat=(()=>{
       }else{
         h.pop=0
         const wheel=b.t<h.t?1:0
-        if(b.kind==='pod'||b.comet){b.energy=0;b.boost=0;b.v*=.46}
+        if(b.comet){b.energy=0;b.boost=0;b.v*=.46}
         else if(b.kind==='chariot'){
           hit(b,'side',wheel?1:-1,.62,12);b.v*=.73
           if(typeof Feats!=='undefined')Feats.impact(c,b)

@@ -4,11 +4,11 @@ const assert=require('node:assert/strict')
 const {setup}=require('./room-fixture.cjs')
 
 const flags={maxPlayers:4,foot:true,karts:true,extras:true,stunts:true,compact:true,worlds:true,
-  singleClass:true,stock:true,chaos:true,theft:true,combat:true,police:true,helicopter:true,football:true,nord:true,indy:true,sonoma:true}
+  singleClass:true,stock:true,chaos:true,theft:true,combat:true,police:true,helicopter:true,football:true,motors:true,nord:true,indy:true,sonoma:true}
 const session=id=>String(id).repeat(64)
 
 for(const [series,track] of [['chariot','mugello'],['stock','lemans'],['formula','foundry'],['bike','isleman'],
-  ['pod','canyon'],['chaos','lemans']]){
+  ['pod','canyon'],['chaos','lemans'],['prototype','endurance'],['atv','mesa'],['rally','forest']]){
   test(series+' can host '+track+' and keep seat choices through course changes and reconnects',{timeout:15000},async t=>{
     const {connect}=await setup(t,true)
     const pods=series==='pod'||series==='chaos'
@@ -31,6 +31,7 @@ for(const [series,track] of [['chariot','mugello'],['stock','lemans'],['formula'
     }
     const initial=await both()
     assert.equal(initial.track,track)
+    assert.equal(initial.motors,true)
     if(pods){
       assert.deepEqual(initial.pods,['dart','hammer'])
       guest.send({type:'pod',slot:0,pod:'tempest'})

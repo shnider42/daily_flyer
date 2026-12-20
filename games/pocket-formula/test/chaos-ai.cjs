@@ -143,10 +143,10 @@ test('large incidents cap responders and nobody bails out of a moving vehicle',(
 })
 
 test('a guest musician at an on-foot start parks behind the humans, joins on the complementary instrument, then races',()=>{
-  for(const players of [1,2,4]){
+  for(const drivers of [[2],[2,2],[5,6,7],[0,0,0,0]]){
+    const players=drivers.length
     const online=players>1
-    sim.reset('medium',()=>.65,{series:'chaos',track:'indy',footStart:true,gridSize:12,
-      players,online,drivers:Array(players).fill(players<4?2:0)})
+    sim.reset('medium',()=>.65,{series:'chaos',track:'indy',footStart:true,gridSize:12,players,online,drivers})
     const a=sim.cars.find(c=>c.outing),host=sim.cars.at(-1)
     assert.ok(a&&a.s<host.s-12)
     const team=sim.cars.filter(c=>c.human)
@@ -158,6 +158,15 @@ test('a guest musician at an on-foot start parks behind the humans, joins on the
       assert.ok(team.every(c=>!c.walk.hit&&!c.impact))
     }
     assert.ok(jam&&!a.walk&&a.s>host.s+20)
+  }
+})
+
+test('a guest stays on the grid when wide parked pods or teams leave no way back through',()=>{
+  for(const ride of [2,3]){
+    sim.reset('medium',()=>.65,{series:'chaos',track:'indy',footStart:true,gridSize:12,
+      players:4,online:true,drivers:Array(4).fill(ride)})
+    assert.ok(sim.cars.filter(c=>c.human).every(c=>c.walk))
+    assert.ok(!sim.cars.some(c=>c.outing))
   }
 })
 

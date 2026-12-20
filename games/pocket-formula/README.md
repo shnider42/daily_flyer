@@ -1,18 +1,28 @@
 # DFE Pocket Racing
 
-Formula, Stock, Bikes, Pods, circuit Chariots and Total Chaos all support solo play and private races for 2–4 drivers. The separate Circus Aurelia arena supports solo play and private races for 2–8 players. Formula defaults to 22 cars. Formula also offers 6- and 12-car fields in Race setup. Stock defaults to 33 cars. Hosts can switch off AI for a private field of two to four cars in each circuit series. Timed sessions put one car on track. Solo driving runs in the browser, with optional online timing records. Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [four-player pod measurements](test/worlds-performance.md), [four-player Chaos AI check](test/chaos-ai-performance.md), [performance measurements](PERFORMANCE.md), [four-player recovery tests](test/trackside-performance.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
+Race solo or with 2–4 drivers in a private room. Pick Formula, Stock, Le Mans Prototypes, ATVs, Rally, Bikes, Pods or circuit Chariots on any of 17 circuits. Mix the eight classes in **Total Chaos**. The separate Circus Aurelia arena supports solo play and private races for 2–8 players.
+
+| Start a race | Circuit | Driving tip |
+| --- | --- | --- |
+| [Le Mans Prototypes](https://dfe-pocket-formula.onrender.com/?series=prototype&track=endurance) | Port Lumière · 7.61 km of harbor asphalt | Carry speed through the sweepers and straighten the car before braking under the quay lights. |
+| [Pocket ATVs](https://dfe-pocket-formula.onrender.com/?series=atv&track=mesa) | Red Mesa · 3.12 km of desert dirt and sand | Line up straight for both jumps and let the wheels settle before turning. |
+| [Rally](https://dfe-pocket-formula.onrender.com/?series=rally&track=forest) | Pine Ridge · 4.68 km of asphalt, gravel and dirt | Brake on the pavement before the gravel starts. Feed power back in as the forest switchbacks open up. |
+
+Prototypes, ATVs and Rally start with 12 vehicles and also offer grids of 6 or 22 in **Race setup**. Formula offers the same sizes and defaults to 22. Stock defaults to 33 cars. Hosts can switch off AI for a private field of two to four drivers in each circuit series. Timed sessions put one vehicle on track. Solo driving runs in the browser, with optional online timing records.
+
+Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [Pine Ridge rally measurements](test/motors-performance.md), [four-player pod measurements](test/worlds-performance.md), [four-player Chaos AI check](test/chaos-ai-performance.md), [performance measurements](PERFORMANCE.md), [four-player recovery tests](test/trackside-performance.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
 
 ## Race menu
 
-Pick a series across the top. The illustrated circuit button opens all 14 tracks. **Race setup** opens the other tab for laps, grid, driver, starting tires and damage when those choices apply. **Vehicle** changes your ride in Total Chaos and **Chassis** opens the pod lineup. Start a race directly or choose Multiplayer to host or join a room.
+Pick a series across the top. The illustrated circuit button opens all 17 tracks. **Race setup** opens the other tab for laps, grid, driver, transmission, starting tires and damage when those choices apply. **Vehicle** changes your ride in Total Chaos and **Chassis** opens the pod lineup. Start a race directly or choose Multiplayer to host or join a room.
 
 The main menu and pause screen both have **Controls** for zoom, touch layouts and HUD visibility, and **Settings** for camera, graphics, sound and steering or controller tuning. Use the arrows or D-pad to move between buttons. Escape or B / Circle goes back one level. On a paused solo run, **Resume** continues driving, **Restart** resets the run and **Exit race** returns to the grid.
 
-These are player-only controls. The UI does not change simulation inputs, AI behavior or leaderboard eligibility. See the [browser checks](test/navigation-browser.js) and [four-player display measurements](test/navigation-performance.md).
+Display preferences are personal and leave AI behavior and leaderboard eligibility unchanged. See the [browser checks](test/navigation-browser.js) and [four-player display measurements](test/navigation-performance.md).
 
 ## Race formats
 
-Select **Event** below the circuit to pick a mode, rules and race event. All six circuit series share the same track list. The Circus Aurelia arena keeps its own rules. Race format and private room settings are player choices. AI drivers follow the selected conditions.
+Select **Event** below the circuit to pick a mode, rules and race event. All nine circuit series share the same track list. The Circus Aurelia arena keeps its own rules. Race format and private room settings are player choices. AI drivers follow the selected conditions.
 
 - **Competitive** fixes damage at Medium and disables trackside interference. Retired players can still spectate. Pick Hot Lap, Sprint or Time Trial for a verified leaderboard attempt.
 - **Casual** allows adjustable damage and a Trackside switch. Selecting **On foot** starts an ordinary race with activities enabled.
@@ -38,7 +48,7 @@ Run `node test/meeting-browser.js` with Playwright installed for mobile and desk
 
 ## Controls and view
 
-Open **Controls** in the setup or pause menu, press **I**, or choose it in **Actions** on the track. Chariots offers Controls from the arena HUD and Options. Your browser remembers these settings across all six games. A solo race pauses while you adjust the panel. Online, the race keeps moving and your controls go neutral.
+Open **Controls** in the setup or pause menu, press **I**, or choose it in **Actions** on the track. Chariots offers Controls from the arena HUD and Options. Your browser remembers these settings across the circuit series and the arena. A solo race pauses while you adjust the panel. Online, the race keeps moving and your controls go neutral.
 
 - **Side by side** puts the steering pad on the left. **Left pedals** swaps the thumb groups without reversing steering. **Stacked** puts the accelerator above the brake. You can slide between pedals while steering. On foot the movement pad follows the steering side.
 - **Wide steering** gives both thumbs proportional control. Start in the middle of the bottom slider to go straight. The further you slide toward either end, the harder you turn. Slide up on the right for more power or down to brake. In the arena, slide up to surge and down to rein in. Release either slider to center it without letting go of the other. On foot, the usual running stick takes over.
@@ -55,11 +65,44 @@ Tap **Tab** to browse, use arrows or scroll, and press Enter to choose. You can 
 
 Use `node test/controls-browser.js` with Playwright installed for a local integration check. Set `CHROMIUM_PATH` to use an existing Chromium binary. The test reports cover [wide steering](test/wide-performance.md), [circuit controls](test/controls-performance.md) and [arena controls](test/arena-controls-performance.md).
 
+## Transmissions
+
+Choose **Race setup → Transmission** before a race or timed session. In a private room, each driver can choose in the lobby. The browser remembers your choice per vehicle class and locks it for the run. Add `&transmission=auto`, `&transmission=sequential` or `&transmission=clutch` to a race link to try a mode without saving it. Changing the selector saves your preference.
+
+Formula has eight gears, prototypes seven, Rally and Bikes six, and Stock and ATVs five. Pods and chariots have no selectable gearbox. **Automatic** is the default. AI drivers use automatic shifts and receive no manual shift or launch bonuses.
+
+| Manual controls | Down one gear | Up one gear | Hold clutch |
+| --- | --- | --- | --- |
+| Keyboard | Comma `,` | Period `.` | Shift |
+| Touch | − | + | Clutch |
+| Xbox | X | B | LB |
+| PlayStation | Square | Circle | L1 |
+
+On touch, hold **Clutch** and tap a paddle, or slide one thumb from **Clutch** toward **−** or **+** and release. On a controller, manual shifting moves pit strategy to **D-pad up** and ignition to **D-pad down**. After a remap, the pit and ignition buttons become downshift and upshift. Check the displayed bindings for the clutch. On foot the usual controls return.
+
+- **Sequential** handles the clutch and matches revs on downshifts. Tap up when **Shift now** appears at 88–98% RPM. A clean change cuts power for less time and helps you accelerate in the next gear.
+- **Manual + clutch** rewards a clean start. Hold the clutch, pulse the accelerator to **50–82% RPM** and release the clutch at lights out when the HUD says **Launch ready**. Low revs bog the engine. High revs spin the wheels. You can also start on the accelerator alone at a slower pace.
+- Hold the clutch for each manual change. Lift briefly as you shift up at **88–98% RPM**. On downshifts, blip the accelerator to raise the revs. Watch for **Release** before letting the clutch out. A good match gives the strongest acceleration. Skipping the clutch interrupts power and leaves you in the old gear. A poor match jolts the vehicle and costs speed.
+
+A clean shift into top gear raises the top-gear speed limit by **1.8%** in Sequential and **5%** in Manual + clutch. Drag, hills, grip and damage still determine how fast you can go.
+
+Shift too early and the engine struggles to pull. Stay in a low gear too long and you hit the limiter. Lifting brings engine braking. Brake before downshifting or the gearbox can reject the change to prevent overrevving. After about 0.8 seconds stopped in a high gear with the clutch out, anti-stall selects first. Rolling starts and pit exits select a gear for your speed.
+
+## Surfaces and jumps
+
+A change in surface affects how well each vehicle turns, accelerates and brakes, how far it slides and how quickly it loses speed when coasting. AI drivers look ahead to surface changes and adjust their pace and braking. Everyone uses the same grip rules.
+
+- **Asphalt** suits Formula cars and prototypes. The prototype gains downforce as speed builds on pavement. All-wheel-drive rally cars still handle well here.
+- **Dirt and gravel** let rally cars put power down much earlier than Formula cars or prototypes. Stock cars cope better than those two, but still need extra braking distance. Motorcycles lose grip too. Chariots handle packed dirt well.
+- **Sand** rewards the knobby tires on the quads from [Pocket ATV](../pocket-atv/README.md). Their lower top speed matters less in tight, loose corners. Trackside gravel traps are deeper than a graded gravel road. Both quads and rally cars can recover more easily than road racers.
+- **Jumps** at Red Mesa take the tires off the ground. While airborne, you cannot steer, brake or accelerate. Hard landings scrub speed, especially in road cars. ATVs lose less speed on touchdown.
+- **Pods** hover over surface changes, grades, jump lips, oil slicks and gravel traps. They still have to dodge barriers and traffic, and leaving the course still invalidates a timed lap.
+
 ## Bikes and Pods
 
-[Pocket Bikes](https://dfe-pocket-formula.onrender.com/?series=bike) and [Pocket Pods](https://dfe-pocket-formula.onrender.com/?series=pod) each support all 14 circuits, 6, 12 or 22 starters, on-foot starts, three timed formats and 2–4-player rooms. The default field is 12. On straights, hold **Space**, the controller jump button or **Wheelie** / **Boost**. Ease off before turning. AI drivers use the same energy limits and account for traffic.
+[Pocket Bikes](https://dfe-pocket-formula.onrender.com/?series=bike) and [Pocket Pods](https://dfe-pocket-formula.onrender.com/?series=pod) each support all 17 circuits, 6, 12 or 22 starters, on-foot starts, three timed formats and 2–4-player rooms. The default field is 12. On straights, hold **Space**, the controller jump button or **Wheelie** / **Boost**. Ease off before turning. AI drivers use the same energy limits and account for traffic.
 
-Regular circuit rules apply. Stop and turn off the ignition to dismount. Riders can be thrown by impacts, and pod turbines can fail. There are no pit stops for these classes. Bike kicks, police, vehicle theft, firearms, oil and traps stay in Total Chaos. Existing Formula and Stock trackside activities remain available.
+Regular circuit rules apply. Stop and turn off the ignition to dismount. Riders can be thrown by impacts, and pod turbines can fail. Both classes can drive into the [pits](#pit-stops) during a race. Bike kicks, police, vehicle theft, firearms, oil and traps stay in Total Chaos. Existing Formula and Stock trackside activities remain available.
 
 ### Choosing a pod
 
@@ -76,23 +119,26 @@ The garage shows rounded caps and recharge time from empty, including the 0.7 s 
 
 ### Backing out of trouble
 
-In Formula, Stock and Total Chaos, brake to a stop and keep holding for just over half a second. The gear indicator changes to **R**. Steer while backing out. Release the brake to slow down or press the accelerator to stop and drive forward. Use **S** or **↓**, the mapped brake trigger, or **Brake** on touch. A kart uses the same hold. A motorcycle paddles back slowly, and a horse team on a mixed grid takes short steps back. The standalone arena keeps its rein and dismount controls.
+In any circuit class, brake to a stop and keep holding for just over half a second. The gear indicator changes to **R**. Steer while backing out. Release the brake to slow down or press the accelerator to stop and drive forward. Use **S** or **↓**, the mapped brake trigger, or **Brake** on touch. A kart uses the same hold. A motorcycle paddles back slowly, and a horse team on a mixed grid takes short steps back. The standalone arena keeps its rein and dismount controls.
 
 Drivers check for gaps on both sides of stopped traffic. If a car is too close to turn away, its driver checks behind, backs up a few metres when clear and tries again. An approaching car, someone on foot or a trap can interrupt that move. A blocked road can still force a wait.
 
 ## Total Chaos
 
-[Total Chaos](https://dfe-pocket-formula.onrender.com/?series=chaos) puts five classes on a single starting grid. Choose any of the 14 circuits, a race or on-foot start, and 6, 12 or 22 starters. The default field has 12. There are no class handicaps or separate podiums. All drivers use the same lights, lap counter, barriers and local yellow flags. Mixed times stay off the Formula and Stock leaderboards.
+[Total Chaos](https://dfe-pocket-formula.onrender.com/?series=chaos) lets all eight classes share a starting grid. Choose any of the 17 circuits, a race or on-foot start, and 6, 12 or 22 starters. The default field has 12. There are no class handicaps or separate podiums. All drivers use the same lights, lap counter, barriers and local yellow flags. Mixed times stay off the single-class leaderboards.
 
 | Ride | How to play |
 | --- | --- |
 | Formula | Carry speed through turns. Protect the wings in traffic. |
 | Stock | Draft behind any class. Two stock cars can bump-draft together. |
+| Le Mans prototype | Use the long gearing on paved straights. Leave extra room to slow down on dirt. |
+| ATV | Hold a tight line through sand and straighten up before a jump. |
+| Rally | Use all-wheel drive to accelerate out of gravel bends. |
 | Chariot | Hold Space for a surge. Steer and press it at speed to bash sideways. Release to recover stamina. |
 | Motorcycle | Lean into turns. Hold Space on the straight to wheelie. Steer and press Space to kick a rival alongside you. A badly timed wheelie can throw you off. |
 | Pod | Hold Space for extra thrust. Brake to recharge faster and anticipate drift from the turbines. |
 
-On a gamepad use the mapped jump button. On touch, hold **Surge / Bash** or **Boost** to accelerate and use the ability with one thumb. Cars keep their usual pit stops. Chariots, pods and motorcycles use their own energy reserves. Stop and get out with **F**. Use **E** first to leave a locked ride. The full trackside controls below work with all five rides, including the kart, Comet, rockets, rescue and medic. Only the assigned racing machine advances laps.
+On a gamepad use the mapped jump button. On touch, hold **Surge / Bash** or **Boost** to accelerate and use the ability with one thumb. Every class can drive into the [pits](#pit-stops). Chariots, pods and motorcycles use their own energy reserves. Stop and get out with **F**. Use **E** first to leave a locked ride. The full trackside controls below work with all eight rides, including the kart, Comet, rockets, rescue and medic. Only the assigned racing machine advances laps.
 
 Choose **Multiplayer** and share the private link. Two to four players can pick rides independently before the host starts, including duplicates. AI fills the remaining places unless the host selects **Players only**. All arena-specific objectives, including the laurel competition and the spare team lane, remain at Circus Aurelia.
 
@@ -187,13 +233,13 @@ A stranded AI driver occasionally volunteers after the first seven seconds. An u
 
 ### Stealing a ride
 
-After five seconds of racing, stand within 3.6 metres of a stopped ride. Hold **F**, the mapped car button (Xbox **Y** by default), or the theft button on touch. Tap to enter your own car. A running, empty vehicle takes 0.6 seconds. If occupied, it takes 2.5 seconds to eject the driver. Drive away or hold the same control for 0.9 seconds to resist. A stopped engine adds 4 seconds for a kart, 6 for a Comet, motorcycle or chariot, 7 for Stock, 8 for Formula and 9 for a pod. Moving, letting go, getting hit or having the owner reclaim the seat interrupts the attempt.
+After five seconds of racing, stand within 3.6 metres of a stopped ride. Hold **F**, the mapped car button (Xbox **Y** by default), or the theft button on touch. Tap to enter your own car. A running, empty vehicle takes 0.6 seconds. If occupied, it takes 2.5 seconds to eject the driver. Drive away or hold the same control for 0.9 seconds to resist. A stopped engine adds 4 seconds for a kart, 6 for a Comet, motorcycle or chariot, 7 for Stock, 8 for Formula, prototypes, ATVs or rally cars and 9 for a pod. Moving, letting go, getting hit or having the owner reclaim the seat interrupts the attempt.
 
 The previous machine stays on the circuit. Its new owner can return to it, take another ride or call a kart. Completed laps, crew scores and control slots stay with drivers. Damage, wear and boost stay with the machines. A stolen vehicle gets three seconds of protection against another theft.
 
 ### Keeping the classes together
 
-All six circuit series run the same race, camera, audio, on-foot and multiplayer code. The shared simulation block in `public/index.html` also supplies the room server's module list. Add shared simulation scripts to that block once and keep browser-only rendering and controls after it. Keep changes to the horse team in the common harness in `public/chariot/race.js`, the renderer in `public/chariot/teams.js` and sounds in `public/chariot/audio.js`. Both games load those sources. The circuit adapter in `public/chaos-drive.js` scales the gallop for longer tracks and adds the pod and motorcycle drivetrains. New rules tied to a particular venue, new controls or a new vehicle class still need an explicit circuit integration. Review [the Pocket Racing development notes](AGENTS.md) for AI behavior, mode boundaries and regression coverage. The integration checks in `test/chaos.cjs` and `server/server.test.cjs` cover the shared scripts and private rooms.
+All nine circuit series run the same race, camera, audio, on-foot and multiplayer code. See [gearbox tests](test/gearbox.cjs) for shift timing and [vehicle tests](test/motors.cjs) for grip, jumps and field sizes. The shared simulation block in `public/index.html` also supplies the room server's module list. Add shared simulation scripts to that block once and keep browser-only rendering and controls after it. Keep changes to the horse team in the common harness in `public/chariot/race.js`, the renderer in `public/chariot/teams.js` and sounds in `public/chariot/audio.js`. Both games load those sources. The circuit adapter in `public/chaos-drive.js` scales the gallop for longer tracks and adds the pod and motorcycle drivetrains. New rules tied to a particular venue, new controls or a new vehicle class still need an explicit circuit integration. Review [the Pocket Racing development notes](AGENTS.md) for AI behavior, mode boundaries and regression coverage. The integration checks in `test/chaos.cjs` and `server/server.test.cjs` cover the shared scripts and private rooms.
 
 ## Pocket Chariots
 
@@ -231,25 +277,32 @@ Solo uses the browser's 90 Hz simulation. Online races run the same simulation o
 
 ## Solo timing and leaderboard
 
-Formula, Stock, Bikes, Pods and circuit Chariots can run any circuit in three timed modes. **Hot Lap** gives you a 150 m rolling approach and unlimited flying laps. The first crossing starts the clock. Pause and choose **End session** when you are done. **Time Trial** measures three clean laps together from a standing start. **Sprint** measures one standing lap. Links can include `?series=stock&track=sonoma&mode=hotlap` or use `trial`, `sprint` or `race`.
+All eight single-class series can run any circuit in three timed modes. **Hot Lap** gives you a 150 m rolling approach and unlimited flying laps. The first crossing starts the clock. Pause and choose **End session** when you are done. **Time Trial** measures three clean laps together from a standing start. **Sprint** measures one standing lap. Links can include `?series=stock&track=sonoma&mode=hotlap` or use `trial`, `sprint` or `race`.
 
-All five timed series use medium damage. Cars receive fresh medium tires each lap. Damage resets at the start of a flying lap. Wall contact, leaving the track or using the apron invalidates that attempt. Timing splits are taken at thirds of each lap, with the gap to your best clean run on this browser. A negative gap means you are ahead.
+All eight timed series use medium damage. Cars receive fresh medium tires each lap. Damage resets at the start of a flying lap. Wall contact, leaving the track or using the apron invalidates that attempt. Timing splits are taken at thirds of each lap, with the gap to your best clean run on this browser. A negative gap means you are ahead.
 
-Open **Leaderboard** to browse any of the 210 boards, set your public driver name, or disable sharing for future runs. Each browser gets a random driver ID and alias. All drivers shows the fastest ten drivers plus your own rank. My runs stores the ten fastest clean attempts locally. Clearing browser storage gives you a new ID and removes local history. Previously posted times remain on the board. Public boards refresh every minute while open. If the server is asleep, the best pending time retries when you revisit its board with sharing enabled.
+Open **Leaderboard** to browse any of the 408 boards (17 tracks × 8 classes × 3 formats), set your public driver name, or disable sharing for future runs. Each browser gets a random driver ID and alias. All drivers shows the fastest ten drivers plus your own rank. My runs stores the ten fastest clean attempts locally. Clearing browser storage gives you a new ID and removes local history. Previously posted times remain on the board. Public boards refresh every minute while open. If the server is asleep, the best pending time retries when you revisit its board with sharing enabled.
 
-Choose **My best**, **Leader** or a linked rival to race a ghost. See [ghost racing and verification](test/ghosts.md). The verified board replays submitted control inputs at 90 Hz and compares the clean time and splits. A replay verifies a drive under the game's rules. It cannot prove who supplied the inputs. Verified racing lines are public. The Classic tab keeps older client-reported times separate.
+Choose **My best**, **Leader** or a linked rival to race a ghost. See [ghost racing and verification](test/ghosts.md). The verified board replays submitted control inputs at 90 Hz and compares the clean time and splits. Verification includes the gearbox mode, shifts and clutch inputs. All transmissions share the same board for each track, class and format. A replay verifies a drive under the game's rules. It cannot prove who supplied the inputs. Verified racing lines are public. The Classic tab keeps older client-reported times separate.
 
-The race service hosts GET and POST on `/records`, `/records?verified=1` and `/feats`. Existing installations with two or four classes use `server/records-worlds.sql` once. It widens the allowed tracks, classes and maximum Mountain Course chariot trial time while retaining current records. For a new installation, apply server/records.sql once to a Supabase database with the SHA-256 digest of a new random server secret substituted. Add `server/records-ghost.sql` and `server/records-feats.sql` once for verified times and Chaos records. Configure PF_SUPABASE_URL, PF_SUPABASE_KEY (publishable key) and PF_RECORDS_SECRET on the race server only. The private schema stores hashed driver IDs and best times separately from other apps. Absent configuration returns 503 and local times remain available.
+The race service hosts GET and POST on `/records`, `/records?verified=1` and `/feats`.
+
+- **Upgrade an existing installation.** With `pf_private.best`, `pf_private.verified` and `pf_private.feats` in place, run [server/records-motors.sql](server/records-motors.sql) once. If either optional table is missing, install its script below first. The upgrade adds the new track and class keys and allows up to five hours for the three-lap Mountain Course ATV trial. It preserves existing rows, grants and row-level security.
+- **New installation.** Apply [server/records.sql](server/records.sql) once to a Supabase database with the SHA-256 digest of a new random server secret substituted. Add [server/records-ghost.sql](server/records-ghost.sql) for verified times and [server/records-feats.sql](server/records-feats.sql) for Chaos records. These scripts already include the new tracks and classes.
+
+Configure `PF_SUPABASE_URL`, `PF_SUPABASE_KEY` (publishable key) and `PF_RECORDS_SECRET` on the race server only. The private schema stores hashed driver IDs and best times separately from other apps. Absent configuration returns 503 and local times remain available.
 
 ## Circuits
 
-Select **Change circuit** in any circuit series. All 14 tracks work in all six series, solo or online. The five single-class series keep the current track when switching between them. Chaos remembers its separate setup. To share a combination, include both `series` and `track` in the URL.
+Select **Change circuit** in any circuit series. All 17 tracks work in all eight single-class series and Total Chaos, solo or online. Prototypes, ATVs and Rally each remember their own circuit, initially Port Lumière, Red Mesa and Pine Ridge respectively. Chaos remembers its own setup too. Include both `series` and `track` in a shared link.
+
+The [three original circuits above](#dfe-pocket-racing) join the following calendar. The harbor course `track=endurance` and the long-distance event `event=endurance` are independent choices.
 
 - [Shard Canyon](https://dfe-pocket-formula.onrender.com/?series=pod&track=canyon&pod=tempest) winds through sandstone gates and fast open stretches under twin suns. Save a charge for the flats.
 - [Ion Foundry](https://dfe-pocket-formula.onrender.com/?series=pod&track=foundry&pod=dart) threads steel gantries and lava fields. Brake before the switchbacks. Both science fiction courses are original layouts.
 - [Isle of Man TT](https://dfe-pocket-formula.onrender.com/?series=bike&track=isleman) follows the [Mountain Course](https://www.iomttraces.com/visit/spectating/the-mountain-course-spectator-guide/) from Douglas through villages, over the mountain and back to town. At 60.725 km, even one lap is a long ride.
 - [Mugello](https://dfe-pocket-formula.onrender.com/?series=bike&track=mugello) brings the [Italian MotoGP circuit](https://www.mugellocircuit.it/en/the-track) to the shared calendar. Look for the tricolour bridge and the braking zone into San Donato. Turn directions were checked against the same Bacinger reference as Spa.
-- [Le Mans](https://dfe-pocket-formula.onrender.com/?series=stock&track=lemans) uses the long [Circuit de la Sarthe](https://www.24h-lemans.com/en/news/explore-the-24-hours-of-le-mans-circuit-turn-by-turn-60679) layout. Watch for the tire bridge, two chicanes on the Mulsanne Straight and the Porsche Curves.
+- [Le Mans](https://dfe-pocket-formula.onrender.com/?series=prototype&track=lemans) uses the long [Circuit de la Sarthe](https://www.24h-lemans.com/en/news/explore-the-24-hours-of-le-mans-circuit-turn-by-turn-60679) layout. Watch for the tire bridge, two chicanes on the Mulsanne Straight and the Porsche Curves.
 
 - [Suzuka](https://dfe-pocket-formula.onrender.com/?series=formula&track=suzuka) has a moving Ferris wheel, blossom-lined Esses and a figure eight. Cars, drivers and debris on the bridge stay separate from the traffic below. On the return leg, carry speed toward 130R and brake for the final chicane.
 - [Imola](https://dfe-pocket-formula.onrender.com/?series=formula&track=imola) runs past the red timing tower, riverside stands and hillside villas. Follow the tricolor kerbs at Tamburello, climb through Acque Minerali and watch for the downhill braking zone at Rivazza. The pits are on the left.
@@ -257,7 +310,7 @@ Select **Change circuit** in any circuit series. All 14 tracks work in all six s
 - [Sonoma Raceway](https://dfe-pocket-formula.onrender.com/?series=stock&track=sonoma) runs a 1.99-mile arcade version of the NASCAR Chute layout. The scoring tower near Turn 1 shows the first six cars. Crest Turn 3a, follow the Chute downhill and brake early for Turn 7. The Esses lead to the tight right at Calamity Corner.
 - Spa, Laguna Seca, the Nürburgring Nordschleife, Indianapolis Oval and Talladega complete the calendar.
 
-These tracks use hand-shaped arcade layouts. Corner radii, barriers and pit approaches allow room for both types of cars, including a wider turn at Monaco’s hairpin. The angled camera shows the trackside landmarks. The flat camera keeps the same elevation and grip model.
+These tracks use hand-shaped arcade layouts. Corner radii, barriers and pit approaches allow room for all eight classes, including a wider turn at Monaco’s hairpin. The angled camera shows the trackside landmarks. The flat camera keeps the same elevation and grip model.
 
 ## Stock cars (experimental)
 
@@ -271,7 +324,7 @@ The 23 original calls in `public/spotter.mp3` use a locally synthesized voice wi
 
 A scrape may leave only paint and a dent. Harder impacts fold the hood, bend the wheels and damage the axle. In Medium or Hardcore an extreme strike can end a race. Either can produce a roll, a roof slide or a fire after an extreme angled impact. Hardcore raises the risk. The front and rear assemblies, wheels and body panels can separate until only the cage remains. The wreck stays on track and can take further hits. Wait for it to settle before getting out.
 
-Major incidents bring a nine-second full-course caution with an automatic 100 mph limit. Keep steering and watch for stopped cars. A three-second countdown precedes the restart. Local flags continue to mark remaining hazards. This simplified rule set has no physical pace car or enforced running order. For a stop, request service before the last lap and leave space to move toward pit entry. If traffic blocks entry, the crew can defer the stop. Stock cars have a 55 mph pit speed limit. The ovals have 33 stalls. On road circuits, teammates share 17 stalls.
+Major incidents bring a nine-second full-course caution with an automatic 100 mph limit. Keep steering and watch for stopped cars. A three-second countdown precedes the restart. Local flags continue to mark remaining hazards. This simplified rule set has no physical pace car or enforced running order. For a [pit stop](#pit-stops), leave space to reach the marked entry, even on the last lap. Stock cars have a 55 mph pit speed limit. The ovals have 33 stalls. On road circuits, teammates share 17 stalls.
 
 ## Desktop controller
 
@@ -283,15 +336,15 @@ Connect a controller by USB or Bluetooth. Focus the game and press a button to w
 | Right stick | Right stick | Look around, pull down for rear view | Fixed track view |
 | RT / LT | R2 / L2 | Accelerate / brake | Dash or boost / return to car |
 | RB | R1 | Cycle camera | Wave yellow |
-| B | Circle | Engine or nearby idling sounds | Supplies, horn or put camera away |
-| X | Square | Pit strategy | Throw or retrieve helmet |
+| B | Circle | Ignition or nearby idling sounds · Upshift in manual modes | Supplies, horn or put camera away |
+| X | Square | Pit strategy · Downshift in manual modes | Throw or retrieve helmet |
 | Y | Triangle | Get out once stopped with engine off | Get in near the car |
 | A | Cross | Select in menus | Jump the wall or call a medic when down |
-| D-pad up | D-pad up | — | Ride or dismount stool or cooler |
+| D-pad up | D-pad up | Pit strategy in manual modes | Ride or dismount stool or cooler |
 | D-pad left | D-pad left | — | Equip camera or take photo |
 | D-pad right | D-pad right | Accept pickup | Revive nearby or cancel aid. Otherwise request, cancel or leave a ride |
-| D-pad down | D-pad down | Sound mixer | Call, board or park a kart |
-| LB | L1 | — | Toss a beach ball or return a pass |
+| D-pad down | D-pad down | Sound mixer · Ignition in manual modes | Call, board or park a kart |
+| LB | L1 | Hold for clutch in Manual + clutch | Toss a beach ball or return a pass |
 | View | Share | Hold for Actions | Tap for Gear, hold for Actions |
 | Menu | Options | Pause, resume or acknowledge retirement | Pause or acknowledge retirement |
 
@@ -305,7 +358,7 @@ This uses the browser [standard gamepad mapping](https://www.w3.org/TR/gamepad/#
 
 In the default layout use the left pad to steer. Adaptive mode centers under a thumb that lands near the middle. Slide sideways to turn, or tap the left or right arrow for a sharp turn. Release for straight wheels. On touchscreens, open **Settings → Steering** on the grid or in the pause menu to try the pad, tune sensitivity, or choose a fixed center. Slide your right thumb between Brake on the left and Accelerate on the right. Release both to coast. Brake takes priority if both are held. Arrow keys or WASD work on desktop. In Formula, five pairs of red lights illuminate one second apart, then go out together after a variable hold. You can rev on the grid. The car moves and the clock starts at lights out.
 
-Tap **V10** or **V8**, or press **E** to switch the engine off and coast. Steering and braking still work. Tap again to restart. The crew controls ignition during automated pit stops. Each new race starts with the engine on. Switching off also quiets nearby idling cars while keeping pass-bys audible. After retirement the engine shuts down automatically and the button becomes **IDLE** for nearby engine noise. **SFX** controls all audio.
+Tap the engine label or press **E** to switch the engine off and coast. Steering and braking still work. Tap again to restart. The crew controls ignition during automated pit stops. Each new race starts with the engine on. Switching off also quiets nearby idling cars while keeping pass-bys audible. After retirement the engine shuts down automatically and the button becomes **IDLE** for nearby engine noise. **SFX** controls all audio.
 
 Press **C**, use **RB** on Xbox or **R1** on PlayStation, or tap the camera icon to cycle **Angled → Chase → Onboard → Flat**. You can also cycle cameras under **Settings** on the grid and pause screens. Angled is the default, Chase moves in behind the car, Onboard looks over the hood or Formula nose, and Flat shows a top-down view. The view is local and saved in this browser. The close views pull back after retirement. Use **Controller** to reassign the camera button.
 
@@ -313,9 +366,9 @@ Pause with P, Escape or the pause button for a close-up of the car, current dama
 
 ## Sound
 
-Open **Settings → Sound** on the grid or pause menu. On track press **M** or, in a race vehicle, press **D-pad down**. Left and right on the D-pad change a slider by five percentage points. Choose **Mute** or **Sound on** in Actions to switch audio.
+Open **Settings → Sound** on the grid or pause menu. On track use **M** or the mixer in **Actions**. **D-pad down** also opens the mixer when driving in Automatic. Left and right on the D-pad change a slider by five percentage points. Choose **Mute** or **Sound on** in Actions to switch audio.
 
-**Master** and mute apply across the circuit games. This browser saves the other levels separately for Formula, Stock, Bikes, Pods and circuit Chariots. **Driver** emphasizes your car and tires. **Trackside** brings out passing and distant engines. **Night** softens loud effects, especially impacts. Adjust a channel to save a **Custom** mix. **Reset** restores the original channel levels for the current series and keeps your master and voice switches.
+**Master** and mute apply across the circuit games. This browser saves the other levels separately for each of the eight vehicle classes. **Driver** emphasizes your car and tires. **Trackside** brings out passing and distant engines. **Night** softens loud effects, especially impacts. Adjust a channel to save a **Custom** mix. **Reset** restores the original channel levels for the current series and keeps your master and voice switches.
 
 Use **Track ambience** to adjust grandstands, trees, river water and harbor sounds. The engine reflections follow your position in the tunnel or under the bridge.
 
@@ -327,7 +380,7 @@ Stock Cars also has a **Spotter voice** slider. On supported browsers, volume ch
 
 ## On foot
 
-Choose **On foot** before starting solo or creating a room in [Formula](https://dfe-pocket-formula.onrender.com/?series=formula&mode=foot) or [Stock](https://dfe-pocket-formula.onrender.com/?series=stock&mode=foot). The human drivers start beside their parked cars. Any AI drivers take off. In a room, the host selects the start for everyone. Only your car can earn laps. Crew points and personal bests last for this race and stay off the public timing boards.
+Choose **On foot** before starting solo or creating a room in any circuit series, including [Formula](https://dfe-pocket-formula.onrender.com/?series=formula&mode=foot) or [Stock](https://dfe-pocket-formula.onrender.com/?series=stock&mode=foot). The human drivers start beside their parked cars. Any AI drivers take off. In a room, the host selects the start for everyone. Only your car can earn laps. Crew points and personal bests last for this race and stay off the public timing boards.
 
 | Key | What to try |
 | --- | --- |
@@ -435,13 +488,27 @@ A moving car can knock you down. A glancing hit tips you over, and a faster impa
 
 Face the intended direction and tap **Throw helmet** or press **H**. The button changes to **Pick up** and points toward your helmet. Follow the distance indicator and cross the wall if needed. Once the helmet has landed and slowed, approach within two metres on the same side of the barrier. The marker turns green. Tap **Pick up** or press **H** to put it on. You can throw it again immediately. Each driver has one helmet, and it stays on the course until recovered, even if you get back in the car. Cars can kick it up and take a small scuff at the front. The helmet alone cannot take a car out of the race. Everyone in the room sees the same trackside action.
 
+## Pit stops
+
+You can drive into the pits in every circuit class and in Total Chaos. The lane stays open on the final lap, even in a one-lap race. Hot Lap, Time Trial and Sprint have no pit stops.
+
+**Drive in without a booking.** Follow the HUD arrow through the marked opening. Use the pedals to approach your box and brake as the distance counts down. The lane guide handles the final turn, queue and safe release. Once parked, choose the work and select **Start service** or **Use defaults**. Solo play pauses while you choose. Online, the race continues and the crew starts the default work after 15 seconds if you have not confirmed a choice.
+
+**Book a guided stop.** Cars and ATVs can book ahead in any circuit race. Bikes, pods and chariots can book ahead in Endurance and Junkyard Grand Prix. Tap **Pit** or press **B** on the keyboard to plan service. **Stay out** cancels your call. For standard service and repairs, hold **Pit** for 0.4 seconds and release, press **Shift+B**, or select **Quick pit** from Actions. The crew guides you in at the next safe entry. Traffic or a late call can delay your stop until the next lap if one remains. Calls close after the last entrance.
+
+**Edit a guided stop.** While the crew works, open **Edit stop**. You can confirm one revision with **Update service**. Changing the work restarts the service timer. **Keep plan** leaves the original job running. The clock keeps ticking online.
+
+For cars, bikes and ATVs, choose a tire compound and optional bodywork and minor alignment repairs. Quick pit keeps your current compound. Pods recharge and can have their turbines and bodywork repaired. Chariots rest their team and can replace missing horses and repair the cart. The lane limiter is 55 mph for Stock and 80 km/h for the other classes.
+
+A final-lap stop counts toward your race time even if your box is beyond the finish line. AI drivers plan guided stops based on wear, damage and event needs. They skip the final entry because there is no further lap to run. Driving into the lane without a booking and editing a work order at the box are player choices.
+
 ## Formula setup and strategy
 
 Select **Race setup** beside the circuit name. Choose a circuit, 1/3/5/10 laps, grid size, starting compound and either DFE car 42 or a driver from the [2026 season-opening line-up](https://www.formula1.com/en/latest/article/who-are-the-2026-formula-1-drivers.3mVj9UTWK7Puz2QuScnzuz). Cars have original team-inspired colors and equal performance. Car 42 takes one regular seat. Pick a roster driver to race with all 11 team pairs on the full grid. Teammates share a pit box and queue if they arrive together.
 
 **Driver styles** lists the 22 simulated personalities. These are gameplay choices. They vary how drivers approach a corner, defend, commit to a pass, conserve tires and choose a stop. The drivers take more risks late in a race. Before changing lanes they check for closing traffic, lateral movement and turn-in. They plan a path around stopped cars and anticipate where a runner is going. Each driver needs time to react, so stepping out in front of a car can still end your race.
 
-The tire readout shows remaining life on the weakest tire. Soft has the most grip, medium is balanced and hard lasts longest. Wear depends on distance, corner loads, braking, sliding and damage. On any race lap, even in a one-lap race, hold **Pit** for 0.4 seconds and release, press **Shift+B**, or select **Quick pit** from Actions. This requests fresh tires of your current compound and repairs without opening a menu. To customize or cancel a stop, tap **Pit** or press **B**. Choose replacement tires and optional wing, bodywork and minor alignment repairs. **Stay out** cancels your call. The pit plan pauses solo play only. The crew takes over at the next safe entry. If traffic blocks the lane or you call after the entrance, the request carries over to the next lap when one remains. Calls close after the last entrance. A final-lap stop counts toward your race time even if your assigned box is beyond the finish line. AI drivers keep their existing tire and damage strategy and skip the last entry because there is no further lap to run. Hot Lap, Time Trial and Sprint keep their existing no-stop rules.
+The tire readout shows remaining life on the weakest tire. Soft has the most grip, medium is balanced and hard lasts longest. Wear depends on distance, corner loads, braking, sliding and damage.
 
 Hard impacts fold the nose, sidepods and tail independently on each side. Head-on damage depends on how fast the cars close and how much of the two noses meet. A square impact can buckle both sides of the chassis, push the suspension inward and tear away the floor. Repeated hits can tear off panels and push wheels out of position. Crushed structure affects grip, drag, steering pull and braking, and stays damaged after panel repairs. An impact can also bend suspension and damage the floor. In Hardcore, a cooling leak can cause rising heat, power loss and eventual retirement. Lift off to cool down. Major suspension damage, the floor and mechanical faults persist after service. After a retirement, you can keep watching from the wreck while opponents race past. Select **End race** to dismiss the scene.
 
@@ -471,7 +538,7 @@ The server runs the same decision code as solo races. Tactical state stays in th
 
 ## Multiplayer
 
-Choose **Multiplayer → Create room** and share the six-character code or use **Copy link**. Up to three friends can join. Each friend opens the invite and selects **Join**, or enters the code in Multiplayer. The host can start with two, three or four drivers. The host chooses the series, track, laps, grid size, start mode and damage. Each player picks a driver in **Race setup**. Car drivers can also choose tires. A duplicate choice gets a free teammate when possible, then another available car. The lobby shows each assigned number and applicable tires.
+Choose **Multiplayer → Create room** and share the six-character code or use **Copy link**. Up to three friends can join. Each friend opens the invite and selects **Join**, or enters the code in Multiplayer. The host can start with two, three or four drivers. The host chooses the series, track, laps, grid size, start mode and damage. Each player picks a driver in **Race setup**. Drivers can also choose their own transmission and starting tires where available. A duplicate choice gets a free teammate when possible, then another available car. The lobby shows each assigned number and applicable tires.
 
 For a private race without AI, select **Multiplayer → Players only · No AI → Create room**. The host can also change this between races. The field contains just the two, three or four players who joined. This also works with **On foot**. If all remaining drivers wreck, they have 30 seconds to get out. The usual two-hour circuit race limit extends for long events based on race distance, with extra time for chariots and mixed grids. The room stays open afterward.
 
@@ -479,7 +546,7 @@ By default AI fills the rest of the grid. Four people on a six-car Formula grid 
 
 ### Staying in a room
 
-The same six-character code works across races in Formula, Stock, Bikes, Pods, Total Chaos and Chariots. Tap the code during a race to share it. New arrivals during a race can wait for a place in the next lobby. They cannot take over a live driver. The host can change the setup between races within the current series. At least two connected drivers are needed to start.
+The same six-character code works across all circuit series and the Chariots arena. Tap the code during a race to share it. New arrivals during a race can wait for a place in the next lobby. They cannot take over a live driver. The host can change the setup between races within the current series. At least two connected drivers are needed to start.
 
 - **Return to room** keeps your seat for the next race. Returning early retires your driver for this race. The host can end a race for everyone. **Leave room** gives up your seat.
 - If the host leaves or drops, another connected driver becomes host. Reconnecting preserves your seat and the new host keeps control.
@@ -497,10 +564,10 @@ The Render service runs one in-memory Node process on the same branch. It simula
 - The Indianapolis oval uses [INDYCAR’s published dimensions](https://www.indycar.com/news/2023/05/05-19-setup-indy). The 4,023 m approximation has an inside pit lane, two long straights, two short chutes and four left turns. Banking rises smoothly to 9.2° and affects tire load and the angled view. The display below the map shows the turn and banking. Indy uses the regular race settings, cars and grid.
 - **Nürburgring** runs the 20.832 km Nordschleife. This original arcade layout draws on the [sequence of bends](https://cuoresportivo.com/en/place/nurburgring/nordschleife/) and [elevation by section](https://www.nordschleife-btg.net/nordschleife/sections/). The game rounds the bends, widens the road and makes room for a full grid and pit lane at T13. Both Karussells have concrete banking that affects corner speed, grip and camera roll. Check the name under the elevation profile to learn each section. Endurance tires give roughly one lap on softs, two on mediums and three on hards here.
 - The elevation curves connect selected reference points from [Laguna Seca](https://weathertechraceway.com/pages/track-information), [IMSA](https://www.imsa.com/events/2026-weathertech-raceway-laguna-seca/?tab=circuit) and [Spa’s map](https://www.spa-francorchamps.be/assets/e70cff50-ae5d-4aaa-896b-54c8a953a357/all-plan-acces.pdf). These are approximations with a smooth transition through the lap seam. Gravity changes speed and braking distance, while compressions and crests change tire load. The profile below the minimap shows track progress and signed grade. The angled view follows elevation in the camera’s direction. The flat view keeps the same physics.
-- `race.js` steps at 90 Hz. The stick changes the player’s heading in world space. Neutral input holds that heading unless damage or contact intervenes. AI drivers choose a lateral line and speed within the track model. The stock car rolling start and the requested pit sequence follow a predefined route. Speed and tire grip limit the achievable rate of turn. Braking early helps the front tires hold a line. Gravel greatly reduces grip at speed and slows the car. Steer back toward the road at low speed to recover.
+- `race.js` steps at 90 Hz. The stick changes the player’s heading in world space. Neutral input holds that heading unless damage or contact intervenes. AI drivers choose a lateral line and speed within the track model. The stock car rolling start and the requested pit sequence follow a predefined route. Speed and tire grip limit the achievable rate of turn. Braking early helps the front tires hold a line. Gravel traps slow grounded vehicles more than graded gravel. The effect varies by class, and hovering pods are unaffected. Steer back toward the road at low speed to recover.
 - Intact cars use oriented rectangles in world space, 5.76 × 2.86 m in Formula and 5.2 × 2.34 m in Stock cars. Wing loss, crumpling and missing sections shorten the collision box around what remains. After contact, the game rechecks nearby cars so a pileup against a wall can separate. Collision severity comes from closing speed, contact angle and barrier shape. Continuous contact rolls damage only once.
 - Basic limits damage. Medium permits wing loss and punctures. Extreme head-on crashes can tear away the nose, both front wheels, a sidepod and the floor, ending the race for both drivers. Hardcore adds wheel loss, cooling, electrical and powertrain faults and race-ending crashes. A damaged engine can overheat under sustained load. Ease off below three-quarter throttle to manage it.
 - Probabilities in `damage.js` are gameplay tuning choices. For a pristine car at maximum load, the per-distance hazard gives about 0.25% unscheduled fault probability over 7.004 km. Load and existing damage affect the risk. Impact fires require at least 0.83 severity. Speed and the exposed side of the engine bay affect the risk. Some fires start with a brief explosion. Exceptional hits can cause fires in Medium, while Hardcore allows them over a wider range. A broadside or an angled strike that trips a wheel can launch a vehicle. A hard landing damages the floor and an inverted vehicle scrubs off speed on its roof.
-- A synthesized V10 plays through Web Audio with a 19,000 rpm redline, a ten-pulse exhaust cycle, intake harmonics and overrun crackles. An original 173-cycle pressure sample adds small variations in combustion and header resonance. Filtered reflections and pass-by air noise complement the direct engine sound. The five strongest opponents share a bounded stereo mix based on physical distance, heading, relative velocity and the travel time of sound. Distant engines lose high frequencies first and fade out across 2.3–3.2 km. The field comes forward in the mix when the player switches off or retires. The eight-speed gearbox feeds the engine pitch and rev display, including upshift cuts and downshift blips. Nearby opponents pan with position. Muting audio keeps the gear display active.
+- In Formula, a synthesized V10 plays through Web Audio with a 19,000 rpm redline, a ten-pulse exhaust cycle, intake harmonics and overrun crackles. An original 173-cycle pressure sample adds small variations in combustion and header resonance. Filtered reflections and pass-by air noise complement the direct engine sound. The five strongest opponents share a bounded stereo mix based on physical distance, heading, relative velocity and the travel time of sound. Distant engines lose high frequencies first and fade out across 2.3–3.2 km. The field comes forward in the mix when the player switches off or retires. The eight-speed gearbox feeds the engine pitch and rev display, including upshift cuts and downshift blips. Nearby opponents pan with position. Muting audio keeps the gear display active.
 - Hard braking, sliding, high-speed steering overload and punctures feed a shared tire noise and skid mark signal. Marks stick to the road and fade after 32 seconds. Each wheel leaves its own trail while in contact with asphalt.
 - The renderer uses projected body panels and cylindrical tires with layered damage effects, a cached track plane, and multiple camera projections. All driving views follow the player’s heading. Smoothing only changes the camera rotation. Auto can lower the scene resolution or switch to a smaller Canvas 2D projection on slow devices. Low and High override it. The HUD uses CSS coordinates independently. Safari gesture handling and visual viewport compensation keep the controls in view when the browser zooms. See [DFE rendering and performance checks](../../docs/3d-game-performance.md).

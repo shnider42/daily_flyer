@@ -75,7 +75,7 @@ function reset(level,random=Math.random,options={}){
     const flying=mode==='hotlap'
     count=startDuration=3
     me.s=flying?-150:0
-    me.v=flying?(me.kind==='chariot'?18:oval?70:50):0
+    me.v=flying?(me.kind==='chariot'?18:min(RoadContact.vehicle(me).top*.82,oval?70:50)):0
     me.t=0
   }else if(!stock)count=startDuration=5+random()*2
   if(raceActivities&&options.footStart===true){
@@ -109,6 +109,9 @@ function roadGap(a,b){
   const d=a.s-b.s
   return d-L*Math.round(d/L)
 }
+function canDriveIn(c){
+  return !timed&&!c.walk&&!c.pit&&!c.d.out&&!c.finished&&c.s<raceLaps*L
+}
 function canBox(c){
   // A request is independent of the tire strategy. Even a one-lap race
   // has an entry, but there is no next opportunity beyond the last one.
@@ -121,8 +124,8 @@ function wingPart(c,type,zone){
 function scatter(c,type,side,index=0,zone='side'){
   const wheel=type==='wheel',spark=type==='spark',sand=type==='sand'
   const n=spark?9:type==='shard'?4:1
-  const size=c.isKart?.45:1
-  const p=point(c.s+size*(zone==='front'?2:zone==='rear'?-2:index<2?1.5:-1.5),c.t+size*side)
+  const size=c.isKart?.45:c.kind==='atv'?.5:c.kind==='bike'?.6:c.kind==='rally'?.87:1
+  const p=point(c.s+size*(zone==='front'?2:zone==='rear'?-2:index<2?1.5:-1.5),c.t+(sand&&c.kind==='bike'?0:size*side))
   for(let j=0;j<n && particles.length<180;j++){
     const v=c.v*(sand?.08:wheel?.8:.48)+Math.random()*4
     const u=(Math.random()-.5)*(spark?14:7)+side*(wheel?6:2)
@@ -139,8 +142,8 @@ function particlesStep(dt){
   for(const c of vehicles()){
     for(const e of c.d.events) scatter(c,e.type,e.side,e.index,e.zone)
     c.d.events.length=0
-    if(c.gravel&&c.v>3&&(c.dust-=dt)<=0){
-      scatter(c,'sand',1,3);scatter(c,'sand',-1,2);c.dust=.045
+    if((c.gravel||c.surface&&c.surface!=='asphalt')&&c.kind!=='pod'&&!c.jumpZ&&!c.z&&!c.pit&&c.v>3&&(c.dust-=dt)<=0&&particles.length<125){
+      scatter(c,'sand',1,3);scatter(c,'sand',-1,2);c.dust=c.gravel?.045:c===me?.065:.21+(c.id%4)*.015
     }
   }
   for(let p of particles){
@@ -159,7 +162,7 @@ function fittings(d){
 }
 function hit(c,zone,side,severity,speed,wall=0,frontal=0,axle=0){
   if(c.rig)return Rig.impact(c,zone,side,severity,speed,!!timed)
-  if(!timed&&c.kind==='bike')Bike.impact(c,speed)
+  if(!timed&&(c.kind==='bike'||c.kind==='atv'))Bike.impact(c,speed)
   if(c.comet){
     c.impact=max(c.impact,severity)
     return Kart.crash(c,speed)
@@ -214,6 +217,7 @@ function steeringRate(v,grip=1){
 // reverse, but a crest unloads the tires in either direction. Interpolate
 // between survey points to keep forces continuous at low and high speed.
 function hillForces(c){
+  if(c.kind==='pod'||c.jumpZ>0)return {gravity:0,load:1}
   const n=Math.floor(c.s),p=at(n),q=at(n+1),u=c.s-n
   const forward=cos(c.yaw)
   const bank=(p.bank||0)*(1-u)+(q.bank||0)*u
@@ -413,7 +417,7 @@ function obstruction(c,b,gap){
 // Include a trap only if the driver has had time to spot it and it
 // will be armed when the front wheels arrive. A late drop can still hit.
 function trapPath(c,h,scale){
-  if(h.pop>=0||h.age<.23+.17*c.style.attack)return
+  if(c.kind==='pod'&&h.type!=='mine'||h.pop>=0||h.age<.23+.17*c.style.attack)return
   const gap=roadGap(h,c)*scale
   if(gap< -5||gap>40+24*c.style.care)return
   const body=contactHull(c)
@@ -424,7 +428,7 @@ function trapPath(c,h,scale){
 
 // Give approaching traffic a little warning as the pilot comes in to land.
 function aboveTraffic(b){
-  return b.z>1.5&&!(b.fleet==='helicopter'&&b.landing&&b.z<4.5)
+  return b.jumpZ>1.5||b.z>1.5&&!(b.fleet==='helicopter'&&b.landing&&b.z<4.5)
 }
 
 // Check the swept area every step. A medic or a runner can approach
@@ -1107,10 +1111,20 @@ function traffic(c,p,grip,hill){
   const approach=p.safe<p.limit-.5
   const marker=approach&&!yellow?at(c.s+Math.round(8-16*style.brake+5*save)).safe:p.safe
   const motor=c.chaos?.motor
-  const pace=min(p.limit,clamp(marker,p.safe-3,p.safe+3))*c.pace*
+  let pace=min(p.limit,clamp(marker,p.safe-3,p.safe+3))*c.pace*
     sqrt(max(.62,grip*(motor?.grip??1)*min(1,hill.load)))*(1-.038*save)
+  // Look beyond the braking marker. Cars on slicks must shed speed
+  // before the next loose bend, while quads can still attack the exit.
+  const spec=RoadContact.vehicle(c)
+  const surface=RoadContact.sample(c,p.surface)
+  if(c.kind!=='pod'&&(circuit==='mesa'||circuit==='forest')){
+    const ahead=at(c.s+max(18,c.v*(1.32-.35*style.brake)))
+    const next=RoadContact.sample(c,ahead.surface)
+    pace=min(pace*sqrt(surface.grip),sqrt((ahead.safe*c.pace)**2*next.grip+2*spec.brake*surface.brake*max(12,c.v*.82)))
+  }
+  if(spec.hull)pace=min(spec.top*(.91+.08*style.attack),pace*(c.kind==='prototype'&&p.safe>=86?1.12:1))
   const mind=Racecraft.plan(c,now,pace,risk,wear,yellow)
-  const brakingRate=min(15.5,18*hill.load-hill.gravity)
+  const brakingRate=min(15.5,18*hill.load-hill.gravity)*surface.brake
   const horizon=25+c.v*2,scale=clamp(1-c.t*p.k,.55,1.45)
   const straight=motor&&!yellow&&!c.gravel&&pace>65&&abs(p.k)<.001&&ChaosDrive.runway(c)
   let target=Flags.pace(c,controlled?min(Speedway.limit,pace):straight?min(motor.top-2,pace*motor.top/78):pace),lo=-8.4,hi=8.4,oppositeFree=true,pass=false,headway=8.8
@@ -1354,8 +1368,71 @@ function advanceSlide(c,dt,turn,throttle,grip,prevSpeed,p){
     if(c.human)c.u=c.v*sin(c.yaw)
   }
 }
-function drive(c,dt,turn,throttle,ability=false){
+// Speeds in m/s. The short-wheelbase quad uses the Pocket ATV approach:
+// lateral grip, rolling losses and drive torque are independent. A quick
+// launch in a low gear cannot restore the cornering grip of a slick tire.
+const RoadContact=(()=>{
+  const prototype={length:2.5,width:1.075,offset:0}
+  const rally={length:2.1,width:1,offset:0}
+  const atv={length:1.11,width:.75,offset:0}
+  const spec={
+    prototype:{push:11.65,brake:21.2,base:1.04,air:.001105,top:97,mass:1.16,hull:prototype},
+    rally:{push:11.2,brake:18.8,base:1.18,air:.00239,top:64,mass:1.39,hull:rally},
+    atv:{push:9,brake:14.4,base:1.02,air:.00571,top:37,mass:.36,hull:atv}
+  }
+  const standard={push:12,brake:20,base:1.1,air:.00132,top:91,mass:1}
+  const vehicle=c=>spec[c.kind]||standard
+  const patch=(grip,power,brake,drag,slip)=>({grip,power,brake,drag,slip})
+  const clean=patch(1,1,1,0,0)
+  // Each column covers the entire racing width. Traps beyond the edge
+  // still have much deeper, unpacked material than a graded gravel road.
+  const surfaces={
+    formula:{asphalt:clean,dirt:patch(.55,.57,.58,.083,.62),gravel:patch(.5,.52,.51,.09,.72),sand:patch(.34,.39,.4,.157,.84)},
+    stock:{asphalt:clean,dirt:patch(.74,.74,.71,.061,.45),gravel:patch(.69,.68,.65,.071,.51),sand:patch(.49,.52,.54,.117,.69)},
+    prototype:{asphalt:patch(.96,1,1,0,0),dirt:patch(.5,.54,.53,.09,.66),gravel:patch(.46,.49,.48,.104,.78),sand:patch(.31,.35,.37,.164,.88)},
+    rally:{asphalt:patch(1.025,1,1,0,0),dirt:patch(1.04,.99,.95,.009,.15),gravel:patch(.98,.96,.91,.014,.23),sand:patch(.78,.8,.76,.042,.4)},
+    atv:{asphalt:patch(1.1,.94,1,.008,0),dirt:patch(1.18,1,1,0,.08),gravel:patch(1.08,.99,.94,.009,.16),sand:patch(.92,.96,.83,.035,.24)},
+    bike:{asphalt:clean,dirt:patch(.63,.6,.58,.085,.56),gravel:patch(.56,.54,.51,.095,.68),sand:patch(.39,.4,.41,.148,.8)},
+    chariot:{asphalt:clean,dirt:patch(1.08,1,1,0,.08),gravel:patch(.92,.96,.9,.014,.15),sand:patch(.78,.85,.8,.046,.26)}
+  }
+  function sample(c,name='asphalt'){
+    if(c.kind==='pod'||c.z>0||c.jumpZ>0)return clean
+    const set=surfaces[c.kind]||(c.stock?surfaces.stock:surfaces.formula)
+    return set[name]||clean
+  }
+  function jump(c,dt,p){
+    if(circuit!=='mesa'||c.kind==='pod'||c.kind==='chariot')return
+    const lip=trackJump(c.s)
+    if(!lip)c.onLip=false
+    if(!c.jumpZ){
+      if(!lip||c.onLip||c.skating||c.reverse||c.v<12||cos(c.yaw)<.6||abs(c.t)>8.6)return
+      c.onLip=true
+      c.jumpV=min(10,c.v*cos(c.yaw)*lip)
+      c.jumpHeight=p.height
+    }
+    // Integrate altitude relative to the changing terrain below. Lower
+    // sprung mass lets the quad carry a fast landing with less bottoming.
+    c.jumpHeight+=dt*(c.jumpV-dt*9.25)
+    c.jumpV-=18.5*dt
+    c.jumpPitch=clamp(c.jumpV/max(12,c.v),-.35,.27)
+    c.jumpZ=max(0,c.jumpHeight-p.height)
+    if(!c.jumpZ){
+      const rough=max(0,p.grade*c.v-c.jumpV-(c.kind==='atv'?9:c.kind==='rally'?7:4))
+      c.jumpPitch=0
+      c.impact=max(c.impact,min(.5,rough*.045))
+      c.v*=1-min(.23,rough*.014)
+      if(c===me)impactPulse=max(impactPulse,c.impact)
+    }
+  }
+  return {sample,vehicle,jump,clean}
+})()
+
+function drive(c,dt,turn,throttle,ability=false,command=null){
   if(c.finished)return
+  if(c.walk||c.d.out){
+    if(c.trans)delete c.trans
+    if(c.jumpZ)c.jumpZ=c.jumpPitch=0
+  }
   if(c.walk){
     if(c.d.out)c.retired+=dt
     c.reverse=false;c.back=0
@@ -1391,7 +1468,7 @@ function drive(c,dt,turn,throttle,ability=false){
       c.s+=slide.along*dt
       c.yaw=angle(c.yaw+dt*slide.spin)
       c.t+=c.u*dt
-      const side=c.t>0?1:-1,limit=barrier(c.s,side)-(c.stock||c.isKart||guestRig(c)?stockSpan(c,side):1.35)
+      const side=c.t>0?1:-1,limit=barrier(c.s,side)-(c.stock||c.isKart||guestRig(c)||RoadContact.vehicle(c).hull?stockSpan(c,side):1.35)
       c.v=hypot(slide.along,c.u)
       if(c.stock||c.isKart)c.wallLock=max(0,c.wallLock-dt)
       if(abs(c.t)>limit){
@@ -1415,11 +1492,19 @@ function drive(c,dt,turn,throttle,ability=false){
     // Recheck late for damage sustained on the approach.
     if(!c.order&&c.s>0&&canBox(c)&&wrap(c.s)>L+Pit.entry-20)c.order=Strategy.plan(c,raceLaps)
   }
-  if(!c.skating&&(c.pit||c.order&&!c.engineOff&&!c.reverse)&&Pit.step(c,dt,cars,raceLaps)){
+  if(!ai&&canDriveIn(c))Pit.driveIn(c,cars)
+  if(!ai&&command?.service===true)Pit.confirm(c,command)
+  if(!c.skating&&(c.pit||c.order&&!c.engineOff&&!c.reverse)&&Pit.step(c,dt,cars,raceLaps,throttle,turn)){
     c.reverse=false;c.back=0
     c.tireSlip=0;c.pedal=0
+    c.surface='asphalt'
+    if(c.trans)delete c.trans
     return
   }
+  RoadContact.jump(c,dt,p)
+  const airborne=c.jumpZ>0,hover=c.kind==='pod'
+  c.surface=trackSurface(c.s)
+  const spec=RoadContact.vehicle(c),surface=RoadContact.sample(c,c.surface)
   const hill=hillForces(c)
   let backUp=false
   if(ai&&c.skating){
@@ -1441,7 +1526,8 @@ function drive(c,dt,turn,throttle,ability=false){
   if(raceActivities&&typeof Fleet!=='undefined')throttle=Fleet.limit(c,throttle)
   if(c.engineOff)throttle=min(0,throttle)
   c.pedal=throttle
-  const rubber=Strategy.step(c,guestRig(c)&&!c.event?0:dt,throttle)
+  const box=!ai&&typeof Gearbox!=='undefined'?Gearbox.step(c,dt,command,throttle):null
+  const rubber=Strategy.step(c,airborne||hover||guestRig(c)&&!c.event?0:dt,throttle)
   const health=Damage.step(c,dt,throttle)
   if(c.event)health.power*=RaceEvents.power(c,dt,throttle)
   if(c.d.out){
@@ -1450,16 +1536,21 @@ function drive(c,dt,turn,throttle,ability=false){
   }
   c.wallLock=max(0,c.wallLock-dt)
   const off=circuit==='talladega'?c.t< -10.9:circuit==='indy'?c.t<-(p.halfWidth+1):abs(c.t)>(p.halfWidth??8.6)
-  c.gravel=gravel(c.s,c.t)
+  const grounded=!airborne&&!hover
+  c.gravel=grounded&&gravel(c.s,c.t)
   c.gravelTime=c.gravel?c.gravelTime+dt:0
-  // Let a slow car crawl out of gravel. A fast car retains its lateral
-  // momentum while longitudinal drag builds and braking effectiveness falls.
-  const loose=c.gravel?clamp(c.v/32,.18,1):0
-  let grip=health.grip*rubber.grip*hill.load*(1-.8*loose)
-  if(c.slick>0)grip*=.23
-  const drag=c.gravel?min(41,c.v*1.05):off?c.v*.76:circuit==='talladega'&&c.t< -7.4?3.4:0
-  const force=throttle>0?12*health.power*(1+(rubber.traction-1)*max(.12,1-c.v/50))*(1-.65*loose):
-    20*health.braking*rubber.braking*hill.load*(1-.6*loose)
+  const float=c.kind==='atv'?.32:c.kind==='rally'?.57:1
+  const trap=c.gravel?clamp(c.v/32,.18,1)*float:0
+  const loose=max(trap,surface.slip*min(1,c.v/24))
+  const aero=c.kind==='prototype'&&c.surface==='asphalt'?.11*min(1,c.v/75):0
+  let grip=health.grip*(hover?1:rubber.grip)*hill.load*(1-.8*trap)*(surface.grip+aero)
+  if(c.slick>0&&grounded)grip*=.23
+  if(airborne)grip=0
+  const drag=grounded?surface.drag*c.v+(c.gravel?min(41,c.v*1.05)*float:
+    off?c.v*.76*float:circuit==='talladega'&&c.t< -7.4?3.4:0):0
+  const power=airborne?0:health.power*surface.power*(box?.power??1)
+  const force=airborne?0:throttle>0?spec.push*power*(1+(rubber.traction-1)*max(.12,1-c.v/50))*(1-.65*trap):
+    spec.brake*health.braking*rubber.braking*hill.load*surface.brake*(1-.6*trap)
   const prevSpeed=c.v
   // Brake to zero, then hold as on the kart. Normal AI braking (e.g.
   // waiting for pit traffic) never requests backing. Keep v a magnitude
@@ -1495,18 +1586,21 @@ function drive(c,dt,turn,throttle,ability=false){
     }
     if(!c.v&&!backing){c.reverse=false;c.u=c.steer=0}
   }else if(guestRig(c)){
-    const control=ChaosDrive.step(c,dt,turn,throttle,health.power,grip,ability)
+    const driveInput=airborne?0:throttle<0?throttle*surface.brake:throttle
+    const control=ChaosDrive.step(c,dt,turn,driveInput,power,grip,ability)
     turn=control.turn
     grip=control.grip
-    if(c.v>0)c.v=max(0,c.v+dt*(hill.gravity-health.drag-drag))
+    if(c.v>0)c.v=max(0,c.v+dt*(hill.gravity-health.drag-drag-(box?.drag||0)))
   }else if(c.v>0||throttle>0){
     // Once the car is sliding backwards the driven wheels scrub off
     // speed. Throttle cannot accelerate it in reverse or across its tires.
     const alignment=c.skating?(c.skating.along*cos(c.yaw)+c.u*sin(c.yaw))/max(.1,c.v):1
     const driveForce=force*throttle*(throttle>0?max(0,alignment):1)
-    const resistance=c.stock?Speedway.resistance(c):1.1+.00132*c.v*c.v
-    const acceleration=driveForce+hill.gravity-resistance-health.drag-drag+11*min(0,alignment)
-    c.v=clamp(c.v+dt*acceleration,0,91)
+    const resistance=c.stock?Speedway.resistance(c):spec.base+spec.air*c.v*c.v
+    const compression=airborne?0:box?.drag||0
+    const acceleration=driveForce+hill.gravity-resistance-health.drag-drag-compression+11*min(0,alignment)
+    const cap=Number.isFinite(box?.limit)?max(c.v,box.limit):box?.power===0?max(c.v,spec.top):spec.top
+    c.v=clamp(c.v+dt*acceleration,0,cap)
   }
   if(!reversing&&c.skating)advanceSlide(c,dt,turn,throttle,grip,prevSpeed,point(c.s))
   else if(!reversing&&ai){
@@ -1516,12 +1610,16 @@ function drive(c,dt,turn,throttle,ability=false){
     c.yaw=clamp(c.u/(c.v+15),-.34,.34)+loose*.13*sin(c.gravelTime*9)
     c.t+=c.u*dt*min(1,c.v/10)
     c.s+=c.v*dt*clamp(1+c.t*p.k,.85,1.15)
-  }else if(!reversing)advancePlayer(c,dt,turn,grip,loose,health.pull,prevSpeed)
+  }else if(!reversing)advancePlayer(c,dt,turn,grip,loose,airborne?0:health.pull,prevSpeed)
   // Present the leading edge to the wall. With the nose pointed at
   // the barrier, the wing reaches it well before the side of the tub.
   const side=c.t>0?1:-1
-  const span=c.stock||guestRig(c)?stockSpan(c,side):max(1.35,2.78*abs(sin(c.yaw))+1.11*abs(cos(c.yaw)))
-  const limit=barrier(c.s,side)-span
+  const span=c.stock||guestRig(c)||spec.hull?stockSpan(c,side):max(1.35,2.78*abs(sin(c.yaw))+1.11*abs(cos(c.yaw)))
+  // At Monaco and on the oval aprons the front wheel can meet the
+  // normal wall limit before the centre reaches the painted entrance.
+  const mouth=c.human&&side===Pit.side&&canDriveIn(c)&&
+    wrap(c.s)>=L+Pit.open&&wrap(c.s)<L+Pit.limit
+  const limit=mouth?max(Pit.apronEdge(c.s)+.95,barrier(c.s,side)-span):barrier(c.s,side)-span
   if(abs(c.t)>=limit)wallContact(c,side,limit)
   Skid.step(c,dt,throttle,clock+retireTime)
 }
@@ -1538,6 +1636,8 @@ function stockSpan(c,side){
 function contactHull(c){
   if(c.isPolice&&c.hull)return c.hull
   if(c.kind==='bike')return Bike.hull
+  const hull=RoadContact.vehicle(c).hull
+  if(hull)return hull
   if(c.isKart)return Kart.shape(c)
   if(c.kind==='chariot')return teamHull
   if(c.kind==='pod')return podHull
@@ -1563,7 +1663,7 @@ function footprint(c,h=contactHull(c)){
 function moveFootprint(body,dx,dy,margin=1.35){
   const {c,p,heading}=body
   const slip=c.human?c.u-(c.reverse?-1:1)*c.v*sin(c.yaw):0
-  if(c.isKart||guestRig(c))margin=stockSpan(c,c.t>=0?1:-1)
+  if(c.isKart||guestRig(c)||RoadContact.vehicle(c).hull)margin=stockSpan(c,c.t>=0?1:-1)
   const motion=c.skating||c.slide
   // Race distance isn't world distance. Invert the road projection locally,
   // keeping unwrapped lap progress and the car's original world heading.
@@ -1688,7 +1788,7 @@ function bump(body,nx,ny,dx,dy,speed,fresh,fixed,frontal=0,squeeze=false){
   if(c.slide){
     c.slide.along-=impulse*(nx*cos(p.a)+ny*sin(p.a))
     c.v=hypot(c.slide.along,c.u)
-  }else c.v=clamp(c.v-(c.reverse?-1:1)*impulse*forward,0,c.chaos?.motor?.top??(c.kind==='chariot'?27:91))
+  }else c.v=clamp(c.v-(c.reverse?-1:1)*impulse*forward,0,c.chaos?.motor?.top??(c.kind==='chariot'?27:max(c.v,RoadContact.vehicle(c).top)))
 }
 // Shared by vehicle pairs and drivers on the ground. The normal points
 // from a toward b. Negative depth gives a separation on at least one axis.
@@ -1731,7 +1831,7 @@ function collide(){
       const dy=b.p.y-a.p.y+b.h.offset*b.y-a.h.offset*a.y
       // At Suzuka a car on the bridge can be directly above a car
       // leaving Degner. Its two-dimensional footprint is on another deck.
-      if(dx*dx+dy*dy>64||abs(a.p.height-b.p.height)>3||kart&&Kart.clearAbove(a.c,b.c)){
+      if(dx*dx+dy*dy>64||abs(a.p.height-b.p.height)>3||abs((a.c.jumpZ||0)-(b.c.jumpZ||0))>1.45||kart&&Kart.clearAbove(a.c,b.c)){
         if(!pass&&contacts.size)contacts.delete(key)
         continue
       }
@@ -1764,7 +1864,7 @@ function collide(){
       const uneven=teamA!==teamB&&!kart
       // Allocate the impulse by relative mass. Keep established cart and
       // kart pairings, which already account for their lighter structures.
-      const massA=a.c.chaos?.motor?.mass??1,massB=b.c.chaos?.motor?.mass??1
+      const massA=a.c.chaos?.motor?.mass??RoadContact.vehicle(a.c).mass,massB=b.c.chaos?.motor?.mass??RoadContact.vehicle(b.c).mass
       const loadA=uneven?(teamA?1.58:.42):mixed?.45:lightFirst?1.55:2*massB/(massA+massB)
       const loadB=2-loadA
       // Credit only a moving driver's first hit. A parked or previously
@@ -1904,6 +2004,10 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
   count-=dt
   if(count>0){
     if(stockSeries&&!timed)Speedway.parade(dt)
+    if(typeof Gearbox!=='undefined')for(const c of cars)if(c.human){
+      const cmd=inputs?inputs[c.slot]:local
+      Gearbox.step(c,dt,cmd,cmd?.throttle??throttle,true)
+    }
     return
   }
   const previous=me.s
@@ -1922,12 +2026,12 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
         c.d.out='Disconnected';c.pit=c.order=null;c.finished=true
         continue
       }
-      const request=Object.hasOwn(Strategy.compounds,input.box)
+      const request=!input.service&&Object.hasOwn(Strategy.compounds,input.box)
       if(!request)c.orderLock=false
       if(c.pit)c.orderLock=true
       c.order=request&&!c.orderLock&&canBox(c)?{box:input.box,repair:input.repair}:null
-      drive(c,dt,input.turn,input.throttle,input.boost)
-    }else drive(c,dt,turn,throttle,c===me&&local?.boost)
+      drive(c,dt,input.turn,input.throttle,input.boost,input)
+    }else drive(c,dt,turn,throttle,c===me&&local?.boost,c===me?local:null)
   }
   if(!timed){
     for(const c of cars)if(c.stowedKart||c.stowedComet||c.stowedFleet)Kart.reserves(c,dt)
@@ -1975,7 +2079,7 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
   if(!timed)for(const c of cars)if(c.walk?.hail||c.walk?.ride!=null)TrackCrew.travel(c,cars)
   if(!timed&&typeof Rockets!=='undefined')Rockets.step(cars,dt)
   if(mixedSeries&&typeof Combat!=='undefined')Combat.step(cars,dt,inputs,local)
-  if(!timed&&(mixedSeries||me.kind==='bike')&&typeof Bike!=='undefined')Bike.after(cars,dt)
+  if(!timed&&(mixedSeries||me.kind==='bike'||me.kind==='atv')&&typeof Bike!=='undefined')Bike.after(cars,dt)
   if((mixedSeries||me.rig)&&typeof Rig!=='undefined')Rig.after(cars,dt)
   if(mixedSeries&&typeof Police!=='undefined')Police.step(cars,dt,inputs,local)
   if(!timed&&typeof Rescue!=='undefined')Rescue.step(cars,dt,inputs)
@@ -2063,6 +2167,8 @@ function onlineRace(options){
           helmet:h?{safe:h.safe,ready:Helmet.ready(h),s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
         }:{}
         return {id,...driver,
+          ...(c.trans?Gearbox.snapshot(c):{}),
+          ...(c.jumpZ?{jumpZ:quant(c.jumpZ),jumpPitch:quant(c.jumpPitch)}:{}),
           ...(mixedSeries&&id===0&&typeof Football!=='undefined'?{football:Football.snapshot(cars)}:{}),
           ...(c.event?{event:RaceEvents.snapshot(c)}:{}),
           ...(mixedSeries&&typeof Feats!=='undefined'?Feats.snapshot(c):{}),
@@ -2076,7 +2182,7 @@ function onlineRace(options){
           rescue:typeof Rescue!=='undefined'?Rescue.snapshot(c):null,...(c.stock?{stock:true,tow:c.tow,pushed:c.pushed}:{}),sliding:!!c.skating,breaks:c.breaks,hazard:c.hazard||0,engineOff:c.engineOff,s:quant(s),t:quant(t),v:quant(v),u:quant(u),yaw:quant(yaw),steer:quant(steer),
           reverse:!!c.reverse,pedal:quant(c.pedal||0),compound,gravel,completed,lastLap,bestLap,stops,finished,retired:quant(retired),
           finishTime,order,place:position(c),impact:quant(c.impact),wear:c.wear.map(quant),
-          pit:pit?{...(pit.served?{served:true}:{}),...(pit.assisted?{assisted:true}:{}),phase:pit.phase,box:pit.box,repair:pit.repair,remaining:quant(pit.remaining||0)}:null,
+          pit:pit?{line:pit.line,stop:pit.stop,manual:!!pit.manual,confirmed:!!pit.confirmed,...(pit.served?{served:true}:{}),...(pit.assisted?{assisted:true}:{}),phase:pit.phase,box:pit.box,repair:pit.repair,remaining:quant(pit.remaining||0)}:null,
           d:damage(d)}
       })
       return {clock:quant(clock),count:quant(count),startDuration,cars:grid,

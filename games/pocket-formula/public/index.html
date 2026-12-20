@@ -12,9 +12,10 @@
 <link rel="stylesheet" href="ghost.css?v=40">
 <link rel="stylesheet" href="feats.css?v=40">
 <link rel="stylesheet" href="desk.css?v=40">
-<link rel="stylesheet" href="navigation.css?v=41">
+<link rel="stylesheet" href="navigation.css?v=49">
 <link rel="stylesheet" href="driving.css?v=44">
 <link rel="stylesheet" href="football.css?v=47">
+<link rel="stylesheet" href="shift-controls.css?v=49">
 </head>
 <body>
 <div id="gameRoot">
@@ -29,6 +30,9 @@
       <button data-series="chariot" aria-pressed="false">Chariots</button>
       <button data-series="bike" aria-pressed="false">Bikes</button>
       <button data-series="pod" aria-pressed="false">Pods</button>
+      <button data-series="prototype" aria-pressed="false" title="Le Mans prototypes">Prototype</button>
+      <button data-series="atv" aria-pressed="false">ATVs</button>
+      <button data-series="rally" aria-pressed="false">Rally</button>
       <button data-series="chaos" aria-pressed="false">Total Chaos</button>
     </div>
     <button id="chariotLink" hidden onclick="location.assign('chariot.html')"><span>Circus Aurelia</span> Classic arena · 2–8 players ›</button>
@@ -212,7 +216,7 @@
  <section class="sheet" id="vehicles" role="dialog" aria-modal="true" aria-labelledby="vehiclesTitle" hidden>
    <header class="navTitle"><h2 id="vehiclesTitle">Choose a ride</h2><button id="vehiclesDone">Done</button></header>
     <div id="chaosPicker" hidden>
-      <div class="legend">Total Chaos <span>Five classes · One grid</span></div>
+      <div class="legend">Total Chaos <span>Eight classes · One grid</span></div>
       <div id="rides" role="group" aria-label="Total Chaos race vehicle">
         <button data-ride="0" aria-pressed="false">
           <svg viewBox="0 0 80 30" aria-hidden="true"><path d="M3 7h12l1 6 12-5h7l5 8 15 2 15 5h7v3H5l3-12H3Z"/><path fill="#071722" d="m34 8 9 1 6 8-9-1Z"/><circle cx="16" cy="22" r="7"/><circle cx="60" cy="22" r="6"/></svg>
@@ -234,6 +238,18 @@
           <svg viewBox="0 0 80 30" aria-hidden="true"><circle cx="18" cy="21" r="7.5"/><circle cx="62" cy="21" r="7.5"/><path d="m9 7 18 3 13-5 9 2 6-4 7 9-12 2-9 10-12-1-3-7-9-3Z"/><path d="m17 21 15-3m17-14 13 17" stroke="currentColor" stroke-width="3"/><circle cx="40" cy="17" r="3.5"/></svg>
           Bike<small>Kick</small>
         </button>
+        <button data-ride="5" aria-pressed="false" aria-label="Le Mans prototype">
+          <svg viewBox="0 0 80 30" aria-hidden="true"><path d="M3 6h15v3H9v5l14-3 12-6h8l11 9 12 1 11 8v3H3V15h3V9H3Z"/><path fill="#071722" d="M29 13l8-6h5l8 7H30Z"/><circle cx="16" cy="22" r="6.5"/><circle cx="61" cy="22" r="6.5"/></svg>
+          Prototype<small>Endurance</small>
+        </button>
+        <button data-ride="6" aria-pressed="false">
+          <svg viewBox="0 0 80 30" aria-hidden="true"><circle cx="20" cy="21" r="8"/><circle cx="59" cy="21" r="8"/><path d="m8 14 7-6 14 1 7 5 10-6h14l10 5-18 1-6 9H31l-6-10Zm26-8 13-3 6 8-4 1-4-6-11 2Z"/></svg>
+          ATV<small>Off-road</small>
+        </button>
+        <button data-ride="7" aria-pressed="false">
+          <svg viewBox="0 0 80 30" aria-hidden="true"><path d="M9 4h11l3 2h21l12 9 12 2 5 8H8l3-15H8ZM30 3h9v4h-9Z"/><path fill="#071722" d="m17 9 13-1v7H16Zm16-1h10l9 7H33Z"/><circle cx="20" cy="23" r="6"/><circle cx="58" cy="23" r="6"/></svg>
+          Rally<small>All-wheel drive</small>
+        </button>
       </div>
     </div>
     <div id="podHangar" hidden>
@@ -254,7 +270,7 @@
      <button id="boardsDone">Done</button></header>
    <div id="recordFilters">
      <select id="recordTrack" aria-label="Circuit"></select>
-     <select id="recordSeries" aria-label="Series"><option value="formula">Formula</option><option value="stock">Stock cars</option><option value="bike">Bikes</option><option value="pod">Pods</option><option value="chariot">Chariots</option></select>
+     <select id="recordSeries" aria-label="Series"><option value="formula">Formula</option><option value="stock">Stock cars</option><option value="bike">Bikes</option><option value="pod">Pods</option><option value="chariot">Chariots</option><option value="prototype">Prototypes</option><option value="atv">ATVs</option><option value="rally">Rally</option></select>
      <select id="recordFormat" aria-label="Timed mode"><option value="hotlap">Hot Lap</option><option value="trial">Time Trial</option><option value="sprint">Sprint</option></select>
    </div>
    <p id="boardRule"></p>
@@ -350,6 +366,9 @@
       <div><h2 id="circuitName">Spa-Francorchamps</h2><span id="region"></span></div>
     </div>
     <div class="choices" id="trackChoice" role="group" aria-label="Circuit">
+      <button data-track="endurance"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Port Lumière<small>7.610 km · Asphalt</small></span></button>
+      <button data-track="mesa"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Red Mesa<small>3.120 km · Dirt</small></span></button>
+      <button data-track="forest"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Pine Ridge<small>4.680 km · Mixed</small></span></button>
       <button data-track="canyon"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Shard Canyon<small>6.850 km</small></span></button>
       <button data-track="foundry"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Ion Foundry<small>5.390 km</small></span></button>
       <button data-track="isleman"><canvas width="132" height="90" aria-hidden="true"></canvas><span>Isle of Man TT<small>37.73 mi</small></span></button>
@@ -400,10 +419,10 @@
  </section>
  <section class="sheet" id="pitPlan" role="dialog" aria-modal="true" aria-label="Pit strategy" hidden>
   <div class="legend" id="pitTitle">Pit strategy</div>
-  <h2>Choose tires</h2>
+  <h2 id="pitWork">Choose tires</h2>
   <div class="choices" id="changes"></div>
   <p id="changeNote"></p>
-  <label for="repairs" class="check"><input type="checkbox" id="repairs" checked> Repair bodywork and minor alignment</label>
+  <label for="repairs" class="check"><input type="checkbox" id="repairs" checked> <span id="repairLabel">Repair bodywork and minor alignment</span></label>
   <p id="estimate"></p>
   <p id="pitInfo"></p>
   <div class="sheetActions"><button class="primary" id="requestStop">Box this lap</button><button id="stayOut">Stay out</button></div>
@@ -423,7 +442,7 @@
     <div class="sheetActions"><output id="invite"></output><button id="copy">Copy link</button></div>
     <div class="legend" id="driversHeading"><span id="seatCount"></span><span id="yourSeat"></span></div>
     <div id="seats" aria-live="polite"></div>
-    <label id="chaosLobby" hidden>Your ride <select id="chaosPick" aria-label="Your Total Chaos ride"><option value="0">Formula</option><option value="1">Stock</option><option value="2">Chariot</option><option value="3">Pod</option><option value="4">Motorcycle</option></select></label>
+    <label id="chaosLobby" hidden>Your ride <select id="chaosPick" aria-label="Your Total Chaos ride"><option value="0">Formula</option><option value="1">Stock</option><option value="2">Chariot</option><option value="3">Pod</option><option value="4">Motorcycle</option><option value="5">Le Mans prototype</option><option value="6">ATV</option><option value="7">Rally</option></select></label>
     <label id="podLobby" hidden>Your pod <select id="roomPod" aria-label="Your pod chassis"></select></label>
     <div class="sheetActions" id="roomActions">
       <button id="editRoom" aria-expanded="false" aria-controls="roomEditor" hidden>Race setup</button>
@@ -450,13 +469,13 @@
 <div id="roomNotice" role="status" hidden></div>
 </div>
 <!-- Shared race simulation -->
-<script src="track.js?v=38"></script>
+<script src="track.js?v=49"></script>
 <script src="chariot/race.js?v=34"></script>
-<script src="roster.js?v=38"></script>
+<script src="roster.js?v=49"></script>
 <script src="damage.js?v=34"></script>
-<script src="skid.js?v=35"></script>
-<script src="strategy.js?v=40"></script>
-<script src="pit.js?v=42"></script>
+<script src="skid.js?v=49"></script>
+<script src="strategy.js?v=49"></script>
+<script src="pit.js?v=49"></script>
 <script src="flags.js?v=22"></script>
 <script src="helmet.js?v=24"></script>
 <script src="ragdoll.js?v=29"></script>
@@ -465,21 +484,21 @@
 <script src="football.js?v=47"></script>
 <script src="midway.js?v=35"></script>
 <script src="freeride.js?v=45"></script>
-<script src="kart.js?v=45"></script>
+<script src="kart.js?v=49"></script>
 <script src="rescue.js?v=45"></script>
 <script src="recovery.js?v=45"></script>
 <script src="temper.js?v=35"></script>
 <script src="rockets.js?v=44"></script>
 <script src="music.js?v=35"></script>
-<script src="bike.js?v=33"></script>
+<script src="bike.js?v=49"></script>
 <script src="chaos-drive.js?v=38"></script>
-<script src="theft.js?v=40"></script>
+<script src="theft.js?v=49"></script>
 <script src="theft-ai.js?v=35"></script>
-<script src="combat.js?v=44"></script>
+<script src="combat.js?v=49"></script>
 <script src="pursuit.js?v=43"></script>
 <script src="police.js?v=43"></script>
 <script src="rig.js?v=38"></script>
-<script src="chaos-ai.js?v=45"></script>
+<script src="chaos-ai.js?v=49"></script>
 <script src="chaos-tactics.js?v=35"></script>
 <script src="meeting.js?v=40"></script>
 <script src="stunts.js?v=40"></script>
@@ -487,15 +506,17 @@
 <script src="fleet.js?v=45"></script>
 <script src="events.js?v=42"></script>
 <script src="feats.js?v=40"></script>
-<script src="race.js?v=45"></script>
+<script src="gearbox.js?v=49"></script>
+<script src="race.js?v=49"></script>
 <!-- End shared race simulation -->
-<script src="terrain.js?v=38"></script>
+<script src="terrain.js?v=49"></script>
 <script src="fleet-art.js?v=43"></script>
-<script src="cars.js?v=45"></script>
+<script src="motors-art.js?v=49"></script>
+<script src="cars.js?v=49"></script>
 <script src="wreckage.js?v=22"></script>
-<script src="view.js?v=47"></script>
-<script src="landmarks.js?v=38"></script>
-<script src="onboard.js?v=38"></script>
+<script src="view.js?v=49"></script>
+<script src="landmarks.js?v=49"></script>
+<script src="onboard.js?v=49"></script>
 <script src="loose-gear.js?v=26"></script>
 <script src="driver.js?v=44"></script>
 <script src="recovery-art.js?v=45"></script>
@@ -506,23 +527,23 @@
 <script src="chariot/teams.js?v=35"></script>
 <script src="police-art.js?v=33"></script>
 <script src="combat-art.js?v=32"></script>
-<script src="bike-art.js?v=32"></script>
+<script src="bike-art.js?v=49"></script>
 <script src="chaos-art.js?v=38"></script>
 <script src="chariot/audio.js?v=34"></script>
-<script src="audio.js?v=47"></script>
+<script src="audio.js?v=49"></script>
 <script src="viewport.js?v=19"></script>
-<script src="paddock.js?v=38"></script>
-<script src="garage.js?v=42"></script>
+<script src="paddock.js?v=49"></script>
+<script src="garage.js?v=49"></script>
 <script src="room-link.js?v=37"></script>
-<script src="online.js?v=47"></script>
+<script src="online.js?v=49"></script>
 <script src="gamepad.js?v=33"></script>
 <script src="rumble.js?v=19"></script>
-<script src="controller.js?v=47"></script>
-<script src="sound-demo.js?v=38"></script>
-<script src="mixer.js?v=41"></script>
+<script src="controller.js?v=49"></script>
+<script src="sound-demo.js?v=49"></script>
+<script src="mixer.js?v=49"></script>
 <script src="records.js?v=40"></script>
-<script src="ghosts.js?v=40"></script>
-<script src="timing.js?v=41"></script>
+<script src="ghosts.js?v=49"></script>
+<script src="timing.js?v=49"></script>
 <script src="stunt-park.js?v=45"></script>
 <script src="cockpit.js?v=41"></script>
 <script src="actions.js?v=47"></script>
@@ -531,6 +552,7 @@
 <script src="roles-ui.js?v=40"></script>
 <script src="feats-ui.js?v=40"></script>
 <script src="desk.js?v=47"></script>
-<script src="navigation.js?v=41"></script>
-<script src="game.js?v=47"></script>
+<script src="navigation.js?v=49"></script>
+<script src="shift-controls.js?v=49"></script>
+<script src="game.js?v=49"></script>
 </body></html>

@@ -40,7 +40,7 @@ test('record boards match all simulation lengths',()=>{
   for(const [name,meters] of Object.entries(LENGTHS))assert.deepEqual(length(name),[name,meters])
   const index=readFileSync(join(__dirname,'../public/index.html'),'utf8')
   const picker=Array.from(index.matchAll(/button data-track="([^"]+)"/g),m=>m[1])
-  assert.equal(picker.length,14)
+  assert.equal(picker.length,17)
   assert.deepEqual(picker.sort(),Object.keys(LENGTHS).sort())
 })
 
@@ -135,24 +135,29 @@ test('excess writes from one driver do not block reads or another driver',async 
   assert.equal((await post(lap,{headers:{...headers,'X-Driver':'a'.repeat(32)}})).status,200)
 })
 
-test('bike and pod records have their own boards and only pods exceed car sector speeds',async t=>{
+test('each vehicle has its own leaderboard and accepts only plausible sector speeds',async t=>{
   const {post,calls}=await setup(t)
-  for(const series of ['bike','pod']){
+  for(const series of ['bike','pod','prototype','atv','rally']){
     assert.equal((await post({...lap,series})).status,200)
     assert.equal(calls.at(-1).body.p_series,series)
   }
+})
+
+test('fast sector limits depend on vehicle class',async t=>{
+  const {post}=await setup(t)
   const fast={...lap,ms:30000,splits:[9000,19200,30000]}
   assert.equal((await post({...fast,series:'pod'})).status,200)
-  for(const series of ['stock','formula','bike','chaos'])
+  for(const series of ['stock','formula','bike','chaos','atv','rally'])
     assert.equal((await post({...fast,series})).status,400)
   assert.equal((await post({...fast,series:'pod',splits:[5000,14000,30000]})).status,400)
 })
 
-test('an Isle of Man trial can exceed two hours with a chariot, while other records keep the normal cap',async t=>{
+test('the Mountain Course allows longer ATV and chariot trials but other records retain their caps',async t=>{
   const {post}=await setup(t)
   const trial={...lap,track:'isleman',series:'chariot',mode:'trial',ms:9900000,
     splits:Array.from({length:9},(_,i)=>(i+1)*1100000)}
   assert.equal((await post(trial)).status,200)
+  assert.equal((await post({...trial,series:'atv'})).status,200)
   assert.equal((await post({...trial,series:'stock'})).status,400)
   assert.equal((await post({...trial,track:'mugello'})).status,400)
   assert.equal((await post({...trial,series:'chaos'})).status,400)

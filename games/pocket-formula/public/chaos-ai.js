@@ -21,10 +21,15 @@ const ChaosAI=(()=>{
   // car behind the players so the launch lane and starting grid stay clear.
   function start(cars){
     if(!mixedSeries||startDuration<6.12||cars.filter(c=>!c.human).length<5)return
-    // Four teams of horses can occupy the entire width from rail to rail.
-    if(cars.at(-4).human&&cars.some(c=>c.human&&c.kind==='chariot'))return
+    // A single parked racer leaves a lane open. With both lanes occupied,
+    // the guest needs room to pass down the middle after the music ends.
+    // Use the same chassis clearance as the moving traffic planner.
+    const parked=cars.filter(c=>c.human)
     const host=cars.at(-1)
-    const c=cars.findLast(c=>!c.human&&(cars.at(-3)?.human?c.kind==='bike':c.kind!=='chariot'))
+    const c=cars.findLast(c=>!c.human&&c.kind!=='chariot'&&(parked.length===1||parked.every(b=>{
+      const path=obstruction(c,b,0)
+      return path.left>=0||path.right<=0
+    })))
     if(!c||!host.walk)return
     const s=host.s-13,t=min(3,Foot.wall(s,1)-3.9)
     if(t<1)return

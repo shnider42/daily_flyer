@@ -3,9 +3,9 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const source=readFileSync(require.resolve('../public/track.js'),'utf8')
-const {setTrack,at,mapTransform,angle,barrier,trackCache,current}=new Function(source+`
-  return {setTrack,at,mapTransform,angle,barrier,trackCache,current:()=>road}`)()
-const newCourses={mugello:5245,lemans:13626,isleman:60725,canyon:6850,foundry:5390}
+const {setTrack,at,mapTransform,angle,barrier,trackCache,trackSurface,trackJump,current}=new Function(source+`
+  return {setTrack,at,mapTransform,angle,barrier,trackCache,trackSurface,trackJump,current:()=>road}`)()
+const newCourses={mugello:5245,lemans:13626,isleman:60725,endurance:7610,mesa:3120,forest:4680,canyon:6850,foundry:5390}
 const turns=(...positions)=>positions.map(s=>Math.sign(at(s).k))
 
 for(const [track,length] of Object.entries(newCourses)){
@@ -20,8 +20,12 @@ for(const [track,length] of Object.entries(newCourses)){
       const q=at(s+1)
       assert.ok(Math.abs(Math.hypot(q.x-p.x,q.y-p.y)-1)<.0001)
       assert.ok(p.section&&p.safe>0&&p.safe<=p.limit)
-      assert.ok(Math.abs(p.grade)<.11&&Math.abs(p.vertical)<.0015)
-      assert.ok(Math.abs(p.vertical-q.vertical)<.0001)
+      // Mesa's short ramps and the steep forestry road have tighter
+      // transitions than a paved circuit. Keep the paved limits intact.
+      const trail=track==='mesa',hill=track==='forest'
+      assert.ok(Math.abs(p.grade)<(trail?.20:hill?.14:.11))
+      assert.ok(Math.abs(p.vertical)<(trail?.017:hill?.0022:.0015))
+      assert.ok(Math.abs(p.vertical-q.vertical)<(trail?.0024:.0001))
       winding+=angle(q.a-p.a)
       const x=(p.x+dx)*scale,y=(p.y+dy)*scale
       assert.ok(Math.abs(x*Math.cos(rotation)-y*Math.sin(rotation))+radius<130)
@@ -88,4 +92,35 @@ test('bounded lap cache and sliding braking window match direct lookahead, inclu
   setTrack('spa')
   setTrack('foundry')
   assert.equal(current(),earlier)
+})
+
+test('Port Lumière has two sustained full-throttle straights and a braking chicane',()=>{
+  setTrack('endurance')
+  for(const s of [7200,0,480,2810,3290,3700]){
+    assert.equal(trackSurface(s),'asphalt')
+    assert.ok(at(s).safe>88)
+  }
+  assert.deepEqual(turns(4180,4301,4440),[1,-1,1])
+  assert.ok(at(4301).limit<35)
+})
+
+test('surface changes and takeoffs repeat at the same metre, including in reverse',()=>{
+  for(const [track,marks] of [
+    ['mesa',[[0,'dirt'],[516,'sand'],[966,'dirt'],[1554,'sand'],[2028,'dirt']]],
+    ['forest',[[0,'asphalt'],[228,'gravel'],[1218,'dirt'],[1806,'gravel'],
+      [2736,'asphalt'],[3372,'dirt'],[3780,'gravel'],[4290,'asphalt']]],
+    ['spa',[[0,'asphalt']]]
+  ]){
+    setTrack(track)
+    const L=current().length
+    for(let s=0;s<L;s++){
+      const kind=marks.findLast(([start])=>s>=start)[1]
+      const launch=track==='mesa'?(s>=164&&s<170?.18:s>=2472&&s<2478?.22:0):0
+      for(const i of [s,s-L,s+L+.999]){
+        assert.equal(trackSurface(i),kind)
+        assert.equal(trackJump(i),launch)
+      }
+      if(launch)assert.ok(at(s).vertical<0&&Math.abs(at(s).k)<1e-8)
+    }
+  }
 })

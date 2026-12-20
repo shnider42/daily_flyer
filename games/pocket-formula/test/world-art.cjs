@@ -7,15 +7,19 @@ const source=['track','roster','pit','terrain'].map(n=>
   readFileSync(join(__dirname,'../public',n+'.js'),'utf8')).join('\n;\n')
 
 function coursePainter(){
-  let paint
+  let paint,target
   const stacks=[]
   function canvas(){
     const stack={depth:0}
     stacks.push(stack)
     const pen=new Proxy({
       save(){stack.depth++},restore(){assert.ok(stack.depth>0);stack.depth--},
+      translate(x,y){target={x,y}},
       fillText(text){paint.labels.push(text)},
-      fillRect(){if(this.fillStyle==='#fadb50')paint.grid++},
+      fillRect(x,y,w,h){
+        if(this.fillStyle==='#108675'&&w===6&&h===4.5)paint.marker=target
+        if(this.fillStyle==='#fadb50')paint.grid++
+      },
       // Count the final placement, independent of whether a brush was
       // already cached or first composed from smaller brushes this frame.
       drawImage(){if(stack===stacks[0])paint.images++}
@@ -25,7 +29,7 @@ function coursePainter(){
     return {style:{},getContext:()=>pen}
   }
   const renderer=new Function('document',source+`
-    let stockSeries,startGrid,colors
+    let stockSeries,startGrid,colors,cars,me,timed
     return {
       setup(track,series){
         setTrack(track)
@@ -34,10 +38,13 @@ function coursePainter(){
         colors=startGrid.map(c=>c.color)
         return L
       },
+      drive(field,id,timeTrial=false){cars=field;me=field[id];timed=timeTrial},
+      grid(){return startGrid.map((c,id)=>({...c,id}))},
+      target(c){return point(c.pit?.stop??Pit.box(c.id,cars),Pit.stall)},
       move(s){Terrain.move({s,p:point(s),x:300,y:420,f:1100,rot:0,pitch:1,k:9,radius:170},null,false)}
     }
   `)({getElementById:canvas,createElement:canvas})
-  return {setup:renderer.setup,draw(s){
+  return {...renderer,draw(s){
     paint={labels:[],grid:0,images:0}
     renderer.move(s)
     assert.ok(stacks.every(context=>context.depth===0))
@@ -96,4 +103,36 @@ test('Sonoma scoring tower follows live order without moving cars in the simulat
   labels.length=0
   draw()
   assert.deepEqual(labels.slice(0,5),['SONOMA',1,41,2,40])
+})
+
+test('pit guidance identifies the local driver at either side, even with a shared stall or live handover',()=>{
+  const {setup,draw,drive,grid,target}=coursePainter()
+  for(const track of ['imola','endurance','talladega']){
+    setup(track,track==='talladega'?'stock':'formula')
+    const field=grid(),s=track==='talladega'?-440:0
+    const a=field[0],b=field.find(c=>c!==a&&c.team===a.team)
+    assert.ok(b)
+    const check=c=>{
+      drive(field,c.id)
+      const frame=draw(s)
+      assert.ok(frame.labels.includes('YOUR BOX')&&frame.labels.includes('#'+c.number))
+      const {x,y}=target(c)
+      assert.deepEqual(frame.marker,{x,y})
+      assert.equal(draw(s).labels.length,0,'no repaint when unchanged')
+    }
+    check(a)
+    check(b)
+    if(track!=='talladega'){
+      assert.deepEqual(target(a),target(b))
+      b.team='New garage'
+      check(b)
+      assert.notDeepEqual(target(a),target(b))
+      b.pit={stop:-35}
+      check(b)
+    }else assert.notDeepEqual(target(a),target(b))
+    drive(field,b.id,true)
+    const quiet=draw(s)
+    assert.ok(quiet.labels.includes('PIT'))
+    assert.ok(!quiet.labels.includes('YOUR BOX')&&!quiet.marker)
+  }
 })

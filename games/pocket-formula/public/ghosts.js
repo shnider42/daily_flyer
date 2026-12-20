@@ -19,6 +19,16 @@ const Ghosts=(()=>{
   function recorder(){
     let bytes=new Uint8Array(8192),view=new DataView(bytes.buffer)
     let words=0,ticks=0,previous=-1,repeat=0,overflow=false
+    let mode,clutch=false,seq=0
+    function append(word){
+      if(words===maxWords){overflow=true;return}
+      if(words*4===bytes.length){
+        const grown=new Uint8Array(bytes.length*2)
+        grown.set(bytes);bytes=grown;view=new DataView(bytes.buffer)
+      }
+      view.setUint32(words++*4,word,true)
+      previous=word;repeat=0
+    }
     function push(command,engineOff){
       const steer=clampAxis(command.turn),pedal=clampAxis(command.throttle)
       command.turn=steer/2047
@@ -26,16 +36,21 @@ const Ghosts=(()=>{
       if(overflow)return
       const packed=(steer+2047)|((pedal+2047)<<12)|(command.boost?1<<24:0)|(engineOff?1<<25:0)
       if(++ticks>maxTicks){overflow=true;return}
-      if(packed===previous&&repeat<63)repeat++
-      else{
-        if(words===maxWords){overflow=true;return}
-        if(words*4===bytes.length){
-          const grown=new Uint8Array(bytes.length*2)
-          grown.set(bytes);bytes=grown;view=new DataView(bytes.buffer)
+      // Axis codes stop at 4094. Reserve 4095 for a manual gearbox
+      // transition before the next physics tick. This preserves automatic
+      // logs byte for byte and doesn't split a long hold into 90 Hz words.
+      if(ticks===1)mode=command.transmission||'auto'
+      if(mode!=='auto'){
+        const shift=command.shiftSeq>seq?command.shift:0
+        if(ticks===1||clutch!==!!command.clutch||shift){
+          clutch=!!command.clutch
+          if(shift)seq=command.shiftSeq
+          append(4095|(clutch?1<<12:0)|(shift>0?1<<13:shift<0?1<<14:0)|
+            (shift&&command.shiftClutch?1<<15:0)|(mode==='clutch'?1<<16:0))
         }
-        words++;previous=packed;repeat=0
       }
-      view.setUint32((words-1)*4,packed|(repeat<<26),true)
+      if(packed===previous&&repeat<63)view.setUint32((words-1)*4,packed|(++repeat<<26),true)
+      else append(packed)
     }
     function proof(pod){
       return overflow?null:{inputs:encode(bytes.subarray(0,words*4)),pod:pod||null}
@@ -50,16 +65,27 @@ const Ghosts=(()=>{
   function trace(){
     let buffer=new ArrayBuffer(8*1024),view=new DataView(buffer)
     let length=0,period=100,start,origin,prevMs,prevS,prevT,prevYaw,prevBank,last
-    function write(s,t,yaw,bank){
+    // Keep the original road replay layout. A jump adds a separate
+    // two-byte height/pitch sample only to laps which actually go airborne.
+    let air,prevHeight,prevPitch
+    function write(s,t,yaw,bank,z=0,pitch=0){
       if(length===maxFrames){
         const bytes=new Uint8Array(buffer)
-        for(let i=1;i<length/2;i++)bytes.copyWithin(i*8,i*16,i*16+8)
+        for(let i=1;i<length/2;i++){
+          bytes.copyWithin(i*8,i*16,i*16+8)
+          air?.copyWithin(i*2,i*4,i*4+2)
+        }
         length/=2;period*=2
       }
       if(length*8===buffer.byteLength){
         const bigger=new ArrayBuffer(buffer.byteLength*2)
         new Uint8Array(bigger).set(new Uint8Array(buffer))
         buffer=bigger;view=new DataView(buffer)
+      }
+      if(z>0||air){
+        air??=new Uint8Array(2*maxFrames)
+        air[length*2]=Math.min(255,Math.max(0,Math.round(z*20)))
+        air[length*2+1]=Math.min(127,Math.max(-127,Math.round(pitch*100)))
       }
       const pos=8*length++
       view.setInt32(pos,Math.round(100*s))
@@ -71,6 +97,7 @@ const Ghosts=(()=>{
       if(!timing.started)return
       let result
       const lap=timing.result,bank=car.lean??car.drift??car.steer??0
+      const z=car.jumpZ||0,pitch=car.jumpPitch||0
       const flying=timing.mode==='hotlap'
       if(start!==undefined){
         const ms=1000*(now-start),s=car.s-origin
@@ -80,7 +107,8 @@ const Ghosts=(()=>{
           const f=(length*period-prevMs)/(ms-prevMs)
           const diff=car.yaw-prevYaw
           write(prevS+(s-prevS)*f,prevT+(car.t-prevT)*f,
-            prevYaw+(diff>Math.PI?diff-2*Math.PI:diff< -Math.PI?diff+2*Math.PI:diff)*f,prevBank+(bank-prevBank)*f)
+            prevYaw+(diff>Math.PI?diff-2*Math.PI:diff< -Math.PI?diff+2*Math.PI:diff)*f,prevBank+(bank-prevBank)*f,
+            prevHeight+(z-prevHeight)*f,prevPitch+(pitch-prevPitch)*f)
         }
         if(finished){
           last=lap
@@ -88,17 +116,18 @@ const Ghosts=(()=>{
             // The previous tick can lie a fraction of a millisecond beyond
             // the rounded finish. Keep one endpoint for that instant.
             length=Math.min(length,Math.ceil(lap.ms/period))
-            write(meters*(timing.mode==='trial'?3:1),car.t,car.yaw,bank)
+            write(meters*(timing.mode==='trial'?3:1),car.t,car.yaw,bank,z,pitch)
             result={period,frames:encode(new Uint8Array(buffer,0,length*8)),pod:car.podModel||null,splits:lap.splits}
+            if(air)result.air=encode(air.subarray(0,length*2))
           }
         }
       }
       if(start!==timing.start){
         start=timing.start;origin=flying?car.completed*meters:0
-        length=0;period=100
-        write(0,flying?car.t:0,flying?car.yaw:0,flying?bank:0)
+        length=0;period=100;air=null
+        write(0,flying?car.t:0,flying?car.yaw:0,flying?bank:0,z,pitch)
       }
-      prevMs=1000*(now-start);prevS=car.s-origin;prevT=car.t;prevYaw=car.yaw;prevBank=bank
+      prevMs=1000*(now-start);prevS=car.s-origin;prevT=car.t;prevYaw=car.yaw;prevBank=bank;prevHeight=z;prevPitch=pitch
       return result
     }
     return {step}
@@ -111,6 +140,13 @@ const Ghosts=(()=>{
     const bytes=decode(frames),view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
     const end=Math.ceil(ms/period)
     if(bytes.length!==(end+1)*8)throw Error('Incomplete ghost')
+    let air
+    if(replay.air!==undefined){
+      if(typeof replay.air!=='string'||replay.air.length>65536)throw Error('Invalid air samples')
+      air=decode(replay.air)
+      air=new DataView(air.buffer,air.byteOffset,air.byteLength)
+      if(air.byteLength!==(end+1)*2)throw Error('Incomplete air samples')
+    }
     return elapsed=>{
       if(elapsed<0||elapsed>ms)return null
       const i=Math.min(end-1,Math.floor(elapsed/period)),pos=i*8
@@ -119,7 +155,9 @@ const Ghosts=(()=>{
       const left=view.getInt16(pos+4),right=view.getInt16(pos+12)
       const yaw=view.getInt8(pos+6)/40,diff=view.getInt8(pos+14)/40-yaw
       const bank=(view.getInt8(pos+7)*(1-f)+view.getInt8(pos+15)*f)/127
-      return {s:(a+(b-a)*f)/100,t:(left+(right-left)*f)/100,
+      const z=air?(air.getUint8(2*i)*(1-f)+air.getUint8(2*i+2)*f)/20:0
+      const pitch=z?(air.getInt8(2*i+1)*(1-f)+air.getInt8(2*i+3)*f)/100:0
+      return {jumpZ:z,jumpPitch:pitch,s:(a+(b-a)*f)/100,t:(left+(right-left)*f)/100,
         yaw:yaw+(diff>Math.PI?diff-2*Math.PI:diff< -Math.PI?diff+2*Math.PI:diff)*f,
         v:Math.min(140,Math.abs(b-a)*10/duration),steer:bank,lean:bank,drift:bank,podModel:pod}
     }

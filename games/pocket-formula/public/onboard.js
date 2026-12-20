@@ -36,27 +36,30 @@ const Onboard=(()=>{
     const road=at(cam.s)
     if(road.tunnel||road.underpass)return
     if(circuit==='canyon'||circuit==='foundry')return rim(cam)
-    const dry=circuit==='sonoma'||circuit==='laguna'||circuit==='mugello'
+    const dusk=circuit==='endurance',woods=circuit==='forest',mesa=circuit==='mesa'
+    const dry=mesa||circuit==='sonoma'||circuit==='laguna'||circuit==='mugello'
     const hills=circuit!=='indy'&&circuit!=='talladega'
     const skyline=H*.058
     g.save()
     const haze=g.createLinearGradient(0,0,0,H*.19)
-    haze.addColorStop(0,dry?'#ffe7b8':'#e3f1f8')
-    haze.addColorStop(.28,dry?'#ffebb792':'#d4e4ea84')
+    haze.addColorStop(0,dusk?'#feb586':dry?'#ffe7b8':'#e3f1f8')
+    haze.addColorStop(.28,dusk?'#d7776270':dry?'#ffebb792':'#d4e4ea84')
     haze.addColorStop(1,'#f9eace00')
     box(0,0,W,H*.19,haze)
     const sky=g.createLinearGradient(0,0,0,skyline)
-    sky.addColorStop(0,dry?'#6cafd0':'#87afcc')
-    sky.addColorStop(1,dry?'#f5dbb0':'#e0eced')
+    sky.addColorStop(0,dusk?'#453e77':dry?'#6cafd0':'#87afcc')
+    sky.addColorStop(1,dusk?'#ff9960':dry?'#f5dbb0':'#e0eced')
     box(0,0,W,skyline,sky)
+    if(dusk)disc(W*(.5+.48*sin(cam.rot)),skyline*.63,skyline*.22,'#fff6b9')
     for(let layer=0;layer<2;layer++){
       const pts=[-1,skyline]
       for(let i=0;i<=88;i++){
         const a=i/88*1.5-cam.rot+layer*.39
         const h=(.46+.2*sin(12*a)+.13*sin(22*a)+.08*cos(49*a)+.025*sin(260*a))
-        pts.push(i*W/88,skyline*(1-h*(hills?.89:.32)*(layer?.67:1)))
+        const ridge=mesa?min(.68,h+.19*max(0,sin(42*a))):woods?h+(i%2?.18:.02):h
+        pts.push(i*W/88,skyline*(1-ridge*(dusk?.5:hills?.89:.32)*(layer?.67:1)))
       }
-      poly(dry?(layer?'#b69059':'#a3978c'):(layer?'#5e7872':'#83969f'),...pts,W,skyline)
+      poly(dusk?(layer?'#342c48':'#71516a'):woods?(layer?'#294940':'#506e68'):mesa?(layer?'#a45135':'#d08755'):dry?(layer?'#b69059':'#a3978c'):(layer?'#5e7872':'#83969f'),...pts,W,skyline)
     }
     g.restore()
   }
@@ -146,6 +149,123 @@ const Onboard=(()=>{
     poly(trim,-62,18,-24,-98,24,-98,62,18)
     for(let side of [-1,1])line('#ffffff98',5,side*55,-91,side*124,-6)
   }
+  // Low bonnet cameras. Angled fender tops give the driver two reference
+  // points on narrow roads, even after one corner has folded back.
+  function enclosed(c){
+    const rally=c.kind==='rally',d=c.d,trim=c.accent||'#eff6ff',paint=c.color
+    const base=rally?-82:-74,frontLost=d.broken&1
+    const shift=(d.crush[0]-d.crush[1])*42
+    const top=base+min(64,32*(d.crush[0]+d.crush[1]))+(frontLost?55:0)
+    const skin=g.createLinearGradient(0,top,0,21)
+    skin.addColorStop(0,'#d5e8eb');skin.addColorStop(.08,paint);skin.addColorStop(.8,paint);skin.addColorStop(1,'#263142')
+    const w=rally?274:81
+    poly('#080f1c',-520,25,-365,top+29,-w,top-4,w,top-4,365,top+29,520,25)
+    poly(skin,-446,21,-w,top,w,top,446,21)
+    poly(trim,-39+shift,top,39+shift,top,103,24,-103,24)
+    for(const s of [-1,1]){
+      g.save();g.scale(s,1)
+      const dent=d.crush[s<0?0:1],peak=(rally?-85:-119)+dent*42
+      if(!frontLost){
+        if(rally){
+          poly('#0716296e',158,top+3,220,top+8,379,14,272,14)
+          poly('#ffffffad',220,top+6,248,top+6,411,16,379,14)
+          for(let j=0;j<3;j++){
+            const y=top+18+j*10
+            poly('#071423',70,y,141+j*11,y,157+j*11,y+6,78,y+6)
+            line('#eefaff99',1.6,78,y+6,155+j*11,y+6)
+          }
+          if(d.front<1)for(const u of [42,128]){
+            // Matte lamp casings with paired mounting bolts.
+            ellipse(u,top+4,39,22,'#060c16')
+            ellipse(u,top+7,35,19,'#313847')
+            ellipse(u,top+8,26,15,'#18212e')
+            line('#c6d6de',2,u-21,top+5,u-13,top-2,u+8,top-5)
+            for(const side of [-1,1])disc(u+side*28,top+8,2.5,'#a6bbc1')
+          }
+        }else{
+          poly('#080f19',87,top+2,155,peak+29,232,peak+12,321,peak+25,493,24,192,21)
+          poly('#303c4b',92,top+8,186,peak+26,129,top+18,178,8)
+          poly('#081019',145,16,187,peak+17,218,peak-2,281,peak-3,322,peak+11,504,19)
+          poly(skin,152,19,192,peak+18,222,peak,276,peak,317,peak+13,495,19)
+          poly(trim,151,22,199,peak+18,217,peak+5,231,peak+4,219,peak+21,213,22)
+          poly('#ffffff6a',263,peak+2,280,peak+3,449,17,395,22)
+          poly('#001b3f5e',287,peak+4,315,peak+15,497,21,444,23)
+          for(let j=0;j<4;j++){
+            const y=peak+24+12*j
+            poly('#071526',229+j*3,y,291+j*14,y,300+j*15,y+6,232+j*3,y+6)
+            line('#ffffff9e',1.6,232+j*3,y+7,300+j*15,y+7)
+          }
+        }
+        if(dent>.04){
+          const fold=peak-17*dent
+          poly('#121928ac',142,top+18,233,fold,228,top+37,346,-9,272,-21)
+          line('#e0ecea',3,142,top+18,233,fold,228,top+37,346,-9)
+        }
+      }else{
+        poly('#121929',55,6,127,-31,169,-19,213,-40,264,-21,354,-25,390,12)
+        line('#8fa4b3',5,49,6,127,-31,169,-19,213,-40,264,-21,354,-25)
+      }
+      g.restore()
+    }
+    poly('#101826',-469,5,-264,-12,0,-17,264,-12,469,5,504,40,-504,40)
+    line('#121923',6,-108,-4,36,-28,175,-31)
+    line('#657788',1.5,32,-31,175,-34)
+    if(!rally&&!frontLost){
+      g.save();g.translate(shift*.6,top+27);g.scale(1,.49)
+      g.textAlign='center';g.textBaseline='middle';g.font='italic 900 64px Arial'
+      g.lineJoin='round';g.lineWidth=8;g.strokeStyle='#091322'
+      g.strokeText(c.number,0,0);g.fillStyle='#f8f8ea';g.fillText(c.number,0,0)
+      g.restore()
+    }
+  }
+  function quad(c){
+    const paint=c.color,trim=c.accent||'#fef6e7',steer=c.steer||0
+    const dark='#111927'
+    if(!(c.d.broken&1)){
+      for(const s of [-1,1]){
+        g.save();g.scale(s,1)
+        g.translate(0,32*c.d.crush[s<0?0:1])
+        poly(dark,31,17,151,-46,208,-74,311,-69,409,25)
+        poly(paint,44,13,156,-43,209,-70,309,-66,397,21)
+        poly('#1a2843',144,12,227,-67,278,-65,304,13)
+        poly('#fff6df',113,12,213,-64,222,-64,133,12)
+        poly('#071d4480',281,-65,309,-66,395,21,338,18)
+        g.restore()
+      }
+      poly(dark,-210,12,-92,-86,0,-94,92,-86,210,12)
+      poly(paint,-199,12,-91,-82,0,-90,91,-82,199,12)
+      poly('#172740',-61,-83,0,-91,61,-83,101,-15,-101,-15)
+    }
+    // The crossbar rotates between the grips. Both hands stay on the
+    // controls and the brake lever retracts towards the right knuckles.
+    g.save();g.translate(steer*18,0);g.rotate(steer*.075)
+    for(const s of [-1,1]){
+      g.save();g.scale(s,1)
+      line(dark,29,0,6,133,-11,223,-68,369,-54)
+      line('#97aaba',19,0,6,133,-11,223,-68,369,-54)
+      line('#e0ebf4',4,1,0,126,-17,221,-72,369,-58)
+      poly(dark,183,-62,196,-111,315,-125,413,-102,392,-57)
+      poly(paint,191,-65,201,-107,314,-120,408,-99,389,-62)
+      poly('#122240',217,-83,223,-99,341,-101,379,-87,311,-87)
+      line(trim,5,201,-106,315,-118,398,-99)
+      line(dark,29,236,-64,390,-48)
+      const brake=s===1&&c.pedal<0
+      line('#bdccd6',9,216,-61,258,brake?-65:-82,368,brake?-53:-70)
+      disc(368,brake?-53:-70,6,'#d8e5ee')
+      poly('#081221',280,-35,285,-76,307,-88,364,-83,396,-46,461,14,321,25)
+      poly('#303b51',293,-34,295,-73,311,-82,362,-77,386,-46,428,15,332,15)
+      poly(paint,309,-57,355,-71,374,-41,342,-19)
+      poly(trim,322,-53,362,-58,366,-51,329,-44)
+      for(let i=0;i<4;i++)line(dark,5,302+16*i,-80,304+17*i,-64)
+      line(dark,26,247,-53,246,-68)
+      disc(246,-64,5,s<0?'#fb553d':'#8db74a')
+      g.restore()
+    }
+    box(-89,-38,178,53,dark)
+    box(-79,-32,158,26,paint)
+    for(const s of [-1,1])for(let i=0;i<3;i++)line(dark,7,s*(19+17*i),-27,s*(29+17*i),-12)
+    g.restore()
+  }
   function draw(g,cam,c,t){
     g.save();g.setTransform(D,0,0,D,0,0)
     const width=min(W*1.34,H*1.04)
@@ -155,7 +275,10 @@ const Onboard=(()=>{
     g.translate(W*.5+pan*W*.69,H+(bump+clamp(c.pedal||0,-1,1)*4)*width/900+(1-cam.onboard)*H*.4)
     g.rotate(-.022*(c.steer||0)*speed)
     g.scale(width/900,min(H*.0016,width/616))
-    if(c.stock)stock(c,t)
+    if(c.jumpZ)g.translate(0,-128*(c.jumpPitch||0))
+    if(c.kind==='atv')quad(c)
+    else if(c.kind==='rally'||c.kind==='prototype')enclosed(c)
+    else if(c.stock)stock(c,t)
     else formula(c,t)
     g.restore()
   }

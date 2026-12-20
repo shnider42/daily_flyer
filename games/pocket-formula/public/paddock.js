@@ -40,7 +40,103 @@ const Paddock=(()=>{
         poly(ink,...edge,...back)
       }
     }
-    if(name==='canyon'){
+    if(name==='endurance'){
+      sky('#13204b','#5f5189','#e88784','#ffc26e')
+      disc(618,100,53,'#ffbaa34f');disc(618,100,40,'#ffdb95')
+      haze('#f6acc65c',21)
+      ridge('#624562',137,11,3)
+      for(let i=0;i<90;i++){
+        const x=i*11,y=118+rand()*25,w=rand()*12+6
+        box(x,y,w,45,'#2c3050')
+        for(let j=0;j<6;j++)box(x+2,y+3+j*5,w*.37,2,j%3?'#ffc672':'#82bce6')
+      }
+      box(0,151,960,170,'#243653')
+      for(let i=0;i<480;i++){
+        const x=rand()*960,y=151+rand()*165
+        box(x,y,3+rand()*23,1+rand()*2,Math.abs(x-612)<75?'#ffc7718c':i%3?'#58769975':'#7bbccc96')
+      }
+      place(Landmark.yacht,465,188,.51)
+      poly('#161e38',688,198,766,155,840,154,962,190,962,226)
+      place(Landmark.lighthouse,798,162,1.35)
+      poly('#ffeeb538',792,45,795,51,410,112,410,83)
+      const bend=t=>[558+142*Math.sin(t*4.9)+193*t,176+t*155,7+187*t*t]
+      const strip=lane(bend)
+      strip('#141d32',-1.32,1.32);strip('#92d5eb',-1.12,1.12);strip('#30304c',-1,1)
+      for(let i=0;i<64;i+=4)for(const side of [-1,1])strip('#ffa83d',side,1.12*side,i,i+2)
+      for(const i of [-.73,-.42,.41,.64]){
+        strip(i<0?'#e32948':'#76bcfc',i-.062,i+.062)
+        strip(i<0?'#ffb975':'#f0fbfc',i-.017,i+.017)
+      }
+      for(const t of [.12,.31,.51,.71,.84,.96]){
+        const [x,y,r]=bend(t)
+        place(Landmark.floodlight,x+1.24*r,y,.18+1.21*t)
+      }
+      ridge('#0d1729',346,39,5)
+    }else if(name==='mesa'){
+      sky('#167db2','#8fd5e0','#ffe4b6')
+      disc(576,67,39,'#fff8c9')
+      haze('#fffcdd9c',19)
+      ridge('#b5745c',159,13,5)
+      for(const [x,y,w] of [[112,54,202],[375,85,82],[681,51,179],[858,81,89]]){
+        poly('#9c4034',x-67,194,x-12,y+62,x,y,x+w,y+3,x+w+25,129,x+w+76,194)
+        poly('#d35b36',x-52,185,x-8,y+60,x,y,x+w*.57,y+4,x+w*.42,y+22,x+w*.35,129,x+w*.27,164)
+        for(let j=0;j<8;j++){
+          const dx=x+j*w*.13
+          line(j%2?'#ffb35e':'#f58941',6,dx,y+1,dx+3,y+9,dx+1,y+14+rand()*51)
+        }
+        line('#ffcb78',6,x-5,y,x+w*.39,y-4,x+w,y+3)
+        line('#f7904c',4,x-18,y+70,x+w*.55,y+74,x+w+17,y+73)
+      }
+      for(const [x,q] of [[442,.58],[480,1.03],[526,.71],[690,1.51],[871,1.08]])
+        place(Landmark.hoodoo,x,188,q)
+      ridge('#e4763b',178,8,1)
+      ridge('#ffc36d',209,18,0)
+      for(let i=0;i<110;i++){
+        const x=rand()*960,y=199+rand()*120
+        ellipse(x,y,rand()*43,1.7,i%2?'#e3783f91':'#ffdda676',-.09)
+      }
+      const lineOfFlight=t=>[561+131*Math.sin(t*4.95)+118*t,172+t*175-29*Math.exp(-((t-.58)**2)*33),5+181*t*t]
+      const trail=lane(lineOfFlight)
+      trail('#9f4231',-1.26,1.26);trail('#d5733f',-1.1,1.1);trail('#ea9956',-.97,.97)
+      for(const i of [-.73,-.43,.26,.52])trail('#bc5c3591',i-.07,i+.07)
+      for(let j=38;j<43;j+=2){
+        const [x,y,w]=lineOfFlight(j/64)
+        poly('#ffd980',x-w,y,x,y-9,x+w,y,x+w,y+4,x,y-4,x-w,y+4)
+      }
+      place(g=>Landmark.cactus(g,2),432,297,1.45)
+      place(g=>Landmark.cactus(g,1),918,288,1.95)
+      ridge('#893833',332,19,0)
+    }else if(name==='forest'){
+      sky('#447d9b','#a3c7c1','#ffdfa1')
+      disc(690,78,39,'#fff1b4');haze('#f4f4d780',31)
+      ridge('#59878c',128,33,2)
+      ridge('#346262',135,24,6)
+      ridge('#264f45',172,12,5)
+      for(let i=0;i<120;i++){
+        const x=rand()*960,y=160+rand()*40,h=12+rand()*47
+        poly('#234f43',x-.23*h,y,x,y-h,x+.23*h,y)
+      }
+      place(Landmark.lookout,791,173,1.45)
+      ridge('#649151',192,14,0)
+      ridge('#9ca455',241,18,4)
+      const bend=t=>[656+143*Math.sin(7*t)+44*t,180+146*t,4+132*t*t]
+      const trail=lane(bend)
+      trail('#6a5038',-1.27,1.27);trail('#c58d58',-1.16,1.16);trail('#a59a87',-.97,.97)
+      for(const i of [-.57,-.28,.26,.51])trail('#57463c72',i-.08,i+.08)
+      for(let i=0;i<300;i++){
+        const [x,y,r]=bend(rand())
+        ellipse(x+r*(rand()*2-1),y,.9+r*rand()*.043,.42+r*.007,i%3?'#574d3f6b':'#f1dfbd9d')
+      }
+      for(const [x,y,h] of [[370,254,1.41],[460,261,1.84],[495,251,.98],[904,219,1.25],[951,258,2.51]])
+        place(Landmark.fir,x,y,h)
+      for(let j=1;j<15;j++){
+        const t=j/14,[x,y,r]=bend(t),v=x+1.28*r
+        line('#41312b',3*t+1,v,y,v,y-41*t)
+        line('#fcdf93',5*t+1,v,y-37*t,v,y-32*t)
+        line('#ea4b21',5*t+1,v,y-32*t,v,y-23*t)
+      }
+      ridge('#173731',331,20,1)
+    }else if(name==='canyon'){
       sky('#246792','#86c6cb','#ffdea2','#ff9b55')
       for(const [x,y,r] of [[398,87,57],[470,40,21]]){
         disc(x,y,r*1.29,'#ffe68939');disc(x,y,r*1.1,'#fff49668');disc(x,y,r,'#fff9c2')
@@ -250,7 +346,7 @@ const Paddock=(()=>{
       // Sparse print grain, seeded so changing an option never shuffles the scene.
       for(let i=0;i<4400;i++)box(rand()*960,rand()*318,1.6,1.4,i%2?'#fff9e81f':'#18223712')
     }
-    if(['isleman','mugello','lemans','canyon','foundry'].includes(name)){
+    if(['isleman','mugello','lemans','canyon','foundry','endurance','mesa','forest'].includes(name)){
       panorama(g,name,rand)
       return grain()
     }
@@ -463,6 +559,9 @@ const Paddock=(()=>{
   // Precomputed from the one-metre racing lines and rotated to fit each
   // thumbnail. Opening setup never samples another course or fills its cache.
   const shapes={
+    endurance:new Path2D('M57,22 93,35 95,38 96,44 98,46 104,48 115,48 119,50 121,53 124,65 123,70 118,78 114,81 108,82 47,71 42,65 35,66 23,64 16,60 10,52 11,47 20,42 22,38 19,33 11,28 9,24 8,19 11,10 13,8 17,8Z'),
+    mesa:new Path2D('M72,47 102,34 108,35 112,40 114,45 112,50 101,63 97,75 89,81 82,82 75,79 72,75 69,67 66,64 63,66 46,80 41,82 36,81 28,77 24,74 22,70 18,55 20,47 24,43 44,30 48,25 52,15 58,10 67,8 72,10 74,13 76,18 75,24 72,27 35,48 31,54 30,61 32,64 35,64Z'),
+    forest:new Path2D('M75,21 103,30 105,34 106,40 107,42 109,44 120,46 122,48 122,53 121,54 119,55 102,53 93,57 89,57 85,55 73,42 68,41 63,42 61,44 61,47 65,52 76,63 82,67 87,67 113,66 118,67 123,72 124,75 123,77 118,81 113,82 81,80 70,78 54,70 39,70 34,67 21,52 20,49 21,46 29,41 30,36 25,31 14,28 10,25 9,22 8,18 10,13 12,10 15,9 34,8Z'),
     isleman:new Path2D('M38,82 27,80 30,64 28,59 29,56 25,44 24,37 20,31 19,28 24,23 26,19 26,17 31,16 37,14 43,12 48,9 52,9 55,7 61,7 76,15 80,15 83,18 85,18 91,22 95,23 102,34 102,37 103,38 106,42 111,56 113,64 112,66 109,67 112,68 110,73 111,77 107,76 106,74 95,68 91,65 84,63 81,58 72,55 68,59 68,61 65,63 64,71 62,75 58,75 55,75 48,78 46,81 43,81 41,83Z'),
     mugello:new Path2D('M67,41 119,31 123,32 125,36 125,38 123,40 113,46 112,54 109,57 106,58 80,58 77,60 73,64 70,65 47,63 44,61 39,55 36,53 20,56 15,56 11,54 9,51 7,41 8,37 11,34 31,25 35,26 40,31 44,33 68,25 71,25 74,26 75,30 74,33 71,35 60,35 50,39 19,38 15,40 14,44 16,48 20,49Z'),
     lemans:new Path2D('M15,43 10,39 7,34 9,29 13,27 14,23 17,18 19,18 55,26 57,28 60,27 92,35 94,34 96,36 119,41 125,46 116,55 105,62 96,64 92,64 87,72 80,70 72,64 62,59 58,54 55,53 50,54 46,51 40,50 36,47 27,46 25,47 23,47 21,47Z'),

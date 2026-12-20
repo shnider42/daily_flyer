@@ -10,7 +10,7 @@ const source=[simulation,...['garage','online','game'].map(read)].join('\n;\n')
 const room={type:'room',persistent:true,phase:'lobby',round:0,code:'ABC234',host:0,away:[],gone:[],waiting:[],
   slot:0,players:2,maxPlayers:4,series:'formula',track:'spa',laps:3,level:'basic',gridSize:2,configuredGridSize:6,
   drivers:[null,null],compounds:['medium','soft'],noAI:true,extras:true,solos:true,recovery:true,stunts:true,
-  foot:true,karts:true,crew:true}
+  foot:true,karts:true,crew:true,motors:true}
 function frame(self={},round=1,ended=false){
   const state=runInNewContext(simulation+'\nonlineRace(opts).snapshot()',{opts:room})
   Object.assign(state.cars.at(-1),self)
@@ -127,4 +127,34 @@ test('finish survives lobby updates and host edits, then a rematch starts under 
   assert.equal(location.hash,'#room='+room.code)
   assert.equal(sent.filter(m=>m.type==='start').length,2)
   assert.ok(!sent.some(m=>m.type==='leave'))
+})
+
+test('an old server cannot silently turn a manual race into automatic',()=>{
+  const {app,$,sent,receive}=client()
+  assert.equal(sent.at(-1).motors,true)
+  receive({...room,motors:undefined})
+  assert.equal(app.Online.inRoom,false)
+  assert.match($('roomMessage').textContent,/updating/)
+})
+
+test('a pending service choice stays on the wire until its own confirmation',()=>{
+  const {app,sent,receive,loops}=client()
+  receive(room)
+  const pit={phase:'parked',manual:true,confirmed:false,remaining:0,line:7004,stop:-14}
+  receive(frame({pit}))
+  app.Online.order={service:true,box:'soft',repair:true}
+  const send=[...loops][0]
+  send()
+  receive(frame({pit}))
+  send()
+  for(const input of sent.slice(-2)){
+    assert.equal(input.service,true)
+    assert.equal(input.box,'soft')
+    assert.equal(input.repair,true)
+  }
+  receive(frame({pit:{...pit,phase:'service',confirmed:true,remaining:2.5}}))
+  send()
+  assert.equal(app.Online.order,null)
+  assert.equal(sent.at(-1).box,null)
+  assert.equal(sent.at(-1).service,undefined)
 })

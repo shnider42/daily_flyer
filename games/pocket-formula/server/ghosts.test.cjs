@@ -11,11 +11,11 @@ const sim=new Function('module','CircusRace',simulationSource()+
 
 // Real 90 Hz laps, including lights, approach, consecutive laps and splits.
 // Follow the centerline through ordinary steering and pedal inputs.
-function run(series='formula',mode='sprint',laps=1){
-  const track='indy',log=Ghosts.recorder(),trace=Ghosts.trace()
+function run(series='formula',mode='sprint',laps=1,transmission='auto',track='indy'){
+  const log=Ghosts.recorder(),trace=Ghosts.trace()
   sim.reset('medium',()=>.5,{track,series,mode,pods:['dart'],drivers:[2]})
   const c=sim.car,t=sim.timing
-  let command,replay
+  let command,replay,shiftSeq=0
   for(let n=0;n<120000&&(!t.result||c.completed<laps);n++){
     if(n%4===0){
       const here=sim.point(c.s,c.t),ahead=sim.point(c.s+Math.max(6,c.v*.38))
@@ -24,13 +24,20 @@ function run(series='formula',mode='sprint',laps=1){
       const rate=2*Math.sin(a)*c.v/Math.hypot(dx,dy)
       const desired=Math.min(1,Math.abs(rate)/Math.max(.15,sim.steeringRate(c.v)))
       const turn=Math.sign(rate)*(Math.sqrt(.55**2+4*.45*desired)-.55)/.9
-      command={turn,throttle:c.v>(series==='chariot'?17:48)?-1:1,boost:series==='pod'&&n<390}
+      const target=series==='chariot'?17:track==='mesa'?17:48
+      command={turn,throttle:c.v>target?-1:1,boost:series==='pod'&&n<390,transmission}
+      if(transmission==='clutch'&&n<268)Object.assign(command,{throttle:.65,clutch:true})
+      if(n>=272&&c.trans?.rev>.9&&c.trans.gear<c.trans.gears&&c.v<target){
+        command.shift=1;command.shiftSeq=++shiftSeq
+        if(transmission==='clutch')Object.assign(command,{throttle:0,clutch:true,shiftClutch:true})
+      }
     }
     log.push(command,c.engineOff)
     sim.simulate(1/90,command.turn,command.throttle,null,command)
     replay=trace.step(t,c,sim.now,sim.meters)
   }
   assert.equal(t.result?.valid,true,t.result?.reason)
+  if(transmission!=='auto')assert.ok(shiftSeq>0)
   const {ms,splits}=t.result
   const data={series,track,mode,ms,splits,alias:'Test 42',proof:log.proof(c.podModel)}
   return {replay,data}
@@ -51,6 +58,29 @@ for(const [series,mode] of [['formula','sprint'],['stock','hotlap'],['bike','tri
       assert.equal(verify({...job,splits:[1,2,data.ms]}),null)
       assert.equal(verify({...job,bytes:log.bytes.subarray(0,-4)}),null)
     }
+  })
+}
+
+for(const [series,transmission,track] of [
+  ['prototype','sequential','indy'],['rally','clutch','indy'],['atv','clutch','mesa']
+]){
+  test(series+' '+transmission+' replay verifies launch and shifts at the original ticks',()=>{
+    const {data,replay}=run(series,'sprint',1,transmission,track)
+    const {bytes}=unpack(data)
+    assert.deepEqual(verify({...data,bytes,pod:null}),replay)
+    if(track==='mesa'){
+      assert.ok(replay.air)
+      const pose=Ghosts.playback({ms:data.ms,replay})
+      assert.ok(Array.from({length:180},(_,i)=>pose(i*100).jumpZ).some(z=>z>0))
+      assert.throws(()=>Ghosts.playback({ms:data.ms,replay:{...replay,air:'AAAA'}}))
+    }
+    const invalid=Buffer.from(bytes)
+    invalid.writeUInt32LE(4095|(3<<13),0)
+    assert.equal(unpack({...data,proof:{pod:null,inputs:invalid.toString('base64')}}),null)
+    const stripped=[]
+    for(let pos=0;pos<bytes.length;pos+=4)if((bytes.readUInt32LE(pos)&4095)!==4095)
+      stripped.push(bytes.subarray(pos,pos+4))
+    assert.equal(verify({...data,bytes:Buffer.concat(stripped),pod:null}),null)
   })
 }
 

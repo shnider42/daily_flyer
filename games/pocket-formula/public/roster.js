@@ -118,9 +118,12 @@ const Roster=(()=>{
     {...stockHome,name:'Stock',kind:'stock',number:'24',team:'Flint City',color:'#fa6024',accent:'#111c34'},
     {name:'Chariot',kind:'chariot',number:'7',...chariot(0),stock:false},
     {name:'Pod',kind:'pod',number:'99',team:'Slipstream',color:'#43e5f0',accent:'#4938c5',stock:false},
-    {name:'Motorcycle',kind:'bike',number:'88',team:'Redline',color:'#ff375b',accent:'#f6f4df',stock:false}
+    {name:'Motorcycle',kind:'bike',number:'88',team:'Redline',color:'#ff375b',accent:'#f6f4df',stock:false},
+    {name:'Prototype',kind:'prototype',number:'51',team:'Port Racing',color:'#56dffa',accent:'#ff6c38',stock:false},
+    {name:'ATV',kind:'atv',number:'31',team:'Mesa Works',color:'#ff993b',accent:'#1e2042',stock:false},
+    {name:'Rally',kind:'rally',number:'12',team:'Northstar',color:'#296bfb',accent:'#ffdd49',stock:false}
   ]
-  const guestNumbers=[[47,46,45],[29,26,25],[8,9,10],[98,97,96],[87,86,85]]
+  const guestNumbers=[[47,46,45],[29,26,25],[8,9,10],[98,97,96],[87,86,85],[52,53,54],[32,33,34],[13,14,15]]
   const stockEntries=stockPaddock.flatMap(([team,color,accent,...pair],i)=>
     pair.map(([number,name,...profile],j)=>{
       stockStyles[number]=style(...profile)
@@ -172,8 +175,9 @@ const Roster=(()=>{
   }
   // Single-class bikes and pods share racecraft profiles and a fictional
   // championship roster. The kind selects a drivetrain, never a ruleset.
-  const dedicated=series=>series==='bike'||series==='pod'||series==='chariot'
-  const labels={formula:'Formula',stock:'Stock cars',bike:'Bikes',pod:'Pods',chariot:'Chariots',chaos:'Total Chaos'}
+  const motorsport=kind=>kind==='prototype'||kind==='atv'||kind==='rally'
+  const dedicated=series=>motorsport(series)||series==='bike'||series==='pod'||series==='chariot'
+  const labels={formula:'Formula',stock:'Stock cars',bike:'Bikes',pod:'Pods',chariot:'Chariots',prototype:'Prototypes',atv:'ATVs',rally:'Rally',chaos:'Total Chaos'}
   const seriesIds=Object.keys(labels)
   const squads=[
     ['Redline','Inez Cruz','Ezra Green'],['Seabird','Sol Alves','Cleo Shen'],
@@ -184,7 +188,7 @@ const Roster=(()=>{
     ['Granite','Lex Stone','Pia Costa']
   ]
   const oneMake={}
-  for(const kind of ['bike','pod']){
+  for(const kind of ['bike','pod','prototype','atv','rally']){
     const list=entries.map(({number,color,accent},i)=>{
       const pair=squads[i>>1],a=styles[number]
       const note=a.attack>.7?'Attacks small gaps.':a.defend>.7?'Protects the inside.':'Waits for an opening.'
@@ -192,7 +196,8 @@ const Roster=(()=>{
       return {kind,number,team:pair[0],name:pair[1+(i%2)],color:i%2?accent:color,accent:i%2?color:accent,
         style:{...a,note:note+' '+method}}
     })
-    oneMake[kind]={list,home:{...home,kind,name:kind==='bike'?'Rider 42':'Pilot 42'}}
+    const role=kind==='bike'||kind==='atv'?'Rider':kind==='pod'?'Pilot':'Driver'
+    oneMake[kind]={list,home:{...home,kind,name:role+' 42'}}
   }
   // Several drivers can race for the same arena stable on larger grids.
   // Stable colors and horses stay consistent between both venues.
@@ -301,7 +306,7 @@ const Roster=(()=>{
     if(playersOnly)field=field.slice(-playersOnly)
     return id==='pod'?fitPods(field,n,podChoices):field
   }
-  return {maxPlayers,pods,pod,dedicated,labels,seriesIds,entrants,local,home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles,chaosEntries}
+  return {maxPlayers,pods,pod,dedicated,motorsport,labels,seriesIds,entrants,local,home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles,chaosEntries}
 })()
 
 if(typeof module!=='undefined'&&module.exports)module.exports=Roster

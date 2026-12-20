@@ -151,10 +151,69 @@ const Terrain=(()=>{
     g.lineTo(.26,1.1);g.lineTo(-1.6,1.1);g.lineTo(.1,0)
     g.closePath();g.fillStyle=ink;g.fill();g.restore()
   }
+  // Signs, bay numbers and the stop rectangle are painted on the same
+  // plane as the apron. A change of driver can happen inside one tile.
+  const aqua='#47ffe0',pitInk='#102334'
+  let pitView
+  function pitChanged(){
+    const driver=typeof me!=='undefined'&&me
+    const show=driver&&Number.isInteger(driver.id)&&!(typeof timed!=='undefined'&&timed)&&
+      (driver.pit||typeof canDriveIn!=='function'||canDriveIn(driver))
+    // In Chaos the machine, including its team, can change drivers.
+    const field=typeof cars!=='undefined'&&cars?.length===startGrid.length?cars:startGrid
+    const id=show?driver.id:-1,no=show?driver.number??field[id]?.number:null
+    const stop=show?driver.pit?.stop:null
+    if(pitView&&pitView.field===field&&pitView.id===id&&pitView.no===no&&pitView.stop===stop&&
+      pitView.cap===Pit.cap&&pitView.teams.every((team,i)=>team===field[i].team))return false
+    pitView={field,id,no,stop,cap:Pit.cap,teams:field.map(c=>c.team)}
+    return true
+  }
+  function boxGuide(stop,number){
+    const {lane,side,stall,limit,turnIn}=Pit
+    const begin=stop-turnIn
+    const guide=i=>{
+      const u=clamp((i-begin)/turnIn,0,1)
+      return lane+(stall-lane)*u*u*(3-2*u)
+    }
+    // Approach down the fast lane, then turn in before the bay. End
+    // arrows at the back of the service zone, never inside a rival box.
+    trace(limit,begin,lane,.4,aqua,1)
+    trace(begin,stop-3,guide,.48,aqua,1)
+    for(let i=begin-6;i>limit+2;i-=12)arrow(i,lane,0,aqua)
+    const turn=(begin+stop)/2
+    arrow(turn,guide(turn),atan2(guide(turn+1)-guide(turn-1),2),aqua)
+    local(stop,stall)
+    // The four brackets bound the accepted centre position, 3 m ahead
+    // or behind the stop mark and 2.25 m either side of the stall.
+    box(-3.3,-2.52,6.6,5.04,pitInk)
+    box(-3,-2.25,6,4.5,'#108675')
+    for(const x of [-1,1])for(const y of [-1,1]){
+      box(x*3,y*2.25,-x*1.52,-y*.31,'#fffef2')
+      box(x*3,y*2.25,-x*.31,-y*1.2,'#fffef2')
+    }
+    lettering('STOP',0,0,1.3,'#fffef2')
+    const sign=side*7.2
+    box(-3,sign-4.5,6,9,aqua)
+    box(-2.65,sign-4.18,5.3,8.36,pitInk)
+    lettering('YOUR BOX',1.34,sign,1.34,aqua)
+    lettering('#'+number,-.84,sign,2.48,'#fffef2')
+    g.restore()
+  }
   function pitLane(lo,hi){
     const {entry,open,limit,release,exit,path,outer,lane,side}=Pit
     const yellow='#ffdc48',white='#f3f4de'
-    const speedway=course==='talladega',numbered=grid[0]?.stock&&(speedway||course==='indy')
+    const speedway=course==='talladega'
+    const numbered=Pit.cap>24&&(speedway||course==='indy')
+    const {id,no,field}=pitView
+    const {spacing,bays,stops}=Pit.layout(field)
+    const stop=pitView.stop??stops[id],guide=Number.isFinite(stop)
+    // Follow the edge of the racing surface into the open lane. The
+    // Talladega apron is wider and Monaco narrows before the garages.
+    const edge=Pit.apronEdge(open)
+    const approach=i=>{
+      const f=clamp((i-open)/(limit-open),0,1)
+      return side*(edge-1.3+(abs(lane)-edge+1.3)*f*f*(3-2*f))
+    }
     // Lay continuous asphalt over the curb and wall in the two openings.
     // The wall on the inside of the access road is rebuilt only between
     // the limiter lines. Traffic in either direction sees the same gap.
@@ -179,24 +238,31 @@ const Terrain=(()=>{
       trace(i,min(i+4,release),lane,.16,'#c8d2cd')
     }
     for(const [start,end] of [[open,limit],[release,exit]]){
-      trace(start,end,path,.26,yellow)
+      const entryGuide=guide&&start===open
+      const line=entryGuide?approach:path,ink=entryGuide?aqua:yellow
+      if(entryGuide){
+        trace(start,end,line,3.3,'#0bcbae52')
+        trace(start,end,line,.8,pitInk)
+      }
+      trace(start,end,line,entryGuide?.42:.26,ink)
       for(let i=start+5;i<end-3;i+=10){
         trace(i,i+4,side*12.6,.2,white)
-        if(abs(path(i)-side*12.6)>2.6&&abs(outer(i))>13.2){
+        if(abs(line(i)-side*12.6)>2.6&&abs(outer(i))>13.2){
           local(i,side*12.6);dot(.11,.1,.37,'#17222e');dot(0,0,.32,'#ff6928');dot(0,0,.14,white);g.restore()
         }
       }
       for(let i=start+8;i<end-5;i+=17){
         if(i<limit&&limit-i<24)continue
-        arrow(i,path(i),Math.atan((path(i+1)-path(i-1))*.5),yellow)
+        arrow(i,line(i),Math.atan((line(i+1)-line(i-1))*.5),ink)
       }
     }
     for(const i of [entry+8,open-12]){
-      local(i,side*6.12);box(-2.2,-1.66,4.4,3.32,'#223642')
-      lettering('PIT',0,0,1.78,yellow);g.restore()
-      arrow(i+5,side*6.32,side*.28,yellow)
+      const offset=guide?side*(edge-1.7):side*6.12
+      local(i,offset);box(-2.2,-1.86,4.4,3.72,pitInk)
+      lettering('PIT',0,0,1.78,guide?aqua:yellow);g.restore()
+      arrow(i+5,offset+side*.2,side*.28,guide?aqua:yellow)
     }
-    local(limit-11,path(limit-11))
+    local(limit-11,guide?approach(limit-11):path(limit-11))
     dot(0,0,2.45,'#de342f');dot(0,0,1.97,'#fffdf7');lettering(Pit.cap>24?'55':'80',0,0,2.13,'#101923')
     g.restore()
     for(const i of [limit,release]){
@@ -205,10 +271,10 @@ const Terrain=(()=>{
       dot(0,-.55,.43,i===limit?'#f9422e':'#55f393')
       g.restore()
     }
-    const {spacing,bays}=Pit.layout(grid)
     bays.forEach((bay,i)=>{
-      if(bay.stop>=lo-12&&bay.stop<=hi+12)garage(bay,spacing,numbered?grid[bay.id].number:i+1)
+      if(bay.stop>=lo-12&&bay.stop<=hi+12)garage(bay,spacing,numbered?field[bay.id].number:i+1)
     })
+    if(guide)boxGuide(stop,no)
   }
   // Campers and fans gather behind the rail in the open spectator areas.
   function camp(i,side){
@@ -332,15 +398,15 @@ const Terrain=(()=>{
   // The brushes, positions and palette choices depend on fixed lap metres,
   // so reversing through the same corner never moves trees, boats or fans.
   const brushes=new Map()
-  function stamp(key,w,h,draw,x=0,y=0){
+  function stamp(key,w,h,draw,x=0,y=0,resolution=6){
     let brush=brushes.get(key)
-    if(!brush){
+    if(!brush||brush.width!==Math.ceil(w*resolution)){
       const trackPen=g,state=seed
       brush=document.createElement('canvas')
-      brush.width=Math.ceil(w*6);brush.height=Math.ceil(h*6)
+      brush.width=Math.ceil(w*resolution);brush.height=Math.ceil(h*resolution)
       try{
         g=brush.getContext('2d')
-        g.setTransform(6,0,0,6,w*3,h*3)
+        g.setTransform(resolution,0,0,resolution,w*resolution/2,h*resolution/2)
         seed=53
         for(const ch of key)seed=seed*31+ch.charCodeAt(0)|0
         draw()
@@ -1020,6 +1086,9 @@ const Terrain=(()=>{
   // Whole-lap paintings would be especially expensive on the Mountain
   // Course. Keep these venues on the same moving 552 m tile as the others.
   const scenery={
+    endurance:{title:'PORT LUMIÈRE',ground:'#222c47',verge:'#293856',asphalt:'#30364b',curb:'#6292bd',accent:'#ffb850'},
+    mesa:{title:'RED MESA',ground:'#d9834a',verge:'#c87944',accent:'#f75221',curb:'#ffe3a0'},
+    forest:{title:'PINE RIDGE',ground:'#34563b',verge:'#657949',accent:'#e14530',curb:'#fcf5dc'},
     isleman:{title:'ISLE OF MAN',ground:'#708249',asphalt:'#3c4348',curb:'#eee9d9',accent:'#cf3637'},
     mugello:{title:'MUGELLO',ground:'#a2ab51',asphalt:'#3c444b',curb:'#fffbda',accent:'#e33431'},
     lemans:{title:'LE MANS',ground:'#567641',asphalt:'#353d47',curb:'#f8d649',accent:'#2777b9'},
@@ -1028,11 +1097,25 @@ const Terrain=(()=>{
   }
   // Stamp a few seeded variants in *world* coordinates so dunes, glowing
   // lava channels and pasture lines stay fixed as the camera turns.
+  const trailOrPort=venue=>venue==='forest'||venue==='mesa'||venue==='endurance'
   function landscape(){
-    const foundry=course==='foundry',desert=course==='canyon',w=48
+    // Paint the background at the tile's native density. These axis-aligned
+    // brushes fit exactly, so skip filtering millions of background pixels.
+    // Restore normal filtering for rotated foliage, terrain and the road.
+    const native=trailOrPort(course)
+    if(native){g.save();g.imageSmoothingEnabled=false}
+    const foundry=course==='foundry',desert=course==='canyon'||course==='mesa',w=48
     for(let x=Math.floor((center.x-span/2)/w);x*w<center.x+span/2;x++){
       for(let y=Math.floor((center.y-span/2)/w);y*w<center.y+span/2;y++){
         stamp(course+'field'+((x+3*y)&3),w,w,()=>{
+          if(course==='endurance'){
+            for(let j=0;j<23;j++){
+              const x=rnd()*48-24,y=rnd()*48-24
+              box(x,y,9,2,'#38455e')
+              box(x,y,.75,.36,'#f9c88d')
+            }
+            return
+          }
           if(foundry){
             for(let i=0;i<44;i++){
               const a=rnd()*48-24,b=rnd()*48-24
@@ -1055,9 +1138,10 @@ const Terrain=(()=>{
             for(let i=-24;i<24;i+=8)box(i,-24,4,48,'#e3eb9617')
           }
           for(let i=0;i<170;i++)box(48*rnd()-24,48*rnd()-24,rnd()*1.2+.3,.1+rnd()*.26,i%3?'#ffd88767':'#33143042')
-        },(x+.5)*w,(y+.5)*w)
+        },(x+.5)*w,(y+.5)*w,native?ppm:6)
       }
     }
+    if(native)g.restore()
   }
   function outcrop(i,side,offset){
     local(i,side*(barrier(i,side)+offset))
@@ -1162,10 +1246,171 @@ const Terrain=(()=>{
       trace(27456,27484,side*12.64,2.6,'#9c9685')
     }
   }
+  // Dusk on the waterfront. Reflections and moorings are fixed to the
+  // quay, with pools of light from the matching trackside floodlights.
+  function waterfront(i,side){
+    const marina=side===-1&&(i>510&&i<2370||i>2700&&i<4080)
+    local(i,side*(barrier(i,side)+1));g.scale(1,side)
+    if(marina){
+      stamp('quay'+(i/6&3),10,86,()=>{
+        box(-5,-43,10,86,'#113154')
+        box(-5,-43,10,24,'#164565')
+        for(let j=0;j<115;j++){
+          const y=rnd()*84-43,x=rnd()*9-5
+          box(x,y,.35+rnd()*2.9,.13+rnd()*.36,j%5?'#75ccc34a':'#ffaf6570')
+        }
+        box(-5,-43,10,2.2,'#37435a')
+        box(-5,-41,10,.4,'#92a9b1')
+        box(-5,-40.5,10,.55,'#101b34')
+      },0,43)
+    }else if(i%18===0){
+      stamp('freight'+(i/18&3),19,32,()=>{
+        for(let j=0;j<8;j++){
+          const y=j*4-16
+          if(rnd()<.15)continue
+          const paint=['#4e5968','#995049','#305679','#ac773e'][Math.floor(rnd()*4)]
+          box(-8,y+.5,17,3.4,'#131c34');box(-8.6,y,17,3,paint)
+          box(-8.6,y,17,.23,'#ffdba26b')
+          for(let k=0;k<23;k++)box(-7.6+k*.66,y+.15,.2,2.65,'#18223869')
+          box(-7.5,y+.41,2.25,.73,'#cfd7d4')
+        }
+      },0,22)
+    }
+    g.restore()
+  }
+  function portLights(lo,hi){
+    repeats(lo,hi,i=>{
+      if(i%36)return
+      local(i)
+      for(const side of [-1,1]){
+        if(side===-1&&(i>510&&i<2370||i>2700&&i<4080)){
+          g.save();g.scale(1,-1)
+          const d=barrier(i,side)
+          if(i%108!==0&&i<2370)yacht(0,d+20,i/36%3)
+          else{
+            // Red port lights reflected out to sea.
+            for(let j=0;j<26;j++)
+              box(2*sin(i+j*73),d+5+j,2+cos(5*j),.4,j%3?'#ff975586':'#ffd498bd')
+          }
+          g.restore()
+        }
+        stamp(side<0?'lampCold':'lampWarm',29,29,()=>{
+          const wash=side<0?'#59b6ff':'#ffb65b'
+          for(let j=14;j>0;j--)dot(0,0,j,wash+'07')
+        },0,side*10)
+      }
+      g.restore()
+    })
+  }
+  function trailSide(i,side){
+    const mesa=course==='mesa',edge=barrier(i,side)
+    if(mesa){
+      if(i%18===0)outcrop(i,side,i>=1950&&i<2370?8:14+rnd()*18)
+      local(i,side*(edge+3+rnd()*8))
+      stamp('yucca'+(i/6&3),6,6,()=>{
+        dot(.75,.8,1.39,'#77363856')
+        for(let k=0;k<12;k++){
+          g.rotate(2.4)
+          poly(k%2?'#456d44':'#889448',0,0,1,-.31,2.6-rnd(),0,1,.3)
+        }
+        dot(0,0,.38,'#e6cc69')
+      })
+      g.restore()
+    }else if(side===-1&&i>=2790&&i<3390){
+      local(i,-edge-15)
+      stamp('rapids'+(i/6&3),10,27,()=>{
+        box(-5,-13,10,26,'#a4aa8a');box(-5,-11,10,22,'#549795')
+        box(-5,-8,10,16,'#32737b')
+        for(let j=0;j<31;j++)box(rnd()*10-5,rnd()*20-10,1+rnd()*2,.24,'#ddfaf8b6')
+        for(let j=0;j<8;j++){
+          const x=rnd()*10-5,y=(j%2?1:-1)*(9+rnd()*4)
+          dot(x,y,1,'#486056');dot(x-.2,y-.3,.75,'#929583')
+        }
+      })
+      g.restore()
+    }else{
+      const spectators=i>=3760&&i<4090
+      if(spectators)camp(i,side)
+      local(i,side*(edge+(spectators?17:4)))
+      forest(side)
+      g.restore()
+      if(i>=2400&&i<2670&&i%18===0){
+        local(i,side*(edge+4))
+        for(let j=0;j<7;j++){
+          box(-6,j*.62-2,12,.65,'#432d28')
+          box(-6,j*.62-2,11.9,.37,j%2?'#b98053':'#ce9c73')
+        }
+        for(const x of [-4,4])box(x,-2,.24,4.4,'#292835')
+        g.restore()
+      }
+    }
+  }
+  const hardpack={
+    gravel:['#766f65','#988f80','#e6ddd0'],
+    dirt:['#814a35','#ad6842','#e39962'],
+    sand:['#b87c49','#dfab68','#ffe29a'],
+    asphalt:['#d7d0b6','#41494b','#fbdf83']
+  }
+  function trailRoad(lo,hi){
+    const {surfaces,jumps=[]}=worldTracks[course]
+    // Draw the continuous colour and ruts first. Stamping each six-metre
+    // section as a rectangle would leave gaps on the outside of bends.
+    for(let lap=Math.floor(lo/L);lap<=Math.floor(hi/L);lap++){
+      const base=lap*L
+      for(let j=0;j<surfaces.length;j++){
+        const [start,kind]=surfaces[j],a=max(lo,base+start),b=min(hi,base+(surfaces[j+1]?.[0]||L))
+        if(a>=b)continue
+        const [edge,bed,line]=hardpack[kind]
+        trace(a,b,0,19.6,edge);trace(a,b,0,18.1,bed)
+        for(const side of [-1,1]){
+          trace(a,b,side*8.1,.27,line)
+          if(kind==='asphalt')trace(a,b,side*.21,.13,'#f4ca5f')
+        }
+      }
+    }
+    for(const rut of [-3.5,-1.75,1.75,3.5]){
+      const path=i=>rut+clamp(at(i).k*130,-3.1,3.1)
+      trace(lo,hi,path,1.22,'#35172221')
+      trace(lo,hi,path,.34,'#3018231f')
+    }
+    repeats(lo,hi,i=>{
+      const kind=trackSurface(i),[edge,,line]=hardpack[kind]
+      local(i)
+      if(kind!=='asphalt')stamp(kind+'ruts'+(i/6&3),7,18,()=>{
+        for(let j=0;j<76;j++){
+          const x=rnd()*6-3,y=(rnd()-.5)*17.8
+          box(x,y,.14+rnd()*(kind==='gravel'?.42:1.35),.18,j%3?edge+'92':line+'8b')
+        }
+      },3,0)
+      for(const side of [-1,1]){
+        const rail=side*barrier(i,side)
+        box(-.15,rail-.46,.3,.91,'#25262a')
+        if(i%18===0){
+          box(-.36,rail-.38,.72,.76,'#fff2be')
+          box(-.31,rail-.18,.62,.36,'#f24c28')
+        }
+        if(side*at(i).k<-.008)box(-1.93,side*9.12-.32,3.86,.64,'#ffde65')
+      }
+      g.restore()
+    })
+    for(const [lip] of jumps){
+      if(wrap(lip-lo)>hi-lo)continue
+      local(lip)
+      for(let j=0;j<9;j++){
+        box(-21+2*j,-8,2.04,16,'#ffd47c'+(18+5*j))
+        box(3+2*j,-8,2.04,16,'#561d20'+(58-5*j))
+      }
+      for(const offset of [-7,-3,1]){
+        poly('#ffdf8b',offset-1,-8,offset+1,0,offset-1,8,offset-2,8,offset,0,offset-2,-8)
+      }
+      g.restore()
+    }
+  }
   function paintVenue(lo,hi){
-    const {title,asphalt,curb,accent}=scenery[course]
+    const {title,curb,accent,verge}=scenery[course]
     const isle=course==='isleman',tuscany=course==='mugello',sarthe=course==='lemans'
     const canyon=course==='canyon',foundry=course==='foundry',space=canyon||foundry
+    const harbor=course==='endurance',trail=!!worldTracks[course].surfaces
     landscape()
     repeats(lo,hi,i=>{
       const s=wrap(i+L/2)-L/2
@@ -1174,9 +1419,13 @@ const Terrain=(()=>{
       for(const side of [-1,1]){
         seed=i*87211+side*1973
         if(side===Pit.side&&s>=Pit.open-12&&s<Pit.exit+12)continue
-        if(!space&&(abs(s)<174||tuscany&&(abs(i-820)<122||abs(i-3300)<134)||sarthe&&abs(i-7100)<92)){
+        if(trail){
+          if(abs(s)<146&&side!==Pit.side)camp(i,side)
+          else trailSide(i,side)
+        }else if(!space&&(abs(s)<174||harbor&&(abs(s)<228||abs(i-4230)<136)||tuscany&&(abs(i-820)<122||abs(i-3300)<134)||sarthe&&abs(i-7100)<92)){
           local(i,side*(barrier(i,side)+1.35));g.scale(1,side);terrace(i);g.restore()
-        }else if(canyon){
+        }else if(harbor)waterfront(i,side)
+        else if(canyon){
           const narrow=i>=5200&&i<6200||i>=800&&i<2000
           if(i%12===0)outcrop(i,side,narrow?7:10+rnd()*14)
           if(i%18===0)outcrop(i,side,34+rnd()*12)
@@ -1188,11 +1437,18 @@ const Terrain=(()=>{
     if(isle&&wrap(27470-lo)<=hi-lo)ballaugh()
     // Re-establish a clean verge inside both collision rails before laying
     // aggregate and striping. Never project a decorative obstacle onto it.
-    trace(lo,hi,0,25.4,foundry?'#3e3046':canyon?'#cd7744':sarthe?'#77883d':tuscany?'#689543':'#688347')
+    trace(lo,hi,0,25.4,verge||(foundry?'#3e3046':canyon?'#cd7744':sarthe?'#77883d':tuscany?'#689543':'#688347'))
     for(const side of [-1,1]){
       gravelTrap(lo,hi,side)
       const rail=i=>side*barrier(i,side)
-      if(isle){
+      if(trail){
+        trace(lo,hi,rail,1.18,'#422b29')
+        trace(lo,hi,rail,.68,'#956443')
+        trace(lo,hi,i=>rail(i)-side*.36,.21,'#f9cf89')
+      }else if(harbor){
+        trace(lo,hi,rail,1.42,'#141a31')
+        trace(lo,hi,rail,.39,side<0?'#64ddfc':'#ffb850')
+      }else if(isle){
         trace(lo,hi,rail,1.3,'#423d33')
         repeats(lo,hi,i=>{
           local(i,rail(i))
@@ -1206,6 +1462,29 @@ const Terrain=(()=>{
         trace(lo,hi,i=>rail(i)-.36*side,.22,accent)
       }else armco(lo,hi,side)
     }
+    if(trail)trailRoad(lo,hi)
+    else venueRoad(lo,hi)
+    if(harbor)portLights(lo,hi)
+    if(lo<12&&hi>=0){
+      local(0);lettering(title,6,0,1.74,space?'#fff8e7dc':'#fffdecae');g.restore()
+    }
+    // Signs use the same section changes as the elevation display.
+    for(const [s,name] of worldTracks[course].sections){
+      if(wrap(s-lo)>hi-lo)continue
+      const side=abs(s)<215?-Pit.side:at(s+46).k<0?1:-1
+      local(s,side*(barrier(s,side)+3))
+      const w=max(6,name.length*.75)
+      box(-w,-1.52,w*2,3.04,'#172338');box(-w,-1.6,w*2,.21,accent)
+      box(-w,1.32,w*2,.2,curb)
+      g.scale(.03,.034);g.font='italic 900 64px Arial';g.textAlign='center';g.textBaseline='middle'
+      g.fillStyle='#fffbe8';g.fillText(name.toUpperCase(),0,0,(w*2-1)/.03)
+      g.restore()
+    }
+  }
+  function venueRoad(lo,hi){
+    const {asphalt,curb,accent}=scenery[course]
+    const isle=course==='isleman',tuscany=course==='mugello',sarthe=course==='lemans'
+    const canyon=course==='canyon',foundry=course==='foundry',space=canyon||foundry
     if(tuscany)trace(lo,hi,0,21.8,'#038560')
     trace(lo,hi,0,isle?17.45:19.42,space?'#1d1929':curb)
     trace(lo,hi,0,16.26,space?curb:'#fff9df')
@@ -1244,21 +1523,6 @@ const Terrain=(()=>{
         }
       }
     })
-    if(lo<12&&hi>=0){
-      local(0);lettering(title,6,0,1.74,space?'#fff8e7dc':'#fffdecae');g.restore()
-    }
-    // Signs use the same section changes as the elevation display.
-    for(const [s,name] of worldTracks[course].sections){
-      if(wrap(s-lo)>hi-lo)continue
-      const side=abs(s)<215?-Pit.side:at(s+46).k<0?1:-1
-      local(s,side*(barrier(s,side)+3))
-      const w=max(6,name.length*.75)
-      box(-w,-1.52,w*2,3.04,'#172338');box(-w,-1.6,w*2,.21,accent)
-      box(-w,1.32,w*2,.2,curb)
-      g.scale(.03,.034);g.font='italic 900 64px Arial';g.textAlign='center';g.textBaseline='middle'
-      g.fillStyle='#fffbe8';g.fillText(name.toUpperCase(),0,0,(w*2-1)/.03)
-      g.restore()
-    }
   }
   function worldRoad(lo,hi){
     const city=course==='monaco',japan=course==='suzuka'
@@ -1744,11 +2008,22 @@ const Terrain=(()=>{
       row=next;source=stop
     }
   }
+  const nearPit=i=>i-276<Pit.exit&&i+276>Pit.entry
   function move(cam,ctx,compact){
     // Allow for a 24 m step either way from the tile centre and up to 23 m
     // of lateral runoff. Change density only when the tile needs replacing.
-    const n=Math.round((wrap(cam.s+L/2)-L/2)/48)*48
+    const here=wrap(cam.s+L/2)-L/2
+    const density=cam.kart?5:cam.radius<=120?6:cam.radius<=154?5:4
     const paint=colors.join(',')
+    // Retain a whole tile while the view, runoff and the next bend fit.
+    // Centre the next tile slightly ahead, leaving clearance for a rapid
+    // look back. Repaint immediately if the camera or pit layout changes.
+    const travel=!cam.kart&&!cam.walking&&trailOrPort(circuit)
+    const reuse=travel&&tile!=null&&density===ppm&&
+      abs(wrap(cam.s-tile+L/2)-L/2)+cam.radius<260&&
+      hypot(cam.p.x-center.x,cam.p.y-center.y)+cam.radius+12<span/2
+    const lead=travel?max(0,min(66,size/(2*density)-cam.radius-40)):0
+    const n=reuse?tile:travel?Math.round((here+lead)/6)*6:Math.round(here/48)*48
     // A walking camera sees only a few metres. Keep its current tile until
     // either the texture or the painted stretch of track is nearly exhausted.
     // Karts need a longer look ahead but use the same local cache.
@@ -1756,9 +2031,10 @@ const Terrain=(()=>{
     const localWalk=(cam.kart||cam.walking)&&tile!=null&&(ppm===6||cam.kart&&ppm===5)&&
       abs(wrap(cam.s-tile+L/2)-L/2)<120&&
       hypot(cam.p.x-center.x,cam.p.y-center.y)+cam.radius+12<span/2
-    if((tile!==n&&!localWalk)||cam.radius+50>span/2||course!==circuit||palette!==paint||grid!==startGrid){
+    const changed=(nearPit(n)||localWalk&&nearPit(tile))&&pitChanged()
+    if(changed||(tile!==n&&!localWalk)||cam.radius+50>span/2||course!==circuit||palette!==paint||grid!==startGrid){
       course=circuit;dry=circuit==='laguna';palette=paint;grid=startGrid
-      build(n,cam.kart?5:cam.radius<=120?6:cam.radius<=154?5:4)
+      build(n,density)
       tile=n
     }
     const mobile=typeof touch!=='undefined'&&touch&&state!=='grid'

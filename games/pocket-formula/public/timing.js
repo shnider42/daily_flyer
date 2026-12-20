@@ -6,7 +6,8 @@ const Timing=(()=>{
     trial:['Time Trial','Standing start. Your total time over three consecutive clean laps counts.'],
     sprint:['Sprint','Standing start. One clean lap from lights out to the flag.']
   }
-  const rules=series=>(Roster.dedicated(series)?'Medium damage.':'Medium tires and damage.')+
+  const fixedTires=series=>Roster.dedicated(series)&&!Roster.motorsport(series)
+  const rules=series=>(fixedTires(series)?'Medium damage.':'Medium tires and damage.')+
     ' Wall contact or leaving the track invalidates the time.'
   const endpoint='https://dfe-pocket-formula-race.onrender.com/records'
   let mode='race',footStart=false,board,records,personal,current,submitted,local=false,improvement,notice=''
@@ -225,7 +226,7 @@ const Timing=(()=>{
     if(solo){
       const series=selected().series
       $('meeting').textContent=Roster.labels[series]+' / '+modes[mode][0]
-      $('timedRules').textContent=modes[mode][1]+' '+rules(series)+(Roster.dedicated(series)?'':' Tires refresh each lap.')
+      $('timedRules').textContent=modes[mode][1]+' '+rules(series)+(fixedTires(series)?'':' Tires refresh each lap.')
     }
   }
   function changed(b){
@@ -358,7 +359,7 @@ const Timing=(()=>{
   function hud(){
     $('splitPanel').hidden=!timed||!!me.d.out
     const service=typeof raceEvent!=='undefined'&&['endurance','junkyard'].includes(raceEvent)
-    $('pitBtn').hidden=!!timed||!service&&['chariot','pod','bike'].includes(me.kind)
+    $('pitBtn').hidden=!!timed||!service&&!me.pit&&['chariot','pod','bike'].includes(me.kind)
     $('hud').classList.toggle('solo',!!timed)
     if(!timed)return
     $('leaveCar').hidden=true

@@ -21,13 +21,16 @@ const BikeArt=(()=>{
     const lean=broken?1.32:vacant?-.16:(c.drift||0)*.64-side*kick*.11
     const pitch=active&&c.boosting?.47+.036*cos(t*11):0
     const cp=cos(pitch),sp=sin(pitch),cl=cos(lean),sl=sin(lean)
+    const lift=c.jumpZ||0,tilt=lift?c.jumpPitch||0:0
+    const ct=cos(tilt),st=sin(tilt)
     function p(x,y,h){
       const z=cl*h-sl*x-.35
-      return road(cl*x+sl*h,cp*(y+.81)-sp*z-.81,max(.03,sp*(y+.81)+cp*z+.35))
+      const forward=cp*(y+.81)-sp*z-.81,height=max(.03,sp*(y+.81)+cp*z+.35)
+      return road(cl*x+sl*h,ct*forward-st*(height-.54),lift+st*forward+ct*(height-.54)+.54)
     }
     const stroke=(color,w,...pts)=>line(g,color,k*w,...pts)
     const near=p(.4,0,.7).k>p(-.4,0,.7).k?1:-1
-    stroke('#030b1c65',.67,road(.04,-.85,0),road(.04,.86,0))
+    stroke(lift>.5?'#030b1c39':'#030b1c65',.67,road(.04,-.85,0),road(.04,.86,0))
     if(pitch){
       for(const d of [-1,1]){
         stroke('#ffe8499f',.11,road(d*.19,-.65,.05),road(d*.24,-1.86+.24*d*sin(t*21),.05))

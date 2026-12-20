@@ -20,6 +20,8 @@ const LAPS = [1,3,5,10]
 const CLASSIC_TRACKS = ['spa','laguna','indy','nord','talladega']
 const TRACKS = Object.keys(LENGTHS)
 const NEW_TRACKS = new Set(['isleman','lemans','mugello','canyon','foundry'])
+const MOTOR_TRACKS = new Set(['endurance','mesa','forest'])
+const fixedTires=series=>Roster.dedicated(series)&&!Roster.motorsport(series)
 const validPod = id=>Roster.pods.some(spec=>spec.id===id)
 const podGrid = series=>series==='chaos'||series==='pod'
 const GRIDS = [6,12,22]
@@ -67,6 +69,8 @@ function neutral(disconnected=false) {
 // The old stock flag advertises support for the larger grid. The series
 // field independently identifies a garage and support for the new circuits.
 function incompatible(m,track,series) {
+  if((MOTOR_TRACKS.has(track)||Roster.motorsport(series)||series==='chaos')&&m.motors!==true)
+    return 'Reload Pocket Racing for the expanded grid and terrain.'
   if((NEW_TRACKS.has(track)||series==='chariot')&&m.worlds!==true)
     return 'Reload Pocket Racing for the new circuits and classes.'
   if(Roster.dedicated(series)&&(m.singleClass!==true||m.maxPlayers!==MAX_PLAYERS||
@@ -93,9 +97,16 @@ const ACTIONS = new Set(['exit','jump','enter','throw','pickup','dash','use','fl
 const WEAPONS = new Set(['pistol','machine','oil','spikes','mine'])
 function control(message,{foot,karts,extras,stunts,options}) {
   const chaos=options.series==='chaos'
-  const { turn, throttle, seq, box=null, repair=false, engineOff=false,
+  const { turn, throttle, seq, box=null, repair=false, service=false, engineOff=false,
     walkX=0, walkY=0, boost=false, jet=false, pitchAxis=0, jamHold=false, steal=false, vehicleId,
+    transmission, shift=0, shiftSeq=0, clutch=false, shiftClutch=false,
     weapon, fire=false, police=false, action=null, actionSeq=0 } = message
+  // Only the requested mode and control edges cross the wire. Gear,
+  // engine speed, shift quality and traction come from the simulation.
+  if((transmission!==undefined&&!['auto','sequential','clutch'].includes(transmission))||
+      !Number.isSafeInteger(shiftSeq)||shiftSeq<0||![-1,0,1].includes(shift)||
+      typeof clutch!=='boolean'||typeof shiftClutch!=='boolean'||(shift&&!shiftSeq)||
+      (!transmission&&(shift||shiftSeq||clutch||shiftClutch)))return null
   if (typeof engineOff!=='boolean' || ![turn,throttle,walkX,walkY,pitchAxis].every(v => Number.isFinite(v) && Math.abs(v)<=1) ||
       typeof police!=='boolean'||typeof fire!=='boolean'||(weapon!==undefined&&!WEAPONS.has(weapon))||
       typeof steal!=='boolean' || (chaos?
@@ -112,10 +123,13 @@ function control(message,{foot,karts,extras,stunts,options}) {
       (options.activities===false&&action&&!['commentator','roleNext','rolePrev','roleUse','offDuty'].includes(action))||
       (!karts&&(boost||action==='fun'||action==='kart'||action==='comet'||action==='helicopter')) ||
       (!foot && (walkX || walkY || action || actionSeq)) ||
+      typeof service!=='boolean'||(service&&!box)||
       (box!==null && !COMPOUNDS.includes(box)) || typeof repair!=='boolean') return null
   // vehicleId echoes the last confirmed chassis. It only guards delayed
   // controls. The server always selects the seat and any theft target.
   return { turn, throttle, box, repair, engineOff, walkX, walkY, action, actionSeq,
+    ...(service?{service}:{}),
+    ...(transmission?{transmission,shift,shiftSeq,clutch,shiftClutch}:{}),
     ...(extras?{boost,jamHold}:{}), ...(stunts?{jet,pitchAxis}:{}), ...(chaos?{steal,vehicleId,weapon,fire,police}:{}), disconnected:false }
 }
 
@@ -142,7 +156,18 @@ function changes(state,previous) {
     let updates
     for(const key in c)if(!MOTION.has(key)&&!equalValue(c[key],old[key])){
       if(!updates)updates={}
-      updates[key]=c[key]
+      // Usually only the rev counter moves. Do not resend the selected
+      // mode, gear count, serial and coaching text at 22.5 Hz per seat.
+      if(key==='trans'&&old.trans&&c.trans){
+        const patch=updates.trans={}
+        for(const field in c.trans)if(old.trans[field]!==c.trans[field])patch[field]=c.trans[field]
+      }else updates[key]=c[key]
+    }
+    // On landing or switching chassis an optional field can disappear
+    // completely. A compact baseline still needs an explicit reset.
+    for(const key of ['trans','jumpZ','jumpPitch'])if(old[key]!=null&&c[key]==null){
+      updates??={}
+      updates[key]=key==='trans'?null:0
     }
     if(updates)row.push(updates)
     return row
@@ -234,7 +259,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     // and the grid size stay fixed once the lobby launches.
     if(r.options.noAI)r.options.gridSize=players
     const cup=r.calendar?{stage:r.stage,calendar:r.calendar,points:r.peers.map(p=>p?.points||0)}:null
-    const room={...(cup?{cup}:{}),...(r.meeting?{meeting:true}:{}),type:'room',code:r.code,...(r.worlds?{worlds:true}:{}),karts:r.karts,extras:r.extras,solos:r.extras,recovery:r.extras,stunts:r.stunts,players,maxPlayers:r.maxPlayers,
+    const room={...(cup?{cup}:{}),...(r.meeting?{meeting:true}:{}),type:'room',code:r.code,motors:true,...(r.worlds?{worlds:true}:{}),karts:r.karts,extras:r.extras,solos:r.extras,recovery:r.extras,stunts:r.stunts,players,maxPlayers:r.maxPlayers,
       foot:r.foot,crew:r.foot,...(r.options.series==='chaos'?{chaos:true,theft:true,combat:true,police:true,helicopter:true,football:true}:{}),...r.options}
     // Cached two-seat clients expect a vacant guest in the initial packet.
     if(r.maxPlayers===2&&players===1){
@@ -246,7 +271,8 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
   function clearInput(p,ms,reset=false) {
     p.seq=-1
     p.lastInput=ms
-    p.input=reset?neutral():{...neutral(),engineOff:!!p.input.engineOff,box:p.input.box,repair:p.input.repair}
+    p.input=reset?neutral():{...neutral(),engineOff:!!p.input.engineOff,box:p.input.service?null:p.input.box,repair:p.input.repair,
+      ...(p.input.transmission?{transmission:p.input.transmission}:{})}
     if(p.chariot){
       p.pulses=[]
       if(reset)p.actionAck=0
@@ -346,7 +372,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     if(r.race&&!peer.waiting){
       try{
         const packet=r.chariot?r.race.packet(false):{state:r.race.snapshot()}
-        send(peer,{...stateHeader(r,false),...packet})
+        send(peer,{...stateHeader(r,false),...packet,seatTransmission:peer.input?.transmission})
         peer.resync=true
       }catch(e){abort(r,e)}
     }
@@ -372,6 +398,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       if(!LAPS.includes(laps)||!LEVELS.includes(level)||!TRACKS.includes(track)||
          typeof noAI!=='boolean'||noAI&&!r.extras||(o.series==='stock'?gridSize!==33:!GRIDS.includes(gridSize)))
         return problem(peer,'Invalid race settings.')
+      if(MOTOR_TRACKS.has(track)&&!r.motors)return problem(peer,'Reload the game for the new terrain.')
       if(NEW_TRACKS.has(track)&&!r.worlds)return problem(peer,'Reload the game for the new tracks.')
       r.configuredGridSize=gridSize
       Object.assign(o,{track,level,laps,footStart,noAI,gridSize})
@@ -512,9 +539,9 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(error)return problem(peer,error)
         if(series==='stock'?gridSize!==33:!GRIDS.includes(gridSize))return problem(peer,'Invalid race settings.')
         if(driver!==null&&!Roster.valid(driver,track,series))return problem(peer,'Unknown driver.')
-        r={meeting:m.meeting===true,worlds:m.worlds===true,code:inviteCode(rooms),peers:[peer],maxPlayers,created:ms,frame:0,foot,karts,extras,stunts,
+        r={meeting:m.meeting===true,motors:m.motors===true,worlds:m.worlds===true,code:inviteCode(rooms),peers:[peer],maxPlayers,created:ms,frame:0,foot,karts,extras,stunts,
           options:{laps,level,track,series,gridSize,...(podGrid(series)?{pods:[pod]}:{}),...(m.noAI?{noAI:true}:{}),
-            ...(m.footStart?{footStart:true}:{}),compounds:[Roster.dedicated(series)?'medium':compound],drivers:[series==='chaos'?driver??0:driver]}}
+            ...(m.footStart?{footStart:true}:{}),compounds:[fixedTires(series)?'medium':compound],drivers:[series==='chaos'?driver??0:driver]}}
         meeting(r,m)
         rooms.set(r.code,r)
         peer.slot=0
@@ -525,6 +552,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(maxPlayers!==r.maxPlayers)return problem(peer,maxPlayers===2?
           'Reload Pocket Formula to join a four-player room.':'Ask the host to reload Pocket Formula and create a new room.')
         const {track,series}=r.options
+        if(r.motors&&m.motors!==true)return problem(peer,'Reload Pocket Racing to join the expanded grid.')
         if(r.meeting&&m.meeting!==true)return problem(peer,'Reload Pocket Racing to join this event.')
         if(r.worlds&&m.worlds!==true)return problem(peer,'Reload Pocket Racing to join the updated room.')
         const error=incompatible(m,track,series)
@@ -546,7 +574,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(!COMPOUNDS.includes(tire))return problem(peer,'Unknown tire compound.')
         peer.slot=r.peers.length
         r.peers.push(peer)
-        r.options.compounds.push(Roster.dedicated(series)?'medium':tire)
+        r.options.compounds.push(fixedTires(series)?'medium':tire)
         if(r.options.pods)r.options.pods.push(pod)
         r.options.drivers.push(series==='chaos'?seat??0:seat)
       }
@@ -613,7 +641,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         r.started=r.last=now()
         // Ten mountain laps cover over 600 km. Allow even a harness team
         // to finish, while keeping the normal two-hour limit for short races.
-        const pace=r.options.series==='chariot'||r.options.series==='chaos'?12:28
+        const pace=['chariot','chaos','atv'].includes(r.options.series)?12:28
         const metres=(LENGTHS[r.options.track]||0)*r.options.laps
         r.timeLimit=Math.max(7200000,Math.ceil(metres*1000/pace))
         for(const p of r.peers)p.lastInput=r.started
@@ -626,6 +654,17 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       const input=control(m,r)
       if(!input)return problem(peer,'Invalid driver input.')
       if(m.seq!==undefined&&m.seq<=peer.seq)return
+      // Keep each driver's chosen mode for the heat, including brief
+      // input drops, menu pauses and reconnects. Reset it in the lobby.
+      if(peer.input.transmission)input.transmission=peer.input.transmission
+      if(input.service){
+        // A late confirmation must not become a request for another
+        // stop. Only allow it after this seat has reached its own box.
+        const pit=r.previous?.cars?.at(-1-peer.slot)?.pit
+        if(!pit||pit.confirmed||pit.served||!['parked','service'].includes(pit.phase)){
+          input.box=null;input.repair=false;delete input.service
+        }
+      }
       peer.input=input
       peer.seq=m.seq??peer.seq+1
       peer.lastInput=ms
@@ -668,7 +707,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       if(r.carry<DT)continue
       const inputs=r.chariot?r.peers:r.peers.map(p=>{
         if(!p||p.waiting)return neutral(true)
-        if(ms-p.lastInput>450)return {...p.input,turn:0,throttle:0,walkX:0,walkY:0,boost:false,jet:false,pitchAxis:0,jamHold:false,steal:false,fire:false,police:false,action:null,actionSeq:0}
+        if(ms-p.lastInput>450)return {...p.input,turn:0,throttle:0,walkX:0,walkY:0,shift:0,clutch:false,shiftClutch:false,boost:false,jet:false,pitchAxis:0,jamHold:false,steal:false,fire:false,police:false,action:null,actionSeq:0}
         return {...p.input}
       })
       const batch=Math.floor(r.frame/4)

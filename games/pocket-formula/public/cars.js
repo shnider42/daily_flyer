@@ -937,7 +937,7 @@ const CarArt = (() => {
       g.scale(abs(cos(roll.angle))+.51*abs(sin(roll.angle)),1)
       g.globalAlpha*=1/(1+.55*roll.lift)
     }
-    shape(g,'#05090c78',...outline)
+    if(!c.jumpZ||roll)shape(g,'#05090c78',...outline)
     g.restore()
     if(roll){
       const pose=rollPose(roll,m,x,y)
@@ -1781,6 +1781,9 @@ const CarArt = (() => {
     g.restore()
   }
 
+  const motorArt=typeof createMotorArt==='function'&&createMotorArt({
+    rect,shape,line,disc,occupant,raceNumber,flightAxes,liftAircraft
+  })
   function draw(g,c,time=0,view) {
     const d=c.d || clean
     const raised=view && view.cam.sr>0
@@ -1799,12 +1802,32 @@ const CarArt = (() => {
     if(c.fleet)return FleetArt.draw(g,c,d,time,view,x,y,roll)
     if(c.comet)return comet(g,c,d,time,view,x,y,roll)
     if(c.isKart)return kart(g,c,d,time,view,x,y,roll)
+    if(motorArt&&(c.kind==='atv'||c.kind==='prototype'||c.kind==='rally'))
+      return motorArt(g,c,d,time,view,x,y,roll)
     const atlas=skin(c,d,view)
     // Bypass the distant, upright stamp while the wreck rotates. The
     // unprojected pause illustration always shows the surviving shell.
     if(roll){
       if(c.stock)return stockCar(g,c,d,time,view,x,y,atlas,roll)
       return formulaRoll(g,c,d,time,view,x,y,atlas,roll)
+    }
+    if(c.jumpZ&&view){
+      // Leave the shadow on the road, then pitch the chassis around its
+      // centre. Convert the local lift vector into the pitched frame so
+      // the body, driver and wheels all follow the same airborne arc.
+      g.save()
+      g.globalAlpha*=1/(1+.48*c.jumpZ)
+      if(c.stock)shape(g,'#05090c78',...(atlas?.m||stockShape(c,d)).plan)
+      else brokenPlan(g,atlas?.m||deformation(d),'#05090c78',true)
+      g.restore()
+      const {bx,by,zx,zy}=flightAxes({pitch:c.jumpPitch||0},x,y)
+      const h=c.stock?.68:.42,depth=abs(by)<.09?(by<0?-.09:.09):by
+      g.save()
+      liftAircraft(g,view,x,y,c.jumpZ)
+      g.transform(1,0,bx,depth,(x-zx)*h,(y-zy)*h)
+      paintCar(g,c,d,time,view,raised,zx-bx*zy/depth,zy/depth,atlas)
+      g.restore()
+      return
     }
     // Distant cars in a full grid can share their last rendered pose across
     // frames. Keep dynamic smoke and debris out of this cache. Near cars
@@ -1882,7 +1905,7 @@ const CarArt = (() => {
       g.restore()
     }
     g.save()
-    if(raised&&!rolling){
+    if(raised&&!rolling&&!c.jumpZ){
       // Cast the shadow toward a fixed point of the circuit, independent
       // of chase smoothing, and keep the four contact patches separate.
       const a=view.cam.rot-view.rotation
@@ -2227,18 +2250,22 @@ const CarArt = (() => {
     const lost=d.broken||0,noTail=lost&8
     const burning=d.fire||c.comet&&c.blaze>0
     const flame=burning?max(0,min(1,(16-age)/11)):0
-    const stock=c.stock&&!c.isKart
+    const stock=(c.stock||c.kind==='rally')&&!c.isKart
     const missingMotor=stock?lost&1:noTail
     const motor=stock?(missingMotor?-.68:-1.67+.36*max(d.crush?.[0]||0,d.crush?.[1]||0)):(noTail?.71:1.4)
     const roll=view&&c.breaks?.[0]?.roll&&typeof Damage!=='undefined'&&Damage.roll(c)
     const plume=burning||d.engine>=.4
     const helicopter=c.fleet==='helicopter'
-    const up=(roll||plume||(c.comet||helicopter)&&c.z)&&view?.cam.sr?rise(view):{x:0,y:0}
+    const up=(roll||plume||c.jumpZ||(c.comet||helicopter)&&c.z)&&view?.cam.sr?rise(view):{x:0,y:0}
     if(c.comet||helicopter)liftAircraft(g,view,up.x,up.y,c.z)
+    else if(c.jumpZ)liftAircraft(g,view,up.x,up.y,c.jumpZ)
     if(roll)g.translate(up.x*roll.lift,up.y*roll.lift)
     if(helicopter)g.translate(up.x*1.68,up.y*1.68)
     else if(c.comet)g.scale(.68,.83)
     else if(c.isKart)g.scale(.5,.47)
+    else if(c.kind==='atv')g.scale(.6,.42)
+    else if(c.kind==='rally')g.scale(.95,.86)
+    else if(c.kind==='prototype')g.scale(.98,.93)
     // The kart carries its motor off-center behind the driver's right elbow.
     const motorX=c.isKart&&!c.comet&&!helicopter&&!noTail?.44*(roll?cos(roll.angle):1):0
     const drain=missingMotor?max(0,1-age/6):1
@@ -2306,7 +2333,7 @@ const CarArt = (() => {
       sparks(g,.32,.6,time,4,'#8addea')
       line(g,'#c8faff',.076,.13,.52,.51,.66,.35,.77,.74,.92)
     }
-    if(!helicopter&&c.v>2&&(!roll||roll.lift<.15)&&!(c.comet&&c.z>.15)){
+    if(!helicopter&&!c.jumpZ&&c.v>2&&(!roll||roll.lift<.15)&&!(c.comet&&c.z>.15)){
       if(d.floor>.04&&!c.gravel&&flow*(.3+d.floor)>.33+.24*sin(31*time)){
         sparks(g,(d.bodySide||1)*.57,noTail?.59:2.07,time,3+Math.round(9*d.floor),'#ffb233')
       }

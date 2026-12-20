@@ -6,6 +6,11 @@ const SoundDemo=(()=>{
   // Leave room between passes so each Doppler sweep cuts through. A
   // tightly bunched group engages the pack limiter for the whole clip.
   const arrival=[13.1,14.66]
+  const profiles={
+    prototype:{cue:'Hybrid V6 upshifts',group:'prototypes',pass:92},
+    rally:{cue:'Turbo four upshifts',group:'rally cars',pass:59,surface:'gravel'},
+    atv:{cue:'Single-cylinder upshifts',group:'ATVs',pass:35,surface:'dirt'}
+  }
   const service={phase:'service',remaining:0}
   let listener,traffic,time,cue=''
 
@@ -19,9 +24,11 @@ const SoundDemo=(()=>{
     listener.slot=0
     if(kind)listener.kind=kind
     if(kind==='pod')listener.podModel=podModel
+    const road=profiles[kind]
+    if(road?.surface)listener.surface=road.surface
     traffic=arrival.map((_,i)=>{
       const rival=car(i,!!stock,i%2?1.8:-2)
-      rival.v=(kind==='chariot'?23:76)-i*1.2
+      rival.v=(road?.pass??(kind==='chariot'?23:76))-i*1.2
       rival.slot=i+1
       if(kind)rival.kind=kind
       rival.pedal=.9
@@ -38,6 +45,8 @@ const SoundDemo=(()=>{
     // A brief launch, lift and braking zone. Cross the contact point
     // once per lap even if the display skips a frame.
     c.v=Math.max(0,Math.min((time-.4)*14,(7.6-time)*26))
+    const road=profiles[c.kind]
+    if(road)c.v*=road.pass/65.5
     if(c.kind==='chariot')c.v*=.34
     c.pedal=time<.4?.23:time<5?1:time<7.6?-.77:0
     c.spotter=!c.stock?'':time<1.1?'Green flag':time>=2.3&&time<4?'Three wide':time>=4&&time<5?'Clear':''
@@ -65,9 +74,9 @@ const SoundDemo=(()=>{
       rival.s=(time-arrival[i])*rival.v
     }
     const team=c.kind==='chariot',hover=c.kind==='pod'
-    const grid=team?'teams':c.kind==='bike'?'bikes':c.kind==='pod'?'pods':'cars'
-    cue=time<5.35?(team?'Galloping team':c.kind==='bike'?'Twin upshifts':c.kind==='pod'?'Turbine spool':c.stock?'V8 upshifts':'V10 upshifts'):
-      time<6.55?(team?'Slowing team':hover?'Spooling down':'Tire squeal'):time<7.6?'Light contact':
+    const grid=road?.group??(team?'teams':c.kind==='bike'?'bikes':c.kind==='pod'?'pods':'cars')
+    cue=time<5.35?(road?.cue??(team?'Galloping team':c.kind==='bike'?'Twin upshifts':c.kind==='pod'?'Turbine spool':c.stock?'V8 upshifts':'V10 upshifts')):
+      time<6.55?(team?'Slowing team':hover?'Spooling down':road?.surface?'Sliding on '+road.surface:'Tire squeal'):time<7.6?'Light contact':
       time<10.2?'Pit crew':time<12?'Distant '+grid:time<16?grid[0].toUpperCase()+grid.slice(1)+' passing':
       time<18?'Guitar solo':time<20?'Drum fill':time<22?'Duet':'Duet fading'
     RaceAudio.update(c,dt,c.pedal,impact,true,traffic)

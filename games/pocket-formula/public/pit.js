@@ -67,7 +67,7 @@ const Pit=(()=>{
       // Join the guide line from the driver's actual position, even when
       // requested late or approaching on the other side of the straight.
       // At Talladega, move onto the apron before braking down to pit speed.
-      const blend=ease((s-p.start)/(venue===talladega?76:limit-p.start))
+      const blend=ease((s-p.start)/(venue===talladega&&!p.manual?76:max(.01,limit-p.start)))
       return p.offset+(path(s)-p.offset)*blend
     }
     if(s>release)return lane+(p.target-lane)*ease((s-release)/(exit-release))
@@ -108,6 +108,41 @@ const Pit=(()=>{
       const projected=gap+(b.v-c.v)*1.15
       return min(gap,projected)<margin&&max(gap,projected)>-margin
     })
+  }
+
+  // A request is one way into pit lane. A driver crossing the painted
+  // apron is already physically committed, even after the call cutoff.
+  const apronEdge=s=>circuit==='talladega'?10.9:circuit==='monaco'?6.25:at(s).halfWidth??8.6
+  function apron(c){
+    const s=wrap(c.s)-L,venue=course()
+    if(s<venue.open||s>=venue.limit||c.reverse||c.skating||c.jumpZ>0||
+       c.engineOff||Math.cos(c.yaw)<.48||c.v<.2)return false
+    const edge=apronEdge(c.s)
+    return side()*c.t>=edge && (side()*c.t>edge+.35||side()*c.u>.1||side()*c.yaw>.015)
+  }
+  function driveIn(c,cars){
+    if(!apron(c))return false
+    const line=Math.ceil(c.s/L)*L,s=c.s-line,venue=course()
+    c.pit={phase:'entry',manual:true,line,start:s,remaining:0,offset:side()*c.t,
+      stop:box(c.id,cars),box:c.order?.box||c.compound,repair:c.order?.repair??true,
+      target:venue.target,served:false,confirmed:false}
+    c.order=null
+    c.gravel=false
+    c.gravelTime=c.wallLock=c.tireSlip=c.steer=0
+    return true
+  }
+  const editable=p=>!!p&&!p.served&&!p.confirmed&&(p.phase==='parked'||p.phase==='service')
+  function confirm(c,choice){
+    const p=c.pit
+    if(!editable(p)||!Object.hasOwn(Strategy.compounds,choice?.box)||typeof choice.repair!=='boolean')return false
+    // A revised work order supersedes the old job before any tires are
+    // fitted. Keep elapsed service credit only if the scope is unchanged.
+    const same=p.phase==='service'&&p.box===choice.box&&p.repair===choice.repair
+    p.box=choice.box;p.repair=choice.repair
+    if(!same)p.remaining=Strategy.serviceTime(c,p.repair)
+    p.phase='service'
+    p.confirmed=true
+    return true
   }
 
   function enter(c,cars,laps){
@@ -160,10 +195,17 @@ const Pit=(()=>{
     return true
   }
 
-  function step(c,dt,cars,laps){
+  function step(c,dt,cars,laps,throttle=0,turn=0){
     if(!c.pit&&!enter(c,cars,laps))return false
     const venue=course(),{limit,release,exit}=venue,limiter=speedLimit()
     const p=c.pit,s=c.s-p.line
+    if(p.phase==='parked'){
+      // Leave the passing lane free and bound the wait for a teammate's
+      // shared stall in online rooms. A solo menu pauses its own clock.
+      p.remaining=max(0,p.remaining-dt)
+      if(p.remaining<=0)confirm(c,p)
+      return true
+    }
     if(p.phase==='service'){
       p.remaining=max(0,p.remaining-dt)
       if(p.remaining>1e-8)return true
@@ -174,7 +216,7 @@ const Pit=(()=>{
       }
       // Cars in a box are clear of the fast lane. Yield on release,
       // including to cars on another lap passing the same physical stall.
-      for(const b of cars)if(b!==c&&b.pit&&b.pit.phase!=='service'){
+      for(const b of cars)if(b!==c&&b.pit&&b.pit.phase!=='service'&&b.pit.phase!=='parked'){
         const gap=relative(c,b)
         // Leave approaching traffic its braking distance. A stopped
         // teammate at the waiting line must never block the release.
@@ -219,7 +261,7 @@ const Pit=(()=>{
         end=min(end,s+wait)
         speed=min(speed,sqrt(34*wait))
       }
-      if(b.pit.phase==='service')continue
+      if(b.pit.phase==='service'||b.pit.phase==='parked')continue
       // Use the remaining length of the two-lane approach to fall in
       // behind a car alongside. Both roll forward until the merge.
       if(s<p.start&&gap<clearance+1.5&&abs(c.t-b.t)>3){
@@ -234,7 +276,12 @@ const Pit=(()=>{
       end=min(end,s+room)
       speed=min(speed,sqrt(b.v*b.v+38*room))
     }
-    let v=min(c.v+10*dt,speed)
+    // Drive-in stops retain pedal control under the limiter. The lane
+    // guide takes care of the final turn, queue spacing and safe release.
+    const driving=p.manual&&!p.served
+    const accel=driving?5+5*max(0,throttle):10
+    let v=min(c.v+accel*dt,speed)
+    if(driving&&throttle<0)v=min(v,max(0,c.v+dt*24*throttle))
     if(s<limit&&s+v*dt>=limit)v=min(v,limiter)
     const next=min(end,s+dt*v)
     // Clip position at the control handoff without braking the car for
@@ -243,12 +290,15 @@ const Pit=(()=>{
     c.s=p.line+next
     const slope=(route(p,next+.01)-route(p,next-.01))/.02
     c.yaw=side()*Math.atan(slope)
-    c.t=side()*route(p,next)
+    const offset=driving?Math.min(1,(next-p.start)/14,Math.max(0,p.stop-next)/12):0
+    p.trim=driving?((p.trim||0)+(turn-(p.trim||0))*min(1,dt*6)):0
+    c.t=side()*route(p,next)+p.trim*offset*.85
     c.u=c.v*Math.sin(c.yaw)
-    if(!p.served&&next>=p.stop){
+    const close=driving&&abs(next-p.stop)<=3&&abs(side()*c.t-stall)<=2.25&&c.v<2
+    if(!p.served&&(next>=p.stop||close)){
       c.v=c.u=c.yaw=0
-      p.phase='service'
-      p.remaining=Strategy.serviceTime(c,p.repair)
+      p.phase=driving?'parked':'service'
+      p.remaining=driving?15:Strategy.serviceTime(c,p.repair)
     }else if(next>=exit){
       c.pit=null
       c.u=c.yaw=0
@@ -256,7 +306,7 @@ const Pit=(()=>{
     else if(next>=limit)p.phase='lane'
     return true
   }
-  return {layout,box,step,yieldSpeed,
+  return {layout,box,step,yieldSpeed,driveIn,editable,confirm,turnIn,apronEdge,
     get entry(){return course().entry},get open(){return course().open},get limit(){return course().limit},
     get release(){return course().release},get exit(){return course().exit},get cap(){return speedLimit()},
     get side(){return side()},get lane(){return side()*lane},get stall(){return side()*stall},
