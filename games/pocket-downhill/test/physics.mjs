@@ -1,19 +1,22 @@
 // Run with npm test. No browser or renderer needed.
 import assert from 'node:assert/strict';
-import { courses, road, start, step, recover } from '../site/physics.js';
+import { courses, brakeStrip, road, start, step, recover } from '../site/physics.js';
 
-const alpine = courses[0];
+const [plunge, alpine] = courses;
+assert.equal(plunge.id, 'plunge');
+assert.equal(alpine.id, 'alpine');
 const close = (a, b, tolerance = 1e-6) =>
   assert.ok(Math.abs(a - b) < tolerance, `${a} differs from ${b}`);
 
-assert.equal(new Set(courses.map(c => c.id)).size, 5);
+assert.equal(new Set(courses.map(c => c.id)).size, 6);
 for (const c of courses) {
   let descent = 0, bearing = 0;
   assert.equal(road(c, -10).curve, 0);
   assert.equal(road(c, c.length + 10).curve, 0);
   for (let i = 0; i < c.length; i++) {
     const { grade, curve, bank } = road(c, i + .5);
-    assert.ok(grade > 0 && grade < .2 && Math.abs(curve) < 1 / 30);
+    assert.ok(grade > 0 && Math.abs(curve) < 1 / 30);
+    assert.ok(c === plunge && i < 178 ? grade <= .5 : grade < .2);
     assert.ok(Math.sign(curve) === Math.sign(bank));
     bearing += curve;
     descent += grade;
@@ -25,6 +28,25 @@ for (const c of courses) {
     const a = road(c, to - .001), b = road(c, to + .001);
     for (const k of ['curve', 'grade', 'bank']) close(a[k], b[k]);
   }
+}
+
+// A fast but recoverable approach. Even with the default steering help,
+// coasting or staying tucked without turning should miss the first left.
+assert.equal(road(plunge, 0).grade, .5);
+assert.equal(road(plunge, 250).curve, 0);
+assert.ok(road(plunge, 293).curve < -.02);
+const poles=[];
+for(let s=0;s<plunge.length;s+=2)if(brakeStrip(s))poles.push(s+1);
+assert.deepEqual(poles,Array.from({length:12},(_,i)=>145+10*i));
+for (const tuck of [false, true]) {
+  const r = start(plunge);
+  step(r, plunge, { tuck }, {}, 8.2);
+  assert.ok(!r.crashed && r.v > (tuck ? 29 : 24) && r.v < 32);
+  step(r, plunge, { tuck }, {}, 10);
+  assert.ok(r.crashed && r.s > 260 && r.s < 349 && !r.finished);
+  const top = r.topSpeed;
+  recover(r, plunge);
+  assert.ok(!r.crashed && r.s > 260 && r.topSpeed === top && r.crashes === 1);
 }
 
 function simulate(seconds, input, settings = {}, initial = {}, hz = 60) {
@@ -127,7 +149,9 @@ function descend(c, options, slowdown) {
     }
     step(r, c, input, options, .25);
     input = { tuck: true, steer: Math.round(requested * 4) / 4 };
-    if (slowdown) input[slowdown] = sharpest * v * v > 6;
+    // Read the orange poles on The Plunge before the corner is in sight.
+    if (slowdown) input[slowdown] = sharpest * v * v > 6 ||
+      (c === plunge && s >= 145 && s < 260 && v > 14);
   }
   return r;
 }
@@ -147,6 +171,7 @@ for (const c of courses) {
   assert.ok(unattended.crashed && !unattended.finished);
   console.log(`${c.name} — ${r.time.toFixed(2)}s, ${(r.topSpeed * 2.236936).toFixed(1)} mph, ${Math.round(r.slideMeters * 3.28084)} ft sliding`);
 }
+assert.ok(descend(plunge, {}, null).crashed);
 const night = courses.find(c => c.id === 'night');
 assert.ok(descend(night, {}, null).crashed);
 assert.ok(descend(night, {}, 'slide').slideMeters > 100);

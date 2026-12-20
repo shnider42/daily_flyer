@@ -110,6 +110,23 @@ input[type=checkbox]{width:23px;height:23px;accent-color:var(--hot)}
 .mapRow b{font:italic 900 26px Race,sans-serif}
 .mapRow svg{width:57px;height:48px;margin-left:auto}
 .hero{font-size:56px;display:block;font-variant-numeric:tabular-nums}
+.cleared{display:inline-block;color:var(--green);font:700 15px Cond,sans-serif;text-transform:uppercase;margin-left:4px}
+.peak{display:flex;align-items:center;gap:14px;margin:10px 0 14px}
+.peak .eyebrow{margin:0}
+.peak .hero{font-size:clamp(34px,12.5vw,56px);white-space:nowrap}
+#stats.plunge{gap:.7em;letter-spacing:.035em;white-space:nowrap;font-size:min(.82em,calc(var(--rail)*.045))}
+#panel[data-screen=fall] .hot{font-size:clamp(21px,6.6vw,26px)}
+#panel[data-screen=fall] button:focus,#panel[data-screen=finish] .flat:focus{outline:2px solid var(--sun);outline-offset:3px}
+@media(max-height:500px) and (orientation:landscape){
+ #panel[data-screen=fall]{width:min(760px,100%)}
+ #panel[data-screen=fall] #content{display:grid;grid-template-columns:1.25fr 1fr;gap:8px 22px;padding:12px 16px}
+ #panel[data-screen=fall] #content>*{margin:0;font-size:clamp(14px,3.85vh,16px)}
+ #panel[data-screen=fall] .peak .hero{font-size:36px}
+ #panel[data-screen=fall] #content button{grid-column:2;min-height:44px}
+ #panel[data-screen=fall] #content .hot{grid-row:1;height:44px;font-size:clamp(18px,3.5vw,24px)}
+ #panel[data-screen=fall] #content button:nth-of-type(2){grid-row:2}
+ #panel[data-screen=fall] #content button:nth-of-type(3){grid-row:3}
+}
 @media(max-height:500px){.bar{padding:5px 15px}h2{font-size:26px}#tabs button{padding:5px 0 8px}}
 /* Riding instruments stay in CSS pixels, independent of the world buffer. */
 #hud{background:linear-gradient(#07182177,transparent 23%);pointer-events:none;--d:clamp(68px,min(21vw,19vh),105px);--lift:0px;font-variant-numeric:tabular-nums}

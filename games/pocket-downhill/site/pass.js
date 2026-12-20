@@ -1,5 +1,5 @@
 import * as T from './three.module.min.js';
-import {road} from './physics.js';
+import {brakeStrip,opening,road} from './physics.js';
 import {scenery} from './scenery.js';
 const V=T.Vector3, sin=Math.sin,cos=Math.cos,abs=Math.abs;
 
@@ -11,6 +11,7 @@ export function rideLens(v,motion){
   return {focal:1-.19*amount,height:1-.17*amount};
 }
 const palettes={
+  plunge:['#cbd6ed','#acbedc','#ffecdf','#566175','#80849b','#434d66'],
   alpine:['#9eb558','#849c41','#c3ca71','#797e6e','#a2ada0','#605f5a'],
   coast:['#d9b365','#b1904e','#efcc84','#ad8869','#d2b693','#826652'],
   forest:['#af8040','#907139','#cf9944','#716452','#93866d','#5c5141'],
@@ -30,7 +31,7 @@ export function survey(course){
     const i=Math.floor(s),a=samples[i+128], b=samples[i+129],t=s-i;
     return {X:a.X+t*(b.X-a.X),Y:a.Y+t*(b.Y-a.Y),Z:a.Z+t*(b.Z-a.Z),h:a.h+t*(b.h-a.h)};
   }
-  const cliff=['alpine','coast'].includes(course.id);
+  const cliff=['alpine','coast','plunge'].includes(course.id);
   function point(s,x,y=0){
     const p=axis(s), d=Math.max(0,abs(x)-course.width/2-1.2);
     let rim=0;
@@ -98,7 +99,7 @@ export function roadMaterials(){
 
 export function buildChunk(course,layout,from,to,materials){
   const group=new T.Group(),{point}=layout,w=course.width/2;
-  const night=course.id==='night',usa=['coast','forest','desert'].includes(course.id),alpine=course.id==='alpine';
+  const night=course.id==='night',usa=['coast','forest','desert'].includes(course.id),plunge=course.id==='plunge';
   const colors=palettes[course.id];
   let seed=175+Math.abs(from*13);
   const rng=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -112,7 +113,7 @@ export function buildChunk(course,layout,from,to,materials){
     surface.quad(point(s,-w),point(s,w),point(t,w),point(t,-w),night?'#928ea5':course.id==='desert'?'#ffe6d2':'#ffffff',0,s/10,1,t/10);
     if(usa){
       for(const k of [-1,1])band(s,t,.06*k,.17*k,.013,'#f9bd49');
-    }else if(!(s%8))band(s,s+3.6,-.076,.076,.017,night?'#ffbd67':line);
+    }else if(!(s%8))band(s,s+3.6,-.076,.076,.017,night||plunge?'#ffbd67':line);
     if(s%8===6){
       band(s,s+.23,-.115,.115,.016,night?'#292936':'#414348');
       band(s+.025,s+.16,-.075,.075,.027,usa||night?'#ffcd60':'#ede5cf');
@@ -120,7 +121,7 @@ export function buildChunk(course,layout,from,to,materials){
     for(const k of [-1,1]){
       const x=w*k, post=x+k*.8;
       band(s,t,x-k*.38,x-k*.23,.014,line);
-      band(s,t,x,x+k*.55,0,night?'#404252':usa?'#b49771':'#b3ad96');
+      band(s,t,x,x+k*.55,0,night?'#404252':usa?'#b49771':plunge?'#8891ad':'#b3ad96');
       band(s,t,x+k*.55,x+k*1.2,0,colors[0]);
       if(s%4===0){
         band(s,s+.26,x-k*.77,x-k*.50,.016,night?'#333244':'#4a4e56');
@@ -156,13 +157,27 @@ export function buildChunk(course,layout,from,to,materials){
         }
       }
       const section=course.sections.find(q=>s>=q.from&&s<q.to);
-      if(section&&section.curve*k<-.009 && s%20===0 && s>section.from+7 && s<section.to-6){
+      // Paired snow poles and double pavement bars define the only
+      // braking zone on the initial chute. No additional draw calls.
+      if(plunge&&brakeStrip(s)){
+        const p=s+1, m=x+1.06*k;
+        flat(p,m-.069,m+.069,0,3.24,'#ff420a');
+        for(const y of [1.65,2.52,3])flat(p-.02,m-.072,m+.072,y,y+.18,'#fff9eb');
+        const reach=p===opening.poles?2.5:1.55;
+        for(const offset of [0,.95]){
+          band(p+offset,p+offset+.42,x-k*reach,x-k*.42,.024,'#ff631f');
+        }
+      }
+      const first=plunge&&s<opening.exit;
+      if(section&&section.curve*k<-.009 && s%(first?10:20)===0 && s>section.from+7 && s<section.to-6){
         const m=x+1.04*k;
+        const scale=first?1.7:1;
+        const sign=(dx,dy)=>point(s-.05,m+k*dx*scale,1.49+dy*scale);
         flat(s,m-.052,m+.052,0,1.63,dark);
-        flat(s-.01,m-.42,m+.42,1.02,1.96,'#242b36');
-        flat(s-.03,m-.37,m+.37,1.07,1.91,'#ffbc34');
+        flat(s-.01,m-.42*scale,m+.42*scale,1.49-.47*scale,1.49+.47*scale,'#242b36');
+        flat(s-.03,m-.37*scale,m+.37*scale,1.49-.42*scale,1.49+.42*scale,first?'#ff691d':'#ffbc34');
         for(let l of [-1,1]){
-          solid.quad(point(s-.05,m+.11*k,1.49+l*.42),point(s-.05,m+.36*k,1.49+l*.42),point(s-.05,m-.04*k,1.49),point(s-.05,m-.30*k,1.49),'#20262a');
+          solid.quad(sign(.11,l*.42),sign(.36,l*.42),sign(-.04,0),sign(-.30,0),'#20262a');
         }
       }
     }

@@ -5,6 +5,7 @@ import * as THREE from './three.module.min.js';
 // and last texel rows so we can still look straight up during a fall.
 const W = 4096, H = 1024;
 const skies = {
+  plunge: ['#252e63','#9a87ad','#ffb577','#ffdbaf','#c99299'],
   alpine: ['#07529e','#209ce0','#92d9f5','#fff6db','#c9e0ed'],
   coast:  ['#325184','#769bbb','#ffd09c','#ffedb6','#eda080'],
   forest: ['#10659b','#56aed0','#ffdcaa','#fff8d7','#e1cbbe'],
@@ -78,7 +79,7 @@ function panorama(id) {
     glow(2367,375,105,'#ffcaa981');
     oval('#fff6d9', 2367,375,20,20);
   } else {
-    const [x,y] = id === 'coast' ? [2545,465] : id === 'desert' ? [2790,362] : [3190,237];
+    const [x,y] = id === 'plunge' ? [2290,403] : id === 'coast' ? [2545,465] : id === 'desert' ? [2790,362] : [3190,237];
     glow(x,y,390,'#ffcf7890');
     glow(x,y,113,'#fff3b1b0');
     oval('#fff9d6',x,y,23,23);
@@ -118,9 +119,11 @@ function panorama(id) {
     // Radial folds share the same outer silhouette, but each fold
     // carries its own snow line. Light comes across from the right.
     const base = 559;
-    const fades = night ? ['#544e7c','#605583','#534d77','#635681'] :
+    const fades = id==='plunge' ? ['#454e7b','#55608a','#56668e','#686c96','#8a80a4','#b58c99','#c58387','#ed9980'] :
+      night ? ['#544e7c','#605583','#534d77','#635681'] :
       ['#5482ab','#628eb4','#78a5c0','#81abc0','#6794b2','#81a9bc','#95bbca','#c1cfcc'];
-    const snow = night ? ['#957f99','#ab8c9f','#917c9d','#ecaaa3'] :
+    const snow = id==='plunge' ? ['#afadd1','#c3cae7','#ffb991','#ffedcc'] :
+      night ? ['#957f99','#ab8c9f','#917c9d','#ecaaa3'] :
       ['#a6cde5','#c6e2f2','#faf7e9','#fff7df'];
     const n = night ? 11 : 13;
     const height = base - summit;
@@ -207,7 +210,46 @@ function panorama(id) {
     fill('#19476331',x+4,y+2,w-7,2);
   }
 
-  if (id==='alpine') {
+  if (id==='plunge') {
+    // A cut through the peaks keeps the low sun in view from the start gate.
+    hills(483,38,1,'#cb9096',4);
+    for(const peak of [
+      [320,290,325,268],[730,323,276,307],[1092,292,224,251],
+      [1400,341,271,320],[1692,255,279,247],[1916,313,252,245],
+      [2042,379,240,191],[2140,410,227,160],[2472,368,200,210],
+      [2576,305,197,214],[2712,354,170,197],[2948,267,237,285],
+      [3214,328,266,213],[3499,309,211,171],[3895,224,319,224]
+    ]) mountain(...peak);
+    fill(wash(382,549,'#ffbc8700','#faae92a3'),0,382,W,167);
+    glow(2290,403,142,'#ffc357b8');
+    oval('#fff9d5',2290,403,23,23);
+    hills(535,46,5,'#7f7d9e');
+    hills(558,35,3,'#536787');
+    // Broken shafts of sunlight reflect between the headlands.
+    fill(wash(575,936,'#faa580','#698baa','#30789b','#193761'),0,575,W,H-575);
+    for(let i=0;i<1350;i++) {
+      const t=r(), reflected=i<445;
+      const x=reflected?2290+r(-1,1)*(27+t*133):r(0,W);
+      fill(reflected?pick(['#ffe696d4','#ffb6748f','#fff4dbbc']):pick(['#cce7ff5a','#204b7842']),x,576+t*t*463,r(2,35),r(.55,2.25));
+    }
+    headland(895,641,1295,238,'#394c73','#697a95',true);
+    headland(2385,614,712,132,'#465e81','#967e91',true);
+    headland(2534,668,866,190,'#314664','#425579',true);
+    headland(1191,722,829,223,'#203652','#455776',true);
+    headland(2810,726,685,204,'#223d5d','#51597d',true);
+    village(2114,641,19,.92);
+    village(2505,614,13,.7);
+    village(1954,722,12,1.09);
+    village(2650,669,24,1);
+    // A coastal ferry and a narrow wake give the valley some scale.
+    poly('#d2f1ff66',[[2536,765],[2694,759],[2702,780]]);
+    poly('#2c3c56',[[2471,754],[2545,754],[2543,764],[2482,764]]);
+    fill('#ea4f36',2479,761,66,3);
+    fill('#ffeee6',2485,742,55,12);
+    fill('#de5935',2518,735,6,7);
+    for(let i=0;i<11;i++) for(const y of [745,750]) fill('#253347',2487+i*4.8,y,3,2);
+    fill('#fbf9db',2475,765,78,1.5);
+  } else if (id==='alpine') {
     hills(425,53,1,'#93c6d8',6);
     hills(465,37,6,'#78acc6',4);
     for (const peak of [

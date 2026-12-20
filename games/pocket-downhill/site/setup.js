@@ -1,6 +1,7 @@
+import {opening} from './physics.js';
 import {$,icon} from './icons.js';
 export const defaults={
-  route:0,mode:'time',stance:'regular',suit:'#ed512d',deck:'#20444e',wheels:'balanced',trucks:.5,assist:.7,
+  courseId:'plunge',mode:'time',stance:'regular',suit:'#ed512d',deck:'#20444e',wheels:'balanced',trucks:.5,assist:.7,
   steering:'floating',touch:'auto',lefty:false,buttons:1,opacity:.82,lift:0,travel:54,dead:.06,curve:1.28,sensitivity:1,
   camera:'chase',zoom:1,quality:'auto',renderer:'auto',motion:matchMedia('(prefers-reduced-motion: reduce)').matches?0:.6,
   wind:.54,wheelsVolume:.66,effects:.69,muted:false,vibrate:true,
@@ -14,6 +15,9 @@ export const modes={
 // V1 stored the old metric default even on an unrelated preference edit.
 // Apply the MPH default once, preserving all other choices and records.
 const saved=read('options',{});
+// The opening challenge comes first once. From here on, remember a course
+// by name rather than shifting the selection whenever a new map is added.
+delete saved.route;
 export const settings={...defaults,...saved,unitsVersion:2};
 if(saved.unitsVersion!==2)settings.units=defaults.units;
 export const records=read('runs',{});
@@ -113,7 +117,9 @@ export function preferences(tab,changed,backend,done){
   content.append(confirm);content.scrollTop=0;
 }
 export function instructions(){
-  return '<h3>Use both thumbs</h3><p><b>Carve</b> with small left or right drags on the steering side. Lift to straighten. The hill pulls you downhill even with no input.</p>'+
+  return '<h3>The Plunge</h3><p>The first hill opens at a 50% grade. Brake at the orange poles. Aim for about <b>'+speed(opening.entrySpeed)+' '+unit()+'</b> before the sharp left. Release your slide before turning.</p>'+
+  '<p>After your first fall you can go straight to <b>Brienz Pass</b>, retry the drop or get up where you fell. Tap the course name on the main menu to return anytime.</p>'+
+  '<h3>Use both thumbs</h3><p><b>Carve</b> with small left or right drags on the steering side. Lift to straighten. The hill pulls you downhill even with no input.</p>'+
   '<p>Tap <b>Push</b> for one kick at any speed or hold for repeated kicks. Each kick adds less as you get faster. Hold <b>Tuck</b> to cut drag. It also kicks off from a slow roll. Slide your thumb between the two buttons without lifting.</p>'+
   '<p>Hold <b>Brake</b> to drag a foot. Braking and sliding take priority over kicking.</p>'+
   '<p>Above <b>'+speed(5)+' '+unit()+'</b>, steer and hold <b>Slide</b>. Ease off before the exit to let the wheels grip again. Regular puts your left foot forward, goofy puts your right foot forward. Switching stance swaps heelside and toeside.</p>'+

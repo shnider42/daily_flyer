@@ -28,7 +28,21 @@ function course(id, name, region, level, width, initialGrade, survey) {
   return { id, name, region, level, width, length: from, drop: Math.round(drop), sections };
 }
 
+// Shared stations in metres. Each pair of poles sits at the midpoint of
+// a two-metre road strip, on the same line as the on-screen brake cue.
+export const opening = { poles: 145, turn: 260, exit: 349, entrySpeed: 14 };
+export function brakeStrip(s) {
+  const position = s + 1;
+  return position >= opening.poles && position < opening.turn && (position - opening.poles) % 10 === 0;
+}
+
 export const courses = [
+  course('plunge', 'The Plunge', 'Norway', 'Expert', 9.6, 50, [
+    [92, 0, 45], [178, 0, 8], [opening.turn, 0, 7], [opening.exit, -83, 6],
+    [487, 143, 9], [555, 14, 12], [673, -122, 7], [759, -25, 13],
+    [892, 147, 8], [971, -40, 9], [1078, -106, 6], [1152, 41, 14],
+    [1278, 98, 8], [1398, -129, 7], [1486, 62, 10], [1550, 0, 4]
+  ]),
   course('alpine', 'Brienz Pass', 'Switzerland', 'Easy', 10.8, 10, [
     [30, 0, 9], [145, 45, 8], [300, -82, 6], [425, 60, 9],
     [507, 27, 10], [662, -92, 7], [752, 38, 6], [798, 0, 10],
@@ -196,7 +210,11 @@ function ride(r, course, input, options) {
   r.vx = r.v * Math.sin(r.heading);
   r.lean = follow(r.lean, clamp(.55 * r.steer + .65 * r.lateral / normal, -1, 1), 9);
 
-  const ds = r.v * Math.cos(r.heading) * H / offset;
+  // Keep the original timed lines through 16% grade. For steeper pitches
+  // ease into horizontal projection so gravity doesn't award extra speed
+  // for travelling more metres of pavement per metre on the map.
+  const projection = 1 - smooth(clamp((grade - .16) / .10, 0, 1)) * (1 - normal / G);
+  const ds = r.v * projection * Math.cos(r.heading) * H / offset;
   r.s += ds;
   r.x += r.vx * H;
   r.topSpeed = Math.max(r.topSpeed, r.v);

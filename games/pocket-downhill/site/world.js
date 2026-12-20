@@ -5,7 +5,7 @@ import {survey, buildChunk, roadMaterials, rideLens} from './pass.js';
 import {vista} from './vista.js';
 
 const V=T.Vector3,up=new V(0,1,0),clamp=T.MathUtils.clamp;
-const fog={alpine:'#b4d9e3',coast:'#f3ceb0',forest:'#f4d5ac',desert:'#fdc190',night:'#886d91'};
+const fog={plunge:'#c7c6d3',alpine:'#b4d9e3',coast:'#f3ceb0',forest:'#f4d5ac',desert:'#fdc190',night:'#886d91'};
 function dispose(group,keep=[]){
   const items=new Set();
   group.traverse(o=>{
@@ -113,7 +113,7 @@ export class World{
     this.chunks=new Map();
     const id=course.id,night=id==='night';
     const light=new T.HemisphereLight(night?0xcccfff:0xfffbef,night?0xad80a9:0xe5d4ba,night?.95:1.88);
-    const sun=new T.DirectionalLight(night?0xc3d4ff:id==='coast'?0xffdcad:0xfff2d7,night?1.2:2.08);
+    const sun=new T.DirectionalLight(night?0xc3d4ff:id==='coast'?0xffdcad:id==='plunge'?0xffdfca:0xfff2d7,night?1.2:2.08);
     sun.position.set(.72,1,.3);
     this.scene.fog=new T.Fog(fog[id],65,215);
     this.sky=vista(course);
@@ -209,16 +209,17 @@ export class World{
     const set=(dx,dy,dz)=>pos.clone().addScaledVector(right,dx).addScaledVector(forward,dz).addScaledVector(up,dy-grade*dz);
     let eye,look;
     if(menu){
-      const phi=(portrait?.55:.93)+Math.sin(this.pan*.35)*.045;
+      const fjord=portrait&&course.id==='plunge';
+      const phi=(fjord?.76:portrait?.55:.93)+Math.sin(this.pan*.35)*(fjord?.012:.045);
       const dist=portrait?4.32:3.13;
       const fov=portrait?51:46;
       camera.fov=fov;
-      eye=set(-Math.sin(phi)*dist,portrait?.96:.85,-Math.cos(phi)*dist);
+      eye=set(-Math.sin(phi)*dist,fjord?.53:portrait?.96:.85,-Math.cos(phi)*dist);
       const dir=pos.clone().sub(eye);dir.y=0;dir.normalize();
       const horiz=dir.clone().cross(up);
       const width=2*dist*Math.tan(fov*Math.PI/360)*camera.aspect;
       look=pos.clone().addScaledVector(horiz,-Math.min(1.48,width*(portrait?.14:.18)));
-      look.y+=portrait?.32:.89;
+      look.y+=fjord?.52:portrait?.32:.89;
     }else{
       const far=settings.camera==='wide',low=settings.camera==='low';
       const lens=rideLens(state.v,settings.motion);

@@ -35,3 +35,16 @@ Whole-game Auto test in headless Chromium 158.0.8127.0 on the same Linux CPU env
 | 2560×1440 | 1 | 1264×711 | 12.3 | 16.7 / 783.3 | 1533.3, 1183.3, 1016.7 |
 
 These runs fell below the targets, particularly at 1440p. Long frames can slow the simulation because it bounds catch-up time. This exercise differs from the original coasting and renderer-only tests. It cannot establish a frame-rate change or predict hardware performance. The camera and audio changes target perceived speed at the same road speed. On-device frame pacing still needs a physical phone and desktop GPU.
+
+## The Plunge
+
+Each tab ran the full game in the foreground for 30 seconds after a four-second warm-up. The rider held Tuck from the start with no steering, then selected Get up here at the first fall prompt if reached. Headless Chromium 158.0.8127.0 on Linux used the Xeon Platinum 8573C host and SwiftShader. Auto selected Canvas 2D and adaptive resolution with the default chase camera. Both phone layouts used touch emulation. Buffer sizes show the start and end of the measurement period.
+
+| CSS viewport | DPR | Drawing buffer | Average FPS | Frame p50 / p95 (ms) | Three longest frames (ms) |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 2560×1440 | 1 | 1080×607 → 730×410 | 13.3 | 16.7 / 749.9 | 1016.6, 1016.6, 999.9 |
+| 430×932 | 3 | 644×1396 → 372×806 | 34.9 | 16.7 / 66.7 | 299.9, 216.7, 150.0 |
+| 932×430 | 3 | 1396×644 → 806×372 | 33.5 | 16.7 / 83.3 | 266.6, 266.6, 216.6 |
+| 1280×720 | 1 | 1264×711 → 1080×607 | 36.3 | 16.7 / 116.6 | 433.3, 316.6, 283.3 |
+
+Repeated stalls longer than 450 ms previously reset the resolution adjustment window. During an earlier test at 2560×1440 the buffer stayed at 1264×711 for the entire sample and averaged 11.7 FPS. The new sampler lets resolution step down through repeated stalls. Long frames remain a limitation in this software environment, particularly at 1440p. A capped simulation step limits how far the board can travel after a stall, so elapsed game time can lag wall time. These results do not establish hardware performance on iPhone or desktop GPUs.

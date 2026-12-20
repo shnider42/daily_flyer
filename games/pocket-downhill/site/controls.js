@@ -79,10 +79,22 @@ export function controls(prefs,command){
   window.addEventListener('pointermove',move);
   for(const event of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(event,release);
   window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')source('touch')},true);
+  function moveSelection(direction){
+    const panel=$('panel');
+    if(!['fall','finish','route'].includes(panel.dataset.screen))return false;
+    const buttons=[...$('content').querySelectorAll('button')];
+    const i=buttons.indexOf(document.activeElement);
+    const next=i<0?buttons.find(b=>b.classList.contains('on'))||buttons[0]:
+      buttons[(i+direction+buttons.length)%buttons.length];
+    next?.focus();
+    return true;
+  }
   window.addEventListener('keydown',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     if(!$('shade').hidden){
       if(e.code==='Escape'&&!e.repeat)command('back');
+      if(e.code==='ArrowUp'&&moveSelection(-1)||e.code==='ArrowDown'&&moveSelection(1))e.preventDefault();
+      if(e.repeat&&['Space','Enter'].includes(e.code))e.preventDefault();
       return;
     }
     if(mode==='menu'&&document.activeElement?.matches('button')&&['Enter','Space'].includes(e.code))return;
@@ -105,9 +117,16 @@ export function controls(prefs,command){
       axis=g.axes[0]||0;
       if(buttons.some(Boolean)||Math.abs(axis)>.25)source('pad');
       if(!buttons.some(Boolean)&&Math.abs(axis)<.2)locked=false;
-      const edge=n=>buttons[n]&&!prev[n];prev=buttons;
+      const previous=prev;
+      const edge=n=>buttons[n]&&!previous[n];
+      prev=buttons;
       if(edge(9))command($('shade').hidden?(mode==='menu'?'ride':'pause'):'back');
-      else if(!$('shade').hidden){if(edge(1))command('back');else if(edge(0))command('confirm')}
+      else if(!$('shade').hidden){
+        if(edge(1))command('back');
+        else if(edge(0))command('confirm');
+        else if(edge(12)||edge(14))moveSelection(-1);
+        else if(edge(13)||edge(15))moveSelection(1);
+      }
       else if(mode==='menu'){if(edge(0))command('ride');if(edge(14))command('prev');if(edge(15))command('next')}
       else if(crashed&&edge(0))command('recover');
       else if(edge(3))command('camera');

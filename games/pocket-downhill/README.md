@@ -1,6 +1,14 @@
 # Pocket Downhill
 
-A mobile-first, single-player DFE longboarding game. Five original descents range from gentle Swiss lakeside sweeps to tight hairpins in Japan at dusk. Swipe across the opening scene or tap a course name to choose a route. Tap the stance and ride-style controls before dropping in.
+A mobile-first, single-player DFE longboarding game. Six original descents range from a steep drop above a Norwegian fjord to gentle Swiss lakeside sweeps and tight hairpins in Japan at dusk. Swipe across the opening scene or tap a course name to choose a route. Tap the stance and ride-style controls before dropping in.
+
+## The Plunge
+
+The opening run drops away at a 50% grade. Tuck for the first straight and watch for orange poles on both sides of the road. Brake or slide there, aim for about 31 mph, then release and carve left. The rest of the route links switchbacks down to the fjord.
+
+After your first fall on The Plunge, the clock pauses after the tumble. Continue to Brienz to practice on the easy hill, retry the drop, or get up and ride out the rest of the course. Use the D-pad and A or the arrow keys and Enter to choose. On later attempts the usual recovery setting applies. Every course is always available. Finish The Plunge without a fall in any mode for a clean run mark on the course list.
+
+The game starts on The Plunge once for new and returning players and remembers subsequent course selections. Personal bests and board preferences carry over from the original five maps.
 
 ## Riding
 

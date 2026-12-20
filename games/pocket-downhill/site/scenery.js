@@ -37,7 +37,7 @@ function batch() {
 export function scenery(group, course, from, to, point, seed) {
   const {id, width} = course, edge = width/2;
   const alpine = id === 'alpine', coast = id === 'coast', forest = id === 'forest';
-  const desert = id === 'desert', night = id === 'night', vista = coast || alpine;
+  const fjord = id === 'plunge', desert = id === 'desert', night = id === 'night', vista = coast || alpine || fjord;
   let state = (seed|0) ^ Math.imul(Math.round(from*5), 2654435761) ^ 79323;
   function rand() {
     state ^= state << 13;
@@ -161,7 +161,7 @@ export function scenery(group, course, from, to, point, seed) {
     }
   }
 
-  const spruces = night ? [0x234052,0x294c52,0x386359] : [0x144a42,0x1c5649,0x21634f,0x356e52,0x437d58];
+  const spruces = fjord ? [0x173644,0x203e57,0x245053] : night ? [0x234052,0x294c52,0x386359] : [0x144a42,0x1c5649,0x21634f,0x356e52,0x437d58];
   const leaves = [0xc94a25,0xe37726,0xad3428,0xe8ae30,0xf0bc3b,0xa94229,0xe98a2a];
   function fir(h,far) {
     const r = h*range(.125,.18);
@@ -172,14 +172,15 @@ export function scenery(group, course, from, to, point, seed) {
       const t = i/(layers-1);
       const radius = r*(1-t*.5);
       const y = h*(.18+.54*t);
-      const hue = i===layers-1 ? (night?0x42776d:0x51875f) : green;
+      const hue = fjord ? 0xd4e7ff : i===layers-1 ? (night?0x42776d:0x51875f) : green;
+      const skirt = fjord ? green : hue;
       const n = far?6:8, phase = rand()*tau;
       const top = v(h*.016,y+h*(.42-.14*t),0,hue,1.16);
       for(let j=0;j<n;j++){
         const angle = j*tau/n+phase;
         const d = radius*range(.85,1.14);
         const wave = (j%2)*.055*h;
-        v(Math.sin(angle)*d,y+wave,Math.cos(angle)*d,hue,range(.55,.86));
+        v(Math.sin(angle)*d,y+wave,Math.cos(angle)*d,skirt,range(.55,.86));
         if(!far) v(Math.sin(angle+.21)*d*.59,y+h*.13+wave*.48,Math.cos(angle+.21)*d*.59,hue,.91);
       }
       for(let j=0;j<n;j++) {
@@ -330,6 +331,44 @@ export function scenery(group, course, from, to, point, seed) {
     box(-.98,4.41,0,1.17,.39,.06,0xfff8e9);
     shadow(.42);
   }
+  function norwegianFlag(s,side) {
+    site(s,side*(edge+1.95),.6,-side*.36,1.26);
+    taper(0,-.55,0,.087,7.08,.06,0xa8b6cd,6);
+    // Cut each band from the same rippling cloth to keep the Nordic cross
+    // crisp from a distance without a texture, depth bias or overlapping faces.
+    const stops=[0,6,7,9,10,16,22];
+    const corner=(i,j,hue)=>{
+      const u=stops[i];
+      return v(side*u*.141,6.38-j*.141-.1*Math.sin(u*.21),.25*Math.sin(u*.4),hue,1,glow);
+    };
+    for(let i=0;i<6;i++)for(let j=0;j<5;j++){
+      const hue=i===2||j===2?0x082355:(i===1||i===3||j===1||j===3)?0xfff9e9:0xe82037;
+      glow.quad(corner(i,stops[j],hue),corner(i+1,stops[j],hue),corner(i+1,stops[j+1],hue),corner(i,stops[j+1],hue));
+    }
+    shadow(.45);
+  }
+  function cabin(s,x) {
+    site(s,x,5.55,-Math.sign(x)*.78);
+    const snow=0xecf1ff, red=0xc72c29;
+    shadow(3.9,4,.42);
+    for(const u of [-2.54,0,2.54])for(const z of [-2.44,2.44])box(u,-2,z,.38,5.2,.38,charcoal);
+    box(0,.36,0,6.1,.35,5.65,wood);
+    box(0,1.93,0,5.64,2.78,5.1,red);
+    gable(3.32,2.82,2.55,1.83,red,snow);
+    box(1.5,4.49,-1.24,.58,2.24,.55,charcoal);
+    box(1.5,5.66,-1.24,.69,.15,.68,snow);
+    box(0,1.5,2.58,1.09,2,.19,wood);
+    box(0,3.38,2.62,5.7,.14,.15,snow);
+    for(const side of [-1,1]){
+      box(2.78*side,1.94,2.57,.16,2.95,.15,snow);
+      box(1.76*side,2.03,2.6,1.22,1.4,.15,snow);
+      box(1.76*side,2.03,2.71,1,1.2,.09,0xffb550,glow);
+      box(1.76*side,2.03,2.78,.075,1.2,.08,charcoal);
+      box(1.76*side,2.04,2.78,1,.08,.08,charcoal);
+      box(2.87*side,2.03,.5,.14,1.46,1.51,snow);
+      box(2.96*side,2.03,.5,.1,1.2,1.25,0xffb550,glow);
+    }
+  }
   function barn(s,x) {
     site(s,x,7,-Math.sign(x)*1.04);
     shadow(5,6);
@@ -459,6 +498,11 @@ export function scenery(group, course, from, to, point, seed) {
   // Locate landmarks by distance down the run so their positions survive
   // changes in the renderer's chunk length and view range.
   function at(s,draw) { if(s>=from && s<to) draw(s); }
+  if(fjord) {
+    for(const s of [18,1519]) at(s,t=>{for(const side of [-1,1])norwegianFlag(t,side);});
+    for(const s of [32,100,427,548,839,882,1168,1360,1493]) at(s,t=>cabin(t,-edge-6.8));
+    for(const s of [354,719,1038,1416]) at(s,t=>cabin(t,edge+6.55));
+  }
   if(alpine) {
     for(const s of [29,184,396,727,904,1172,1293]) at(s,t=>chalet(t,-edge-7.73,false));
     for(const s of [42,704,922,1276]) at(s,t=>chalet(t,-edge-8.41,true));
@@ -493,7 +537,7 @@ export function scenery(group, course, from, to, point, seed) {
     }
     const gap = lake ? (coast?17:29) : desert?13:coast?7:forest?3.6:4.55;
     for(let s=from+range(.1,.84)*gap;s<to;s+=range(.59,1.47)*gap) {
-      if(lake && alpine && s<47 && s>1) continue;
+      if(lake && (alpine||fjord) && s<47 && s>1) continue;
       const x = side*(edge+(lake?range(2.86,4.48):range(3.31,13)));
       if(!clear(s,x,1.6)) continue;
       site(s,x,1.24,range(-.42,.42));
@@ -509,9 +553,9 @@ export function scenery(group, course, from, to, point, seed) {
     }
   }
 
-  const stones = desert ? [0xf79a59,0xb95330,0x993e28] : night
+  const stones = fjord ? [0x45516a,0x6f788e,0x494c5a] : desert ? [0xf79a59,0xb95330,0x993e28] : night
     ? [0x495060,0x614d57,0x474856] : [0x928b79,0x827f74,0xa49c82,0x66655e];
-  const bushes = desert ? [0xac7629,0x94803c,0x869449] : forest
+  const bushes = fjord ? [0xdde8f5,0xc5d9ec,0xffeadd] : desert ? [0xac7629,0x94803c,0x869449] : forest
     ? [0xb54e27,0xd38c36,0x818038] : night ? [0x33475b,0x32645e,0x446767]
     : [0x587e3b,0x417344,0x859c46,0x639244];
   // Little islands of talus and flowers close to the player provide parallax.
@@ -529,6 +573,7 @@ export function scenery(group, course, from, to, point, seed) {
       tuft(0,r*.23,0,r,r*range(.56,1.07),color,5);
       tuft(r*side*.25,r*.09,r,r*.61,r*.57,pick(rock?stones:bushes),5);
     }
+    if(fjord)continue;
     for(let s=from+rand()*2;s<to;s+=range(2,5.3)) {
       const x = side*(edge+range(2.13,3.68));
       place(s,x);
