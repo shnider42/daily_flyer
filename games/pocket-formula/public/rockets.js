@@ -61,6 +61,7 @@ const Rockets=(()=>{
     for(const b of field){
       if(b.isPolice&&b.officer&&TrackCrew.distance(b.officer,r)<3.2)Police.hurt(b,1,owner,true)
       if(b.isMedic&&b.medic&&TrackCrew.distance(b.medic,r)<3.2)Recovery.hurtMedic(b,1,owner)
+      if(b.isMedic&&b.partner&&TrackCrew.distance(b.partner,r)<3.2)Recovery.hurtMedic(b,1,owner,b.partner)
       const contact=body(owner,b,r,p)
       if(!contact||contact.gap>=4.5)continue
       if(b.isPolice){Police.hurt(b,b===direct?1:1-contact.gap/4.5,owner);continue}
@@ -77,6 +78,9 @@ const Rockets=(()=>{
       const before=b.d.out
       bump(box,nx,ny,dx,dy,force,true,fixed)
       if(typeof Feats!=='undefined')Feats.impact(owner,b,before)
+    }
+    if(mixedSeries)for(const b of Recovery.extras(cars)){
+      if(exposed(b)&&TrackCrew.distance(b.walk,r)<=3.2)Foot.knock(b,cars,r)
     }
     for(const b of cars){
       if(exposed(b)&&TrackCrew.distance(b.walk,r)<=3.2)Foot.knock(b,cars,r)
@@ -100,7 +104,9 @@ const Rockets=(()=>{
       const direct=field.find(b=>body(c,b,r,p)?.gap<=.3)
       const air=c.law&&Police.air(cars).find(v=>TrackCrew.distance(v,r)<1.7)
       if(air)Police.hurt(air,1,c)
-      if(direct||air||wall||r.age>=duration||mixedSeries&&field.some(v=>(v.officer||v.medic)&&TrackCrew.distance(v.officer||v.medic,r)<.8)||
+      if(direct||air||wall||r.age>=duration||mixedSeries&&field.some(v=>
+        (v.officer||v.medic)&&TrackCrew.distance(v.officer||v.medic,r)<.8||v.partner&&TrackCrew.distance(v.partner,r)<.8)||
+         mixedSeries&&Recovery.extras(cars).some(b=>exposed(b)&&TrackCrew.distance(b.walk,r)<.8)||
          cars.some(b=>b!==c&&exposed(b)&&TrackCrew.distance(b.walk,r)<.8)){
         burst(c,r,cars,field,p,direct)
       }

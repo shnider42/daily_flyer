@@ -7,13 +7,13 @@
 <title>Pocket Formula • DFE</title>
 <link rel="stylesheet" href="style.css?v=41">
 <link rel="stylesheet" href="cockpit.css?v=39">
-<link rel="stylesheet" href="race-controls.css?v=43">
+<link rel="stylesheet" href="race-controls.css?v=44">
 <link rel="stylesheet" href="roles.css?v=40">
 <link rel="stylesheet" href="ghost.css?v=40">
 <link rel="stylesheet" href="feats.css?v=40">
 <link rel="stylesheet" href="desk.css?v=40">
 <link rel="stylesheet" href="navigation.css?v=41">
-<link rel="stylesheet" href="driving.css?v=41">
+<link rel="stylesheet" href="driving.css?v=44">
 </head>
 <body>
 <div id="gameRoot">
@@ -133,6 +133,8 @@
         <button id="getRide" aria-keyshortcuts="J"><span id="rideText"></span><small id="rideTip"></small></button>
       </div>
       <button id="useKit" aria-keyshortcuts="E"><span id="useText"></span><small id="useTip"></small></button>
+      <button id="reportInjury" hidden aria-keyshortcuts="Shift+R">Call medics<small id="injuryTip"></small></button>
+      <button id="footballPass" hidden aria-keyshortcuts="B"><span id="footballText">Pass</span><small id="footballTip"></small></button>
       <button id="dashFoot" aria-keyshortcuts="Shift"><span id="dashText">Dash</span><small id="dashTip"></small></button>
       <button id="waveFlag" aria-keyshortcuts="Q"><span>Wave flag</span><small id="flagTip"></small></button>
       <button id="enterCar" aria-keyshortcuts="F" hidden>Get in <kbd>F</kbd></button>
@@ -450,24 +452,25 @@
 <script src="helmet.js?v=24"></script>
 <script src="ragdoll.js?v=29"></script>
 <script src="scatter-gear.js?v=26"></script>
-<script src="foot.js?v=43"></script>
+<script src="foot.js?v=44"></script>
+<script src="football.js?v=44"></script>
 <script src="midway.js?v=35"></script>
 <script src="freeride.js?v=26"></script>
 <script src="kart.js?v=43"></script>
 <script src="rescue.js?v=40"></script>
-<script src="recovery.js?v=40"></script>
+<script src="recovery.js?v=44"></script>
 <script src="temper.js?v=35"></script>
-<script src="rockets.js?v=40"></script>
+<script src="rockets.js?v=44"></script>
 <script src="music.js?v=35"></script>
 <script src="bike.js?v=33"></script>
 <script src="chaos-drive.js?v=38"></script>
 <script src="theft.js?v=40"></script>
 <script src="theft-ai.js?v=35"></script>
-<script src="combat.js?v=40"></script>
+<script src="combat.js?v=44"></script>
 <script src="pursuit.js?v=43"></script>
 <script src="police.js?v=43"></script>
 <script src="rig.js?v=38"></script>
-<script src="chaos-ai.js?v=43"></script>
+<script src="chaos-ai.js?v=44"></script>
 <script src="chaos-tactics.js?v=35"></script>
 <script src="meeting.js?v=40"></script>
 <script src="stunts.js?v=40"></script>
@@ -475,18 +478,19 @@
 <script src="fleet.js?v=43"></script>
 <script src="events.js?v=42"></script>
 <script src="feats.js?v=40"></script>
-<script src="race.js?v=43"></script>
+<script src="race.js?v=44"></script>
 <!-- End shared race simulation -->
 <script src="terrain.js?v=38"></script>
 <script src="fleet-art.js?v=43"></script>
 <script src="cars.js?v=43"></script>
 <script src="wreckage.js?v=22"></script>
-<script src="view.js?v=43"></script>
+<script src="view.js?v=44"></script>
 <script src="landmarks.js?v=38"></script>
 <script src="onboard.js?v=38"></script>
 <script src="loose-gear.js?v=26"></script>
-<script src="driver.js?v=40"></script>
-<script src="recovery-art.js?v=35"></script>
+<script src="driver.js?v=44"></script>
+<script src="recovery-art.js?v=44"></script>
+<script src="football-art.js?v=44"></script>
 <script src="rocket-art.js?v=28"></script>
 <script src="theft-art.js?v=32"></script>
 <script src="gust-art.js?v=29"></script>
@@ -496,15 +500,15 @@
 <script src="bike-art.js?v=32"></script>
 <script src="chaos-art.js?v=38"></script>
 <script src="chariot/audio.js?v=34"></script>
-<script src="audio.js?v=43"></script>
+<script src="audio.js?v=44"></script>
 <script src="viewport.js?v=19"></script>
 <script src="paddock.js?v=38"></script>
 <script src="garage.js?v=42"></script>
 <script src="room-link.js?v=37"></script>
-<script src="online.js?v=43"></script>
+<script src="online.js?v=44"></script>
 <script src="gamepad.js?v=33"></script>
 <script src="rumble.js?v=19"></script>
-<script src="controller.js?v=42"></script>
+<script src="controller.js?v=44"></script>
 <script src="sound-demo.js?v=38"></script>
 <script src="mixer.js?v=41"></script>
 <script src="records.js?v=40"></script>
@@ -512,12 +516,12 @@
 <script src="timing.js?v=41"></script>
 <script src="stunt-park.js?v=36"></script>
 <script src="cockpit.js?v=41"></script>
-<script src="actions.js?v=42"></script>
+<script src="actions.js?v=44"></script>
 <script src="stunt-art.js?v=40"></script>
 <script src="event-art.js?v=40"></script>
 <script src="roles-ui.js?v=40"></script>
 <script src="feats-ui.js?v=40"></script>
-<script src="desk.js?v=43"></script>
+<script src="desk.js?v=44"></script>
 <script src="navigation.js?v=41"></script>
-<script src="game.js?v=43"></script>
+<script src="game.js?v=44"></script>
 </body></html>

@@ -6,6 +6,10 @@ const RecoveryArt=(()=>{
   const {sin,cos,min,max,PI}=Math
   const ink='#091927',glass='#25405a',white='#eff8fa',teal='#007c78',lime='#dfff52',mint='#61ffca'
   const medic={id:0,number:'+',color:'#019f91',accent:lime}
+  function patients(cars){
+    const extras=typeof Football!=='undefined'&&Football.patients(cars)
+    return extras?.length?cars.concat(extras):cars
+  }
   const hidden=(cam,s)=>typeof CircuitArt!=='undefined'&&CircuitArt.otherDeck(cam,s)
   function line(g,color,width,...points){
     g.beginPath();g.moveTo(...points[0])
@@ -171,7 +175,7 @@ const RecoveryArt=(()=>{
     g.restore()
   }
   function vehicles(g,cars,me,time,cam){
-    for(const c of cars){
+    for(const c of patients(cars)){
       const truck=c.recovery?.truck
       if(!truck||hidden(cam,truck.s))continue
       const p=point(truck.s,truck.t),q=ground(cam,p)
@@ -194,8 +198,66 @@ const RecoveryArt=(()=>{
       reviving:max(.001,c.recovery.progress||0)}
   }
   function pose(c,cars){
+    // The litter and its passenger are drawn together between the bearers.
+    const v=c.recovery?.truck
+    if(c.walk?.hit&&(v?.stage==='carry'||v?.partner&&v.stage==='aid'))return null
     const id=c.rescue?.reviving,patient=id!=null&&cars[id]
     return patient?.walk?.hit&&patient.recovery&&!c.walk.hit?kneel(c.walk,patient):c.walk
+  }
+  // Centimetres in the same pelvis-relative frame as the runner's rig.
+  // Elbows tuck inside the rails and the boots rest on the padded deck.
+  const supine=[0,0,18, 0,50,20, 0,79,23, -12,0,18, 12,0,18,
+    -15,-41,20, 15,-41,20, -15,-82,12, 15,-82,12, -23,50,20, 23,50,20,
+    -28,20,17, 28,20,17, -14,-3,30, 14,-3,30]
+  function litter(g,c,v,time,cam){
+    const a=v.medic,b=v.partner,p=c.walk
+    const s=(a.s+b.s)/2,t=(a.t+b.t)/2
+    const pos=point(s,t),q=ground(cam,pos)
+    if(!q||q.k<1||q.x< -4*q.k||q.x>W+4*q.k||q.y< -4*q.k||q.y>H+5*q.k)return
+    const rot=pos.a+PI/2+cam.rot+a.yaw,co=cos(rot),si=sin(rot)
+    const onboard=v.stage==='carry'&&p?.hit,aid=v.stage==='aid'
+    const h=onboard?.12+p.z:aid?.12+.7*max(0,1-v.time/.31):
+      v.stage==='return'?.12+.7*min(1,v.time/.31):.82
+    function at(x,y,z=h){
+      const dx=x*co+y*si,row=x*si-y*co+(cam.bank||0)*dx
+      const depth=(row*cam.sr+z*cam.cr)/cam.f,scale=1/max(.35,1-q.k*depth)
+      return [(dx+depth*(q.x-cam.x))*scale,(row*cam.cr-z*cam.sr+depth*(q.y-cam.y))*scale]
+    }
+    function bearer(w){
+      const crew=w.flashHit?{...medic,color:'#ff562e'}:medic
+      const pose=h<.48?{...w,reviving:max(.001,c.recovery.progress)}:{...w,handles:1}
+      DriverArt.draw(g,crew,time,cam,pose)
+    }
+    const near=co<0?b:a
+    bearer(near===a?b:a)
+    g.save()
+    g.setTransform(D*q.k,0,0,D*q.k,D*q.x,D*q.y)
+    g.lineCap=g.lineJoin='round'
+    function pad(color,x,y,z){
+      panel(g,color,at(-x,-y,z),at(x,-y,z),at(x,y,z),at(-x,y,z))
+    }
+    pad('#06122172',.46,1.04,.015)
+    pad(ink,.43,1.04,h-.06)
+    pad('#ff842d',.395,1.01,h)
+    pad(white,.31,.95,h+.018)
+    for(const side of [-1,1]){
+      line(g,ink,.105,at(side*.285,-1.12),at(side*.285,1.12))
+      line(g,'#bde6eb',.056,at(side*.285,-1.08),at(side*.285,1.08))
+      if(!onboard)line(g,teal,.11,at(-.29,side*.5),at(.29,side*.5))
+    }
+    if(aid&&p?.hit)DriverArt.draw(g,c,time,cam,p)
+    if(onboard){
+      const bones=supine.map((x,i)=>i%3===2?x+h*100:x)
+      DriverArt.draw(g,c,time,cam,{...p,s,t,bones,yaw:a.yaw,tip:1,twist:PI})
+      for(const y of [-.35,.31]){
+        const strap=[at(-.36,y),at(-.19,y,h+.38),at(.19,y,h+.38),at(.36,y)]
+        line(g,ink,.105,...strap)
+        line(g,'#ff9d23',.061,...strap)
+        dot(g,white,.055,at(0,y,h+.38))
+      }
+    }
+    g.restore()
+    bearer(near)
   }
   function badge(g,q,progress,time){
     const size=min(1.45,max(.85,q.k/32))
@@ -214,14 +276,18 @@ const RecoveryArt=(()=>{
   }
   function actions(g,cars,me,time,cam){
     const w=me.walk,looking=w&&!w.hit&&!w.kart&&!w.camera&&w.ride==null
-    for(const c of cars){
+    for(const c of patients(cars)){
       const r=c.recovery,truck=r?.truck,m=truck?.medic,p=c.walk
-      if(m&&!hidden(cam,m.s)){
-        const actor=m.flashHit?{...medic,color:'#ff562e'}:medic
-        DriverArt.draw(g,actor,time,cam,truck.stage==='aid'&&p?.hit?kneel(m,c):m)
+      if(m&&truck.partner&&truck.stage!=='wreck'){
+        if(!hidden(cam,m.s))litter(g,c,truck,time,cam)
+      }else if(m){
+        for(const w of [m,truck.partner])if(w&&!hidden(cam,w.s)){
+          const actor=w.flashHit?{...medic,color:'#ff562e'}:medic
+          DriverArt.draw(g,actor,time,cam,truck.stage==='aid'&&p?.hit?kneel(w,c):w)
+        }
       }
       if(!p||p.kart||p.ride!=null||c.rescue?.absent)continue
-      const down=(c.human||c.kind&&(c.outing||p.outing))&&p.hit&&(c===me?r?.progress>0:looking&&TrackCrew.distance(p,w)<26)
+      const down=(c.human||c.kind&&(c.outing||p.outing)||r?.truck?.stretcher)&&p.hit&&(c===me?r?.progress>0:looking&&TrackCrew.distance(p,w)<26)
       if(!(down||p.shield>0)||hidden(cam,p.s))continue
       const q=ground(cam,point(p.s,p.t))
       if(!q||q.k<4||q.x<0||q.x>W||q.y<0||q.y>H+2*q.k)continue

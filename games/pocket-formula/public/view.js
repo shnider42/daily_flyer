@@ -118,6 +118,9 @@ function walkingCamera(w,mode){
     w.scoot?min(W/22,H/24):min(W/(16+min(12,abs(w.t)*.77)),H/17)
   if(mode==='chase')k*=1.22
   if(mode==='flat')k*=.9
+  const match=typeof Football!=='undefined'&&!w.hit&&Football.state(cars)?.match
+  const playingBall=match&&match.players.includes(me.id)
+  if(playingBall)k=min(k,W/(2*match.width+6),H/((mode?mode!=='flat':angled)?30:38))
   k*=cameraZoom
   // On small phones the music pads would cover the musician. Leave
   // room for the whole kit between the thumb controls.
@@ -134,7 +137,7 @@ function walkingCamera(w,mode){
   // camera in world space so feet and helmets stay aligned with the wall.
   const offset=side*min(W*.265/k,abs(w.t)*.55)
   const bias=!mode&&playing&&W>H?min(offset,(W*.5-min(W*.46,H<=500?300:400)-85)/k):offset
-  let shift=w.camera?w.t*.65:w.ride!=null?0:bias
+  let shift=playingBall?(w.t-match.t)*.8:w.camera?w.t*.65:w.ride!=null?0:bias
   if(mode){
     const space=tracksideSpace()
     const pad=max(18,k*(w.instrument?1.65:1.05))
@@ -151,6 +154,7 @@ function walkingCamera(w,mode){
       shift=(target-x)/k
     }
   }
+  if(playingBall&&W>H)y+=clamp(roadGap(match,w)*k*.36,-H*.1,H*.1)
   if(gust){
     const across=1-min(1,gust.age/gust.air)
     k+=lift*(min(W/24,H/33)*cameraZoom-k)
@@ -380,6 +384,7 @@ function drawWorld(t,cam){
   const mounted=cam.onboard>.52&&typeof Onboard!=='undefined'
   if(art)CircuitArt.draw(cam,t)
   if(me.kind&&typeof ChaosArt!=='undefined')ChaosArt.loose?.(g,cars,me,t,cam)
+  if(chaosActive()&&typeof FootballArt!=='undefined')FootballArt.field(g,cars,me,t,cam)
   if(chaosActive()&&typeof CombatArt!=='undefined')CombatArt.road(g,cars,me,t,cam)
   if(me.walk)DriverArt.trackside(g,cars,me,t,cam)
   if(typeof Ghosts!=='undefined'&&timed)Ghosts.draw(g,t,cam)
@@ -419,6 +424,7 @@ function drawWorld(t,cam){
     if(c.walk&&!c.walk.kart&&!(art&&CircuitArt.otherDeck(cam,c.walk.s)))DriverArt.draw(g,c,t,cam,typeof RecoveryArt==='undefined'?c.walk:RecoveryArt.pose(c,cars),cars)
   }
   if(typeof DriverArt!=='undefined')DriverArt.actions?.(g,cars,me,t,cam)
+  if(chaosActive()&&typeof FootballArt!=='undefined')FootballArt.draw(g,cars,me,t,cam)
   if(typeof RecoveryArt!=='undefined')RecoveryArt.actions(g,cars,me,t,cam)
   if(typeof StuntArt!=='undefined')StuntArt.draw(g,cars,me,t,cam)
   if(typeof RocketArt!=='undefined')RocketArt.draw(g,cars,me,t,cam)
@@ -1148,10 +1154,13 @@ function trackside(){
       v?.stage==='wreck'?'Medic down · Backup coming':rescue?.queued?'Medic requested':
       !called?'Call AI medic'+(key?' · '+key:''):
       v.stage==='drive'?'Medic en route · '+Math.ceil(TrackCrew.distance(w,v))+' m':
-      v.stage==='park'?'Medic parking':v.stage==='walk'?'Medic approaching':
+      v.stage==='park'?'Medic parking':v.stage==='walk'?(v.stretcher?'Stretcher approaching':'Medic approaching'):
+      v.stage==='carry'?'Carrying to safety · '+progress+'%':
+      v.stage==='aid'&&v.stretcher?'Preparing stretcher · '+progress+'%':
       v.stage==='aid'?'Getting you up · '+progress+'%':'Medic returning'
     textAt('medicStatus',status)
-    textAt('medicHint',helper||v?.stage==='aid'?'3 s protection after revival':called?'The medic will reach you on foot':
+    textAt('medicHint',helper||v?.stage==='aid'||v?.stage==='carry'?'3 s protection after revival':
+      called&&v.stretcher?'Two paramedics will carry you clear':called?'The medic will reach you on foot':
       rescue?.queued?'Waiting for a clear lane':Online.active?'Another player can revive you':'A rescue car will pull over')
     $('callMedic').disabled=!!(helper||called||rescue?.queued)
     $('callMedic').style.setProperty('--aid',progress+'%')
@@ -1180,6 +1189,55 @@ function trackside(){
   if(!w.thrown&&w.post&&TrackCrew.aim(w,cars))tip=[key('pit')||(touch?'':'H'),'On target'].filter(Boolean).join(' · ')
   textAt('throwTip',tip)
   crewHud(w,key,locked,steal)
+  if(typeof Football!=='undefined')footballHud(w,key,locked)
+  if(typeof Recovery!=='undefined'&&Recovery.witness){
+    const patient=!locked&&Recovery.witness(me,cars)
+    $('reportInjury').hidden=!patient
+    if(patient)textAt('injuryTip',(touch?'':'⇧R · ')+'#'+patient.number+' · '+Math.ceil(TrackCrew.distance(w,patient.walk))+' m')
+  }
+}
+function footballHud(w,key,locked){
+  const pass=$('footballPass'),info=$('crewInfo')
+  pass.hidden=true
+  const f=Football.state(cars)
+  info.classList.toggle('gridiron',!!f?.match?.players.includes(me.id)&&!locked)
+  if(!f||locked||!Football.ready(me))return
+  const {match:m,ball:b}=f,side=Football.team(m,me.id),own=b?.owner===me.id
+  const binding=key('fun')||(touch?'':'B')
+  if(m&&side<0){
+    if(TrackCrew.distance(w,m)<25&&!w.ttl){
+      textAt('crewTask','5v5 · Cyan '+m.score[0]+' – '+m.score[1]+' Orange')
+      textAt('crewHint',touch?'Actions → Activities → Join 5v5':'Join 5v5 · X')
+    }
+    return
+  }
+  if(!m&&(!b||TrackCrew.distance(b,w)>36))return
+  const offense=m?.possession===side,canPass=own&&!m?.passed
+  const call=m&&offense&&b?.owner!=null&&!own&&!m.passed
+  pass.hidden=!(canPass||call)
+  const receiver=canPass&&Football.target(cars,me)
+  if(!pass.hidden){
+    textAt('footballText',canPass?'Throw':'Call for pass')
+    textAt('footballTip',[binding,receiver?'#'+receiver.number:call?'Get open':'Aim to lob'].filter(Boolean).join(' · '))
+    pass.disabled=!!(call&&m.call>0)
+  }
+  if(!m){
+    textAt('crewTask',own?'Football · Your ball':b.flight?'Pass in the air':b.owner==null?'Loose ball':'Football · #'+Football.actor(cars,b.owner).number)
+    textAt('crewHint',own?'Face a runner and throw':b.owner==null&&!b.flight?'Run over it to pick up':'Move under the ball to catch')
+    $('crewBar').hidden=true
+    return
+  }
+  info.style.setProperty('--team',Football.colors[side])
+  const name=Football.names[side]
+  const label=m.phase==='final'?'Final':m.down===0?'Return':['1st','2nd','3rd','4th'][Math.max(0,m.down-1)]+' down'
+  textAt('crewTask','Cyan '+m.score[0]+' – '+m.score[1]+' Orange · '+label)
+  const note=m.phase==='break'&&offense?m.note+' · Get to the line':
+    m.phase!=='live'||m.flash>0?m.note:b.flight?'Catch or intercept':b.owner==null?'Fumble · Grab it':
+    !offense?'Tag the runner':own?m.passed?'Run for the end zone':'Run or aim and throw':
+      m.call>0&&m.ask===me.id?'Calling for the ball':m.passed?'Follow the runner':'Get open'
+  textAt('crewHint',name+(side?' ↓':' ↑')+' · '+note)
+  $('crewBar').hidden=m.phase==='final'
+  $('crewBar').firstElementChild.style.transform='scaleX('+Math.max(0,1-m.age/(m.phase==='break'?2.5:14))+')'
 }
 function machineHud(){
   const active=(me.kind==='chariot'||me.kind==='pod'||me.kind==='bike')&&!me.walk&&!me.d.out

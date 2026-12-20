@@ -55,7 +55,7 @@ const Combat=(()=>{
   function trace(c,cars,bodies,weapon){
     const a=origin(c),yaw=a.yaw||0,x=cos(yaw),y=sin(yaw)
     const machine=weapon==='machine'
-    let dist=machine?55:72,victim=null,person=false
+    let dist=machine?55:72,victim=null,person=false,target=null
     const scale=max(.55,1-a.t*at(a.s).k)
     for(let step=1;step<=dist;step+=1){
       const t=a.t+y*step
@@ -66,13 +66,14 @@ const Combat=(()=>{
       const along=ds*x+dt*y,across=abs(ds*y-dt*x)
       if(along<=0||along>dist+r||across>r+min(.96,along*.025))return
       const d=max(.05,along-Math.sqrt(max(0,r*r-across*across)))
-      if(d<dist){dist=d;victim=b;person=walker}
+      if(d<dist){dist=d;victim=b;person=walker;target=p}
     }
     for(const b of bodies){
       if(b===c||b===a||b.finished||b.pit||b.park||b.z>1.5||b.burst)continue
       if(standing(b))consider(b,b.walk,.6,true)
       if(b.isPolice&&b.officer&&!b.officer.hit)consider(b,b.officer,.65,true)
       if(b.isMedic&&b.medic)consider(b,b.medic,.6,true)
+      if(b.isMedic&&b.partner)consider(b,b.partner,.6,true)
       if(abs(roadGap(b,a))>155)continue
       const h=contactHull(b),r=h.width,span=max(0,h.length-r)
       for(const offset of [-span,0,span]){
@@ -81,17 +82,18 @@ const Combat=(()=>{
       }
     }
     if(typeof Police!=='undefined')for(const v of Police.air(cars))consider(v,v,1.6,false)
-    return {a,x,y,scale,dist,victim,person}
+    for(const b of Recovery.extras(cars))if(standing(b))consider(b,b.walk,.6,true)
+    return {a,x,y,scale,dist,victim,person,target}
   }
   function shoot(c,cars,bodies,weapon){
-    const {a,x,y,scale,dist,victim,person}=trace(c,cars,bodies,weapon)
+    const {a,x,y,scale,dist,victim,person,target}=trace(c,cars,bodies,weapon)
     const machine=weapon==='machine',power=machine?.07:.14
     if(victim){
       if(!person)damage(victim,power,c,a)
       else if(victim.isPolice)Police.hurt(victim,power,c,true)
       else{
         if(c.law)Police.witness(c,victim)
-        if(victim.isMedic)Recovery.hurtMedic(victim,power,c)
+        if(victim.isMedic)Recovery.hurtMedic(victim,power,c,target)
         else Foot.knock(victim,cars,a)
       }
     }
@@ -111,10 +113,12 @@ const Combat=(()=>{
     m.wait=2.3
   }
   function explode(h,c,cars,bodies){
+    for(const b of Recovery.extras(cars))if(standing(b)&&TrackCrew.distance(b.walk,h)<4)Foot.knock(b,cars,h)
     for(const b of bodies){
       if(b.finished||b.pit||b.park||b.z>1.5)continue
       if(b.isPolice&&b.officer&&TrackCrew.distance(b.officer,h)<4)Police.hurt(b,1,c,true)
       if(b.isMedic&&b.medic&&TrackCrew.distance(b.medic,h)<4)Recovery.hurtMedic(b,1,c)
+      if(b.isMedic&&b.partner&&TrackCrew.distance(b.partner,h)<4)Recovery.hurtMedic(b,1,c,b.partner)
       if(standing(b)&&TrackCrew.distance(b.walk,h)<4)Foot.knock(b,cars,h)
       if(TrackCrew.distance(b,h)<4.8)damage(b,1,c,h)
     }
@@ -125,10 +129,14 @@ const Combat=(()=>{
     if(h.age<.8)return true
     if(h.age>24)return false
     const mine=h.type==='mine',oil=h.type==='oil'
+    if(mine&&Recovery.extras(cars).some(b=>standing(b)&&TrackCrew.distance(b.walk,h)<1.15)){
+      h.pop=0;explode(h,c,cars,bodies);return true
+    }
     for(const b of bodies){
       if(b.finished||b.pit||b.park||b.z>.5||b.burst)continue
       if(mine&&(b.isPolice&&b.officer&&TrackCrew.distance(b.officer,h)<1.15||standing(b)&&TrackCrew.distance(b.walk,h)<1.15||
-          b.isMedic&&b.medic&&TrackCrew.distance(b.medic,h)<1.15)){
+          b.isMedic&&b.medic&&TrackCrew.distance(b.medic,h)<1.15||
+          b.isMedic&&b.partner&&TrackCrew.distance(b.partner,h)<1.15)){
         h.pop=0;explode(h,c,cars,bodies);break
       }
       if(b.d.out&&!b.isMedic||abs(roadGap(b,h))>6||abs(b.t-h.t)>4)continue

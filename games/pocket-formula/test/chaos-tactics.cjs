@@ -6,7 +6,7 @@ const read=n=>readFileSync(require.resolve('../public/'+n),'utf8')
 const block=read('index.html').split('<!-- Shared race simulation -->')[1].split('<!-- End shared race simulation -->')[0]
 const source=Array.from(block.matchAll(/src="([^"?]+)\?v=/g),m=>read(m[1])).join('\n;\n')
 const sim=new Function('module','Math',source+`
-  return {Combat,Police,ChaosTactics,Foot,Recovery,Fleet,Stunts,Roles,onlineRace,simulate,
+  return {Combat,Police,ChaosTactics,Foot,Recovery,Fleet,Stunts,Roles,Football,onlineRace,simulate,
     get cars(){return cars},get L(){return L},green(t){clock=t;count=-1},
     tick(local){clock+=1/90;Combat.step(cars,1/90,null,local);Police.step(cars,1/90,null,local)}}
 `)(undefined,Object.assign(Object.create(Math),{random:()=>.57}))
@@ -127,10 +127,10 @@ test('formula and stock AI have no access to the Chaos loadout or police',()=>{
 })
 test('side activities never take a moving driver off the grid, and pursuit stays in Chaos',()=>{
   const {Stunts,Roles,Fleet,Foot}=sim
-  const decisions=['invade','chute','marshal','pitCrew','roleUse','towTruck','safetyCar',
+  const decisions=['football','invade','chute','marshal','pitCrew','roleUse','towTruck','safetyCar',
     'ambulance','fireEngine','cruiser','helicopter','bicycle','fleetUse']
-  const spectator=['commentator','rolePrev','roleNext','offDuty']
-  assert.deepEqual([...Stunts.actions,...Fleet.actions,...Roles.actions].sort(),
+  const spectator=['five','commentator','rolePrev','roleNext','offDuty']
+  assert.deepEqual([...sim.Football.actions,...Stunts.actions,...Fleet.actions,...Roles.actions].sort(),
     [...decisions,...spectator].sort(),'Classify new actions and exercise the AI decision or spectator exception')
   for(const series of ['formula','stock','chaos']){
     const {room,b,cars}=stage(series)
@@ -147,7 +147,8 @@ test('side activities never take a moving driver off the grid, and pursuit stays
     assert.equal(b.kart?.fleet,series==='chaos'?'cruiser':undefined)
     if(series!=='chaos'){
       send('invade')
-      assert.ok(!b.walk.invasion)
+      send('football');send('five')
+      assert.ok(!b.walk.invasion&&!sim.Football.state(cars))
     }
   }
 })

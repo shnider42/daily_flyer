@@ -357,7 +357,11 @@ function crossing(c,w,scale,now){
 // Service cars have a path of their own and never take a place in the
 // race. Include them in traffic decisions without entering them in scoring.
 function trafficField(){
-  if(mixedSeries&&typeof Combat!=='undefined')return Combat.field(cars)
+  if(mixedSeries&&typeof Combat!=='undefined'){
+    const bodies=Combat.field(cars)
+    const players=typeof Football!=='undefined'&&Football.patients(cars)
+    return players?.length?bodies.concat(players):bodies
+  }
   const field=vehicles()
   if(typeof Recovery==='undefined')return field
   const service=Recovery.vehicles(cars)
@@ -421,6 +425,7 @@ function clearBehind(c,desired){
       const gap=roadGap(w,c)*scale
       if(gap> -reach-4&&gap<2&&w.t>low-2.5&&w.t<high+2.5)return false
     }
+    if(b.footballPlayer)continue
     const gap=roadGap(b,c)*scale
     if(gap>0||gap< -reach-6-.9*b.v)continue
     const h=b.d.crush?contactHull(b):stockHull
@@ -826,6 +831,7 @@ const Speedway=(()=>{
           else consider(path.gap,w.t,0,2.42,(path.left+path.right)/2,true)
         }
       }
+      if(b.footballPlayer)continue
       if(gap< -45||gap>245||abs(b.t)>12)continue
       const urgent=b.d.out||b.v<18||b.hazard===2||b.skating||c.v-b.v>15
       const width=2.72+min(1.72,abs(sin(b.yaw))*2.2)
@@ -1130,6 +1136,7 @@ function traffic(c,p,grip,hill){
         else (runners??=[]).push(path)
       }
     }
+    if(b.footballPlayer)continue
     const joining=b.pit?.phase==='exit'
     if(abs(b.t)>12&&!joining)continue
     const gap=roadGap(b,c)*scale
@@ -1952,6 +1959,7 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
   if((mixedSeries||me.rig)&&typeof Rig!=='undefined')Rig.after(cars,dt)
   if(mixedSeries&&typeof Police!=='undefined')Police.step(cars,dt,inputs,local)
   if(!timed&&typeof Rescue!=='undefined')Rescue.step(cars,dt,inputs)
+  if(mixedSeries&&typeof Football!=='undefined')Football.step(cars,dt)
   if(!timed&&typeof Recovery!=='undefined')Recovery.step(cars,dt)
   if(raceActivities&&typeof Fleet!=='undefined')Fleet.step(cars,dt)
   if(raceActivities&&typeof Stunts!=='undefined')Stunts.step(cars,dt)
@@ -2014,6 +2022,7 @@ function onlineRace(options){
             ...(w.theft?{theft:{...w.theft,age:quant(w.theft.age),resist:quant(w.theft.resist)}}:{}),
             ...(w.reply?{reply:quant(w.reply)}:{}),
             ...(w.shield?{shield:quant(w.shield)}:{}),
+            ...(w.trauma?{trauma:true}:{}),
             ...(w.hit||w.gust?{fall:quant(w.fall),roll:quant(w.roll),
               ...(w.gust?{gust:{...w.gust,age:quant(w.gust.age)}}:{rehits:w.rehits}),
               tip:quant(w.tip),twist:quant(w.twist),
@@ -2033,6 +2042,7 @@ function onlineRace(options){
           helmet:h?{safe:h.safe,ready:Helmet.ready(h),s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
         }:{}
         return {id,...driver,
+          ...(mixedSeries&&id===0&&typeof Football!=='undefined'?{football:Football.snapshot(cars)}:{}),
           ...(c.event?{event:RaceEvents.snapshot(c)}:{}),
           ...(mixedSeries&&typeof Feats!=='undefined'?Feats.snapshot(c):{}),
           ...((mixedSeries||c.rig)&&typeof Rig!=='undefined'?{rig:Rig.snapshot(c)}:{}),

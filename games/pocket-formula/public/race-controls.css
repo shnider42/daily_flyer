@@ -295,3 +295,12 @@
 #gameRoot #hud.helicopter:not(.gearOpen) #footButtons #getKart small{margin:0}
 #gameRoot #hud.helicopter #footButtons #getKart:enabled{background:#09131bdd;color:#f1f6fa;border-color:#aec4d87a}
 #gameRoot #hud.helicopter #footButtons #getKart:enabled small{color:#c1d5e5}
+
+#hud #crewInfo.gridiron{border-left:4px solid var(--team)}
+#hud #crewInfo.gridiron #crewTask{color:#fff}
+#hud #crewInfo.gridiron #crewHint{color:var(--team)}
+#hud #crewInfo.gridiron #crewBar i{background:var(--team)}
+#gameRoot #hud #footButtons #footballPass{background:#e2ff5b;color:#0d1b23;order:4;border-color:white}
+#gameRoot #hud #footballPass small{color:#25343a}
+#gameRoot #hud #footButtons #reportInjury{background:#03534e;color:white;border-color:#6ff8d5}
+#gameRoot #hud #reportInjury small{color:#c1fff4}

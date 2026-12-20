@@ -290,7 +290,10 @@ const Controller=(()=>{
       else if(hit('engine'))requestAction('use')
       return
     }
-    if(me.walk&&pressed.includes(funButton)){requestAction('fun');return}
+    if(me.walk&&pressed.includes(funButton)){
+      const pass=typeof Football!=='undefined'&&mixedSeries&&!$('footballPass').hidden
+      requestAction(pass?'football':'fun');return
+    }
     if(pressed.includes(15)&&(me.walk||!$('giveRide').hidden)){requestAction('ride');return}
     if(pressed.includes(12)&&me.walk){requestAction('scoot');return}
     if(pressed.includes(14)&&me.walk&&!mixedSeries){requestAction('photo');return}

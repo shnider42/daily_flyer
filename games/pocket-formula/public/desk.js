@@ -216,6 +216,15 @@ const RaceDesk=(()=>{
       if(me.role)add(jobs,'offDuty','Off duty','Return to your driver.')
     }
     if(!raceActivities)return
+    if(mixedSeries&&typeof Football!=='undefined'&&w&&!w.kart&&!w.hit){
+      const group=section('Football · Live traffic')
+      const m=Football.state(cars)?.match,joined=m?.players.includes(me.id)
+      const ready=Football.ready(me)
+      if(!m)add(group,'football','Throw a football','Face a runner and throw. A teammate joins you for solo catch.',ready)
+      add(group,'five',joined?'Leave 5v5':m?'Join 5v5':'Start 5v5',
+        joined?'Your substitute takes over.':m?'Move to the field to take a team spot.':
+          'Four downs, one pass per play. First to two touchdowns wins. AI fills open spots.',ready)
+    }
     const heading=count>0?'Available after the start':!w&&!retired?'Stop, cut the engine and step out':
       available?'Choose a ride':w?.kart?'Hop out to change vehicles':w?.hit?'Call a medic to recover':'Stand clear with empty hands'
     const rides=section(heading)

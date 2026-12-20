@@ -72,7 +72,7 @@ function incompatible(m,track,series) {
   if(Roster.dedicated(series)&&(m.singleClass!==true||m.maxPlayers!==MAX_PLAYERS||
       m.foot!==true||m.karts!==true||m.extras!==true||m.stunts!==true))
     return 'Reload Pocket Racing to join this '+series+' race.'
-  if(series==='chaos'&&(m.chaos!==true||m.theft!==true||m.combat!==true||m.police!==true||m.helicopter!==true||m.maxPlayers!==MAX_PLAYERS||m.foot!==true||
+  if(series==='chaos'&&(m.chaos!==true||m.theft!==true||m.combat!==true||m.police!==true||m.helicopter!==true||m.football!==true||m.maxPlayers!==MAX_PLAYERS||m.foot!==true||
       m.karts!==true||m.extras!==true||m.stunts!==true))
     return 'Reload Pocket Formula to join Total Chaos.'
   if(m.series===undefined&&(!CLASSIC_TRACKS.includes(track)||series!==Roster.series(track)))
@@ -87,7 +87,8 @@ function incompatible(m,track,series) {
 
 const STUNTS = ['flip','eject','park','invade','chute']
 const TRACKSIDE=['towTruck','safetyCar','ambulance','fireEngine','cruiser','helicopter','bicycle','fleetUse','marshal','pitCrew','commentator','rolePrev','roleNext','roleUse','offDuty']
-const EXTRAS = [...STUNTS,...TRACKSIDE,'lead1','lead2','lead3','lead4','spray','rescue','medic','rocket','guitar','drums','comet']
+const FOOTBALL=['football','five']
+const EXTRAS = [...FOOTBALL,...STUNTS,...TRACKSIDE,'lead1','lead2','lead3','lead4','spray','rescue','medic','rocket','guitar','drums','comet']
 const ACTIONS = new Set(['exit','jump','enter','throw','pickup','dash','use','flag','return','scoot','photo','ride','fun','kart',...EXTRAS])
 const WEAPONS = new Set(['pistol','machine','oil','spikes','mine'])
 function control(message,{foot,karts,extras,stunts,options}) {
@@ -106,7 +107,7 @@ function control(message,{foot,karts,extras,stunts,options}) {
       typeof jamHold!=='boolean'||(jamHold&&(!extras||!foot))||
       typeof boost!=='boolean'||(!extras&&(boost||EXTRAS.includes(action)))||
       (!stunts&&STUNTS.includes(action))||
-      (!chaos&&(action==='invade'||action==='cruiser'||action==='helicopter'))||
+      (!chaos&&(FOOTBALL.includes(action)||action==='invade'||action==='cruiser'||action==='helicopter'))||
       (options.activities===false&&action&&!['commentator','roleNext','rolePrev','roleUse','offDuty'].includes(action))||
       (!karts&&(boost||action==='fun'||action==='kart'||action==='comet'||action==='helicopter')) ||
       (!foot && (walkX || walkY || action || actionSeq)) ||
@@ -233,7 +234,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     if(r.options.noAI)r.options.gridSize=players
     const cup=r.calendar?{stage:r.stage,calendar:r.calendar,points:r.peers.map(p=>p?.points||0)}:null
     const room={...(cup?{cup}:{}),...(r.meeting?{meeting:true}:{}),type:'room',code:r.code,...(r.worlds?{worlds:true}:{}),karts:r.karts,extras:r.extras,solos:r.extras,recovery:r.extras,stunts:r.stunts,players,maxPlayers:r.maxPlayers,
-      foot:r.foot,crew:r.foot,...(r.options.series==='chaos'?{chaos:true,theft:true,combat:true,police:true,helicopter:true}:{}),...r.options}
+      foot:r.foot,crew:r.foot,...(r.options.series==='chaos'?{chaos:true,theft:true,combat:true,police:true,helicopter:true,football:true}:{}),...r.options}
     // Cached two-seat clients expect a vacant guest in the initial packet.
     if(r.maxPlayers===2&&players===1){
       room.drivers=[...room.drivers,null]

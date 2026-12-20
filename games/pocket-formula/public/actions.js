@@ -26,10 +26,17 @@ const ActionWheel=(()=>{
       item('getKart',read('kartText'),'F'),item('ejectComet','Eject','Q'),
       item('useKit','Honk','E'),sound,police||back,item('flipComet','Flip','X')
     ]
+    const ball=free&&typeof Football!=='undefined'&&mixedSeries
+    const match=ball&&Football.state(cars)?.match
+    const joined=match&&match.players.includes(me.id)
     if(more)return [
       item('throwHelmet',read('throwText'),'H'), item('waveFlag','Wave flag','Q'),
       item('goScoot',read('scootText'),'G'),item('takePhoto',read('photoText'),'V'),
-      ride,item('goFun',read('funText'),'T'),police||sound,gear
+      ride,item('goFun',read('funText'),'T'),
+      ball?{id:'footballPass',title:match?read('footballText'):'Football',key:'B',
+        disabled:!Football.ready(me)||!!match&&$('footballPass').hidden,run:()=>requestAction('football')}:police||sound,
+      ball?{id:'five',title:joined?'Leave 5v5':match?'Join 5v5':'Start 5v5',key:'X',
+        disabled:!Football.ready(me),run:()=>requestAction('five')}:gear
     ]
     // Clockwise, starting at twelve. Keep the top arc identical whether
     // riding, running, spectating or using the stunt park.
@@ -72,7 +79,7 @@ const ActionWheel=(()=>{
         bottomLeft=desk
       }
     }
-    return [view,inc,right,bottomRight,controls,bottomLeft,left,dec]
+    return [view,inc,right,bottomRight,ball&&police||controls,bottomLeft,left,dec]
   }
   // Share the same symbols across devices, with keycaps on desktop.
   const marks={
@@ -92,6 +99,8 @@ const ActionWheel=(()=>{
     goScoot:'M6 17h9l3-13h-4 M5 18a2 2 0 1 0 0 .1 M19 18a2 2 0 1 0 0 .1',
     getRide:'M4 12h15m-6-6 6 6-6 6',
     takePhoto:'M2 7h5l2-3h6l2 3h5v13H2z M16 13a4 4 0 1 0 0 .1',
+    footballPass:'M3 20Q1 3 21 3Q23 20 3 20Z M7 16L17 7 M9 11L13 15 M12 8L16 12',
+    five:'M3 4h18v16H3z M7 4v16 M17 4v16 M12 4v16 M9 9h1 M9 15h1 M14 9h1 M14 15h1',
     callPolice:'M5 17l2-9h10l2 9z M3 20h18 M12 2v2 M4 4l2 2m14-2-2 2',
     serveBall:'M21 12a9 9 0 1 0 0 .1M12 3q-7 8 0 18m0-18q7 8 0 18',
     goFun:'M21 12a9 9 0 1 0 0 .1M4 8q10 1 10 12M21 12q-6 3-10-1',

@@ -57,6 +57,9 @@ const ChaosAI=(()=>{
     if(other&&!cars.some(b=>!b.human&&b.walk?.instrument))
       return action(other.walk.instrument==='drums'?'guitar':'drums')
     if(start&&a.roll>.8)return action(c.id%2?'guitar':'drums')
+    // Let a pickup game have the passing lane. Avoid throwing a
+    // second, unrelated ball through the same receiver.
+    if(typeof Football!=='undefined'&&Football.state(cars)?.match)return {}
     if(start||a.roll>.62){
       if(!a.toss){a.toss=true;return action('fun')}
       if(c.midway?.ball&&Midway.prompt(c,cars).ready)return action('fun')
@@ -99,6 +102,13 @@ const ChaosAI=(()=>{
     const target=down?b.walk:b.rescue?.body||(b.walk?.kart?b.kart:b)
     if(!target||distance(w,target)>24)return
     const gap=distance(w,target)
+    // A volunteer who cannot reach a serious casualty quickly radios
+    // first. Prefer hands-on care at close range, or when help is coming.
+    if(down&&gap>8&&b.walk.trauma&&!a.radioed&&a.age>.45&&
+      !cars.some(v=>!v.human&&v.recovery?.truck)&&Recovery.witness(c,cars)===b){
+      a.radioed=true
+      return action('medic')
+    }
     if(target.d?.fire&&(r?.charge??1)>.333){
       if(gap>6.3)return go(c,a,cars,dt,target)
       return action('spray')
@@ -350,13 +360,10 @@ const ChaosAI=(()=>{
   }
   function decide(c,a,cars,dt){
     const w=c.walk
-    if(w.hit){
-      if(!a.called&&!w.motion&&!c.recovery?.truck&&c.recovery?.by==null&&
-        !cars.some(b=>b!==c&&!b.human&&b.recovery?.truck)){
-        a.called=true
-        return action('medic')
-      }
-      return {}
+    if(w.hit)return Recovery.canCall(c,cars,dt)?action('medic'):{}
+    if(typeof Football!=='undefined'){
+      const pass=Football.returnPass(c,cars)
+      if(pass)return pass
     }
     if(w.chute)return glide(c,cars)
     if(w.jump||c.stagger||w.returning)return {}

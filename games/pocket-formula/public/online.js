@@ -190,7 +190,7 @@ const Online=(()=>{
     if(joining&&!/^[A-Z0-9]{6}$/.test(code))return status('Enter a six-character room code.')
     if(sfx)RaceAudio.unlock()
     const opts=Garage.options()
-    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,singleClass:true,chaos:true,theft:true,combat:true,police:true,helicopter:true,code,laps:opts.laps,level:opts.level,track:opts.track,
+    const packet={type:joining?'join':'create',wire:2,maxPlayers,compact:true,extras:true,stunts:true,indy:true,nord:true,sonoma:true,foot:true,karts:true,stock:true,singleClass:true,chaos:true,theft:true,combat:true,police:true,helicopter:true,football:true,code,laps:opts.laps,level:opts.level,track:opts.track,
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     packet.worlds=true
     if(typeof RaceDesk!=='undefined'){
@@ -219,7 +219,7 @@ const Online=(()=>{
         // track, laps and starting mode apply to subsequent heats.
         if(msg.maxPlayers!==maxPlayers||!msg.extras||!msg.recovery||!msg.solos||!msg.stunts||!msg.karts||
            !room&&packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||
-           !Roster.seriesIds.includes(msg.series)||msg.series==='chaos'&&(!msg.chaos||!msg.theft||!msg.combat||!msg.police||!msg.helicopter)||
+           !Roster.seriesIds.includes(msg.series)||msg.series==='chaos'&&(!msg.chaos||!msg.theft||!msg.combat||!msg.police||!msg.helicopter||!msg.football)||
            packet.type==='create'&&msg.series!==packet.series)
           return lobbyError('The race server is updating. Try again in a minute.')
         waiting(msg)
@@ -455,6 +455,7 @@ const Online=(()=>{
       const d=c.d,engineOff=c.engineOff,kart=c.kart
       if(transfer&&!guestRig(next))clearSpecials(c)
       Object.assign(c,next)
+      if(next.football&&typeof Football!=='undefined')c.football=Football.unpack(next.football)
       if(transfer){colors[c.id]=c.color;c.tireSlip=0}
       if(c===me&&!next.pit&&!transfer&&!((room.theft||guestRig(next))&&next.walk))c.engineOff=engineOff
       c.d=Object.assign(d,next.d)

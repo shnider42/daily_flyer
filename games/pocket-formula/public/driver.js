@@ -148,6 +148,7 @@ const DriverArt=(()=>{
       return
     }
     const aim=typeof TrackCrew!=='undefined'&&TrackCrew.aim(me.walk,cars)
+    const playingBall=typeof Football!=='undefined'&&Football.state(cars)?.match?.players.includes(me.id)
     for(const c of cars){
       const post=c.walk?.post
       if(!post||c.walk.hit||c.walk.ride!=null||typeof CircuitArt!=='undefined'&&CircuitArt.otherDeck(cam,post.s))continue
@@ -155,13 +156,14 @@ const DriverArt=(()=>{
       if(!center||center.k<1)continue
       const {x,y,k}=center
       if(x< -2*k||x>W+2*k||y< -2*k||y>H+4*k)continue
-      const paint=c===me?'#dcff39':'#61ddfa'
+      const paint=playingBall?'#ccd5dc':c===me?'#dcff39':'#61ddfa'
       const hit=post.bell>0?post.bell:0
       // Match the elevated helmet's perspective as it reaches the bullseye.
       const lift=1.65*cam.cr/cam.f,scale=1/max(.35,1-k*lift)
       const shift=scale*lift*(x-cam.x),rise=scale*max(.99,1.65*cam.sr-lift*(y-cam.y))
       const wave=.07*sin(time*5+c.id)
       g.save()
+      if(playingBall)g.globalAlpha=.48
       g.setTransform(D*k,0,0,D*k,D*x,D*y)
       g.lineCap=g.lineJoin='round'
       g.save()
@@ -202,10 +204,12 @@ const DriverArt=(()=>{
       oval(g,red,0,0,.421,.421)
       oval(g,white,0,0,.287,.287)
       oval(g,red,0,0,.166,.166)
-      g.translate(0,-.74+wave)
-      const width=max(.28,7/k)
-      line(g,ink,width*.54,[-width,-width*.55],[0,0],[width,-width*.55])
-      line(g,paint,width*.28,[-width,-width*.55],[0,0],[width,-width*.55])
+      if(!playingBall){
+        g.translate(0,-.74+wave)
+        const width=max(.28,7/k)
+        line(g,ink,width*.54,[-width,-width*.55],[0,0],[width,-width*.55])
+        line(g,paint,width*.28,[-width,-width*.55],[0,0],[width,-width*.55])
+      }
       g.restore()
     }
   }
@@ -309,7 +313,7 @@ const DriverArt=(()=>{
       toward:row*cam.sr+up*cam.cr}
   }
   function shell(g,c,head,face){
-    const color=shells[c.number==='42'?5:c.id%6]||'#f57d3b'
+    const color=c.footballPlayer?c.color:shells[c.number==='42'?5:c.id%6]||'#f57d3b'
     const facing=face.toward
     g.save()
     g.translate(...head)
@@ -332,6 +336,12 @@ const DriverArt=(()=>{
       oval(g,'#094969',0,-v-.003,width,.69*h)
       line(g,'#63cfe8',.029,[-width*.75,-v],[0,-v-.034],[width*.67,-v-.014])
       line(g,white,.022,[-width*.34,-v-.009],[0,-v-.021])
+      if(c.footballPlayer){
+        const cage=[[-.18,-v],[-.135,-v-.135],[.135,-v-.135],[.18,-v]]
+        line(g,ink,.066,...cage)
+        line(g,white,.026,...cage)
+        line(g,white,.021,[0,-v-.135],[0,-v-.07])
+      }
     }
     g.restore()
     oval(g,'#ffffffab',head[0]-.09,head[1]-.126,.066,.033)
@@ -613,7 +623,9 @@ const DriverArt=(()=>{
     const pose=fallen?fallPose(w):dragged?
       {time:0,side:1,tip:1,loose:0,cp:.6,sp:.8,cr:-1,sr:0}:null
     const air=w.z||0,tuck=fallen?0:min(1,air/.95)
-    const throwing=w.thrown&&!fallen&&w.throwTime>=0&&w.throwTime<.5
+    const ball=cars&&typeof Football!=='undefined'&&Football.state(cars)?.ball
+    const throwTime=ball?.flight&&ball.flight.from===c.id?ball.flight.age:w.thrown?w.throwTime:-1
+    const throwing=!fallen&&throwTime>=0&&throwTime<.5
     const working=!fallen&&(w.work>0||w.reviving)
     const run=pose||working||riding||theft?0:min(1,(w.speed||0)/5)*(1-tuck)
     const stance=theft?theft.stance:solo?solo.stance*(1-run):0
@@ -738,6 +750,9 @@ const DriverArt=(()=>{
       let hand=joint(side*(.25+.385*tuck),lean+.08+.205*drive+.14*run,hip-.022+.32*run+.202*drive+.29*tuck)
       if(bones){
         elbow=bone(11+i);hand=bone(13+i)
+      }else if(w.handles){
+        elbow=joint(side*.298,lean-.06,hip+.22)
+        hand=joint(side*.285,w.handles*.21,.82)
       }else if(dragged){
         elbow=joint(side*.356,.122,hip+.57)
         hand=joint(side*.21,0,hip+.75)
@@ -779,9 +794,13 @@ const DriverArt=(()=>{
         elbow=joint(-.36,lean-.08,hip+.257)
         hand=joint(-.48,lean+.11+.08*drive,hip+.055)
         supplies(g,c.stock,...hand,1,.16*drive)
+      }else if(ball&&ball.owner===c.id&&side===1){
+        // Tuck the ball under one arm, leaving the other free to pump.
+        elbow=joint(.37,.055,.99)
+        hand=joint(.28,.34,1.08)
       }else if(throwing&&side===1){
         // Overhand release, extension and follow-through into the run.
-        const u=w.throwTime*2,recoil=u*u
+        const u=throwTime*2,recoil=u*u
         const a=2.6*(1-u),b=3.43*(1-u)
         const reach=lean+.31*sin(a),height=hip+.51-.31*cos(a)
         const e=joint(.31+.08*sin(PI*u),reach,height)

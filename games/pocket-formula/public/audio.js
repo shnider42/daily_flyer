@@ -1200,6 +1200,28 @@ const RaceAudio=(()=>{
       b.next++
     }
   }
+  // One voice on the existing trackside fader. Trigger on transitions so
+  // repeated snapshots and distant listeners never replay an old whistle.
+  function footballSounds(s,f,ear){
+    const ball=f?.ball,m=f?.match,t=s.ctx.currentTime
+    const ended=m&&m.phase!=='live'&&s.playPhase==='live'
+    const caught=ball?.owner!=null&&s.passInAir
+    s.passInAir=!!ball?.flight
+    s.playPhase=m?.phase
+    if(ear.park||!ended&&!caught)return
+    const gain=clip(1-distanceTo(ear,ended?m:ball)/(ended?54:28))
+    if(!gain)return
+    const cue=s.footballCue??=s.chime()
+    cue.level.cancelScheduledValues(t);cue.pitch.cancelScheduledValues(t)
+    if(caught&&!ended)note(cue,t,195,.19*gain,.038,66)
+    else{
+      note(cue,t,1830,.053*gain,.06,2050)
+      if(m.phase==='final'||m.note.includes('touchdown')){
+        note(cue,t+.135,1960,.056*gain,.085,1850)
+        note(cue,t+.32,1960,.051*gain,.12,2040)
+      }
+    }
+  }
   function midway(s,side,b,ear){
     const fun=b?.midway,ball=fun?.ball,park=!!ear.park
     const pop=ball?.pop||0,ttl=park?0:fun?.ttl||0,t=s.ctx.currentTime
@@ -1785,6 +1807,7 @@ const RaceAudio=(()=>{
     const {traffic,nearest}=s
     s.elapsed+=min(.25,dt)
     const w=c.walk,seat=w?.kart&&c.kart,ear=seat||w||c,park=!!seat?.park
+    if(s.chaos)footballSounds(s,grid[0]?.football,ear)
     const listener=w&&!seat?pose({s:w.s,t:w.t,v:w.speed,yaw:w.yaw,u:w.speed*sin(w.yaw)}):pose(ear)
     const facing=w&&!seat&&w.ride==null?0:ear.yaw||0
     const heading=listener.a+facing,ca=cos(heading),sa=sin(heading)
@@ -2238,6 +2261,8 @@ const RaceAudio=(()=>{
       side.drop?.clear(ctx.currentTime)
       side.dropUntil=0
     }
+    sound.footballCue?.pitch.cancelScheduledValues(ctx.currentTime)
+    sound.passInAir=false;sound.playPhase=null
     sound.medicCue?.pitch.cancelScheduledValues(ctx.currentTime)
     sound.lock?.pitch.cancelScheduledValues(ctx.currentTime)
     sound.dispatch?.pitch.cancelScheduledValues(ctx.currentTime)

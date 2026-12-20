@@ -281,9 +281,9 @@ function bindTrackButton(id,act,musical=false){
 for(const [id,action] of Object.entries({
   leaveCar:'exit',enterCar:'enter',jumpWall:'jump',dashFoot:'dash',useKit:'use',
   waveFlag:'flag',returnFoot:'return',goScoot:'scoot',takePhoto:'photo',getRide:'ride',giveRide:'ride',
-  getKart:'kart',goFun:'fun',getComet:'comet',startDrill:'drill',sprayFire:'spray',
+  footballPass:'football',getKart:'kart',goFun:'fun',getComet:'comet',startDrill:'drill',sprayFire:'spray',
   ejectComet:'eject',stuntPark:'park',
-  callMedic:'medic',fireRocket:'rocket',dragDriver:'rescue',guitar:'guitar',drums:'drums',playFill:'use',serveBall:'fun',
+  reportInjury:'medic',callMedic:'medic',fireRocket:'rocket',dragDriver:'rescue',guitar:'guitar',drums:'drums',playFill:'use',serveBall:'fun',
   lead1:'lead1',lead2:'lead2',lead3:'lead3',lead4:'lead4'
 }))bindTrackButton(id,()=>requestAction(action),action==='use'||action.startsWith('lead'))
 bindTrackButton('openGear',toggleGear)
@@ -616,6 +616,12 @@ onkeydown=e=>{
     if(me.walk.kart&&me.kart?.comet){
       const stunt={KeyX:'flip',ShiftLeft:'flip',ShiftRight:'flip',KeyQ:'eject',KeyG:'park'}[e.code]
       if(stunt){e.preventDefault();requestAction(stunt);return}
+    }
+    if(mixedSeries&&e.shiftKey&&e.code==='KeyR'&&!me.walk.kart){
+      e.preventDefault();requestAction('medic');return
+    }
+    if(mixedSeries&&!me.walk.kart&&(e.code==='KeyB'||e.code==='KeyX')){
+      e.preventDefault();requestAction(e.code==='KeyX'?'five':'football');return
     }
     if(e.code==='KeyZ'){e.preventDefault();toggleGear();return}
     if(me.walk.instrument&&(e.code==='KeyE'||musicKeys.includes(e.code))){

@@ -49,7 +49,7 @@ Open **Controls** in the setup or pause menu, press **I**, or choose it in **Act
 
 ### Actions on the circuit
 
-Tap **Actions**, then tap a choice. You can also drag from the button to a choice and release. The controls for steering, pedals, movement and time-sensitive actions remain on the track. On foot, **Gear** opens the rescue, Comet and music controls. **More** includes the flag, helmet, ride, camera, ball and scooter. In a Comet, **Stunts** includes the park and eject. Camera and zoom stay on the top arc of the main wheel.
+Tap **Actions**, then tap a choice. You can also drag from the button to a choice and release. The controls for steering, pedals, movement and time-sensitive actions remain on the track. On foot, **Gear** opens the rescue, Comet and music controls. **Activities** includes the flag, helmet, ride, camera, beach ball and scooter, plus football in Total Chaos. In a Comet, **Stunts** includes the park and eject. Camera and zoom stay on the top arc of the main wheel.
 
 Tap **Tab** to browse, use arrows or scroll, and press Enter to choose. You can also hold **Tab**, aim with the mouse and release. Desktop driving keeps position, lap, speed, camera, ignition and available pit actions in view. On foot, open **Gear** for rescue equipment, stunts or music. **Escape** cancels. On a controller, hold **View** on Xbox or **Share** on PlayStation and aim with the look stick or step with the D-pad. Release to choose, or press B / Circle to cancel. The Actions button shows the available binding after a remap. Quick taps still toggle Gear on foot. Existing keyboard shortcuts work without the wheel. These interface changes are player preferences. They add no simulated action for AI drivers.
 
@@ -95,6 +95,24 @@ Drivers check for gaps on both sides of stopped traffic. If a car is too close t
 On a gamepad use the mapped jump button. On touch, hold **Surge / Bash** or **Boost** to accelerate and use the ability with one thumb. Cars keep their usual pit stops. Chariots, pods and motorcycles use their own energy reserves. Stop and get out with **F**. Use **E** first to leave a locked ride. The full trackside controls below work with all five rides, including the kart, Comet, rockets, rescue and medic. Only the assigned racing machine advances laps.
 
 Choose **Multiplayer** and share the private link. Two to four players can pick rides independently before the host starts, including duplicates. AI fills the remaining places unless the host selects **Players only**. All arena-specific objectives, including the laurel competition and the spare team lane, remain at Circus Aurelia.
+
+### Football in Total Chaos
+
+Start [on foot](https://dfe-pocket-formula.onrender.com/?series=chaos&mode=foot) or stop and step out. Leave your hands free. Choose **Actions → Activities → Football** to throw a pass, or choose **Start 5v5**. Both choices also appear in **Actions → Trackside**.
+
+- **Play catch** with another runner anywhere on the live circuit. Face them and throw. The pass leads moving receivers. Stand under the landing ring for an automatic catch, or run over a loose ball. An available driver on foot can throw it back after a short reaction delay. Someone giving aid or carrying supplies will keep working. If nobody is in range, a practice partner joins in.
+- **Start 5v5** near the middle of a clear stretch. The field follows the bends. Cyan attacks up the track, Orange down. You get four downs to reach the end zone, one pass per play and 14 seconds per down. Run or throw to the teammate marked in lime. Ask for a pass when a teammate has the ball. A tag stops the play. Interceptions can be run back. The first team to two touchdowns wins.
+- **Join 5v5** near the field. Friends take spots on alternating teams. Up to four human racers can play together, with the remaining places filled by football NPCs. In a players-only room the racing grid stays players-only. Starting a match is a human choice. AI players run routes, look for space, answer calls, cover receivers, rush the passer, intercept and chase fumbles. Racing drivers keep their cars and try to avoid runners. No football score affects lap timing or standings.
+- **Leave 5v5** or get back in your car. A substitute takes your spot while others keep playing. The last player out closes the field. Serious injuries can still require a rescue after the game ends.
+- On a keyboard, **B** throws or calls for a pass on foot. **X** starts, joins or leaves the match. On a controller use the wheel, then use the button shown on Throw or Call for pass. The other ball, helmet and Comet activities keep their own controls.
+
+### Stretcher calls
+
+For a serious hit in Total Chaos, use **Call AI medic** (**R** or the mapped jump button) while down. A runner within 30 m can also use **Call medics** (**Shift+R**) for a nearby casualty. The room selects the nearest serious injury still awaiting a crew. A second call for the same incident won't create a second car. A nearby AI volunteer may radio ahead on the way to assist. Fallen NPCs, including football players, stagger their own calls to avoid flooding the track with vehicles.
+
+A hit at 22 m/s or more, a full knockdown, or a second impact sends two paramedics with a stretcher. They wait for the tumble to stop, lift the patient, carry them to the shoulder and set them down with three seconds of protection. A collision can interrupt the carry and trigger a replacement crew. A teammate can still revive the patient before the lift. Ordinary falls retain the single-medic response.
+
+See the [football and multiplayer performance checks](test/football-performance.md).
 
 ### Other drivers
 
@@ -354,7 +372,7 @@ Repeated knocks can set the Comet on fire. A hard impact can break it apart imme
 
 **Rocket launcher** appears in Gear on the live side of the barrier. The yellow chevrons show where your driver is facing. The arcade rocket recharges in four seconds. Its starburst can send nearby runners tumbling, including you. Race cars and karts use the room's existing damage settings. Your own parked vehicles stay clear of your blast.
 
-**Driver down** gives you a choice. Select **Call AI medic** with **R** or **A / Cross**. A service car drives up the shoulder, brakes, and parks. The medic walks over, kneels for 2.25 seconds, then heads back to the car and drives away. This works in solo races and players-only rooms. AI racers give the crew room. The medical team is outside the physical collision field, so another crash cannot disable it.
+**Driver down** gives you a choice. Select **Call AI medic** with **R** or **A / Cross**. A service car drives up the shoulder, brakes, and parks. The medic walks over, kneels for 2.25 seconds, then heads back to the car and drives away. This works in solo races and players-only rooms. AI racers give the crew room. In other series the medical team stays outside the physical collision field. Total Chaos adds [vulnerable stretcher crews](#stretcher-calls) for serious hits.
 
 **Revive** replaces **Rescue** when you stand within 2.35 m of another downed player. Use **Gear → Revive**, **3** or **Gear → D-pad right** and stay still for 1.5 seconds to earn six crew points. Move or tap again to cancel. The green cross shows progress. A player can help before the medic arrives.
 

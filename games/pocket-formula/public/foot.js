@@ -66,6 +66,9 @@ const Foot=(()=>{
     const offset=((p.y-q.y)*vx-(p.x-q.x)*vy)/max(.1,speed)
     const glance=clamp(offset/1.65,-1,1)
     const again=w.hit
+    // Preserve severity through a secondary tumble and the wait for a call.
+    // Full knockdowns (including ejected riders) carry a 33 m/s impulse.
+    if(mixedSeries&&(speed>=22||again))w.trauma=true
     const along=old?old.pace*cos(old.heading):0,across=old?old.pace*sin(old.heading):0
     const closing=max(0,(vx-along)*nx+(vy-across)*ny)
     const impulse=again?min(82,.28*speed+.8*closing):speed
@@ -396,7 +399,12 @@ const Foot=(()=>{
       return
     }
     if(w.hit){
+      if(!c.human&&!c.outing&&typeof Recovery!=='undefined'&&Recovery.canCall(c,cars,dt))action='medic'
       if(action==='medic'&&typeof Recovery!=='undefined')Recovery.dispatch(c,cars)
+      if(c.recovery?.truck?.stage==='carry'){
+        if(w.gear)ScatterGear.step(c,cars,dt)
+        return
+      }
       tumble(w,dt)
       const response=onGround(w,dt,cars)
       if(w.rig)Ragdoll.step(w,dt)
@@ -732,6 +740,15 @@ const TrackCrew=(()=>{
       tell(w,'Cancelled',1)
       if(action==='use'||action==='return')return
     }
+    if(action==='medic'&&mixedSeries&&typeof Recovery!=='undefined'){
+      const patient=Recovery.witness(c,cars)
+      if(patient){
+        Recovery.dispatch(patient,cars)
+        tell(w,'Medics called · #'+patient.number)
+      }
+      return
+    }
+    if(action&&typeof Football!=='undefined'&&Football.actions.includes(action))return Football.act(c,action,cars)
     if(action==='rocket'&&typeof Rockets!=='undefined')return Rockets.act(c,cars)
     if(action==='drill'&&typeof Rescue!=='undefined')return Rescue.drill(c,cars)
     if((action==='spray'||action==='rescue')&&typeof Rescue!=='undefined')return Rescue.act(c,action,cars)
