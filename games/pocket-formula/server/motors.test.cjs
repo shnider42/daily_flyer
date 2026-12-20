@@ -91,7 +91,7 @@ test('rooms reject stale clients and forged shifts, then release an idle clutch'
     host.send({...frame,...change})
     assert.match((await host.read('error')).message,/Invalid driver input/)
   }
-  for(const choice of [{service:'yes',box:'hard'},{service:true},{service:true,box:'fake'}]){
+  for(const choice of [{handbrake:1},{box:'rally'},{service:'yes',box:'hard'},{service:true},{service:true,box:'fake'}]){
     guest.send({...frame,...choice})
     assert.match((await guest.read('error')).message,/Invalid driver input/)
   }
@@ -213,4 +213,80 @@ test('a resumed seat restores its manual mode and serial without replaying the h
   assert.equal(next.trans.mode,'clutch')
   assert.equal(next.trans.clutch,false)
   assert.equal(next.trans.seq,4)
+})
+
+
+test('the rally garage can change to rally tires in its own box',async t=>{
+  const {host,c,mirror,tick}=await straight(t,'rally','forest',
+    'Object.assign(me,{s:L+Pit.open+25,t:Pit.side*9.2,v:15,yaw:.1*Pit.side})')
+  assert.equal(c.compound,'medium')
+  for(let n=0;n<90&&c.pit?.phase!=='parked';n++)await tick()
+  assert.equal(c.pit?.phase,'parked')
+  host.app.Online.order={service:true,box:'rally',repair:false}
+  await tick()
+  assert.equal(c.pit?.box,'rally')
+  for(let n=0;n<20&&!c.stops;n++)await tick()
+  assert.equal(c.stops,1)
+  assert.equal(c.compound,'rally')
+  assert.equal(mirror.compound,'rally')
+})
+
+test('both compact clients see a rally handbrake slide and its release, isolated from the second seat',async t=>{
+  const {host,guest,c,mirror,tick}=await straight(t,'rally','mesa',
+    'Object.assign(me,{s:48,t:0,v:23,yaw:0})')
+  Object.assign(host.controls,{turn:.64,handbrake:true})
+  await tick(180)
+  assert.ok(c.handbrake&&mirror.handbrake)
+  assert.ok(Math.abs(c.slipAngle)>0)
+  assert.equal(c.slipAngle,mirror.slipAngle)
+  assert.ok(!guest.app.me.handbrake)
+  assert.ok(c.v<23)
+  host.app.sheet='pause'
+  await tick(90)
+  assert.equal(c.handbrake,false)
+  assert.equal(mirror.handbrake,false)
+  assert.equal(c.slipAngle,mirror.slipAngle)
+})
+
+test('Rally compounds follow the selected Chaos chassis, even across garages and a lobby change',async t=>{
+  const {connect}=await setup(t,true)
+  const config={series:'chaos',track:'forest',drivers:[7],compounds:['rally'],gridSize:12,level:'medium',laps:3}
+  const host=gameClient(await connect(),config)
+  const guest=gameClient(await connect(),{...config,series:'formula',drivers:[9],compounds:['hard'],chaosDriver:7,chaosTire:'rally'})
+  const both=type=>Promise.all([host.receive(type),guest.receive(type)])
+  host.open()
+  await host.receive('room')
+  guest.open(host.$('invite').textContent)
+  await both('room')
+  const pick=host.$('chaosPick')
+  pick.value='0'
+  pick.onchange()
+  await both('room')
+  host.$('launch').onclick()
+  await both('state')
+  assert.equal(host.app.me.kind,'formula')
+  assert.equal(host.app.me.compound,'medium')
+  assert.equal(guest.app.me.kind,'rally')
+  assert.equal(guest.app.me.compound,'rally')
+})
+
+test('ineligible vehicles cannot equip rally tires in the garage, a ride change, or pit lane',async t=>{
+  const {connect}=await setup(t,true)
+  const host=await connect(),guest=await connect()
+  host.send({type:'create',series:'formula',compound:'rally'})
+  assert.match((await host.read('error')).message,/tire/)
+  const caps={maxPlayers:4,series:'chaos',stock:true,chaos:true,foot:true,karts:true,extras:true,
+    stunts:true,theft:true,combat:true,police:true,helicopter:true,football:true,motors:true,drift:true}
+  host.send({...caps,type:'create',noAI:true,driver:7,compound:'rally'})
+  const {code}=await host.read('room')
+  guest.send({...caps,type:'join',code,driver:5,compound:'rally'})
+  assert.match((await guest.read('error')).message,/tire/)
+  guest.send({...caps,type:'join',code,driver:3})
+  for(const p of [guest,host])await p.read('room')
+  host.send({type:'ride',driver:5,compound:'rally'})
+  assert.match((await host.read('error')).message,/tire/)
+  host.send({type:'start'})
+  for(const p of [guest,host])await p.read('state')
+  guest.send({type:'input',turn:0,throttle:1,vehicleId:0,box:'rally'})
+  assert.match((await guest.read('error')).message,/Invalid/)
 })

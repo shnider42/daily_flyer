@@ -98,6 +98,18 @@ A change in surface affects how well each vehicle turns, accelerates and brakes,
 - **Jumps** at Red Mesa take the tires off the ground. While airborne, you cannot steer, brake or accelerate. Hard landings scrub speed, especially in road cars. ATVs lose less speed on touchdown.
 - **Pods** hover over surface changes, grades, jump lips, oil slicks and gravel traps. They still have to dodge barriers and traffic, and leaving the course still invalidates a timed lap.
 
+### Handbrake and drifting
+
+In a Formula car, Stock car, prototype or rally car, turn into a tight corner and give the handbrake a short tug. Press **Space**, use **A / Cross** on the controller or hold **Handbrake** on screen. The controller binding follows Jump / Boost if remapped. On touch you can slide from Accelerate to Handbrake and back with one thumb.
+
+Release the handbrake, steer briefly against the slide and ease back onto the accelerator. Holding the handbrake costs speed and wears the rear tires. A straight pull slows the car to a stop without selecting reverse. Karts and grounded bonus cars can also slide on loose surfaces and keep their normal action buttons.
+
+Try [Pine Ridge](https://dfe-pocket-formula.onrender.com/?series=rally&track=forest). Turn sharply under power on dirt or gravel and the rear will step out even without a handbrake. The car can point into the corner while momentum carries it wide. Watch the rear tracks and the angle of the body against the road.
+
+**Rally** tires give rally cars more bite under power, better braking and faster recovery on dirt, gravel and sand. They give up 4% of baseline grip on asphalt compared with Medium. Choose a set in Race setup or at the pit box. The first Rally setup uses this compound, and the garage keeps any saved road-tire choice. Total Chaos remembers separate settings for rally cars and other vehicles.
+
+Bolder AI drivers use short handbrake taps on clear loose switchbacks. They skip them near traffic, runners or incidents, under yellow and with damaged tires. Approach speed, driving style and cooldown vary between drivers. Following cars allow extra room for a swinging tail. AI rally crews fit Rally tires for Red Mesa and Pine Ridge.
+
 ## Bikes and Pods
 
 [Pocket Bikes](https://dfe-pocket-formula.onrender.com/?series=bike) and [Pocket Pods](https://dfe-pocket-formula.onrender.com/?series=pod) each support all 17 circuits, 6, 12 or 22 starters, on-foot starts, three timed formats and 2–4-player rooms. The default field is 12. On straights, hold **Space**, the controller jump button or **Wheelie** / **Boost**. Ease off before turning. AI drivers use the same energy limits and account for traffic.
@@ -279,7 +291,7 @@ Solo uses the browser's 90 Hz simulation. Online races run the same simulation o
 
 All eight single-class series can run any circuit in three timed modes. **Hot Lap** gives you a 150 m rolling approach and unlimited flying laps. The first crossing starts the clock. Pause and choose **End session** when you are done. **Time Trial** measures three clean laps together from a standing start. **Sprint** measures one standing lap. Links can include `?series=stock&track=sonoma&mode=hotlap` or use `trial`, `sprint` or `race`.
 
-All eight timed series use medium damage. Cars receive fresh medium tires each lap. Damage resets at the start of a flying lap. Wall contact, leaving the track or using the apron invalidates that attempt. Timing splits are taken at thirds of each lap, with the gap to your best clean run on this browser. A negative gap means you are ahead.
+All eight timed series use medium damage. Rally cars receive fresh Rally tires each lap. Other cars receive fresh mediums. Damage resets at the start of a flying lap. Wall contact, leaving the track or using the apron invalidates that attempt. Timing splits are taken at thirds of each lap, with the gap to your best clean run on this browser. A negative gap means you are ahead.
 
 Open **Leaderboard** to browse any of the 408 boards (17 tracks × 8 classes × 3 formats), set your public driver name, or disable sharing for future runs. Each browser gets a random driver ID and alias. All drivers shows the fastest ten drivers plus your own rank. My runs stores the ten fastest clean attempts locally. Clearing browser storage gives you a new ID and removes local history. Previously posted times remain on the board. Public boards refresh every minute while open. If the server is asleep, the best pending time retries when you revisit its board with sharing enabled.
 
@@ -339,7 +351,7 @@ Connect a controller by USB or Bluetooth. Focus the game and press a button to w
 | B | Circle | Ignition or nearby idling sounds · Upshift in manual modes | Supplies, horn or put camera away |
 | X | Square | Pit strategy · Downshift in manual modes | Throw or retrieve helmet |
 | Y | Triangle | Get out once stopped with engine off | Get in near the car |
-| A | Cross | Select in menus | Jump the wall or call a medic when down |
+| A | Cross | Handbrake in cars, select in menus | Jump the wall or call a medic when down |
 | D-pad up | D-pad up | Pit strategy in manual modes | Ride or dismount stool or cooler |
 | D-pad left | D-pad left | — | Equip camera or take photo |
 | D-pad right | D-pad right | Accept pickup | Revive nearby or cancel aid. Otherwise request, cancel or leave a ride |

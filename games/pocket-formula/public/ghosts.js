@@ -14,7 +14,9 @@ const Ghosts=(()=>{
     if(typeof Buffer!=='undefined')return Buffer.from(text,'base64')
     return Uint8Array.from(atob(text),c=>c.charCodeAt(0))
   }
-  // Little endian: two 12-bit axes, boost, ignition, six repeat bits.
+  // Little endian: two 12-bit axes, class action, ignition, six repeat bits.
+  // A timed run has a fixed chassis. Cars use the boost bit for the
+  // handbrake, so simultaneous shifts don't need another input word.
   // Quantize before driving so a replay uses the exact original values.
   function recorder(){
     let bytes=new Uint8Array(8192),view=new DataView(bytes.buffer)
@@ -34,7 +36,7 @@ const Ghosts=(()=>{
       command.turn=steer/2047
       command.throttle=pedal/2047
       if(overflow)return
-      const packed=(steer+2047)|((pedal+2047)<<12)|(command.boost?1<<24:0)|(engineOff?1<<25:0)
+      const packed=(steer+2047)|((pedal+2047)<<12)|(command.boost||command.handbrake?1<<24:0)|(engineOff?1<<25:0)
       if(++ticks>maxTicks){overflow=true;return}
       // Axis codes stop at 4094. Reserve 4095 for a manual gearbox
       // transition before the next physics tick. This preserves automatic

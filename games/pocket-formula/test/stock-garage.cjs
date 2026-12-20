@@ -58,7 +58,7 @@ function game(prefs={},url='https://example.test/'){
   const env={
     CircusRace:require('../public/chariot/race.js'),crypto:require('node:crypto').webcrypto,
     fetch:async url=>{requests.push(url);return {ok:true,json:async()=>({rows:[]})}},setInterval:noop,
-    $,location,URL,URLSearchParams,history:{replaceState(a,b,path){location.href=new URL(path,url).href}},
+    $,textAt:(id,value)=>$(id).textContent=value,location,URL,URLSearchParams,history:{replaceState(a,b,path){location.href=new URL(path,url).href}},
     document:{createElement:element,querySelector:$,querySelectorAll:s=>buttons.filter(b=>Object.hasOwn(b.dataset,s.slice(6,-1)))},
     window:{addEventListener:noop},navigator:{maxTouchPoints:2},Option:class {constructor(name,value){this.text=name;this.value=value}},
     localStorage:{getItem:k=>prefs[k],setItem:(k,v)=>prefs[k]=v},
@@ -144,6 +144,62 @@ test('switching series restores separate setups and remembers in-room ride chang
   const restored=game(prefs)
   assert.deepEqual(restored.app.Garage.options(),app.Garage.options())
   assert.ok(restored.app.Timing.footStart)
+})
+
+test('Rally garage, pit menu and timed rules expose only the relevant tire choices',()=>{
+  const prefs={}
+  const {$,app,click}=game(prefs,'https://example.test/?series=rally')
+  const options=id=>$(id).children.filter(b=>!b.hidden).map(b=>b.dataset.rubber)
+  const normal=['soft','medium','hard'],all=[...normal,'rally']
+  $('venue').onclick()
+  assert.deepEqual(options('tires'),all)
+  assert.equal(app.me.compound,'rally')
+  assert.match($('tireNote').textContent,/dirt.*gravel.*asphalt/)
+  click('tires','soft')
+  $('apply').onclick()
+  $('start').onclick()
+  assert.equal(app.me.compound,'soft')
+  app.Garage.selectPit()
+  assert.deepEqual(options('changes'),all)
+  click('changes','rally')
+  $('requestStop').onclick()
+  assert.equal(app.me.order.box,'rally')
+  app.showMenu('grid')
+  click('formats','trial')
+  $('venue').onclick()
+  assert.match($('timedRules').textContent,/Rally tires/)
+  $('apply').onclick()
+  click('formats','race')
+  click('series','formula')
+  assert.deepEqual(options('tires'),normal)
+  click('tires','rally')
+  assert.equal(app.me.compound,'medium')
+  $('start').onclick()
+  app.Garage.selectPit()
+  assert.deepEqual(options('changes'),normal)
+  assert.equal(game(prefs,'https://example.test/?series=rally').app.me.compound,'soft')
+})
+
+test('Chaos keeps Rally tires on the Rally ride across garage and lobby changes',()=>{
+  const prefs={'pf.chaos.compound':'hard'}
+  const {app,click,$}=game(prefs,'https://example.test/?series=chaos')
+  const rally=Roster.chaosEntries.findIndex(entry=>entry.kind==='rally')
+  click('rides',rally)
+  assert.equal(app.me.compound,'rally')
+  assert.equal(app.Garage.compoundFor('chaos',0),'hard')
+  click('tires','soft')
+  $('driver').onchange({target:{value:'1'}})
+  assert.equal(app.me.compound,'hard')
+  assert.equal(app.Garage.compoundFor('chaos',rally),'soft')
+  app.Garage.rememberRide(rally)
+  assert.deepEqual(app.Garage.options().compounds,['soft'])
+  const restored=game(prefs)
+  assert.equal(restored.app.me.compound,'soft')
+  restored.click('tires','rally')
+  restored.click('rides',0)
+  assert.equal(restored.app.me.compound,'hard')
+  assert.equal(restored.app.Garage.compoundFor('chaos',rally),'rally')
+  assert.equal(prefs['pf.chaos.compound'],'hard')
 })
 
 test('the shared stock link selects Talladega and the race uses the stock driver, V8 and saved radio setting',()=>{

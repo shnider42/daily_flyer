@@ -21,6 +21,7 @@ module.exports=async function drivingChecks(browser,base,errors){
   async function instruments(ids){
     for(const [width,height] of [[2560,1440],[1280,720],[800,480],[640,360],[375,812]]){
       await p.setViewportSize({width,height})
+      await p.waitForFunction(([w,h])=>W===w&&H===h,[width,height])
       const issues=await p.evaluate(names=>{
         const boxes=[],issues=[]
         for(const name of names){
@@ -41,7 +42,7 @@ module.exports=async function drivingChecks(browser,base,errors){
   const shared=['cycleCam','pause','actionBtn','map']
   const driving=[...shared,'timing','speed','engine','profile']
   await start('formula')
-  await instruments([...driving,'pitBtn'])
+  await instruments([...driving,'pitBtn','handbrake'])
   await p.click('#pitBtn')
   await p.waitForSelector('#pitPlan')
   await p.keyboard.press('Escape')

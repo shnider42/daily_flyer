@@ -146,3 +146,95 @@ test('both Mesa lips launch a moving ATV, disconnect tire forces in flight and r
     }
   }
 })
+
+function corner(series,compound='medium',track='forest',s=1570,v=25){
+  sim.reset('medium',()=>.6,{series,track,compounds:[compound],gridSize:6,laps:3})
+  sim.green()
+  return Object.assign(sim.me,{s,v,t:0,u:0,yaw:0})
+}
+function pulse(c,ticks,turn,gas,handbrake=false){
+  for(let i=0;i<ticks;i++)sim.drive(c,dt,turn,gas,false,{handbrake})
+  return c.slipAngle
+}
+
+for(const series of ['formula','stock','prototype','rally']){
+  test(series+' rotates over its velocity vector on loose ground, with or without a handbrake',()=>{
+    for(const surface of ['asphalt','dirt','gravel','sand']){
+      const [track,s]=sections[surface]
+      const run=(lock,side)=>{
+        const c=corner(series,'medium',track,s)
+        pulse(c,30,side*.94,.85,lock)
+        assert.ok(!c.wallLock&&!c.skating&&!c.d.out)
+        assert.equal(c.handbrake,lock)
+        assert.ok(Number.isFinite(c.slipAngle))
+        // Measure actual displacement independently of yaw and the HUD.
+        const p=sim.point(c.s,c.t)
+        pulse(c,1,side*.94,.85,lock)
+        const q=sim.point(c.s,c.t)
+        const path=Math.atan2(q.y-p.y,q.x-p.x)
+        const body=q.a+c.yaw
+        const slip=sim.angle(body-path)
+        assert.ok(Math.abs(slip-c.slipAngle)<.04,JSON.stringify([surface,slip,c.slipAngle]))
+        return {angle:slip*side,speed:c.v}
+      }
+      for(const side of [1,-1]){
+        const power=run(false,side),locked=run(true,side)
+        if(surface==='asphalt')assert.ok(Math.abs(power.angle)<.02)
+        else assert.ok(power.angle>.075,surface)
+        assert.ok(locked.angle>power.angle+.17)
+        assert.ok(locked.speed<power.speed-1)
+      }
+    }
+  })
+}
+test('Rally tread shares the slide but grips sooner on release and cedes grip on pavement',()=>{
+  function result(tire,steer){
+    const c=corner('rally',tire)
+    const turn=pulse(c,30,.94,.85),speed=c.v
+    const slide=pulse(c,10,.94,.85,true)
+    const recovered=pulse(c,18,steer,0)
+    assert.ok(!c.handbrake&&turn>.08&&slide>turn)
+    return {turn,speed,slide,recovered}
+  }
+  const road=result('medium',0),rally=result('rally',0),caught=result('rally',-.45)
+  assert.ok(rally.turn<road.turn&&rally.speed>road.speed)
+  assert.ok(rally.recovered/rally.slide<.8*road.recovered/road.slide)
+  assert.ok(Math.abs(caught.recovered)<.62*rally.recovered)
+  const asphalt=tire=>pulseHeading(corner('rally',tire,'endurance',120))
+  function pulseHeading(c){
+    const start=sim.point(c.s).a
+    pulse(c,20,.86,.2)
+    return sim.angle(sim.point(c.s).a+c.yaw-start)
+  }
+  assert.ok(asphalt('medium')>asphalt('rally'))
+})
+test('locking the rear axle straight ahead slows to a hold without steering or selecting reverse',()=>{
+  const c=corner('rally','rally','endurance',120,12)
+  const start=sim.point(c.s).a
+  pulse(c,90,0,1,true)
+  assert.ok(c.v<2&&c.handbrake)
+  pulse(c,125,0,-1,true)
+  assert.ok(!c.reverse&&!c.v&&!c.slipAngle)
+  assert.ok(Math.abs(sim.angle(sim.point(c.s).a+c.yaw-start))<.001)
+  assert.ok(c.wear[2]>c.wear[0])
+  pulse(c,12,0,1)
+  assert.ok(c.v>0&&!c.handbrake)
+})
+test('air, reverse, a pit visit and unsupported vehicles never retain a rear lock',()=>{
+  const jump=corner('rally','rally','mesa',164,28)
+  pulse(jump,1,.95,.8,true)
+  assert.ok(jump.jumpZ>0&&!jump.handbrake&&!jump.slipAngle)
+  const rev=corner('formula')
+  rev.reverse=true;rev.v=3
+  pulse(rev,2,.9,-1,true)
+  assert.ok(rev.reverse&&!rev.handbrake&&!rev.slipAngle)
+  for(const series of ['bike','pod','chariot','atv']){
+    const c=corner(series)
+    pulse(c,22,1,.9,true)
+    assert.ok(!c.handbrake&&!c.slipAngle)
+  }
+  const pit=corner('rally','rally','forest',0)
+  Object.assign(pit,{s:sim.length-150,t:9,v:15,yaw:.12,slipAngle:.08,handbrake:true})
+  pulse(pit,1,0,0,true)
+  assert.ok(pit.pit?.manual&&!pit.handbrake&&!pit.slipAngle)
+})

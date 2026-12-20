@@ -284,11 +284,62 @@ async function desktopChecks(browser,base){
   assert.equal(await p.isVisible('#cockpit'),false)
   await p.close()
 }
+async function handbrakeChecks(browser,base){
+  const p=await race(browser,base+'?series=rally&track=forest&transmission=clutch',true)
+  const fingers=await touchInput(p)
+  const read=()=>p.evaluate(()=>{const c=controls();return [c.turn>.25,c.throttle>.5,c.handbrake,c.clutch]})
+  for(const [layout,width,height] of [['standard',390,844],['mirror',320,568],['stack',844,390],['wide',740,360]]){
+    await p.setViewportSize({width,height})
+    await p.keyboard.press('i')
+    await p.tap('#cp-'+layout)
+    await p.tap('#cp-done')
+    const wide=layout==='wide'
+    const hand=await center(p,'#handbrake'),clutch=await center(p,'#clutchKey')
+    const left=await center(p,wide?'#wideSteer':'#left'),gas=await center(p,wide?'#widePower':'#accelerate')
+    assert.equal(await p.evaluate(({x,y})=>document.elementFromPoint(x,y).closest('button')?.id,hand),'handbrake')
+    left.x+=wide?85:49
+    if(wide)gas.y-=48
+    await fingers('touchStart',left,gas)
+    assert.deepEqual(await read(),[true,true,false,false])
+    if(!wide){
+      await fingers('touchMove',left,hand)
+      assert.deepEqual(await read(),[true,false,true,false])
+      await p.waitForFunction(()=>me.handbrake&&$('handbrake').getAttribute('aria-pressed')==='true')
+      await fingers('touchMove',left,gas)
+      assert.deepEqual(await read(),[true,true,false,false])
+    }
+    await fingers('touchStart',left,gas,hand,clutch)
+    assert.deepEqual(await read(),[true,true,true,true])
+    await fingers('touchCancel')
+    assert.deepEqual(await read(),[false,false,false,false])
+  }
+  await p.goto(base+'?series=atv&track=mesa')
+  await p.tap('#start')
+  assert.equal(await p.isVisible('#handbrake'),false)
+  await p.close()
+  const desktop=await race(browser,base+'?series=prototype&transmission=sequential',false)
+  await desktop.keyboard.down('Space')
+  await desktop.waitForFunction(()=>me.handbrake&&$('handbrake').getAttribute('aria-pressed')==='true')
+  await desktop.keyboard.up('Space')
+  await desktop.waitForFunction(()=>!me.handbrake)
+  await desktop.evaluate(()=>window.pad.buttons[0]=1)
+  await desktop.waitForFunction(()=>me.handbrake&&$('handbrakeKey').textContent==='A')
+  await desktop.evaluate(()=>window.pad.buttons[0]=0)
+  await desktop.waitForFunction(()=>!me.handbrake)
+  const button=await center(desktop,'#handbrake')
+  await desktop.mouse.move(button.x,button.y)
+  await desktop.mouse.down()
+  await desktop.waitForFunction(()=>me.handbrake)
+  await desktop.mouse.up()
+  await desktop.waitForFunction(()=>!me.handbrake)
+  await desktop.close()
+}
 async function main(){
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   const base='http://127.0.0.1:'+server.address().port+'/'
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--disable-gpu']})
   try{
+    await handbrakeChecks(browser,base)
     await quickPitChecks(browser,base)
     await touchChecks(browser,base)
     await wideChecks(browser,base)

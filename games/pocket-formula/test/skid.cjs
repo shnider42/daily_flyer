@@ -62,6 +62,78 @@ test('lockup darkens front marks more and positions track world scale',()=>{
   assert.equal(zoomed[0].a[1]-100,(marks[0].a[1]-100)/2)
 })
 
+test('handbrake locks just the rear axle of a moving car, including the mixed grid',()=>{
+  for(const ride of [{},{stock:true},{kind:'formula'},{kind:'stock',stock:true},{kind:'prototype'},{kind:'rally'}]){
+    const c=Object.assign(car(),ride,{handbrake:true})
+    roll(c,1,0,3)
+    const marks=draw()
+    assert.equal(marks.length,2)
+    assert.ok(marks.every(m=>m.a[0]<100&&m.ink==='#090c10'&&m.alpha>.5))
+    assert.ok(c.tireSlip>.65)
+    c.handbrake=false
+    roll(c,1,.1)
+    assert.equal(c.tireSlip,0)
+    assert.equal(draw().length,2)
+    c.handbrake=true
+    for(const state of [{jumpZ:.4},{jumpZ:0,pit:{phase:'entry'}},{pit:null,v:0}]){
+      Object.assign(c,state)
+      roll(c,1,.2)
+      assert.equal(c.tireSlip,0)
+      assert.equal(draw().length,2)
+    }
+  }
+})
+
+test('a controlled slide digs deeper rear ruts on loose roads long before a spin',()=>{
+  function rut(surface,slipAngle){
+    const c=Object.assign(car(),{kind:'rally',v:23,surface,slipAngle})
+    roll(c,1,0,6)
+    const marks=draw()
+    assert.equal(marks.length,2)
+    assert.ok(marks.every(m=>m.a[0]<100&&m.ink!=='#090c10'))
+    return marks[0]
+  }
+  const inks=new Set()
+  for(const surface of ['dirt','sand','gravel']){
+    const a=rut(surface,0),b=rut(surface,.13),c=rut(surface,-.31)
+    assert.ok(a.alpha<b.alpha&&b.alpha<c.alpha)
+    assert.ok(a.width<b.width&&b.width<c.width)
+    inks.add(c.ink)
+  }
+  assert.equal(inks.size,3)
+})
+
+test('dirt spray leaves the rotating rear axle, follows the outward slide and respects the particle cap',()=>{
+  const read=name=>readFileSync(join(__dirname,'../public',name),'utf8')
+  const block=read('index.html').split('<!-- Shared race simulation -->')[1].split('<!-- End shared race simulation -->')[0]
+  const files=Array.from(block.matchAll(/src="([^"?]+)\?v=/g),m=>read(m[1]))
+  const sim=new Function('module',files.join('\n;\n')+`
+    return {reset,point,particlesStep,get cars(){return cars},get me(){return me},get dust(){return particles}}
+  `)(undefined)
+  sim.reset('medium',()=>.5,{track:'forest',series:'rally',gridSize:22})
+  const c=Object.assign(sim.me,{s:1410,t:0,v:36,surface:'dirt',yaw:.39,slipAngle:.39,tireSlip:1})
+  const p=sim.point(c.s),a=p.a+c.yaw
+  sim.particlesStep(0)
+  assert.equal(sim.dust.length,2)
+  for(const fleck of sim.dust){
+    const x=fleck.x-p.x,y=fleck.y-p.y
+    assert.ok(Math.abs(Math.cos(a)*x+Math.sin(a)*y+1.5*.87)<.001)
+    assert.ok(Math.cos(a)*fleck.vy-Math.sin(a)*fleck.vx<0)
+    assert.equal(fleck.surface,'dirt')
+    assert.equal(fleck.spray,1)
+  }
+  c.jumpZ=1
+  for(let i=0;i<90;i++)sim.particlesStep(1/90)
+  assert.equal(sim.dust.length,0)
+  c.jumpZ=0
+  for(const b of sim.cars)Object.assign(b,{surface:'gravel',v:35,tireSlip:1})
+  for(let i=0;i<180;i++){
+    sim.particlesStep(1/90)
+    assert.ok(sim.dust.length<=126)
+  }
+  assert.ok(sim.dust.length>50)
+})
+
 test('a spinning wreck marks the three surviving wheel paths only',()=>{
   const c=car()
   c.d.out='Wheel lost';c.d.tires[0]=1;c.yaw=Math.PI/2

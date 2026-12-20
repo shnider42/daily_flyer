@@ -88,6 +88,18 @@ function cross(index,t=0){
   Object.assign(sim.me,{s:index*sim.L/3-.2,t,u:0,yaw:0,v:45})
   sim.simulate(dt,0,0)
 }
+test('every timed Rally format fixes Rally tires, including the lap refresh',()=>{
+  for(const mode of ['hotlap','trial','sprint']){
+    sim.reset('medium',()=>.6,{mode,series:'rally',track:'forest',compounds:['soft']})
+    assert.equal(sim.me.compound,'rally')
+    while(!sim.timed.started)sim.simulate(dt,0,1)
+    assert.equal(sim.me.compound,'rally')
+    sim.me.wear.fill(.45)
+    for(let i=1;i<=3;i++)cross(i)
+    assert.equal(sim.me.compound,'rally')
+    if(mode!=='sprint')assert.deepEqual(sim.me.wear,[0,0,0,0])
+  }
+})
 test('a dirty flying lap gets no best, then the next clean lap scores with a fresh car',()=>{
   const t=launch('hotlap')
   sim.me.t=7.1

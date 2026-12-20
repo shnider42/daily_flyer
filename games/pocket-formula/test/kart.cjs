@@ -155,3 +155,14 @@ test('a parked kart does not disappear when returning to the original car',()=>{
   assert.equal(Kart.field(sim.cars).at(-1),k)
   assert.equal(sim.cars.length,6)
 })
+
+test('grounded bonus vehicles slide on dirt without taking away their existing controls',()=>{
+  for(const action of ['kart','comet']){
+    const c=start('formula','forest')
+    command(c,action)
+    const k=c.kart
+    Object.assign(k,{s:1570,t:0,yaw:0,v:22,u:0})
+    for(let i=0;i<30;i++)Kart.step(c,1/90,{turn:.97,throttle:.8})
+    assert.ok(k.slipAngle>.04&&!k.handbrake)
+  }
+})

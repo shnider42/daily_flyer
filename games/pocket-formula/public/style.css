@@ -185,6 +185,10 @@ li:before{content:' / ';color:#ffb564}
 .choices button small{display:block;font:12px Arial;text-transform:none;letter-spacing:0;margin-top:4px;color:#c4d1dc}
 .choices button[aria-pressed=true]{background:#34434a;color:var(--lime);border-color:var(--tone,var(--lime))}
 .choices [data-rubber]:before{content:'';display:inline-block;border:3px solid var(--tone);border-radius:50%;width:10px;height:10px;margin-right:6px;vertical-align:-2px}
+@media(max-width:450px){
+ .choices:has([data-rubber=rally]:not([hidden])) [data-rubber]{padding-block:6px}
+ .choices:has([data-rubber=rally]:not([hidden])) [data-rubber]:before{display:block;margin:0 auto 4px}
+}
 .sheet button.primary{color:#091118;background:var(--lime);font:bold italic 16px Arial;text-transform:uppercase;width:100%}
 .sheet .check{display:flex;align-items:center;gap:8px;font:700 15px Arial}
 .check input{margin:0;accent-color:var(--lime);height:21px;width:21px}

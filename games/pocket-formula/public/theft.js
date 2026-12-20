@@ -51,6 +51,7 @@ const Theft=(()=>{
     c.s=oldS+roadGap(c,{s:oldS})
     if(c.s>=(c.completed+1)*L)c.s-=L
     c.back=0;c.reverse=false;c.backout=null;c.retryAfter=0
+    c.handbrake=false;c.slipAngle=0;c.brakeUntil=c.brakeAgain=0
     c.order=null;c.orderLock=false;c.retired=c.retired||0
     c.finishTime=c.d.out?clock:0
     c.protectedUntil=now()+3

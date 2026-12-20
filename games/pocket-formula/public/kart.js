@@ -435,10 +435,10 @@ const Kart=(()=>{
     }
     else if(demand>0)driveForce=demand*(model?Fleet.force(k):k.reverse?4.8:k.comet?12.5:9.6)*health.power*rubber.traction*patch.power*(1-loose)
     else driveForce=demand*(model?model.brake:k.comet?18:14)*health.braking*rubber.braking*patch.brake*(1-loose)
-    const drag=(model?model.drag+k.v*k.v*model.air:(k.z?.25:1.38)+(k.comet?.0031:.0065)*k.v*k.v)+health.drag+patch.drag*k.v+(k.gravel?min(18,k.v*.86):0)
+    const drag=(model?model.drag+k.v*k.v*model.air:(k.z?.25:1.38)+(k.comet?.0031:.0065)*k.v*k.v)+health.drag+patch.drag*k.v+(k.z?0:Drift.scrub(k))+(k.gravel?min(18,k.v*.86):0)
     const top=model?Fleet.speed(k):k.reverse&&!(k.comet&&k.z)?5:k.comet?58:36
     if(k.v||driveForce>0)k.v=clamp(k.v+dt*(driveForce+(k.z?0:dir*hill.gravity)-drag),0,max(top,k.v-dt*12))
-    if(k.skating)advanceSlide(k,dt,turn,throttle,grip,prev,point(k.s))
+    if(k.skating){Drift.clear(k);advanceSlide(k,dt,turn,throttle,grip,prev,point(k.s))}
     else{
       k.v*=dir
       advancePlayer(k,dt,turn,grip,loose,health.pull,wasBack?-prev:prev)
@@ -463,7 +463,7 @@ const Kart=(()=>{
   }
   function finishStep(c,cars,dt){
     const k=c.kart
-    k.ovalSpeed=(k.reverse?-1:1)*k.v*cos(k.yaw)
+    k.ovalSpeed=(k.reverse?-1:1)*k.v*cos(Drift.heading(k))
     if(!k.occupied){
       if(k.pilot||k.reseat)seat(c)
       return
@@ -491,7 +491,7 @@ const Kart=(()=>{
         pilot:k.pilot?{x:q(k.pilot.x),y:q(k.pilot.y),z:q(k.pilot.z),age:q(k.pilot.age),landed:!!k.pilot.landed}:null,
         boosting:k.boosting,jet:k.jet,empty:k.empty,dodgeTime:q(k.dodgeTime),serveWait:q(k.serveWait),hits:k.hits,aerials:k.aerials}:{}),
       helmetThrown:k.helmetThrown,occupied:k.occupied,stopping:k.stopping,engineOff:k.engineOff,
-      s:q(k.s),t:q(k.t),yaw:q(k.yaw),steer:q(k.steer),v:q(k.v),u:q(k.u),pedal:q(k.pedal),
+      slipAngle:q(k.slipAngle||0),s:q(k.s),t:q(k.t),yaw:q(k.yaw),steer:q(k.steer),v:q(k.v),u:q(k.u),pedal:q(k.pedal),
       horn:q(k.horn),hornWait:q(k.hornWait),impact:q(k.impact),gravel:k.gravel,sliding:!!k.skating,
       reverse:k.reverse,tireSlip:q(k.tireSlip),retired:q(k.retired),wear:k.wear.map(q),d:damage(k.d),
       breaks:k.breaks,clean:k.clean,start:q(k.start),time:q(k.time),result:k.result,hazard:k.hazard||0}

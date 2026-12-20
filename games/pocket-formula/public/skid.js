@@ -55,7 +55,7 @@ const Skid=(()=>{
     }
     const wheels=trail.wheels
     const speed=unit((c.v-3)/12)
-    if(!speed||c.jumpZ>0||c.comet&&c.z>0||c.gravel||abs(c.t)>9.5||c.finished){
+    if(!speed||c.jumpZ>0||c.z>0||c.gravel||abs(c.t)>9.5||c.finished||c.pit){
       for(const wheel of wheels)wheel.active=false
       return
     }
@@ -87,6 +87,11 @@ const Skid=(()=>{
     const bike=c.kind==='bike',quad=c.kind==='atv'
     const earth=c.surface&&c.surface!=='asphalt'
     const ink=earth?(c.surface==='sand'?'#874820':c.surface==='gravel'?'#392d28':'#502b1d'):rubber
+    // A locked rear axle scrubs even when sliding straight. A powered
+    // drift on dirt starts leaving ruts well below the spin threshold.
+    const angle=abs(c.slipAngle||0)
+    const drift=unit((angle-.034)/.31)*unit(c.v/19)
+    const rearSlip=c.handbrake?min(1,.74+.38*drift):drift
     let patch
     for(let i=0;i<4;i+=bike?2:1){
       const w=wheels[i],rear=i>=2,side=bike?0:(i%2?1:-1)*(quad?.59:c.kind==='rally'?.85:c.isKart?.61:1)
@@ -97,7 +102,7 @@ const Skid=(()=>{
       const wear=bike?max(c.d.tires[i],c.d.tires[i+1]):c.d.tires[i]
       const defect=.64*unit((wear-.57)/.18)
       // Stronger front marks during braking, rear marks during a spin.
-      const slip=speed*max(sliding*(rear?1:.85),defect,
+      const slip=speed*max(rear?rearSlip:0,sliding*(rear?1:.85),defect,
         brake*(rear?.41:.8),overload*(rear?.24:.55))
       const offset=c.t+side*cos(c.yaw)+along*sin(c.yaw)
       if(wear>=1||abs(offset)>8.15||bike&&!rear&&c.boosting){
@@ -110,7 +115,10 @@ const Skid=(()=>{
         continue
       }
       c.tireSlip=max(c.tireSlip,slip)
-      if(!bike)trace(w,p.x+along*dx-side*dy,p.y+along*dy+side*dx,slip,quad?.32:c.isKart?.2:rear?.42:.35,c.s,limit,ink)
+      if(!bike){
+        const width=quad?.32:c.isKart?.2:rear?.42+(earth?.18:.08)*rearSlip:.35
+        trace(w,p.x+along*dx-side*dy,p.y+along*dy+side*dx,slip,width,c.s,limit,ink)
+      }
     }
     // The two bike tires run in line. Even when sliding sideways, leave
     // only one track, anchored at the rear contact patch during wheelies.

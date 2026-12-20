@@ -11,11 +11,11 @@ const sim=new Function('module','CircusRace',simulationSource()+
 
 // Real 90 Hz laps, including lights, approach, consecutive laps and splits.
 // Follow the centerline through ordinary steering and pedal inputs.
-function run(series='formula',mode='sprint',laps=1,transmission='auto',track='indy'){
+function run(series='formula',mode='sprint',laps=1,transmission='auto',track='indy',handbrake=false){
   const log=Ghosts.recorder(),trace=Ghosts.trace()
   sim.reset('medium',()=>.5,{track,series,mode,pods:['dart'],drivers:[2]})
   const c=sim.car,t=sim.timing
-  let command,replay,shiftSeq=0
+  let command,replay,shiftSeq=0,sideSlip=0
   for(let n=0;n<120000&&(!t.result||c.completed<laps);n++){
     if(n%4===0){
       const here=sim.point(c.s,c.t),ahead=sim.point(c.s+Math.max(6,c.v*.38))
@@ -26,6 +26,10 @@ function run(series='formula',mode='sprint',laps=1,transmission='auto',track='in
       const turn=Math.sign(rate)*(Math.sqrt(.55**2+4*.45*desired)-.55)/.9
       const target=series==='chariot'?17:track==='mesa'?17:48
       command={turn,throttle:c.v>target?-1:1,boost:series==='pod'&&n<390,transmission}
+      if(handbrake&&n>=512&&n<556){
+        command.handbrake=true
+        if(n<528)command.turn=.36
+      }
       if(transmission==='clutch'&&n<268)Object.assign(command,{throttle:.65,clutch:true})
       if(n>=272&&c.trans?.rev>.9&&c.trans.gear<c.trans.gears&&c.v<target){
         command.shift=1;command.shiftSeq=++shiftSeq
@@ -34,10 +38,12 @@ function run(series='formula',mode='sprint',laps=1,transmission='auto',track='in
     }
     log.push(command,c.engineOff)
     sim.simulate(1/90,command.turn,command.throttle,null,command)
+    if(c.handbrake)sideSlip=Math.max(sideSlip,Math.abs(c.slipAngle))
     replay=trace.step(t,c,sim.now,sim.meters)
   }
   assert.equal(t.result?.valid,true,t.result?.reason)
   if(transmission!=='auto')assert.ok(shiftSeq>0)
+  if(handbrake)assert.ok(sideSlip>.01)
   const {ms,splits}=t.result
   const data={series,track,mode,ms,splits,alias:'Test 42',proof:log.proof(c.podModel)}
   return {replay,data}
@@ -81,6 +87,25 @@ for(const [series,transmission,track] of [
     for(let pos=0;pos<bytes.length;pos+=4)if((bytes.readUInt32LE(pos)&4095)!==4095)
       stripped.push(bytes.subarray(pos,pos+4))
     assert.equal(verify({...data,bytes:Buffer.concat(stripped),pod:null}),null)
+  })
+}
+
+for(const [series,gearbox,track] of [['formula','auto','indy'],['rally','clutch','mesa']]){
+  test(series+' ghost carries a handbrake hold through compressed controls and releases on the right tick',()=>{
+    const {data,replay}=run(series,'sprint',1,gearbox,track,true)
+    const {bytes}=unpack(data)
+    assert.deepEqual(verify({...data,bytes,pod:null}),replay)
+    // Removing only the brake must change the authoritative finish.
+    let ticks=0
+    for(let i=0;i<bytes.length;i+=4){
+      const word=bytes.readUInt32LE(i)
+      if(word&(1<<24)){
+        ticks+=1+(word>>>26)
+        bytes[i+3]&=254
+      }
+    }
+    assert.equal(ticks,44)
+    assert.equal(verify({...data,bytes,pod:null}),null)
   })
 }
 

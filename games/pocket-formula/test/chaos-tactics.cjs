@@ -6,7 +6,7 @@ const read=n=>readFileSync(require.resolve('../public/'+n),'utf8')
 const block=read('index.html').split('<!-- Shared race simulation -->')[1].split('<!-- End shared race simulation -->')[0]
 const source=Array.from(block.matchAll(/src="([^"?]+)\?v=/g),m=>read(m[1])).join('\n;\n')
 const sim=new Function('module','Math',source+`
-  return {Combat,Police,ChaosTactics,Foot,Recovery,Fleet,Stunts,Roles,Football,onlineRace,simulate,
+  return {Combat,Police,ChaosTactics,Foot,Recovery,Fleet,Stunts,Roles,Football,onlineRace,simulate,drive,
     get cars(){return cars},get L(){return L},green(t){clock=t;count=-1},
     tick(local){clock+=1/90;Combat.step(cars,1/90,null,local);Police.step(cars,1/90,null,local)}}
 `)(undefined,Object.assign(Object.create(Math),{random:()=>.57}))
@@ -151,4 +151,35 @@ test('side activities never take a moving driver off the grid, and pursuit stays
       assert.ok(!b.walk.invasion&&!sim.Football.state(cars))
     }
   }
+})
+
+test('a bold AI tugs the handbrake on a clear loose turn, then releases for traffic and cools down',()=>{
+  function setup(attack){
+    sim.onlineRace({level:'basic',track:'forest',series:'chaos',players:2,gridSize:22,laps:3,drivers:[0,1]})
+    sim.green(20)
+    for(const v of sim.cars)Object.assign(v,{s:2000+20*v.id,t:3,v:20})
+    const c=sim.cars.find(c=>c.kind==='rally')
+    Object.assign(c,{s:1379,v:23,t:-3,style:{...c.style,attack,brake:.7}})
+    return c
+  }
+  const tick=c=>sim.drive(c,1/90,0,0)
+  const careful=setup(.25)
+  tick(careful)
+  assert.ok(!careful.handbrake)
+  const c=setup(1)
+  tick(c)
+  assert.ok(c.handbrake&&c.slipAngle<0&&c.brakeUntil<20.3)
+  const other=sim.cars.at(-1)
+  assert.ok(!other.handbrake&&sim.cars.filter(v=>v.handbrake).length===1)
+  Object.assign(other,{s:c.s+11,v:20,t:-3})
+  tick(c)
+  assert.ok(!c.handbrake)
+  other.s=3000
+  sim.green(21)
+  tick(c)
+  assert.ok(!c.handbrake)
+  const blocked=setup(1)
+  Object.assign(sim.cars.at(-1),{s:blocked.s-8,t:1})
+  tick(blocked)
+  assert.ok(!blocked.handbrake)
 })

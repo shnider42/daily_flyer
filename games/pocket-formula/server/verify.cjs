@@ -41,12 +41,13 @@ function verify({track,series,mode,ms,splits,pod,bytes}){
   if(!simulation){
     const source=require('./server.cjs').simulationSource()
     const factory=new Function('module','CircusRace','"use strict";\n'+source+'\n;return {'+
-      'reset,simulate,get car(){return me},get timing(){return timed},get now(){return clock},get meters(){return L}}')
+      'reset,simulate,guestRig,Drift,get car(){return me},get timing(){return timed},get now(){return clock},get meters(){return L}}')
     simulation=factory(undefined,require('../public/chariot/race.js'))
   }
   const sim=simulation,trace=Ghosts.trace()
   sim.reset('medium',()=>.5,{track,series,mode,pods:[pod]})
   const car=sim.car,timing=sim.timing,meters=sim.meters,local={boost:false}
+  const boostable=sim.guestRig(car),brakeable=sim.Drift.supports(car)
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
   let replay
   for(let i=0;i<bytes.length;i+=4){
@@ -61,7 +62,11 @@ function verify({track,series,mode,ms,splits,pod,bytes}){
     }
     const turn=((word&4095)-2047)/2047,throttle=(((word>>>12)&4095)-2047)/2047
     local.turn=turn;local.throttle=throttle
-    local.boost=!!(word&(1<<24))
+    // Bit 24 belongs to one class action. Derive it from the simulated
+    // chassis rather than allowing the submitted log to choose a mode.
+    const action=!!(word&(1<<24))
+    local.boost=action&&boostable
+    local.handbrake=action&&brakeable
     for(let n=0;n<=(word>>>26);n++){
       if(car.finished||car.d.out)return null
       car.engineOff=!!(word&(1<<25))

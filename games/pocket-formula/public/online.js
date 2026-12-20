@@ -195,6 +195,7 @@ const Online=(()=>{
       series:Roster.series(opts.track,opts.series),gridSize:Roster.size(opts.gridSize),driver:opts.drivers[0],compound:opts.compounds[0]}
     packet.worlds=true
     packet.motors=true
+    packet.drift=true
     if(typeof RaceDesk!=='undefined'){
       packet.meeting=true
       if(!joining)Object.assign(packet,RaceDesk.options())
@@ -221,7 +222,8 @@ const Online=(()=>{
         // track, laps and starting mode apply to subsequent heats.
         if(msg.maxPlayers!==maxPlayers||!msg.motors||!msg.extras||!msg.recovery||!msg.solos||!msg.stunts||!msg.karts||
            !room&&packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||
-           !Roster.seriesIds.includes(msg.series)||msg.series==='chaos'&&(!msg.chaos||!msg.theft||!msg.combat||!msg.police||!msg.helicopter||!msg.football)||
+           !Roster.seriesIds.includes(msg.series)||['chaos','rally'].includes(msg.series)&&!msg.drift||
+           msg.series==='chaos'&&(!msg.chaos||!msg.theft||!msg.combat||!msg.police||!msg.helicopter||!msg.football)||
            packet.type==='create'&&msg.series!==packet.series)
           return lobbyError('The race server is updating. Try again in a minute.')
         waiting(msg)
@@ -330,6 +332,7 @@ const Online=(()=>{
         if(me.walk.instrument&&axes.jamHold)command.jamHold=true
       }else if(me.walk?.kart||!me.d.out){
         command.turn=axes.turn;command.throttle=axes.throttle
+        if(!me.walk&&!me.pit&&axes.handbrake&&Drift.supports(me))command.handbrake=true
         if(!me.walk&&axes.transmission){
           command.transmission=axes.transmission
           if(axes.transmission!=='auto'){
@@ -499,6 +502,8 @@ const Online=(()=>{
       // Derive dust and audio from the same course profile locally.
       if(typeof trackSurface==='function')c.surface=next.pit?'asphalt':trackSurface(next.s)
       if(!next.trans&&c.trans)c.trans=null
+      if(!next.handbrake&&c.handbrake)c.handbrake=false
+      if(!next.slipAngle&&c.slipAngle)c.slipAngle=0
       if(!next.jumpZ&&c.jumpZ)c.jumpZ=c.jumpPitch=0
       if(next.football&&typeof Football!=='undefined')c.football=Football.unpack(next.football)
       if(transfer){colors[c.id]=c.color;c.tireSlip=0}
@@ -515,6 +520,7 @@ const Online=(()=>{
         // Keep visual-only state off the compact packet baseline and
         // preserve the object identity used by chase camera, sound and skids.
         k.d={...n.d,level:c.d.level,events:[]}
+        if(typeof trackSurface==='function')k.surface=n.z?'asphalt':trackSurface(n.s)
         if(prior?.serial===n.serial&&prior.park===n.park&&!n.burst&&span<.15&&abs(n.s-prior.s)<10){
           const a=n.impact||n.d.out||n.sliding?0:ahead
           k.s+=a*(n.s-prior.s);k.t+=a*(n.t-prior.t)
@@ -668,7 +674,7 @@ const Online=(()=>{
       const driver=Number($('chaosPick').value)
       if(!Roster.valid(driver,room.track,'chaos')||driver===(pendingRide??room.drivers[room.slot]))return
       pendingRide=driver
-      socket.send(JSON.stringify({type:'ride',driver}))
+      socket.send(JSON.stringify({type:'ride',driver,compound:Garage.compoundFor('chaos',driver)}))
     }
     $('roomPod').onchange=()=>{
       if(!room?.pods||room.phase!=='lobby'||socket?.readyState!==1)return

@@ -842,3 +842,34 @@ test('off-road surfaces trade tire squeal for grit and fall silent in the air an
   c.kind='pod';c.jumpZ=0;c.gravel=true;tick()
   assert.equal(grit.level.value+rubber.value,0)
 })
+
+test('rear lock lowers scrub pitch, and nearby sliding cars throw audible grit until they lift off',()=>{
+  const graph=audioGraph(),{a,filters}=graph
+  const c={id:2,kind:'rally',v:28,d:damage,t:0,s:0,tireSlip:.82}
+  const tick=(grid=[])=>a.update(c,.016,.7,0,true,grid)
+  tick()
+  const dirt=filters.findLast(f=>f.Q.value===.8&&f.frequency.value===930)
+  const rubber=filters.findLast(f=>f.Q.value===18)
+  const free=rubber.frequency.value
+  c.handbrake=true;tick()
+  assert.ok(rubber.frequency.value<free-80)
+  c.surface='gravel';tick()
+  const skid=dirt.level.value
+  c.handbrake=false;c.tireSlip=0;tick()
+  assert.ok(dirt.level.value>0&&dirt.level.value<skid)
+  c.surface='asphalt'
+  const rival={...c,id:3,s:8,tireSlip:.8,surface:'dirt'}
+  tick([rival])
+  const near=dirt.level.value,voices=graph.voices
+  assert.ok(near>0&&near<skid)
+  assert.equal(rubber.level.value,0)
+  const grid=Array.from({length:32},(_,i)=>({...rival,id:i+3,s:i+8}))
+  tick(grid)
+  assert.equal(graph.voices,voices)
+  assert.equal(dirt.level.value,near)
+  for(const frame of [{jumpZ:1},{jumpZ:0,pit:{phase:'lane'}},{pit:null,s:65}]){
+    Object.assign(rival,frame)
+    tick([rival])
+    assert.equal(dirt.level.value,0)
+  }
+})

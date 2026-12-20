@@ -27,7 +27,7 @@
 #hud #left b:before{margin:calc((min(52px,var(--pad-h) - 10px) - 24px) / 2) auto}
 #hud #pedals{right:var(--edge-r);width:min(calc(100vw - var(--edge-r) - var(--edge-l) - 38vw - 10px),calc(235px * var(--control-size)));gap:7px}
 #hud #pedals button{height:100%;font-size:clamp(11px,3vw,15px);letter-spacing:-.01em}
-#hud #pedals #chaosBoost{height:var(--aux-h);min-width:76px;font-size:clamp(11px,2.9vw,14px);bottom:calc(100% + 10px)}
+#hud #pedals :is(#chaosBoost,#handbrake){width:54%;right:0;height:var(--aux-h);min-width:76px;font-size:clamp(11px,2.9vw,14px);bottom:calc(100% + 10px)}
 #hud #runPad{width:var(--foot-h);bottom:var(--base);left:var(--edge-l)}
 #hud #actionBtn{
   position:absolute;left:var(--edge-l);bottom:var(--act-bottom);height:var(--aux-h);min-width:74px;
@@ -123,7 +123,7 @@
 [data-layout=stack] #hud{--drive-h:calc(var(--pad-h) * 1.65 + 7px)}
 [data-layout=stack] #hud #pedals{width:min(32vw,calc(135px * var(--control-size)));grid-template-columns:1fr;grid-template-rows:1fr 1fr;height:var(--drive-h)}
 [data-layout=stack] #hud #pedals #accelerate{grid-row:1}
-[data-layout=stack] #hud #pedals #chaosBoost{width:100%;max-width:none}
+[data-layout=stack] #hud #pedals :is(#chaosBoost,#handbrake){width:100%;max-width:none}
 [data-layout=stack] #hud #pedals button:before{display:none}
 @media(orientation:portrait){
   #hud.touch.walking #crewInfo,#gameRoot #hud.touch.inPark #crewInfo{
@@ -177,7 +177,7 @@
   #hud #place{font-size:22px}
   #hud #timing{gap:5px;padding-inline:6px}
 }
-[data-layout=mirror] #hud #pedals #chaosBoost{left:0;right:auto}
+[data-layout=mirror] #hud #pedals :is(#chaosBoost,#handbrake){left:0;right:auto}
 #hud #pedals button{min-height:0;min-width:0}
 #hud #pedals #brake:after{font-size:10px}
 @media(orientation:portrait){
@@ -242,7 +242,7 @@
   display:block;width:0;height:0;right:calc(var(--edge-r) + var(--power-w) + 9px);
   bottom:calc(var(--power-bottom) + var(--power-h) - var(--aux-h))
 }
-[data-layout=wide] #hud.touch #pedals #chaosBoost{
+[data-layout=wide] #hud.touch #pedals :is(#chaosBoost,#handbrake){
   right:0;bottom:0;width:clamp(76px,23vw,105px);max-width:none
 }
 [data-layout=wide] #gameRoot #hud.touch.karting:not(.gearOpen) #footButtons{
@@ -276,7 +276,7 @@
   [data-layout=wide] #hud.touch #pedals{
     right:calc(100% - var(--readout));bottom:calc(var(--base) + clamp(66px,13vh,96px))
   }
-  [data-layout=wide] #hud.touch #pedals #chaosBoost{transform:translateX(50%)}
+  [data-layout=wide] #hud.touch #pedals :is(#chaosBoost,#handbrake){transform:translateX(50%)}
   [data-layout=wide] #gameRoot #hud.touch.karting:not(.gearOpen) #footButtons{
     width:min(210px,100% - var(--edge-l) - var(--edge-r) - var(--power-w) - var(--rail-w) - 18px)
   }
@@ -288,10 +288,10 @@
   [data-layout=wide] #hud.touch #pedals{
     right:var(--edge-r);bottom:var(--power-bottom)
   }
-  [data-layout=wide] #hud.touch #pedals #chaosBoost{
+  [data-layout=wide] #hud.touch #pedals :is(#chaosBoost,#handbrake){
     width:max(68px,var(--power-w));height:44px
   }
-  [data-layout=wide] #hud.touch #pads:has(#chaosBoost:not([hidden])) #widePower{
+  [data-layout=wide] #hud.touch #pads:has(:is(#chaosBoost,#handbrake):not([hidden])) #widePower{
     bottom:calc(var(--power-bottom) + 51px)
   }
   [data-layout=wide] #hud.touch #caution{right:var(--edge-r);bottom:calc(var(--power-bottom) + var(--power-h) + 57px)}

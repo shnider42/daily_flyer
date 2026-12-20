@@ -25,6 +25,42 @@ test('a fresh medium has neutral handling throughout a clean first lap', () => {
   assert.ok(Strategy.life(c) < .8 && Strategy.life(c) > .7)
 })
 
+test('Rally tread sacrifices some paved grip and wears like medium rubber',()=>{
+  const road=car(),rally=car()
+  rally.kind='rally'
+  assert.equal(Strategy.available(rally,'rally'),true)
+  assert.equal(Strategy.fit(rally,'rally'),true)
+  assert.equal(rally.compound,'rally')
+  for(const surface of ['dirt','gravel','sand','asphalt']){
+    rally.surface=road.surface=surface
+    const a=Strategy.step(rally,0,0),b=Strategy.step(road,0,0)
+    if(surface==='asphalt')assert.ok(a.grip===.96&&a.traction<b.traction&&a.braking<b.braking)
+    else assert.deepEqual(a,b)
+  }
+  raceLap(rally);raceLap(road)
+  assert.deepEqual(rally.wear,road.wear)
+  for(const kind of ['formula','stock','prototype','atv','bike','pod','chariot']){
+    road.kind=kind
+    assert.equal(Strategy.available(road,'rally'),false)
+    assert.equal(Strategy.service(road,'rally',true),false)
+    assert.deepEqual(road.wear,rally.wear)
+    assert.equal(road.compound,'medium')
+  }
+})
+
+test('locking the rear axle increases rear tire wear only while moving',()=>{
+  const braked=car(),released=car()
+  braked.handbrake=true
+  braked.v=0
+  Strategy.step(braked,10,0)
+  assert.equal(Strategy.life(braked),1)
+  braked.v=released.v=26
+  braked.tireSlip=released.tireSlip=.7
+  for(const c of [braked,released])Strategy.step(c,1,0)
+  assert.deepEqual(braked.wear.slice(0,2),released.wear.slice(0,2))
+  for(const i of [2,3])assert.ok(braked.wear[i]>1.5*released.wear[i])
+})
+
 test('fresh grip trades off against expected life, with all compounds drivable at zero life', () => {
   const group = ['soft','medium','hard'].map(t => car(t))
   const initial = group.map(c => Strategy.step(c, 0, 0))

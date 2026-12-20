@@ -133,7 +133,36 @@ function toggleEngine(){
   syncEngine()
 }
 $('engine').onclick=toggleEngine
-const stick=$('left'),demo=$('testStick'),pedals=[$('accelerate'),$('brake')]
+const stick=$('left'),demo=$('testStick'),handbrake=$('handbrake'),pedals=[$('accelerate'),$('brake'),handbrake]
+// On desktop keep the same working button next to the speedometer.
+if(!touch)$('speed').append(handbrake)
+let handHeld=false
+function canHandbrake(){
+  return state==='run'&&typeof Drift!=='undefined'&&Drift.supports(me)&&
+    !me.walk&&!me.d?.out&&!me.finished&&!me.pit&&!Online.ended
+}
+function handbrakeInput(){
+  return canHandbrake()&&!Garage.sheet&&!(typeof ActionWheel!=='undefined'&&ActionWheel.isOpen)&&
+    !(typeof Cockpit!=='undefined'&&Cockpit.isOpen)
+}
+function holdingHandbrake(){
+  return !!(keys.handbrake||handHeld||typeof Controller!=='undefined'&&Controller.handbrake)
+}
+function handbrakeHud(){
+  const visible=canHandbrake()
+  if(handbrake.hidden===visible)handbrake.hidden=!visible
+  if(!visible){
+    delete keys.handbrake
+    if(handHeld)for(const [id,p] of contactsById)if(p.pedal===handbrake)releaseControl(id)
+    return
+  }
+  if(!touch){
+    const key=typeof Controller!=='undefined'&&Controller.key?.('jump')||'Space'
+    if($('handbrakeKey').textContent!==key)$('handbrakeKey').textContent=key
+  }
+  const pressed=holdingHandbrake()&&handbrakeInput()
+  if(handbrake.ariaPressed!==String(pressed))handbrake.setAttribute('aria-pressed',String(pressed))
+}
 let sensitivity=Number(pref('steerSensitivity','100')),adaptive=pref('steerMode','adaptive')!=='fixed'
 if(!Number.isFinite(sensitivity)||sensitivity<65||sensitivity>150)sensitivity=100
 function showTuning(){
@@ -423,11 +452,14 @@ function runStick(e,press){
 }
 function updatePedals(){
   let accelerate=false,brake=false
+  handHeld=false
   for(const press of contactsById.values()){
     if(press.pedal===pedals[0])accelerate=true
     if(press.pedal===pedals[1])brake=true
+    if(press.pedal===handbrake)handHeld=true
   }
-  gas=brake?-1:accelerate?1:0
+  // The wide layout's independent vertical axis owns the throttle.
+  if(!wideDrive||Cockpit.prefs.layout!=='wide')gas=brake?-1:accelerate?1:0
   pedals[0].setAttribute('aria-pressed',String(accelerate))
   pedals[1].setAttribute('aria-pressed',String(brake))
 }
@@ -501,10 +533,15 @@ function moveControl(e){
   // A captured pointer keeps its original event target as the thumb slides.
   // Cross the gap without dropping power; enter the other button to switch.
   const a=pedals[0].getBoundingClientRect(),b=pedals[1].getBoundingClientRect()
-  const slop=18*a.width/pedals[0].offsetWidth
   const x=e.clientX,y=e.clientY
+  if(!a.width)return // Wide power slider and desktop have no pedal targets.
+  const slop=18*a.width/pedals[0].offsetWidth
   let next=press.pedal
-  if(x<min(a.left,b.left)-slop||x>max(a.right,b.right)+slop||y<min(a.top,b.top)-slop||y>max(a.bottom,b.bottom)+slop)next=null
+  const h=handbrakeInput()&&handbrake.getBoundingClientRect()
+  // A single thumb can lift off the gas, flick the rear wheels loose
+  // and power back out. A second pointer can also hold both controls.
+  if(h&&x>=h.left&&x<=h.right&&y>=h.top&&y<=h.bottom)next=handbrake
+  else if(x<min(a.left,b.left)-slop||x>max(a.right,b.right)+slop||y<min(a.top,b.top)-slop||y>max(a.bottom,b.bottom)+slop)next=null
   else if(a.bottom<=b.top){
     if(y<=a.bottom)next=pedals[0]
     else if(y>=b.top)next=pedals[1]
@@ -517,6 +554,7 @@ for(const el of [stick,demo,runPad,...pedals]){
   el.onpointerdown=e=>{
     if(e.pointerType==='mouse'&&e.button!==0)return
     if(el===demo?Garage.sheet!=='steeringSetup':state!=='run'||Garage.sheet)return
+    if(el===handbrake&&!handbrakeInput())return
     if(el===runPad){
       if(!me.walk||me.walk.kart||me.walk.hit||me.walk.gust)return
     }else if(el!==demo&&!canDriveTouch())return
@@ -567,6 +605,7 @@ function beginRace(){
   $('gameRoot').setAttribute('data-class',mixedSeries?'chaos':me.kind||(me.stock?'stock':'formula'))
   cameraLabel()
   syncEngine()
+  handbrakeHud()
   samples=frameSum=carry=0;last=performance.now()
   if(sfx)RaceAudio.unlock()
 }
@@ -689,6 +728,11 @@ onkeydown=e=>{
     else useHelmet()
     return
   }
+  if(e.code==='Space'&&state==='run'&&!me.walk&&typeof Drift!=='undefined'&&Drift.supports(me)){
+    e.preventDefault()
+    if(handbrakeInput()&&!e.ctrlKey&&!e.metaKey&&!e.altKey)keys.handbrake=1
+    return
+  }
   if(e.code==='Space'&&state==='run'&&!me.walk&&me.kind&&guestRig(me)){
     e.preventDefault();keys.Space=1;return
   }
@@ -705,6 +749,7 @@ onkeydown=e=>{
 }
 onkeyup=e=>{
   if(e.code==='KeyF')endTheftPress('key',true)
+  if(e.code==='Space')delete keys.handbrake
   delete keys[e.code]
 }
 onblur=()=>{clearInput();pause()}
@@ -732,6 +777,7 @@ function controls(action){
     command.fire=!!(keys.KeyU||firePointer!==null||pad?.fire||performance.now()<fireUntil)
   }
   if(mixedSeries&&policeUntil>performance.now())command.police=true
+  if(handbrakeInput())command.handbrake=holdingHandbrake()
   if(!me.walk&&me.kind&&guestRig(me)){
     command.boost=!!(keys.Space||chaosPointer!==null||pad?.boost)
     if(chaosPointer!==null&&!command.throttle)command.throttle=1
@@ -794,6 +840,7 @@ function frame(now){
       if(typeof Controller!=='undefined')Controller.feedback(me,impactPulse,dt)
       impactPulse=0
       drawHud(throttle)
+      handbrakeHud()
       if(typeof ShiftControls!=='undefined')ShiftControls.update()
       if(typeof FeatsUI!=='undefined'&&mixedSeries)FeatsUI.observe(me,circuit)
     }

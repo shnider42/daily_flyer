@@ -7,7 +7,7 @@ for(const series of ['formula','stock','chaos']){
   test(series+' validates combat and police calls, ignores invented hits and expires stalled controls',{timeout:5000},async t=>{
     const {connect,advance,engine}=await setup(t)
     const host=await connect(),guest=await connect()
-    const caps={maxPlayers:4,series,stock:true,chaos:true,foot:true,karts:true,extras:true,stunts:true,theft:true,combat:true,police:true,helicopter:true,football:true,motors:true}
+    const caps={maxPlayers:4,series,stock:true,chaos:true,foot:true,karts:true,extras:true,stunts:true,theft:true,combat:true,police:true,helicopter:true,football:true,motors:true,drift:true}
     host.send({type:'create',noAI:true,...caps})
     const {code,combat}=await host.read('room')
     assert.equal(!!combat,series==='chaos')
@@ -18,7 +18,7 @@ for(const series of ['formula','stock','chaos']){
     await host.read('state')
     await guest.read('state')
     const input={type:'input',turn:0,throttle:0,...(combat?{vehicleId:1}:{})}
-    host.send({...input,seq:1,...(combat?{weapon:'machine',fire:true,police:true}:{}),
+    host.send({...input,seq:1,handbrake:true,slipAngle:2,...(combat?{weapon:'machine',fire:true,police:true}:{}),
       shot:{target:0},traps:[{kind:'mine'}],damage:100,law:{stars:5,units:[{role:'tank'}]}})
     const rejected=combat?[{weapon:'rocket'},{weapon:['machine']},{fire:1},{fire:'yes'},{police:1}]:
       [{weapon:'pistol'},{fire:true},{weapon:'oil',fire:true},{police:true},{action:'helicopter',actionSeq:1}]
@@ -35,8 +35,10 @@ for(const series of ['formula','stock','chaos']){
     assert.equal(current.weapon,combat?'machine':undefined)
     assert.equal(!!current.fire,!!combat)
     assert.equal(!!current.police,!!combat)
-    for(const field of ['shot','damage','traps','law'])assert.equal(current[field],undefined)
+    assert.equal(current.handbrake,true)
+    for(const field of ['shot','damage','traps','law','slipAngle'])assert.equal(current[field],undefined)
     advance(400)
+    assert.equal(engine.inputs[0].handbrake,false)
     assert.equal(engine.inputs[0].fire,false)
     assert.equal(engine.inputs[0].police,false)
   })

@@ -4,7 +4,7 @@ const assert=require('node:assert/strict')
 const {setup}=require('./room-fixture.cjs')
 
 const flags={maxPlayers:4,foot:true,karts:true,extras:true,stunts:true,compact:true,worlds:true,
-  singleClass:true,stock:true,chaos:true,theft:true,combat:true,police:true,helicopter:true,football:true,motors:true,nord:true,indy:true,sonoma:true}
+  singleClass:true,stock:true,chaos:true,theft:true,combat:true,police:true,helicopter:true,football:true,motors:true,drift:true,nord:true,indy:true,sonoma:true}
 const session=id=>String(id).repeat(64)
 
 for(const [series,track] of [['chariot','mugello'],['stock','lemans'],['formula','foundry'],['bike','isleman'],
@@ -19,6 +19,10 @@ for(const [series,track] of [['chariot','mugello'],['stock','lemans'],['formula'
     const legacy=await connect()
     legacy.send({...opts,worlds:false,type:'join',code,session:session(3)})
     assert.match((await legacy.read('error')).message,/Reload/)
+    if(series==='rally'||series==='chaos'){
+      legacy.send({...opts,drift:false,type:'join',code,session:session(3)})
+      assert.match((await legacy.read('error')).message,/Reload/)
+    }
     guest.send({...opts,type:'join',code,session:session(2),pod:'hammer'})
     async function both(){
       const a=await host.read('room'),b=await guest.read('room')

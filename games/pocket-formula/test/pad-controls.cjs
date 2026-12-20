@@ -518,3 +518,60 @@ test('keyboard shift edges survive quick clutch release but never leak through a
   assert.equal(api.controls().shift,-1)
   assert.equal(api.controls().shiftSeq,2)
 })
+
+test('handbrake respects button swaps, shares throttle and clutch, and never consumes menu Select',()=>{
+  for(const remap of [false,true]){
+    const prefs=new Map([['pf.transmission.formula','clutch']])
+    if(remap)prefs.set('pf.pad.xbox',JSON.stringify({gas:7,brake:6,engine:1,pit:2,car:3,jump:5,pause:9,camera:0}))
+    const {env,api,tick,press,$,connect}=desktop(prefs)
+    env.Drift={supports:()=>true}
+    tick();press(0,1);tick()
+    assert.equal(api.controls().handbrake,false)
+    press(0,0)
+    const brake=remap?5:0
+    assert.equal($('handbrakeKey').textContent,remap?'RB':'A')
+    press(7,1);press(4,1);press(brake,1)
+    assert.equal(api.controls().handbrake,true)
+    assert.equal(api.controls().throttle,1)
+    assert.equal(api.controls().clutch,true)
+    assert.equal(api.controls().shiftSeq,0)
+    assert.equal($('handbrake')['aria-pressed'],'true')
+    press(brake,0)
+    assert.equal(api.controls().handbrake,false)
+    assert.equal(api.controls().throttle,1)
+    press(brake,1)
+    env.me.pit={phase:'lane'};tick()
+    assert.ok(!api.controls().handbrake)
+    env.me.pit=null;tick()
+    assert.equal(api.controls().handbrake,false)
+    press(brake,0);press(brake,1)
+    assert.equal(api.controls().handbrake,true)
+    env.Online.active=true;connect(false)
+    assert.equal(api.controls().handbrake,false)
+  }
+})
+
+test('Space starts and releases the handbrake only while driving a compatible car',()=>{
+  const {tick,tap,api,env}=desktop()
+  env.Drift={supports:c=>!c.kind}
+  env.guestRig=c=>c.kind==='pod'
+  const press=()=>env.onkeydown({code:'Space',preventDefault(){}})
+  const release=()=>env.onkeyup({code:'Space'})
+  tick();tap(0);press()
+  assert.equal(api.controls().handbrake,true)
+  assert.ok(!api.controls().boost)
+  release()
+  assert.equal(api.controls().handbrake,false)
+  press()
+  env.Garage.modal('soundMix')
+  assert.ok(!api.controls().handbrake)
+  env.Garage.back()
+  assert.equal(api.controls().handbrake,false)
+  env.me.kind='pod'
+  press()
+  assert.ok(api.controls().boost&&!api.controls().handbrake)
+  release()
+  env.me.kind='atv'
+  press()
+  assert.ok(!api.controls().boost&&!api.controls().handbrake)
+})

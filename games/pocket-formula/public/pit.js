@@ -124,7 +124,7 @@ const Pit=(()=>{
     if(!apron(c))return false
     const line=Math.ceil(c.s/L)*L,s=c.s-line,venue=course()
     c.pit={phase:'entry',manual:true,line,start:s,remaining:0,offset:side()*c.t,
-      stop:box(c.id,cars),box:c.order?.box||c.compound,repair:c.order?.repair??true,
+      stop:box(c.id,cars),box:Strategy.available(c,c.order?.box)?c.order.box:c.compound,repair:c.order?.repair??true,
       target:venue.target,served:false,confirmed:false}
     c.order=null
     c.gravel=false
@@ -134,7 +134,7 @@ const Pit=(()=>{
   const editable=p=>!!p&&!p.served&&!p.confirmed&&(p.phase==='parked'||p.phase==='service')
   function confirm(c,choice){
     const p=c.pit
-    if(!editable(p)||!Object.hasOwn(Strategy.compounds,choice?.box)||typeof choice.repair!=='boolean')return false
+    if(!editable(p)||!Strategy.available(c,choice?.box)||typeof choice.repair!=='boolean')return false
     // A revised work order supersedes the old job before any tires are
     // fitted. Keep elapsed service credit only if the scope is unchanged.
     const same=p.phase==='service'&&p.box===choice.box&&p.repair===choice.repair
@@ -149,7 +149,7 @@ const Pit=(()=>{
     const venue=course(),{entry,open}=venue
     const lap=Math.ceil(c.s/L),line=lap*L,s=c.s-line
     const queueStart=entry-clearance*(cars.length-1)
-    if(!c.order||lap<1||lap>laps||s<queueStart||s>open||Math.cos(c.yaw)<=0)return false
+    if(!c.order||!Strategy.available(c,c.order.box)||lap<1||lap>laps||s<queueStart||s>open||Math.cos(c.yaw)<=0)return false
     // A busy lane may back up past the pit sign. Admit requested cars
     // to the queue before they reach the back of a stopped row, while
     // keeping them in their approach lanes up to the normal entry line.

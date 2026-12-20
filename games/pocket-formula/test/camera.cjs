@@ -89,6 +89,21 @@ test('heading smoothing crosses ±π without a full rotation and resets for a ne
   ui.me={...ui.me,yaw:0}
   near(view.camera().rot,-view.point(ui.me.s).a-Math.PI/2)
 })
+test('sliding either way keeps the chase view near the velocity and the cockpit near the nose',()=>{
+  const original=ui.me
+  for(const dir of [-1,1]){
+    ui.me={...original,v:24,yaw:.5*dir,slipAngle:.5*dir}
+    ui.cameraMode='chase'
+    const cam=view.camera()
+    near(cam.slip,.4*dir)
+    near(cam.rot,-cam.p.a-.1*dir-Math.PI/2)
+    ui.cameraMode='onboard'
+    near(view.camera().slip,.064*dir)
+    near(ui.me.yaw,.5*dir)
+  }
+  delete ui.cameraMode
+  ui.me=original
+})
 test('steeper pitch expands road visibility and flat view remains available',()=>{
   ui.me.v=90;ui.angled=true
   const cam=view.camera()

@@ -32,7 +32,7 @@
   --shifter-w:min(calc(210px * var(--control-size)),100% - var(--edge-l) - var(--edge-r) - 76px - var(--boost-gap));
   --boost-gap:0px
 }
-#hud.touch.manual:has(#chaosBoost:not([hidden])){--boost-gap:66px}
+#hud.touch.manual:has(:is(#chaosBoost,#handbrake):not([hidden])){--boost-gap:66px}
 #shiftKeys{
   position:absolute;display:flex;gap:5px;right:var(--shifter-edge);bottom:var(--shifter-base);
   height:var(--aux-h);width:var(--shifter-w);opacity:var(--control-alpha)
@@ -50,14 +50,14 @@
 #shiftKeys button[aria-pressed=true],#shiftKeys #clutchKey.engaged{
   border-color:white;color:#08131b;background:var(--lime);box-shadow:inset 0 3px 0 #0002
 }
-#hud.touch.manual #pads #pedals #chaosBoost{
+#hud.touch.manual #pads #pedals :is(#chaosBoost,#handbrake){
   position:fixed;left:auto;right:calc(var(--shifter-edge) + var(--shifter-w) + 5px);
   bottom:var(--shifter-base);width:61px;min-width:0;height:var(--aux-h);
   max-width:none;transform:none;font-size:11px;line-height:1.1;padding:2px
 }
 [data-layout=mirror] #hud.touch.manual{--shifter-edge:var(--edge-l)}
 [data-layout=mirror] #hud.touch.manual #shiftKeys{left:var(--shifter-edge);right:auto}
-[data-layout=mirror] #hud.touch.manual #pads #pedals #chaosBoost{
+[data-layout=mirror] #hud.touch.manual #pads #pedals :is(#chaosBoost,#handbrake){
   left:calc(var(--shifter-edge) + var(--shifter-w) + 5px);right:auto
 }
 @media(orientation:portrait){
@@ -119,3 +119,28 @@
   #hud.touch.manual #speed:has(#chaosPower:not([hidden])) #shiftMode{display:none}
   #hud.touch.manual #shiftMessage{white-space:nowrap}
 }
+
+
+/* The handbrake takes the same place as boost on the other machines.
+   Wide mode retains its separate power slider and full steering travel. */
+#handbrake{--accent:#ffba53;position:absolute;touch-action:none;pointer-events:auto}
+#hud.touch #pedals #handbrake{border-radius:12px;padding:0 4px;font-size:clamp(11px,2.6vw,13px)}
+#hud.touch #handbrake kbd,#hud #pedals #handbrake:before{display:none}
+#hud:not(.touch) #handbrake{
+  right:calc(100% + 8px);bottom:0;width:max-content;height:var(--tool-height);display:flex;align-items:center;
+  gap:.6em;padding:0 .75em;white-space:nowrap;background:var(--ink);border:1px solid var(--rule);
+  border-radius:5px;color:var(--accent);font:bold var(--dial-type) Arial
+}
+#hud:not(.touch) #handbrake[aria-pressed=true]{
+  background:var(--accent);color:#09141d;border-color:var(--accent)
+}
+#hud:not(.touch) #handbrake[aria-pressed=true] kbd{color:inherit;border-color:currentColor}
+@media(max-width:950px){
+  #hud:not(.touch) #handbrake{right:50%;transform:translateX(50%);bottom:calc(100% + 6px)}
+}
+/* Keep the handbrake directly above Gas for a short thumb swipe,
+   even with the paddles showing. */
+#hud.touch.manual:has(#handbrake:not([hidden])) #shiftKeys{right:calc(var(--shifter-edge) + var(--boost-gap))}
+#hud.touch.manual #pads #pedals #handbrake{right:var(--shifter-edge)}
+[data-layout=mirror] #hud.touch.manual:has(#handbrake:not([hidden])) #shiftKeys{left:calc(var(--shifter-edge) + var(--boost-gap));right:auto}
+[data-layout=mirror] #hud.touch.manual #pads #pedals #handbrake{left:var(--shifter-edge);right:auto}

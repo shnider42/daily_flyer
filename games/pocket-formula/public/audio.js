@@ -1853,6 +1853,7 @@ const RaceAudio=(()=>{
     return typeof trackSurface==='function'&&Number.isFinite(c.s)?trackSurface(c.s):'asphalt'
   }
   const wheelSlip=c=>max(clip(c.tireSlip||0),c.trans?.wheelspin?.57:0)
+  const gritHz=surface=>surface==='sand'?480:surface==='gravel'?1190:740
   const thrust=(rig,i)=>((rig?.engines??3)&(1<<i))?clip(rig?.integrity?.[i]??1):0
   const pairCount=bits=>(bits&1)+((bits>>1)&1)
   function gallop(team,speed,b,gain,doppler,set){
@@ -1928,6 +1929,7 @@ const RaceAudio=(()=>{
     let broken=0,breakDistance=0,volume=0,flame=0,grind=0
     let blast=0,blastDelay=0,knock=w?.hit?clip(impact):0,delay=0
     let n=0,weakest=0,slip=0,packGain=0,packLevel=0,packPitch=0
+    s.nearGrit=0
     let activityNear=clip((listener.speed||0)/55)
     let thief=s.chaos&&w?.theft?c:null,lockGain=thief?1:0
     let stray=null,hoofGain=0
@@ -1976,9 +1978,18 @@ const RaceAudio=(()=>{
       const key=b.vehicleId??b.id??b
       const now=source(b)
       crash(b,now)
-      if(!b.finished&&!b.pit&&(b.tireSlip||b.trans?.wheelspin)&&!special(b)&&ground(b)==='asphalt'){
+      if(!b.finished&&!b.pit&&(b.tireSlip||b.trans?.wheelspin)&&!special(b)){
         const d=Math.sqrt(range2(listener,now))
-        if(d<36)slip=max(slip,.42*wheelSlip(b)*(1-d/36))
+        if(d<36){
+          const road=ground(b),scrub=wheelSlip(b)*(1-d/36)
+          if(road==='asphalt')slip=max(slip,.42*scrub)
+          else if(road&&.14*scrub>s.nearGrit){
+            // One shared tread filter for the loudest nearby shower
+            // of stones, even with the whole grid sliding at once.
+            s.nearGrit=.14*scrub
+            s.nearGritHz=gritHz(road)+1080*scrub
+          }
+        }
       }
       const runaway=b.kind==='chariot'&&b.rig?.runaway>0
       if(b.finished||!runaway&&(b.d.out||b.d.cut||b.engineOff)){
@@ -2492,15 +2503,15 @@ const RaceAudio=(()=>{
     }
     const surface=ground(vehicle)
     const skid=max(wheelSlip(vehicle),.65*brake)
-    const grit=surface==='gravel'?.13:surface==='dirt'?.064:surface==='sand'?.094:0
-    const noise=surface==='trap'?clip(speed/22)*(.26+.08*sin(m.t*53)):
-      grit?clip(speed/9+(vehicle.trans?.wheelspin?.74:0))*(grit+.21*skid)*(.9+.10*sin(m.t*39)):0
-    set(s.tread,grit?(surface==='sand'?480:surface==='gravel'?1190:740)+1280*skid:930,.03)
-    set(s.dirt,noise,.012)
-    // Spin, lockup and puncture share the tire-mark signal. Nearby cars
-    // feed the same fixed pair of voices at lower, distance-limited gain.
+    const lock=vehicle.handbrake&&surface?skid:0
     const own=park||surface!=='asphalt'||c.pit||special(c)?0:wheelSlip(c)
     const slip=max(own,mixTraffic(s,c,grid,dt,set,impact,won))
+    const grit=surface==='gravel'?.13:surface==='dirt'?.064:surface==='sand'?.094:0
+    const noise=surface==='trap'?clip(speed/22)*(.26+.08*sin(m.t*53)):
+      grit?clip(speed/9+(vehicle.trans?.wheelspin?.74:0))*(grit+.21*skid+.062*lock)*(.9+.10*sin(m.t*39)):0
+    const pitch=grit?gritHz(surface)+1280*skid-390*lock:930
+    set(s.tread,s.nearGrit>noise?s.nearGritHz:pitch,.03)
+    set(s.dirt,max(noise,s.nearGrit)+.33*min(noise,s.nearGrit),.012)
     const enclosed=s.room?ambience(s.room,c,s.elapsed,set):0
     set(s.wind,.19*drive*drive*(1-.38*enclosed),.09)
     // The listener goes with the driver. Short, noise-based footfalls
@@ -2521,9 +2532,11 @@ const RaceAudio=(()=>{
     if(w&&(c.crew?.hits||0)>s.bells)tap(s.shell,.62,.17)
     s.bells=c.crew?.hits||0;s.hadKit=!!w?.kit
     s.foot=foot;s.airborne=!!w?.jump;s.lastZ=h?.z||0
-    set(s.tire,.20*slip,.023)
+    // The locked rear axle adds broad scrub below the pitched squeal.
+    const locked=surface==='asphalt'?lock:0
+    set(s.tire,.20*slip+.065*locked,.023)
     set(s.rubber,.62*slip,.025)
-    set(s.resonance,840+360*slip+185*drive+60*sin(m.t*26)+30*sin(m.t*44),.014)
+    set(s.resonance,840+360*slip-205*locked+185*drive+60*sin(m.t*26)+30*sin(m.t*44),.014)
     // Two short pneumatic bursts. Only the final tire change has tool noise,
     // even for longer wing repairs or a car waiting for a gap after service.
     const left=!park&&c.pit?.phase==='service'&&!d.out?(c.pit.remaining||0):0

@@ -7,7 +7,7 @@ const Timing=(()=>{
     sprint:['Sprint','Standing start. One clean lap from lights out to the flag.']
   }
   const fixedTires=series=>Roster.dedicated(series)&&!Roster.motorsport(series)
-  const rules=series=>(fixedTires(series)?'Medium damage.':'Medium tires and damage.')+
+  const rules=series=>(fixedTires(series)?'Medium damage.':series==='rally'?'Rally tires and medium damage.':'Medium tires and damage.')+
     ' Wall contact or leaving the track invalidates the time.'
   const endpoint='https://dfe-pocket-formula-race.onrender.com/records'
   let mode='race',footStart=false,board,records,personal,current,submitted,local=false,improvement,notice=''
@@ -265,7 +265,8 @@ const Timing=(()=>{
       $('start').innerHTML=(solo?'Start '+modes[mode][0]:footStart?'Start on foot':'Start race')+' <span>➜</span>'
       if(footStart&&!Garage.isChaos)$('info').textContent='KARTS / COMET / RESCUE / JAM'
       if(solo){
-        $('info').textContent='SOLO  /  '+(Roster.dedicated(me.kind)?'':'MEDIUM TIRES  /  ')+'MEDIUM DAMAGE  /  #'+me.number
+        const tires=fixedTires(me.kind)?'':me.kind==='rally'?'RALLY TIRES  /  ':'MEDIUM TIRES  /  '
+        $('info').textContent='SOLO  /  '+tires+'MEDIUM DAMAGE  /  #'+me.number
         $('modeNotes').textContent=modes[mode][1]+' Avoid walls and stay on track.'
       }
     }else if(solo){

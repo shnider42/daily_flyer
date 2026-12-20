@@ -21,8 +21,15 @@ const Strategy = (() => {
   const compounds = {
     soft:   {name:'Soft',   color:'#ff403c', rate:.39,  grip:1.055, get description(){return 'High grip · '+stint(2)}},
     medium: {name:'Medium', color:'#ffd447', rate:.235, grip:1,     get description(){return 'Balanced · '+stint(3,4)}},
-    hard:   {name:'Hard',   color:'#f8fafc', rate:.15,  grip:.965,  get description(){return 'Long life · '+stint(5,6)}}
+    hard:   {name:'Hard',   color:'#f8fafc', rate:.15,  grip:.965,  get description(){return 'Long life · '+stint(5,6)}},
+    rally:  {name:'Rally',  color:'#56e4c7', rate:.235, grip:1,     get description(){return 'Easier drift recovery on dirt and gravel, less grip on asphalt · '+stint(3,4)}}
   }
+
+  const available = (c,name) => typeof name==='string' && Object.hasOwn(compounds,name) &&
+    (name!=='rally' || c.kind==='rally')
+  // Plan for the whole next lap. Pine Ridge's pit straight is paved.
+  const terrainTire = c => c.kind==='rally' && typeof worldTracks!=='undefined' &&
+    worldTracks[circuit]?.surfaces?.some(([,surface])=>surface!=='asphalt') ? 'rally' : false
 
   function terminal(c) {
     const d = c.d
@@ -31,7 +38,7 @@ const Strategy = (() => {
 
   function fit(c, compound) {
     if (terminal(c)) return false
-    c.compound = Object.hasOwn(compounds, compound) ? compound : 'medium'
+    c.compound = available(c, compound) ? compound : 'medium'
     c.wear = [0,0,0,0]
     c.tireSlip = 0
     c.d.tires.fill(0)
@@ -61,7 +68,10 @@ const Strategy = (() => {
       const lock = unit((brake-.72)/.28) * unit((c.v-20)/32)
       const rolling = .775 + .22*speed + .15*abs(turn)
       const front = .11*brake + .72*lock + .8*slip
-      const rear = .13*push*(1-.52*speed) + (.97-.63*brake)*slip
+      // A locked rear axle scrubs through the corner even on a light
+      // throttle. Holding still at the lights costs no tire life.
+      const handbrake = c.handbrake ? (.9+.6*slip)*unit((c.v-1)/12) : 0
+      const rear = .13*push*(1-.52*speed) + (.97-.63*brake)*slip + handbrake
       const perMeter = tire.rate/tireDistance()
       // A car holding its lane on a banked oval still loads the right
       // tires. On road courses either shoulder can be outside the turn.
@@ -78,10 +88,13 @@ const Strategy = (() => {
     const [fl,fr,rl,rr] = c.wear
     const front = loss(max(fl,fr)), rear = loss(max(rl,rr))
     const weather = c.event?.fuel != null ? RaceEvents.grip(c) : 1
+    // On pavement the tall tread blocks flex. Loose-surface bite and
+    // drift recovery are handled by the same contact model as other cars.
+    const grip = c.compound==='rally' && (c.surface??'asphalt')==='asphalt' ? .96 : tire.grip
     return {
-      grip: weather * (tire.grip - .62*front - .38*rear),
-      braking: weather * (1 + .85*(tire.grip-1) - .82*front - .18*rear),
-      traction: weather * (1 + .74*(tire.grip-1) - rear)
+      grip: weather * (grip - .62*front - .38*rear),
+      braking: weather * (1 + .85*(grip-1) - .82*front - .18*rear),
+      traction: weather * (1 + .74*(grip-1) - rear)
     }
   }
 
@@ -118,7 +131,7 @@ const Strategy = (() => {
   }
 
   function service(c, compound, repair) {
-    if (!fit(c, compound)) return false
+    if (!available(c,compound) || !fit(c, compound)) return false
     if (c.event) RaceEvents.service(c)
     if (c.rig) {
       c.energy=1
@@ -169,11 +182,11 @@ const Strategy = (() => {
     // prefer the pace of a medium stint, others run longer on hards.
     const distanceLeft = (laps * lap - c.s)/tireDistance()
     const shortStint = c.style ? c.style.care < .5 : c.id % 2 === 1
-    const box = distanceLeft <= 2.22 ? 'soft' :
-      distanceLeft <= 4.22 || (distanceLeft > 6.22 && shortStint) ? 'medium' : 'hard'
+    const box = terrainTire(c) || (distanceLeft <= 2.22 ? 'soft' :
+      distanceLeft <= 4.22 || (distanceLeft > 6.22 && shortStint) ? 'medium' : 'hard')
     return {box, repair}
   }
 
-  return {compounds, fit, step, life, serviceTime, service, plan, persistent}
+  return {compounds, available, terrainTire, fit, step, life, serviceTime, service, plan, persistent}
 })()
 if (typeof module !== 'undefined') module.exports = Strategy

@@ -36,6 +36,13 @@ const ShiftControls=(()=>{
       'Hold the clutch and pulse the gas to 50–82% revs. Release on green. For quicker acceleration and a higher top speed, lift briefly and shift up at 88–98%. Blip the gas on downshifts. A missed shift costs time.'
     $('shiftLegend').textContent=controlsNote(mode)
     $('shiftLegend').hidden=mode==='auto'
+    const canSlide=typeof Drift!=='undefined'&&Drift.supports(me)
+    $('driftGuide').hidden=!canSlide
+    if(canSlide){
+      const key=Controller.key('jump')||(touch?'Handbrake':'Space')
+      $('driftGuide').textContent='Hold '+key+' briefly as you turn to start a slide. Release, steer into the skid and ease back onto the gas.'+
+        (touch&&Cockpit.prefs.layout!=='wide'?' Slide from the accelerator to Handbrake and back.':'')
+    }
     if(seat){
       $('roomTransmission').value=modeFor(seat)
       $('roomShiftKeys').textContent=controlsNote(modeFor(seat))
@@ -189,7 +196,7 @@ const ShiftControls=(()=>{
     $('timedRules').insertAdjacentHTML('afterend',
       '<div id="shiftSetup"><h2 id="shiftTitle">Transmission</h2>'+
       '<div class="choices" id="transmission" role="group" aria-labelledby="shiftTitle"></div>'+
-      '<p id="shiftLegend"></p><p id="shiftGuide" aria-live="polite"></p></div>')
+      '<p id="shiftLegend"></p><p id="shiftGuide" aria-live="polite"></p><p id="driftGuide" hidden></p></div>')
     $('roomActions').insertAdjacentHTML('beforebegin',
       '<div id="roomShift" hidden><label>Your transmission<select id="roomTransmission"></select></label><p id="roomShiftKeys"></p></div>')
     $('padBindings').insertAdjacentHTML('afterend','<p id="padShiftHelp" class="padNote" hidden></p>')

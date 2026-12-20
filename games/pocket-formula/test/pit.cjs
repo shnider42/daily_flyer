@@ -48,6 +48,35 @@ test('a car in the pit exit cannot trigger a new stop at the start of the follow
   assert.equal(c.pit,null)
 })
 
+test('only a Rally car can ask for Rally tires in advance or after parking',()=>{
+  for(const kind of ['formula','rally']){
+    const rally=kind==='rally'
+    const c=Object.assign(car(),{kind,order:{box:'rally',repair:false}})
+    assert.equal(Pit.step(c,dt,[c],3),rally)
+    Object.assign(c,{s:L+Pit.open+20,t:9,v:18,pit:null,order:null})
+    assert.ok(Pit.driveIn(c,[c]))
+    for(let i=0;i<1800&&c.pit.phase!=='parked';i++)Pit.step(c,dt,[c],3)
+    assert.equal(c.pit.phase,'parked')
+    assert.equal(Pit.confirm(c,{box:'rally',repair:false}),rally)
+    if(!rally)assert.ok(Pit.confirm(c,{box:'hard',repair:false}))
+    for(let i=0;i<1800&&!c.stops;i++)Pit.step(c,dt,[c],3)
+    assert.equal(c.stops,1)
+    assert.equal(c.compound,rally?'rally':'hard')
+  }
+})
+
+test('Rally crews plan for loose sections ahead even on a paved pit straight',()=>{
+  for(const track of ['forest','mesa','spa']){
+    setTrack(track)
+    const c=Object.assign(car(),{kind:'rally',s:length()+Pit.entry})
+    assert.equal(Strategy.plan(c,3),null)
+    c.d.tires[0]=.8
+    assert.equal(Strategy.plan(c,3).box,track==='spa'?'soft':'rally')
+    c.kind='prototype'
+    assert.equal(Strategy.plan(c,3).box,'soft')
+  }
+})
+
 test('late entry, limiter, timed repair across the line and smooth release',()=>{
   const c=car(5)
   c.s=L-180

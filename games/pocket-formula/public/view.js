@@ -194,10 +194,11 @@ function camera(){
   const helicopter=car.fleet==='helicopter'&&!grid
   const comet=car.comet&&!grid
   const speed=clamp(car.v/(helicopter?62:comet?58:car.isKart?38:90),0,1)
-  // Keep the chase filter running in all modes. The short mount follows
-  // the chassis more closely, but never rotates toward the next bend.
+  // Look mostly along the car's travel during a slide. The body can
+  // swing across the frame without swinging the road out of view.
+  // The onboard mount below still follows the nose more closely.
   const p=point(s,grid?0:car.t)
-  const heading=grid?p.a-.31:chaseHeading(p.a+car.yaw,car)
+  const heading=grid?p.a-.31:chaseHeading(p.a+car.yaw-.8*(car.slipAngle||0),car)
   const mode=sideMode||(car.isKart&&angled?'chase':typeof cameraMode==='string'?cameraMode:angled?'angled':'flat')
   const tilted=sideMode?mode!=='flat':angled
   const wreck=car.d.broken&&!grid?min(1,car.retired*1.65):0
@@ -368,6 +369,25 @@ function pitCrew(c,t){
 // Bikes and pods also run in single-class races. Only the mixed grid
 // uses combat, police and hijacking, including when joining by invitation.
 const chaosActive=()=>typeof mixedSeries!=='undefined'&&mixedSeries
+// Bake one soft, irregular dust cloud per material. Its orientation and
+// projected size come from the particle, never from a screen-space blur.
+const plumes=new Map()
+function dustCloud(colour){
+  if(plumes.has(colour))return plumes.get(colour)
+  const image=document.createElement('canvas')
+  image.width=image.height=48
+  const ctx=image.getContext('2d')
+  for(const [x,y,r] of [[22,22,22],[31,30,16],[15,33,11]]){
+    const shade=ctx.createRadialGradient(x,y,0,x,y,r)
+    shade.addColorStop(0,colour+'a8')
+    shade.addColorStop(.5,colour+'65')
+    shade.addColorStop(1,colour+'00')
+    ctx.fillStyle=shade
+    ctx.fillRect(0,0,48,48)
+  }
+  plumes.set(colour,image)
+  return image
+}
 function drawWorld(t,cam){
   g.resetTransform();g.clearRect(0,0,canvas.width,canvas.height)
   if(state!=='grid'&&me.walk?.kart&&me.kart?.park){
@@ -449,8 +469,21 @@ function drawWorld(t,cam){
     if(!project(cam,p,p.angle))continue
     g.globalAlpha=clamp(2*(1-p.age/p.life),0,1)
     if(p.type==='sand'){
-      g.fillStyle='#e2c59873';g.beginPath();g.arc(0,0,.42+p.age*2,0,7);g.fill()
-      g.fillStyle='#d6ac77';g.fillRect(-.45,-.8,.15,.18)
+      const scrub=p.spray||0,stones=p.surface==='gravel',soil=p.surface==='dirt'
+      // Drift widens the plume and throws coarse material near the axle.
+      // Keep its original colour after the car has crossed onto pavement.
+      g.globalAlpha*=.56+.44*scrub
+      const cloud=dustCloud(stones?'#cfc8b4':soil?'#e6b887':'#f0d4a3')
+      const r=.62+.32*scrub+p.age*(2.2+1.75*scrub)
+      g.drawImage(cloud,-r,-r,2*r,2*r)
+      if(p.age<.37){
+        g.fillStyle=stones?'#554e46':soil?'#744126':'#b67a45'
+        g.fillRect(-.37,-.47,.13,.16)
+        if(scrub>.42){
+          g.fillRect(.18+p.age*2,.52,.11,.14)
+          g.fillRect(-.56-p.age*2,.27,.08,.12)
+        }
+      }
     }else CarArt.debris(g,p)
     g.globalAlpha=1
   }

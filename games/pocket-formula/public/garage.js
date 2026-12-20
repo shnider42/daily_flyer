@@ -30,7 +30,7 @@ const Garage=(()=>{
   const rideNotes={
     prototype:'Le Mans prototype · Long gearing and downforce reward fast, sweeping corners. Brake early on loose surfaces.',
     atv:'Pocket ATV · Knobby tires hold a tight line in sand. Stay straight over the lip, then steer after landing.',
-    rally:'All-wheel drive · Good on asphalt, strongest through gravel and dirt. Use the throttle to drive out of tight bends.',
+    rally:'All-wheel drive · Tap the handbrake on turn-in, release it and countersteer. Ease back onto the gas as the car straightens.',
     formula:'Quick off the line. Take a tight line through slower traffic and protect your wings.',
     stock:'Heavy V8. Stay in the draft and use the extra bodywork in a squeeze.',
     chariot:'Slowest ride. Steer and surge to bash. Hard hits can cost you a horse, a wheel or your seat.',
@@ -45,7 +45,8 @@ const Garage=(()=>{
   const entry=()=>Roster.entrants(seriesName())[race.driver]||Roster.local(seriesName())
   const setupFor=series=>series==='talladega'?setups.stock:Object.hasOwn(setups,series)?setups[series]:setups.formula
   const driverFor=series=>setupFor(series).driver
-  const compoundFor=series=>setupFor(series).tire
+  const chaosTireKey=driver=>Roster.chaosEntries[driver]?.kind==='rally'?'rallyCompound':'compound'
+  const compoundFor=(series,driver)=>series==='chaos'?setups.chaos[chaosTireKey(driver??setups.chaos.driver)]:setupFor(series).tire
   function options(){
     const {laps,track,gridSize,tire,driver}=race
     return {series:seriesName(),laps,track,level,gridSize,compounds:[tire],drivers:[driver],
@@ -131,6 +132,12 @@ const Garage=(()=>{
   function buttons(id,current,attr){
     for(const b of $(id).querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset[attr]===String(current)))
   }
+  function tireButtons(id,car,current){
+    for(const b of $(id).querySelectorAll('button')){
+      b.hidden=!Strategy.available(car,b.dataset.rubber)
+      b.setAttribute('aria-pressed',String(b.dataset.rubber===current))
+    }
+  }
   function sync(){
     const {track,laps,gridSize,tire,driver}=race
     $('circuitName').textContent=label(track)
@@ -153,7 +160,8 @@ const Garage=(()=>{
       mixed||homeCourse[kind]?rideNotes[kind]:racingNotes[kind]
     $('spotterVoice').hidden=!v8
     $('rosterName').textContent=mixed?'Mixed grid':v8?'Stock car roster':Roster.dedicated(kind)?'Circuit series':'2026 starting roster'
-    buttons('trackChoice',track,'track');buttons('lengths',laps,'laps');buttons('gridSizes',gridSize,'grid');buttons('tires',tire,'rubber')
+    buttons('trackChoice',track,'track');buttons('lengths',laps,'laps');buttons('gridSizes',gridSize,'grid')
+    tireButtons('tires',entry(),tire)
     $('driver').value=driver===null?'':String(driver)
     $('driver').style.borderLeft='5px solid '+entry().color
     $('tireNote').textContent=Strategy.compounds[tire].description+' depending on driving style.'
@@ -172,7 +180,7 @@ const Garage=(()=>{
       url.searchParams.delete('pod')
       history.replaceState(null,'',url.pathname+url.search+url.hash)
     }
-    store(key+'laps',String(laps));store(key+'compound',tire)
+    store(key+'laps',String(laps));store(key+(isChaos()?chaosTireKey(race.driver):'compound'),tire)
     if(isChaos()){
       store('chaos.track',track)
       store('chaos.grid',String(race.gridSize))
@@ -233,7 +241,7 @@ const Garage=(()=>{
     RaceAudio.setSpotter(voice)
   }
   function estimate(){
-    buttons('changes',change,'rubber')
+    tireButtons('changes',me,change)
     const e=me.event
     const endurance=e?.fuel!=null
     const wet=change==='soft'?'Best in rain':change==='hard'?'Least wet grip':'Balanced in rain'
@@ -305,7 +313,8 @@ const Garage=(()=>{
     const v8=series==='stock',dedicated=Roster.dedicated(series)
     const key=series==='formula'?'':series+'.'
     const laps=Number(pref(key+'laps',v8?'3':'1'))
-    const tire=pref(key+'compound','medium')
+    const fallback=series==='rally'?'rally':'medium'
+    const tire=pref(key+'compound',fallback)
     const number=pref(key+'driverNumber','')
     const id=v8||dedicated?Roster.entrants(series).findIndex(c=>c.number===number):Roster.saved(number,pref('driver','dfe'))
     const lastTrack=pref('track',series==='pod'?'canyon':series==='bike'?'mugello':'spa')
@@ -314,17 +323,23 @@ const Garage=(()=>{
     return {series,
       track:Object.hasOwn(venues,track)?track:v8?'talladega':'spa',
       laps:[1,3,5,10].includes(laps)?laps:1,
-      tire:(!dedicated||homeCourse[series])&&Object.hasOwn(Strategy.compounds,tire)?tire:'medium',
+      tire:(!dedicated||homeCourse[series])&&Strategy.available({kind:series},tire)?tire:fallback,
       gridSize:v8?33:size===33?22:Roster.size(size),
       driver:id===-1?null:id
     }
   }
   function savedChaos(){
     const track=pref('chaos.track','spa'),laps=Number(pref('chaos.laps','1'))
-    const tire=pref('chaos.compound','medium'),size=Number(pref('chaos.grid','12'))
+    const tire=pref('chaos.compound','medium'),rally=pref('chaos.rallyCompound','rally')
+    const size=Number(pref('chaos.grid','12'))
     const id=Number(pref('chaos.ride','3'))
     return {series:'chaos',track:Object.hasOwn(venues,track)?track:'spa',laps:[1,3,5,10].includes(laps)?laps:1,
-      tire:Object.hasOwn(Strategy.compounds,tire)?tire:'medium',
+      // Keep a separate Rally choice when changing rides in the garage
+      // or lobby. Formula and Stock still share the usual road compounds.
+      compound:Strategy.available({},tire)?tire:'medium',
+      rallyCompound:Strategy.available({kind:'rally'},rally)?rally:'rally',
+      get tire(){return this[chaosTireKey(this.driver)]},
+      set tire(value){this[chaosTireKey(this.driver)]=value},
       gridSize:[6,12,22].includes(size)?size:12,driver:Roster.valid(id,null,'chaos')?id:3}
   }
   function restoreDamage(){
@@ -368,7 +383,9 @@ const Garage=(()=>{
       for(const id of ['tires','changes']){
         const b=document.createElement('button')
         b.dataset.rubber=name;b.textContent=spec.name;b.style.setProperty('--tone',spec.color)
+        b.hidden=name==='rally'
         b.onclick=()=>{
+          if(!Strategy.available(id==='tires'?entry():me,name))return
           if(id==='tires'){race.tire=name;update()}
           else{change=name;estimate()}
         }

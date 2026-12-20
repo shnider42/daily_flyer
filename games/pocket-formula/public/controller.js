@@ -133,7 +133,7 @@ const Controller=(()=>{
     }
     for(const [key,name] of Object.entries({swap:'Steer / look',...Input.actions})){
       const button=document.createElement('button'),keycap=document.createElement('kbd')
-      button.textContent=name;button.className='padBind';button.append(keycap)
+      button.textContent=key==='jump'?'Handbrake / jump / boost':name;button.className='padBind';button.append(keycap)
       button.onclick=()=>capture(key)
       caps[key]={keycap,button};$('padBindings').append(button)
     }
@@ -435,6 +435,9 @@ const Controller=(()=>{
       if(pressed.includes(map.pause))pause()
       return
     }
+    // Only a fresh racing press can start a slide. A held Select button
+    // from the grid, service screen or action wheel must never lock a wheel.
+    const heldBrake=sample?.handbrake
     sample=input
     if(typeof ActionWheel!=='undefined'&&ActionWheel.pad(pressed,held,gearButton,input.look,now)){
       input.look={x:0,y:0}
@@ -448,6 +451,8 @@ const Controller=(()=>{
       if(pressed.includes(0))$('roleUse').click()
       if(pressed.some(b=>[0,14,15].includes(b)))return
     }
+    if(held.includes(map.jump)&&(pressed.includes(map.jump)||heldBrake)&&
+      typeof handbrakeInput==='function'&&handbrakeInput())input.handbrake=true
     if(typeof ShiftControls!=='undefined'&&ShiftControls.driving())
       ShiftControls.pad(held.includes(funButton),pressed.includes(map.pit),pressed.includes(map.engine))
     radio(pressed,held,now)
@@ -497,6 +502,7 @@ const Controller=(()=>{
     },
     get jet(){return !!(sample&&previous?.includes(map.engine))},
     get boost(){return !!(sample&&previous?.includes(map.jump))},
+    get handbrake(){return !!sample?.handbrake},
     get fire(){return !!(sample&&previous?.includes(map.fire))},
     combine:(...args)=>Input.combine(sample,...args)}
 })()
