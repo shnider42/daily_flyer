@@ -9,6 +9,9 @@ const Mixer=(()=>{
     night:{engine:42,gearbox:20,tires:42,wind:24,near:44,far:30,impact:20,trackside:32,music:32,spotter:52}
   }
   const profiles={},rows={}
+  const pace=()=>typeof CoDriver!=='undefined'&&CoDriver.supported
+  const voice=()=>pace()?CoDriver.voice:Garage.voice
+  const setVoice=on=>pace()?CoDriver.setVoice(on):Garage.setVoice(on)
   const series=()=>Roster.dedicated(me.kind)?me.kind:me.stock?'stock':'formula'
   const profile=()=>profiles[series()]
   const values=()=>profile().choice==='custom'?profile().custom:presets[profile().choice]
@@ -55,8 +58,8 @@ const Mixer=(()=>{
     $('mixPlay').textContent=playing?'Stop':'Preview'
     $('mixMute').textContent=sfx?'Mute':'Unmute'
     $('mixMute').setAttribute('aria-pressed',String(!sfx))
-    $('mixVoiceToggle').textContent=Garage.voice?'On':'Off'
-    $('mixVoiceToggle').setAttribute('aria-pressed',String(Garage.voice))
+    $('mixVoiceToggle').textContent=voice()?'On':'Off'
+    $('mixVoiceToggle').setAttribute('aria-pressed',String(voice()))
     cue()
   }
   function show(){
@@ -72,10 +75,13 @@ const Mixer=(()=>{
     rows.far.title.textContent='Distant '+group
     rows.gearbox.wrap.hidden=team||pod
     rows.tires.title.textContent=pod?'Nearby tires':team?'Gravel':'Tires & gravel'
-    $('mixRadio').hidden=!me.stock
+    $('mixRadio').hidden=!me.stock&&!pace()
+    const label=pace()?'Co-driver voice':'Spotter voice'
+    rows.spotter.title.textContent=label
+    $('mixVoiceToggle').setAttribute('aria-label',label)
     for(const b of $('mixChoices').querySelectorAll('button'))b.setAttribute('aria-pressed',String(profile().choice===b.dataset.mix))
     paint('master',sfx?master:0)
-    for(const key of Object.keys(mix))paint(key,key==='spotter'&&!Garage.voice?0:mix[key])
+    for(const key of Object.keys(mix))paint(key,key==='spotter'&&!voice()?0:mix[key])
     transport()
   }
   function commit(){
@@ -96,7 +102,7 @@ const Mixer=(()=>{
       return
     }
     if(key==='spotter'){
-      if(Garage.voice!==(v>0))Garage.setVoice(v>0)
+      if(voice()!==(v>0))setVoice(v>0)
       if(!v){show();return}
     }
     // Presets are immutable. Editing one seeds the next custom mix.
@@ -169,7 +175,7 @@ const Mixer=(()=>{
     $('mixBtn').onclick=open
     $('mixDone').onclick=()=>Garage.back()
     $('mixMute').onclick=()=>enable(!sfx)
-    $('mixVoiceToggle').onclick=()=>{Garage.setVoice(!Garage.voice);show()}
+    $('mixVoiceToggle').onclick=()=>{setVoice(!voice());show()}
     $('mixReset').onclick=()=>{
       profiles[series()]={choice:'custom',custom:{...presets.custom}}
       commit()

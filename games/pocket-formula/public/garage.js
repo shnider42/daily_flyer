@@ -3,7 +3,11 @@ const Garage=(()=>{
   let setups,race,change,voice,openSheet='',lastPit=null,editingStop=false,shownStop=false
   let podModel
   const homeCourse={prototype:'endurance',atv:'mesa',rally:'forest'}
+  const stage=name=>typeof isStage==='function'&&isStage(name)
   const venues={
+    spruce:['Spruce Run','SS1 · Spruce Run','Forest · Gravel and dirt','Finish braking before the tight bends. Straighten the car for both crests, then wait for the tires to bite.'],
+    arroyo:['Copper Wash','SS2 · Copper Wash','Desert · Dirt and sand','Keep the throttle steady in the wash. The middle jump is the biggest of the three.'],
+    fjord:['North Sound','SS3 · North Sound','Coast · Asphalt and gravel','Brake on the pavement before each stretch of gravel. Set up early for the jump halfway up the coast.'],
     endurance:['Port Lumière','Port Lumière','Harbor circuit · Asphalt','Brake under the lamps at the end of the quay. A clean exit onto the back straight pays off all the way to the docks.'],
     mesa:['Red Mesa','Red Mesa','High desert · Dirt and sand','Line up straight for the two jumps. Carry momentum through the sand and wait for the wheels to settle before turning.'],
     forest:['Pine Ridge','Pine Ridge','Forest rally · Asphalt, gravel and dirt','Do your braking on the pavement before the gravel starts. Feed the power back in as the switchbacks open up.'],
@@ -50,6 +54,7 @@ const Garage=(()=>{
   function options(){
     const {laps,track,gridSize,tire,driver}=race
     return {series:seriesName(),laps,track,level,gridSize,compounds:[tire],drivers:[driver],
+      ...(stage(track)?{laps:1,level:'medium',noAI:true}:{}),
       ...(entry().kind==='pod'?{pods:[podModel]}:{})}
   }
   function rememberPod(id){
@@ -128,6 +133,7 @@ const Garage=(()=>{
     if(typeof Timing!=='undefined')Timing.menu()
     if(typeof RaceDesk!=='undefined')RaceDesk.refresh()
     if(typeof RaceNav!=='undefined')RaceNav.refresh()
+    if(typeof StageUI!=='undefined')StageUI.menu()
   }
   function buttons(id,current,attr){
     for(const b of $(id).querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset[attr]===String(current)))
@@ -147,6 +153,15 @@ const Garage=(()=>{
     $('meeting').textContent=Roster.labels[series]+'  /  Race setup'
     if(typeof Timing!=='undefined')Timing.setup()
     if(typeof Paddock!=='undefined')Paddock.show(track)
+    if(typeof StageUI!=='undefined'){
+      $('stagePicker').hidden=series!=='rally'
+      $('garage').classList.toggle('stage',stage(track))
+      if(series==='rally'){
+        buttons('stageChoices',track,'stage')
+        StageUI.bests()
+      }
+      if(stage(track))$('rivals').hidden=true
+    }
     const v8=isStock()
     $('gridTitle').textContent=v8?'33 cars · Rolling start':'Grid size'
     $('gridSizes').hidden=v8
@@ -165,8 +180,19 @@ const Garage=(()=>{
     $('driver').value=driver===null?'':String(driver)
     $('driver').style.borderLeft='5px solid '+entry().color
     $('tireNote').textContent=Strategy.compounds[tire].description+' depending on driving style.'
+    if(stage(track)){
+      $('rosterName').textContent='Rally team'
+      $('rideNote').textContent='The car keeps rotating after you release the handbrake. Countersteer early, then add power as the rear settles.'
+      $('tireNote').textContent={
+        rally:'Quickest recovery on dirt, sand and gravel. Less grip on asphalt.',
+        soft:'Maximum road grip. Expect a wider slide on loose ground.',
+        medium:'Balanced grip on asphalt. Leave room to catch slides on gravel.',
+        hard:'Longest tire life, with less cornering grip. Allow more room to brake.'
+      }[tire]
+    }
     const distance=v8?(laps*L/1609.344).toFixed(2)+' mi':(track==='nord'?'Nordschleife · ':'')+(laps*L/1000).toFixed(3)+' km'
     $('raceNote').textContent=distance+'  ·  '+(!car?'Drive into pit lane for service':'Pit by request or drive in')
+    if(stage(track))$('raceNote').textContent=distance+' · Standing start · Medium damage · No pits'
     if(typeof RaceDesk!=='undefined')RaceDesk.setup()
     if(typeof ShiftControls!=='undefined')ShiftControls.sync()
   }
@@ -186,7 +212,7 @@ const Garage=(()=>{
       store('chaos.grid',String(race.gridSize))
       store('chaos.ride',String(race.driver))
     }else{
-      store('track',track)
+      if(!stage(track))store('track',track)
       store(seriesName()+'Track',track)
       if(!isStock())store(key+'grid',String(race.gridSize))
       store(key+'driverNumber',entry().number)
@@ -205,6 +231,7 @@ const Garage=(()=>{
     list.forEach((c,i)=>select.add(new Option(c.team+'  ·  #'+c.number+' '+c.name,i)))
   }
   function choose(track,next=race){
+    if(stage(track)&&next.series!=='rally')track=next.track
     if(state!=='grid'||!Object.hasOwn(venues,track)||(track===race.track&&race===next))return
     const crossing=isChaos()!==(next===setups.chaos)
     if(next!==race){
@@ -228,6 +255,7 @@ const Garage=(()=>{
       }
     }
     race.track=track
+    if(stage(track)&&typeof Timing!=='undefined')Timing.switchSeries('race')
     update()
   }
   function setVoice(on){
@@ -321,7 +349,7 @@ const Garage=(()=>{
     const track=pref(series+'Track',homeCourse[series]||(v8?'talladega':!dedicated&&lastTrack==='talladega'?'spa':lastTrack))
     const size=Number(pref(key+'grid',dedicated?'12':'22'))
     return {series,
-      track:Object.hasOwn(venues,track)?track:v8?'talladega':'spa',
+      track:Object.hasOwn(venues,track)&&(series==='rally'||!stage(track))?track:v8?'talladega':'spa',
       laps:[1,3,5,10].includes(laps)?laps:1,
       tire:(!dedicated||homeCourse[series])&&Strategy.available({kind:series},tire)?tire:fallback,
       gridSize:v8?33:size===33?22:Roster.size(size),
@@ -333,7 +361,7 @@ const Garage=(()=>{
     const tire=pref('chaos.compound','medium'),rally=pref('chaos.rallyCompound','rally')
     const size=Number(pref('chaos.grid','12'))
     const id=Number(pref('chaos.ride','3'))
-    return {series:'chaos',track:Object.hasOwn(venues,track)?track:'spa',laps:[1,3,5,10].includes(laps)?laps:1,
+    return {series:'chaos',track:Object.hasOwn(venues,track)&&!stage(track)?track:'spa',laps:[1,3,5,10].includes(laps)?laps:1,
       // Keep a separate Rally choice when changing rides in the garage
       // or lobby. Formula and Stock still share the usual road compounds.
       compound:Strategy.available({},tire)?tire:'medium',
@@ -361,7 +389,7 @@ const Garage=(()=>{
     const legacy=pref('track','')==='talladega'?'stock':'formula'
     race=setupFor(Roster.seriesIds.includes(series)?series:pref('series',legacy))
     if(isChaos())restoreDamage()
-    if(Object.hasOwn(venues,track))race.track=track
+    if(Object.hasOwn(venues,track)&&(race.series==='rally'||!stage(track)))race.track=track
     voice=pref('spotterVoice','on')!=='off'
     syncVoice()
     $('spotterVoice').onclick=()=>setVoice(!voice)
@@ -376,6 +404,7 @@ const Garage=(()=>{
       race.driver=Number(b.dataset.ride)
       update()
     }
+    if(typeof StageUI!=='undefined')for(const b of document.querySelectorAll('[data-stage]'))b.onclick=()=>choose(b.dataset.stage)
     for(const b of document.querySelectorAll('[data-track]'))b.onclick=()=>choose(b.dataset.track)
     for(const b of document.querySelectorAll('[data-laps]'))b.onclick=()=>{race.laps=Number(b.dataset.laps);update()}
     for(const b of document.querySelectorAll('[data-grid]'))b.onclick=()=>{if(!isStock()){race.gridSize=Roster.size(Number(b.dataset.grid));update()}}
@@ -467,7 +496,7 @@ const Garage=(()=>{
       shownStop=true
       selectPit()
     }
-    if(typeof timed==='undefined'||!timed)textAt('lapText','Lap '+lapOf(me)+'/'+raceLaps)
+    if(!me.stageSplits&&(typeof timed==='undefined'||!timed))textAt('lapText','Lap '+lapOf(me)+'/'+raceLaps)
     textAt('carLabel',(me.kind==='atv'?'ATV':special(me.kind)?me.kind:'Car')+' '+me.number)
     const life=Math.round(100*Strategy.life(me)),rubber=$('rubber')
     rubber.style.setProperty('--compound',Strategy.compounds[me.compound].color)

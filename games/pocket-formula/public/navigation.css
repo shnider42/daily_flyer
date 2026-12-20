@@ -379,5 +379,6 @@ main.results #panel .actions #start{flex:1.8 1 0}
 }
 
 #venue[data-course=endurance]:before{background:radial-gradient(circle at 68% 55%,#fff3b5 0 19%,transparent 21%),linear-gradient(#423065,#fc8268 63%,#173753 64%)}
-#venue[data-course=mesa]:before{background:linear-gradient(55deg,#994427 38%,transparent 39%),linear-gradient(-50deg,#d57635 41%,transparent 42%),radial-gradient(circle at 48% 36%,#fff1a0 0 19%,#ffa363 21%)}
-#venue[data-course=forest]:before{background:linear-gradient(50deg,#123d36 44%,transparent 45%),linear-gradient(-52deg,#287459 49%,#bee3cd 50%)}
+#venue:is([data-course=mesa],[data-course=arroyo]):before{background:linear-gradient(55deg,#994427 38%,transparent 39%),linear-gradient(-50deg,#d57635 41%,transparent 42%),radial-gradient(circle at 48% 36%,#fff1a0 0 19%,#ffa363 21%)}
+#venue[data-course=fjord]:before{background:linear-gradient(48deg,#274369 36%,transparent 37%),linear-gradient(-60deg,#457f8c 40%,transparent 41%),linear-gradient(#edc894 50%,#608eac 50%)}
+#venue:is([data-course=forest],[data-course=spruce]):before{background:linear-gradient(50deg,#123d36 44%,transparent 45%),linear-gradient(-52deg,#287459 49%,#bee3cd 50%)}

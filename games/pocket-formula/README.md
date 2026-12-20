@@ -10,7 +10,21 @@ Race solo or with 2–4 drivers in a private room. Pick Formula, Stock, Le Mans 
 
 Prototypes, ATVs and Rally start with 12 vehicles and also offer grids of 6 or 22 in **Race setup**. Formula offers the same sizes and defaults to 22. Stock defaults to 33 cars. Hosts can switch off AI for a private field of two to four drivers in each circuit series. Timed sessions put one vehicle on track. Solo driving runs in the browser, with optional online timing records.
 
-Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [Pine Ridge rally measurements](test/motors-performance.md), [four-player pod measurements](test/worlds-performance.md), [four-player Chaos AI check](test/chaos-ai-performance.md), [performance measurements](PERFORMANCE.md), [four-player recovery tests](test/trackside-performance.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
+Serve `public/` at the web root. Install the race server dependencies with `npm ci --prefix games/pocket-formula/server`, then test from the repository root with `node --test games/pocket-formula/test/*.cjs games/pocket-formula/server/*.test.cjs`. See the [Spruce Run stage measurements](test/stage-performance.md), [Pine Ridge rally measurements](test/motors-performance.md), [four-player pod measurements](test/worlds-performance.md), [four-player Chaos AI check](test/chaos-ai-performance.md), [performance measurements](PERFORMANCE.md), [four-player recovery tests](test/trackside-performance.md) and [DFE game performance guide](../../docs/3d-game-performance.md). The Render service uses `feat/pocket-formula` and only publishes `games/pocket-formula/public`.
+
+## Point-to-point rally
+
+Pick **Rally → Rally stages** or choose a road under **Stages & circuits**. Start from rest and race to the checkered banner. Two timing gates mark cumulative splits. Compare them against your fastest completed run on this device or a rival who has crossed the same gate. Stage times stay separate from the circuit leaderboards.
+
+| Stage | Terrain | What to listen for |
+| --- | --- | --- |
+| [Spruce Run](https://dfe-pocket-formula.onrender.com/?series=rally&track=spruce) · 3.54 km | Forest gravel and dirt | Two jumps and a tight pair of hairpins after the first crest |
+| [Copper Wash](https://dfe-pocket-formula.onrender.com/?series=rally&track=arroyo) · 4.20 km | Desert dirt and sand | Three jumps with the biggest launch in the middle |
+| [North Sound](https://dfe-pocket-formula.onrender.com/?series=rally&track=fjord) · 4.86 km | Coastal asphalt and gravel | A jump on the loose middle section and a fast paved finish |
+
+The co-driver calls upcoming turns, jumps and changes of surface. **Left one** is a very tight left, **right six** is a fast right, and **into** links turns with little recovery space. The faster you travel, the earlier the warning. Distances are in meters. In **Race setup** choose **Voice + notes**, **Notes only** or **Off**. The volume control is independent of the Stock spotter. Rally crews also get calls at Pine Ridge and Red Mesa. The [voice bank](test/codriver-audio.md) plays locally with browser speech as a fallback.
+
+Solo and two-to-four-driver runs use medium damage and a single pass without pits. Everyone starts on the same signal. Rivals appear as non-contact cars, so a crashed car cannot block the stage. Each driver picks tires, transmission and co-driver settings independently. Room timing and results come from the server. AI grids, pit strategy and on-foot activities stay on the circuits.
 
 ## Race menu
 
@@ -102,7 +116,7 @@ A change in surface affects how well each vehicle turns, accelerates and brakes,
 
 In a Formula car, Stock car, prototype or rally car, turn into a tight corner and give the handbrake a short tug. Press **Space**, use **A / Cross** on the controller or hold **Handbrake** on screen. The controller binding follows Jump / Boost if remapped. On touch you can slide from Accelerate to Handbrake and back with one thumb.
 
-Release the handbrake, steer briefly against the slide and ease back onto the accelerator. Holding the handbrake costs speed and wears the rear tires. A straight pull slows the car to a stop without selecting reverse. Karts and grounded bonus cars can also slide on loose surfaces and keep their normal action buttons.
+Release the handbrake before the nose reaches your exit line. The rear keeps swinging even after the wheels unlock. Steer briefly against the slide and ease back onto the accelerator. A quick lift or a dab of brake puts weight on the nose and helps the car rotate. Power can sustain a slide, but with the clutch down it cannot drive the wheels. Hold too long at speed and the car carries its rotation into a spin. Holding the handbrake costs speed and wears the rear tires. A straight pull slows the car to a stop without selecting reverse. Karts and grounded bonus cars can also slide on loose surfaces and keep their normal action buttons.
 
 Try [Pine Ridge](https://dfe-pocket-formula.onrender.com/?series=rally&track=forest). Turn sharply under power on dirt or gravel and the rear will step out even without a handbrake. The car can point into the corner while momentum carries it wide. Watch the rear tracks and the angle of the body against the road.
 

@@ -21,7 +21,7 @@ const RaceNav=(()=>{
     }
     $('chooseTrack').onclick=()=>setup(false)
     $('chooseSetup').onclick=()=>setup(true)
-    $('machine').onclick=()=>Garage.modal('vehicles')
+    $('machine').onclick=()=>Garage.options().series==='rally'?$('venue').click():Garage.modal('vehicles')
     $('optionsBtn').onclick=()=>Garage.modal('options')
     $('optionsDone').onclick=$('vehiclesDone').onclick=()=>Garage.back()
     refresh()
@@ -44,19 +44,26 @@ const RaceNav=(()=>{
     const driver='#'+me.number+' '+(series==='chaos'?me.name:me.team)
     $('entryTag').textContent=(series==='stock'?'Experimental · ':'')+driver
     const brief=laps+(laps===1?' lap':' laps')+' · '+gridSize+' '+(series==='formula'||series==='stock'?'cars':'racers')
-    $('configBrief').textContent=solo?'#'+me.number+' · '+({bike:'Rider',atv:'Rider',pod:'Pilot'}[kind]||'Driver'):brief
-    $('machine').hidden=series!=='chaos'&&!pods
+    $('configBrief').textContent=me.stageSplits?Strategy.compounds[me.compound].name+' tires':solo?'#'+me.number+' · '+({bike:'Rider',atv:'Rider',pod:'Pilot'}[kind]||'Driver'):brief
+    const rally=series==='rally',stage=!!me.stageSplits
+    $('machine').hidden=series!=='chaos'&&!pods&&(!rally||stage)
     $('machineType').textContent=series==='chaos'?'Vehicle':'Chassis'
     $('vehiclesTitle').textContent=series==='chaos'?'Choose a ride':'Pod chassis'
     $('machineName').textContent=pods?Roster.pod(pods[0]).name+(series==='chaos'?' pod':''):
       series==='chaos'?Roster.chaosEntries[drivers[0]].name:''
-    $('venue').setAttribute('aria-label',Garage.label(track)+'. Change circuit')
-    $('editRace').textContent='Change circuit ›'
+    if(rally){
+      $('machineType').textContent='3 routes'
+      $('machineName').textContent='Rally stages'
+    }
+    $('chooseTrack').textContent=rally?'Stages & tracks':'Circuit'
+    const choose=rally?'Stages & circuits':'Change circuit'
+    $('venue').setAttribute('aria-label',Garage.label(track)+'. '+choose)
+    $('editRace').textContent=choose+' ›'
     const key=series+':'+track
     if(artKey===key)return
     artKey=key
     Paddock.show(track)
-    const card=$('trackChoice').querySelector('[data-track="'+track+'"]')
+    const card=stage?$('stageChoices').querySelector('[data-stage="'+track+'"]'):$('trackChoice').querySelector('[data-track="'+track+'"]')
     $('venueDistance').textContent=card.querySelector('small').textContent
     $('venueArt').getContext('2d').drawImage($('landscape'),0,0)
     const map=$('venueMap').getContext('2d')

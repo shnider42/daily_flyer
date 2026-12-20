@@ -4,13 +4,16 @@ const ovalCourse=()=>circuit==='indy'||circuit==='talladega'
 const stockOval=()=>stockSeries&&ovalCourse()
 // A mixed race is still a single grid, with one clock and one solver.
 // Only the propulsion and footprint of visiting machines are special.
-let mixedSeries=false
+let mixedSeries=false,stageRace=false
 const guestRig=c=>c.kind==='chariot'||c.kind==='pod'||c.kind==='bike'
 let cars,me,clock,count,startDuration,particles,contacts,retireTime,impactPulse
 let timed=null,raceEvent='standard',raceRules='casual',raceActivities=true
 function reset(level,random=Math.random,options={}){
   mixedSeries=options.series==='chaos'
-  const mode=mixedSeries?'race':options.mode
+  if(typeof isStage==='function'&&isStage(options.track??'spa')&&options.series!=='rally')options={...options,track:'spa'}
+  stageRace=options.series==='rally'&&typeof isStage==='function'&&isStage(options.track??'spa')
+  if(stageRace)options={...options,noAI:true,laps:1,event:'standard',rules:'competitive',activities:false,footStart:false}
+  const mode=mixedSeries||stageRace?'race':options.mode
   timed=!options.online&&['hotlap','trial','sprint'].includes(mode)?
     {mode,started:false,start:0,lapStart:0,splits:[],dirty:'',lapDirty:'',last:null,result:null}:null
   if(timed)random=()=>.5
@@ -29,6 +32,7 @@ function reset(level,random=Math.random,options={}){
   const gridSize=stock?33:options.gridSize===33?22:options.gridSize
   const players=options.online?clamp(options.players??2,2,Roster.maxPlayers):1
   startGrid=Roster.grid(options.drivers,gridSize,circuit,options.series,options.online&&options.noAI?players:0,options.pods)
+  if(stageRace)startGrid=startGrid.slice(-players)
   if(timed){
     startGrid=startGrid.slice(-1)
     raceLaps=mode==='hotlap'?Infinity:mode==='trial'?3:1
@@ -70,6 +74,7 @@ function reset(level,random=Math.random,options={}){
     const tire=timed||guestRig(c)?standard:slot>=0?options.compounds?.[slot]||standard:
       Strategy.terrainTire(c)||['soft','medium','hard'][id%3]
     Strategy.fit(c,tire)
+    if(stageRace){c.s=c.t=0;c.stageSplits=[]}
     return c
   })
   me=cars.at(-1);clock=retireTime=impactPulse=0;particles=[];contacts=new Set()
@@ -81,7 +86,7 @@ function reset(level,random=Math.random,options={}){
     me.s=flying?-150:0
     me.v=flying?(me.kind==='chariot'?18:min(RoadContact.vehicle(me).top*.82,oval?70:50)):0
     me.t=0
-  }else if(!stock)count=startDuration=5+random()*2
+  }else if(!stock)count=startDuration=stageRace?5:5+random()*2
   if(raceActivities&&options.footStart===true){
     // Offset the front pair towards the centre. Each runner has room
     // to spawn a kart and drive straight past the other parked cars.
@@ -114,12 +119,12 @@ function roadGap(a,b){
   return d-L*Math.round(d/L)
 }
 function canDriveIn(c){
-  return !timed&&!c.walk&&!c.pit&&!c.d.out&&!c.finished&&c.s<raceLaps*L
+  return !stageRace&&!timed&&!c.walk&&!c.pit&&!c.d.out&&!c.finished&&c.s<raceLaps*L
 }
 function canBox(c){
   // A request is independent of the tire strategy. Even a one-lap race
   // has an entry, but there is no next opportunity beyond the last one.
-  return !timed&&(!guestRig(c)||raceEvent==='endurance'||raceEvent==='junkyard')&&
+  return !stageRace&&!timed&&(!guestRig(c)||raceEvent==='endurance'||raceEvent==='junkyard')&&
     !c.walk&&!c.pit&&!c.d.out&&!c.finished&&c.s<=raceLaps*L+Pit.open
 }
 function wingPart(c,type,zone){
@@ -282,40 +287,62 @@ const Drift=(()=>{
     c.slipAngle=0
     c.handbrake=false
     c.brakeUntil=0
+    c.driftMotion=null
   }
-  // The nose turns in faster than the velocity vector when the rear
-  // breaks away. Releasing the lock gives the rear tires their grip back.
-  function steer(c,dt,wheel,rate){
+  // Keep the angular speed of the tail separate from the curvature of
+  // the path. Neither a pedal release nor opposite lock can instantly
+  // reverse either motion. All rates are in radians per second.
+  function steer(c,dt,wheel,rate,effort=c.pedal||0){
     const old=c.slipAngle||0
     if(c.jumpZ>0)return 0
     // Grounded bonus cars also slide. Their original jump, horn and
     // flight buttons stay available while the driver is out of the grid.
     if(c.reverse||c.skating||c.z>0||!c.isKart&&!supports(c))return wheel*rate
     const dirt=loose(c),lock=c.handbrake
-    if(!dirt&&!lock&&!old)return wheel*rate
+    if(!dirt&&!lock&&!old&&!c.driftMotion)return wheel*rate
     const tread=c.kind==='rally'&&c.compound==='rally'
     const speed=clamp((c.v-4)/15,0,1)
-    const power=max(0,c.pedal||0),brake=max(0,-c.pedal||0)
-    // Small corrections on a straight stay planted. Turning hard under
-    // power spends more rear traction than feathering the accelerator.
+    const power=max(0,effort),brake=max(0,-effort)
+    if(!speed){
+      c.driftMotion=null
+      c.slipAngle=0
+      return wheel*rate
+    }
+    const m=c.driftMotion??={swing:0,bend:0,pedal:effort}
+    // Braking or a quick lift loads the nose before the chassis settles.
+    // Power can hold the rear out after turn-in, but it also consumes
+    // traction. A disconnected engine can't sustain a power slide.
+    m.pedal+=(effort-m.pedal)*(1-Math.exp(-dt*5))
+    const lift=max(0,m.pedal-effort)
+    const transfer=clamp(.44*brake+.54*lift,0,.8)
     const demand=clamp((abs(wheel)-.05)*2,0,1)
     const sand=c.surface==='sand',gravel=c.surface==='gravel'
-    const load=dirt?speed*demand*(.67+.33*power+.17*brake):0
-    const catchRate=!dirt?8.8:tread?4.9:c.kind==='rally'?2.9:c.stock?2.2:1.85
+    const load=dirt?speed*demand*(.72+.33*power+transfer):0
+    const sideways=clamp(abs(old)*3.2,0,1)
+    const catchRate=!dirt?9:tread?6.1:c.kind==='rally'?2.95:c.stock?2.35:1.9
     const counter=wheel*old<0?min(1,abs(wheel)*2):0
-    const recovery=(lock?.95:catchRate*(1.12-.32*power))+
-      (1-speed)*11+counter*(tread?6.4:4.2)
-    const torque=wheel*rate*load*(sand?1.45:gravel?1.13:1)*(tread?.82:1)
-    const pivot=lock?wheel*speed*(dirt?1.85:1.47):0
-    const limit=lock?.76:tread?.36:.59
-    // Leave excess slip intact at release so grip returns progressively.
-    const next=old+dt*(torque+pivot-old*recovery)
-    c.slipAngle=clamp(next,-max(limit,abs(old)),max(limit,abs(old)))
-    if(abs(c.slipAngle)<.0004||c.v<1)c.slipAngle=0
-    // Front tire force bends the path into the corner. At full lock the
-    // tail swings wide, and countersteer catches it without adding speed.
-    const follow=old*(lock?.18:!dirt?3.1:tread?2.3:1.2)
-    return clamp(wheel*rate*(1-.25*load-(lock?.48:0))+follow,-rate,rate)
+    const bite=catchRate*(1.07-.43*power*sideways-.22*transfer)
+    const recovery=(lock?.65:bite)+(1-speed)*11+counter*(tread?8:5)
+    const torque=wheel*rate*load*(sand?1.55:gravel?1.22:1.16)*(tread?.79:1)
+    const pivot=lock?wheel*speed*(dirt?1.94:1.65):0
+    // Longer, heavier cars and fast slides take more time to arrest.
+    const weight=c.stock?1.15:c.kind==='rally'?.9:1
+    const lag=weight*(.05+.035*speed+.055*sideways)*(1-counter*.56)
+    const target=torque+pivot-old*recovery
+    m.swing+=(target-m.swing)*(1-Math.exp(-dt/lag))
+    const next=old+dt*m.swing
+    c.slipAngle=clamp(next,-1.35,1.35)
+    // Front tire force redirects travel. Bound the turn by grip and
+    // let sideways motion run wide before the tires hook up again.
+    const follow=old*(lock?.15:!dirt?3.1:tread?2.3:1.2)
+    const turn=clamp(wheel*rate*(1-.25*load-(lock?.48:0))+follow,-rate,rate)
+    m.bend+=(turn-m.bend)*(1-Math.exp(-dt/(.045+.08*sideways)))
+    const path=turn+(m.bend-turn)*max(lock?.83:0,sideways)
+    if(abs(c.slipAngle)<.0004&&abs(m.swing)<.005){
+      c.slipAngle=0
+      if(!dirt&&!lock)c.driftMotion=null
+    }
+    return path
   }
   // Once the pack stretches out, bolder drivers give a short tug on
   // tight, loose turns. Cooldown and turn-in vary with driver and lap.
@@ -341,7 +368,7 @@ const Drift=(()=>{
   return {supports,heading,loose,clear,steer,plan,scrub}
 })()
 
-function advancePlayer(c,dt,turn,grip,loose,pull,prevSpeed){
+function advancePlayer(c,dt,turn,grip,loose,pull,prevSpeed,effort){
   const origin=point(c.s,c.t)
   // Higher precision near center on the stick. Release centers the front
   // tires without turning the body back toward the circuit.
@@ -357,7 +384,8 @@ function advancePlayer(c,dt,turn,grip,loose,pull,prevSpeed){
   const rate=c.comet&&c.z?2.35/(1+abs(c.v)*.012):
     c.isKart?Math.sign(c.v)*min(abs(c.v)*.32,2.5,15/max(1,abs(c.v)))*grip:steeringRate(c.v,grip)
   const travel=Drift.heading(c)
-  const delta=dt*(Drift.steer(c,dt,c.steer,rate)+pull*.033)
+  const bend=Drift.steer(c,dt,c.steer,rate,effort)+pull*.033
+  const delta=dt*bend
   const heading=origin.a+travel
   const direction=heading+.5*delta
   const slip=(c.u-prevSpeed*sin(travel))*Math.exp(-dt*(9-6*loose))
@@ -378,6 +406,12 @@ function advancePlayer(c,dt,turn,grip,loose,pull,prevSpeed){
   }
   c.yaw=angle(heading+delta+(c.slipAngle||0)-point(c.s).a)
   c.u=c.v*sin(Drift.heading(c))+slip
+  // Holding the lock past about 63 degrees can put the car into a spin.
+  // Hand both the velocity and the actual rotation to the axle solver.
+  if(c.handbrake&&c.v>12&&abs(c.slipAngle)>1.1){
+    c.skating={along:c.v*cos(Drift.heading(c)),rate:clamp(bend+c.driftMotion.swing,-5.8,5.8),age:0}
+    Drift.clear(c)
+  }
 }
 function wallContact(c,side,limit){
   if(timed)invalidateLap('Wall contact')
@@ -1505,7 +1539,7 @@ const RoadContact=(()=>{
     return set[name]||clean
   }
   function jump(c,dt,p){
-    if(circuit!=='mesa'||c.kind==='pod'||c.kind==='chariot')return
+    if((circuit!=='mesa'&&!stageRace)||c.kind==='pod'||c.kind==='chariot')return
     const lip=trackJump(c.s)
     if(!lip)c.onLip=false
     if(!c.jumpZ){
@@ -1703,7 +1737,7 @@ function drive(c,dt,turn,throttle,ability=false,command=null){
   }else if(c.v>0||throttle>0){
     // Once the car is sliding backwards the driven wheels scrub off
     // speed. Throttle cannot accelerate it in reverse or across its tires.
-    const alignment=c.skating?(c.skating.along*cos(c.yaw)+c.u*sin(c.yaw))/max(.1,c.v):1
+    const alignment=c.skating?(c.skating.along*cos(c.yaw)+c.u*sin(c.yaw))/max(.1,c.v):cos(c.slipAngle||0)
     const driveForce=force*throttle*(throttle>0?max(0,alignment):1)
     const resistance=c.stock?Speedway.resistance(c):spec.base+spec.air*c.v*c.v
     const compression=airborne?0:box?.drag||0
@@ -1719,7 +1753,7 @@ function drive(c,dt,turn,throttle,ability=false,command=null){
   else if(!reversing&&ai){
     // AI steering describes a lane offset, so include the turn needed
     // to stay on the circuit itself when calculating rear slip.
-    if(Drift.supports(c)&&(Drift.loose(c)||c.slipAngle||c.handbrake)){
+    if(Drift.supports(c)&&(Drift.loose(c)||c.driftMotion||c.handbrake)){
       const rate=steeringRate(c.v,grip)
       const wheel=clamp(p.k*c.v/max(.15,rate)+turn*.52,-1,1)
       Drift.steer(c,dt,wheel,rate)
@@ -1732,7 +1766,10 @@ function drive(c,dt,turn,throttle,ability=false,command=null){
     c.yaw=clamp(c.u/(c.v+15),-.34,.34)+slide+loose*.13*sin(c.gravelTime*9)
     c.t+=c.u*dt*min(1,c.v/10)
     c.s+=c.v*dt*clamp(1+c.t*p.k,.85,1.15)
-  }else if(!reversing)advancePlayer(c,dt,turn,grip,loose,airborne?0:health.pull,prevSpeed)
+  }else if(!reversing){
+    const effort=throttle>0?throttle*min(1,health.power*(box?.power??1)):throttle
+    advancePlayer(c,dt,turn,grip,loose,airborne?0:health.pull,prevSpeed,effort)
+  }
   // Present the leading edge to the wall. With the nose pointed at
   // the barrier, the wing reaches it well before the side of the tub.
   const side=c.t>0?1:-1
@@ -2107,6 +2144,47 @@ function scoreTimed(previous,dt){
     timed.lapDirty=off?'Track limits':''
   }
 }
+// Special stages share the normal car, terrain and damage solver. Each
+// crew has its own road, so there is no drafting, contact or pit entry.
+function stageTick(dt,turn,throttle,inputs,local){
+  clock+=dt
+  impactPulse=max(0,impactPulse-dt*2)
+  let finished=false
+  for(const c of cars){
+    if(c.finished)continue
+    c.impact=max(0,c.impact-dt*2)
+    const input=inputs?inputs[c.slot]:local,before=c.s
+    if(input?.disconnected)c.d.out='Disconnected'
+    if(!c.d.out)drive(c,dt,input?.turn??turn,input?.throttle??throttle,false,input)
+    if(c.d.out){
+      c.finished=true;c.finishTime=clock;c.retired=dt
+      c.v=c.u=0;Drift.clear(c)
+      continue
+    }
+    if(c.s< -5){
+      Object.assign(c,{s:0,t:0,v:0,u:0,yaw:0,steer:0,reverse:false,back:0,skating:null})
+      Drift.clear(c)
+    }
+    // Interpolate crossings within the physics tick. Backing over a
+    // split never overwrites it, even when both crews finish together.
+    while(c.stageSplits.length<3&&c.s>before){
+      const line=L*(c.stageSplits.length+1)/3
+      if(c.s<line)break
+      const elapsed=clock-dt*clamp((c.s-line)/(c.s-before),0,1)
+      c.stageSplits.push(max(1,Math.round(elapsed*1000)))
+      if(c.stageSplits.length===3){
+        c.s=L;c.completed=1;c.finishTime=c.stageSplits[2]/1000
+        c.finished=finished=true;c.v=c.u=0;Drift.clear(c)
+      }
+    }
+  }
+  if(finished){
+    const results=cars.filter(c=>c.finished&&!c.d.out)
+    for(const c of results)c.place=1+results.filter(other=>other.finishTime<c.finishTime).length
+  }
+  particlesStep(dt)
+  if(!inputs&&me.finished)return me.d.out?'retired':'done'
+}
 function simulate(dt,turn,throttle,inputs=null,local=null){
   // An input sent before a handoff must never stop the new engine or
   // operate the other driver's car. A disconnected seat is always retired.
@@ -2135,6 +2213,7 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
     }
     return
   }
+  if(stageRace)return stageTick(dt,turn,throttle,inputs,local)
   const previous=me.s
   if(timed&&timed.mode!=='hotlap')timed.started=true
   if(!me.d.out||inputs)clock+=dt
@@ -2292,6 +2371,7 @@ function onlineRace(options){
           helmet:h?{safe:h.safe,ready:Helmet.ready(h),s:quant(h.s),t:quant(h.t),z:quant(h.z),angle:quant(h.angle),age:quant(h.age),spin:quant(h.spin)}:null
         }:{}
         return {id,...driver,
+          ...(stageRace?{stageSplits:c.stageSplits.slice()}:{}),
           ...(c.trans?Gearbox.snapshot(c):{}),
           ...(c.handbrake?{handbrake:true}:{}),
           ...(abs(c.slipAngle||0)>.001?{slipAngle:quant(c.slipAngle)}:{}),

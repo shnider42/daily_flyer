@@ -240,6 +240,15 @@ const Landmark=(()=>{
       poly('#659154',0,y-39,-w*.75,y-10,-w*.46,y-16)
     }
   }
+  function jump(g){
+    const {box,poly,disc}=brush(g)
+    box(-3,-62,6,62,'#283640');box(-2,-62,2,62,'#d2dccf')
+    for(const y of [-23,-12])box(-4,y,8,6,'#ff6e27')
+    poly('#292337',-38,-65,0,-103,38,-65,0,-27)
+    poly('#ffbc33',-33,-65,0,-98,33,-65,0,-32)
+    poly('#27243a',-20,-59,0,-69,0,-57,-20,-57)
+    for(const [x,y] of [[-6,-72],[2,-76],[10,-77],[17,-72]])disc(x,y,2.4,'#27243a')
+  }
   function lookout(g){
     const {box,line,poly}=brush(g)
     for(const side of [-1,1]){
@@ -253,7 +262,7 @@ const Landmark=(()=>{
     line('#ecb35d',2,-24,-90,0,-103)
   }
   return {brush,wheel,tower,palm,yacht,pylon,hoodoo,spire,cottage,cypress,
-    floodlight,lighthouse,cactus,fir,lookout}
+    floodlight,lighthouse,cactus,fir,lookout,jump}
 })()
 
 // World-space track furniture. Anchor every sprite, bridge corner and
@@ -261,6 +270,12 @@ const Landmark=(()=>{
 const CircuitArt=(()=>{
   const {box,disc,poly,ellipse,line}=Landmark.brush(g)
   const routes={
+    spruce:{flags:[[-36,86,-1],[1750,1880,1],[3460,3570,-1]],lookout:[[1160,24,20],[2500,-22,18],[3300,23,21]],
+      banner:['SPRUCE RUN','#103d36','#ffb940']},
+    arroyo:{flags:[[-36,86,-1],[1880,1950,1],[4110,4230,-1]],lookout:[[510,-20,16],[3200,23,18],[4030,-24,21]],
+      banner:['COPPER WASH','#702733','#ffb240']},
+    fjord:{flags:[[-36,86,-1],[2220,2290,-1],[4770,4890,-1]],lighthouse:[[1158,19,24],[4600,19,18]],
+      banner:['NORTH SOUND','#103853','#5df0e0']},
     endurance:{flags:[[-210,210,-1],[4100,4330,-1]],lighthouse:[[2440,-28,23],[3970,-23,22]],
       spans:[86,3900,6980],banner:['PORT LUMIÈRE','#122540','#79edff']},
     mesa:{flags:[[-134,126,-1],[2420,2474,-1]],spans:[54,2430],
@@ -329,18 +344,19 @@ const CircuitArt=(()=>{
     if(kind==='suzuka')disc(.94,wave(.94)+.62,.36,'#cc1742')
   }
   function furniture(cam,t,s,route){
-    const list=[],radius=cam.radius+28
+    const list=[],radius=cam.radius+28,stage=isStage()
     function add(atS,d,h,type){
-      const u=wrap(atS-s+L/2)-L/2
+      const u=stage?atS-s:wrap(atS-s+L/2)-L/2
       if(abs(u)>radius)return
       const p=ground(cam,point(atS,d))
       if(!p||p.x+h*p.k<0||p.x-h*p.k>W||p.y< -4||p.y-h*p.k>H||p.z<.54)return
       list.push({p,h,type,atS,u})
     }
     for(const kind of ['wheel','tower','palm','pylon','lighthouse','lookout'])for(const entry of route[kind]||[])add(...entry,kind)
-    if(route.spans||circuit==='isleman')roadside(s,radius,add)
+    if(stage)stageSide(s,radius,add)
+    else if(route.spans||circuit==='isleman')roadside(s,radius,add)
     for(const [a,b,side] of route.flags){
-      const center=s>L/2&&a<0?s-L:s
+      const center=!stage&&s>L/2&&a<0?s-L:s
       if(center<a-radius||center>b+radius)continue
       const step=circuit==='imola'?16:24
       for(let i=a;i<=b;i+=step)add(i,side*(barrier(i,side)+1.45),4.5,'flag')
@@ -368,6 +384,27 @@ const CircuitArt=(()=>{
         }else Landmark[type](g,type==='wheel'?t:atS)
       }
       g.restore()
+    }
+  }
+  function stageSide(s,radius,add){
+    for(const [lip] of worldTracks[circuit].jumps)for(const side of [-1,1])
+      add(lip-18,side*(barrier(lip-18,side)+.85),5,'jump')
+    const pine=circuit==='spruce',coast=circuit==='fjord',step=pine?18:30
+    const place=(i,side,d,h,type)=>add(i,side*(barrier(i,side)+d),h,type)
+    for(let i=max(0,Math.ceil((s-radius)/step)*step);i<min(L,s+radius);i+=step){
+      const side=i/step%2?1:-1,n=sin(i*1.309)
+      if(pine){
+        if(i>=1750&&i<2180||side<0&&i>=480&&i<830)continue
+        place(i,side,7.4,13+n*4,'fir')
+        place(i+6,side,3.4,8+n*2,'fir')
+      }else if(coast){
+        if(i<480||i>4180)place(i,-1,8.4,8+n,'cottage')
+        else if(i<3110||i>3400)place(i,-1,5.4,10+n*3,'fir')
+        if(i%180===0&&i>=480&&i<4180)add(i,43+6*n,9+n*2,'yacht')
+      }else if(i>=1430&&i<1920||i%150===0){
+        place(i,side,9.4,15+n*5,'hoodoo')
+        if(i>=1430&&i<1920)place(i+12,-side,8.4,16-n*4,'hoodoo')
+      }else if(i<818||i>=1430)place(i,side,3.4,5+n,'cactus')
     }
   }
   // Repeating landmarks are anchored to lap distance. Restrict placement
@@ -418,8 +455,10 @@ const CircuitArt=(()=>{
   // the overhead portion as it passes the camera so the braking zone and
   // the car stay readable. Distant traffic passes under the bridge.
   function span(cam,s,route,t){
-    for(const atS of route.spans){
-      const gap=abs(wrap(s-atS+L/2)-L/2)
+    const stage=isStage(),controls=stage?Terrain.stageControls():route.spans
+    for(const control of controls){
+      const atS=stage?control[0]:control
+      const gap=abs(stage?s-atS:wrap(s-atS+L/2)-L/2)
       if(gap>cam.radius+18||gap<=9)continue
       const p=ground(cam,point(atS)),a=ground(cam,point(atS,-1)),b=ground(cam,point(atS,1))
       if(!p||!a||!b||p.z<.6||p.y<0||p.y>=cam.y||abs(p.x-W*.5)>W*.5+24*p.k)continue
@@ -478,7 +517,7 @@ const CircuitArt=(()=>{
         }
         g.scale(dx<0?-.03:.03,.03)
         g.fillStyle='#fffae7';g.font='italic 900 70px Arial';g.textBaseline='middle';g.textAlign='center'
-        g.fillText(name,0,-289,570)
+        g.fillText(stage?control[1]:name,0,-289,570)
       }else{
         const tire=circuit==='lemans'
         if(tire){
@@ -632,7 +671,7 @@ const CircuitArt=(()=>{
   function draw(cam,t){
     const route=routes[circuit]
     if(!route)return
-    const s=wrap(cam.s)
+    const s=isStage()?cam.s:wrap(cam.s)
     g.save();g.setTransform(D,0,0,D,0,0)
     if(circuit==='suzuka'&&abs(s-4790)<215)cross(cam,s,t)
     if(cam.pitch){
@@ -643,13 +682,13 @@ const CircuitArt=(()=>{
   }
   function foreground(cam,t){
     if(!cam.pitch)return
-    const s=wrap(cam.s)
+    const s=isStage()?cam.s:wrap(cam.s)
     const route=routes[circuit]
     const below=circuit==='suzuka'&&abs(s-2580)<215
     const inside=circuit==='monaco'&&s>1516&&s<1926
-    if(!below&&!inside&&!route?.spans)return
+    if(!below&&!inside&&!route?.spans&&!isStage())return
     g.save();g.setTransform(D,0,0,D,0,0)
-    if(route?.spans)span(cam,s,route,t)
+    if(route?.spans||isStage())span(cam,s,route,t)
     else if(below)cross(cam,s,t)
     else glow(s)
     g.restore()

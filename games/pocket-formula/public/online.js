@@ -8,6 +8,8 @@ const Online=(()=>{
   let latest,previous,arrived,final=false,latency=0,localInput=null
   let actionSeq=0,pending=null,queuedAction=null,pendingRide=null,pendingPod=null,noticeTimer,returning=false,starting=false
   const sent=new Map(),slideFrames=new Map(),departed=new Set()
+  const stageChoices=[]
+  let pendingTire=null
   const status=msg=>textAt('roomMessage',msg)
   const host=()=>room?.slot===(room?.host??0)
   const present=()=>room.players-(room.away?.length||0)-(room.gone?.length||0)
@@ -27,7 +29,7 @@ const Online=(()=>{
     const ws=socket
     socket=room=null
     clearFrames()
-    started=final=returning=starting=false;pendingRide=pendingPod=null;departed.clear()
+    started=final=returning=starting=false;pendingRide=pendingPod=pendingTire=null;departed.clear()
     $('raceCode').hidden=$('roomBar').hidden=true
     notice('')
     if(ws)ws.close()
@@ -40,6 +42,8 @@ const Online=(()=>{
     if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search)
   }
   function description(o){
+    if(isStage(o.track))return Garage.label(o.track)+' · Timed rally stage\n'+
+      (o.players>=2?o.players:'2–4')+' drivers · Shared start · No contact'
     const size=Roster.size(o.gridSize)
     const field=o.noAI?(o.players>=2?o.players+' drivers':'Players only')+' · No AI':
       o.players>=2?o.players+' drivers + '+(size-o.players)+' AI':size+' starters · AI fills the grid'
@@ -56,6 +60,8 @@ const Online=(()=>{
     Garage.modal('lobby')
     $('connect').hidden=false;$('waiting').hidden=true
     $('launch').disabled=false
+    const aiLabel=$('noAI').parentElement
+    if(aiLabel)aiLabel.hidden=isStage(Garage.options().track)
     const preview=()=>textAt('roomSettings',description({...Garage.options(),...(typeof RaceDesk!=='undefined'?RaceDesk.options():{}),noAI:$('noAI').checked,
       footStart:typeof Timing!=='undefined'&&Timing.footStart})+' · Host sets the race.')
     $('noAI').onchange=preview
@@ -67,6 +73,19 @@ const Online=(()=>{
     $('roomEditor').hidden=true
     $('roomActions').hidden=false
     $('editRoom').setAttribute('aria-expanded','false')
+  }
+  function trackSettings(){
+    const timed=isStage($('roomTrack').value)
+    $('roomStageInfo').hidden=!timed
+    // Preserve the host's unfinished circuit setup if they browse stages.
+    for(const label of $('roomEditor').querySelectorAll('label')){
+      if(!label.contains($('roomTrack')))label.style.display=timed?'none':''
+    }
+    if(!timed&&typeof RaceDesk!=='undefined')RaceDesk.syncRoom()
+  }
+  function stageSettings(o){
+    if(isStage(o.track))Object.assign(o,Meeting.rules({...o,series:'rally'}))
+    return o
   }
   function edit(){
     if(!host()||room.phase!=='lobby')return
@@ -81,15 +100,15 @@ const Online=(()=>{
     $('roomGrid').disabled=room.series==='stock'||room.noAI
     $('roomActions').hidden=true
     $('roomEditor').hidden=false
-    if(typeof RaceDesk!=='undefined')RaceDesk.syncRoom()
+    trackSettings()
     $('editRoom').setAttribute('aria-expanded','true')
     $('roomEditor').scrollIntoView({block:'nearest'})
   }
   function apply(){
     if(!host()||room.phase!=='lobby'||socket?.readyState!==1)return
-    socket.send(JSON.stringify({type:'setup',...(typeof RaceDesk!=='undefined'?RaceDesk.roomOptions():{}),track:$('roomTrack').value,level:$('roomLevel').value,
+    socket.send(JSON.stringify(stageSettings({type:'setup',...(typeof RaceDesk!=='undefined'?RaceDesk.roomOptions():{}),track:$('roomTrack').value,level:$('roomLevel').value,
       laps:Number($('roomLaps').value),gridSize:room.series==='stock'?33:Number($('roomGrid').value),
-      noAI:$('roomNoAI').checked,footStart:$('roomFoot').checked}))
+      noAI:$('roomNoAI').checked,footStart:$('roomFoot').checked})))
     cancelEdit()
   }
   function updateButtons(){
@@ -98,6 +117,7 @@ const Online=(()=>{
     $('endWaiting').hidden=!host()||!waiting
     $('editRoom').hidden=!host()||room.phase!=='lobby'
     $('launch').hidden=!host()||waiting||racing||present()<2
+    textAt('launch',isStage(room.track)?'Start stage':'Start race')
     $('raceCode').hidden=!room.persistent
     textAt('menuCode','Room '+room.code)
     textAt('hudCode',room.code)
@@ -124,10 +144,14 @@ const Online=(()=>{
       const hash='#room='+room.code
       if(location.hash!==hash)history.replaceState(null,'',location.pathname+location.search+hash)
       $('code').value=room.code
-      $('roomPod').disabled=$('chaosPick').disabled=$('editRoom').disabled=$('applyRoom').disabled=false
+      $('roomTire').disabled=$('roomPod').disabled=$('chaosPick').disabled=$('editRoom').disabled=$('applyRoom').disabled=false
       notice('')
       updateButtons()
       if(room.phase==='race')return // The next message is a full snapshot.
+      for(const option of stageChoices){
+        option.hidden=option.disabled=room.series!=='rally'||!room.stages
+        if(option.disabled&&option.selected)cancelEdit()
+      }
       clearFrames()
       started=final=false;departed.clear()
       const inProgress=room.phase==='waiting'
@@ -140,6 +164,7 @@ const Online=(()=>{
     const chaos=room.series==='chaos',waiting=room.phase==='waiting'
     const grid=Roster.grid(room.drivers,room.gridSize,room.track,room.series,room.noAI?room.players:0,room.pods)
     if(typeof ShiftControls!=='undefined')ShiftControls.room(grid.at(-1-room.slot),!waiting)
+    if(typeof CoDriver!=='undefined')CoDriver.room(grid.at(-1-room.slot),room.track,!waiting)
     const seats=room.drivers.map((_,slot)=>{
       const car=grid.at(-1-slot)
       const name=chaos||Roster.dedicated(room.series)&&!Roster.motorsport(room.series)?car.name:(car.number==='42'?car.team:car.name)+'  ·  '+room.compounds[slot]
@@ -170,6 +195,10 @@ const Online=(()=>{
     }
     $('podLobby').hidden=!selected||waiting||grid.at(-1-room.slot).kind!=='pod'
     $('roomPod').value=pendingPod??selected??'vector'
+    const tire=room.compounds[room.slot]
+    if(pendingTire?.track!==room.track||pendingTire?.compound===tire)pendingTire=null
+    $('roomStageTires').hidden=!isStage(room.track)||waiting
+    $('roomTire').value=pendingTire?.compound??tire
     textAt('roomSettings',description(room))
     textAt('invite',room.code)
     textAt('seatCount',present()+' / '+maxPlayers+' drivers')
@@ -196,6 +225,7 @@ const Online=(()=>{
     packet.worlds=true
     packet.motors=true
     packet.drift=true
+    packet.stages=true
     if(typeof RaceDesk!=='undefined'){
       packet.meeting=true
       if(!joining)Object.assign(packet,RaceDesk.options())
@@ -203,6 +233,7 @@ const Online=(()=>{
     packet.pod=Garage.podModel??opts.pods?.[0]??'vector'
     if(!joining&&$('noAI').checked)packet.noAI=true
     if(!joining&&typeof Timing!=='undefined'&&Timing.footStart)packet.footStart=true
+    if(!joining)stageSettings(packet)
     if(joining){
       const other=packet.series==='stock'?'formula':'stock'
       packet.otherDriver=Garage.driverFor(other)
@@ -223,6 +254,7 @@ const Online=(()=>{
         if(msg.maxPlayers!==maxPlayers||!msg.motors||!msg.extras||!msg.recovery||!msg.solos||!msg.stunts||!msg.karts||
            !room&&packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||
            !Roster.seriesIds.includes(msg.series)||['chaos','rally'].includes(msg.series)&&!msg.drift||
+           isStage(msg.track)&&(!msg.stages||msg.series!=='rally'||!msg.noAI||msg.footStart)||
            msg.series==='chaos'&&(!msg.chaos||!msg.theft||!msg.combat||!msg.police||!msg.helicopter||!msg.football)||
            packet.type==='create'&&msg.series!==packet.series)
           return lobbyError('The race server is updating. Try again in a minute.')
@@ -248,9 +280,9 @@ const Online=(()=>{
         lost(){
           clearFrames()
           clearInput()
-          pendingRide=pendingPod=null;returning=starting=false
+          pendingRide=pendingPod=pendingTire=null;returning=starting=false
           $('launch').disabled=true
-          $('roomPod').disabled=$('chaosPick').disabled=$('editRoom').disabled=$('applyRoom').disabled=true
+          $('roomTire').disabled=$('roomPod').disabled=$('chaosPick').disabled=$('editRoom').disabled=$('applyRoom').disabled=true
         }})
       socket.connect(packet)
       return
@@ -270,7 +302,7 @@ const Online=(()=>{
   // The server samples the latest input at each tick. Repeat a tap until
   // the simulation acknowledges that specific attempt, even if rejected.
   function action(name,aim){
-    if(!started||!latest||final||state!=='run'||Garage.sheet||count>0||
+    if(!started||!latest||final||isStage(room.track)||state!=='run'||Garage.sheet||count>0||
       me.finished||me.walk?.gust||me.walk?.hit&&name!=='medic'&&!['commentator','offDuty','rolePrev','roleNext','roleUse'].includes(name)||socket?.readyState!==1)return
     if(pending){
       // A quick Next → Throw must use the acknowledged receiver, never a
@@ -391,7 +423,7 @@ const Online=(()=>{
     for(const c of latest.cars){
       const frame=slideFrames.get(c.id)
       if(c.finished||c.pit||c.d.out||c.walk||previous?.cars[c.id].vehicleId!==c.vehicleId)slideFrames.delete(c.id)
-      else if(sliding.some(b=>abs(roadGap(c,b))<16)){
+      else if(isStage(room.track)?c.sliding:sliding.some(b=>abs(roadGap(c,b))<16)){
         if(frame)frame.last=time
         else slideFrames.set(c.id,{first:time,last:time})
       }else if(frame&&previous.clock-frame.last>=recovery)slideFrames.delete(c.id)
@@ -403,6 +435,7 @@ const Online=(()=>{
     if(sync){
       if(!packet.state.cars)return
       room.phase='race'
+      pendingTire=null
       room.round=packet.round
       if(room.persistent)updateButtons()
       reset(room.level,Math.random,{...room,online:true})
@@ -453,7 +486,7 @@ const Online=(()=>{
     if(packet.ended){final=true;clearInterval(sendLoop)}
     if(state!=='run'||self.finished||packet.ended)advance(now)
     if(self.finished&&!self.d.out&&state!=='done')showMenu('done')
-    else if(packet.ended&&self.d.out&&state!=='retired')showMenu('retired')
+    else if((packet.ended||isStage(room.track)&&self.finished)&&self.d.out&&state!=='retired')showMenu('retired')
     else if(self.d.out&&state==='paused')beginRace()
   }
   // Smooth positions between server frames. Use short bounded dead reckoning
@@ -467,7 +500,8 @@ const Online=(()=>{
     const elapsed=max(0,clock-before)
     // A distant pit stop or impact must not freeze prediction for everyone.
     const own=latest.cars[me.id]
-    const contact=latest.cars.some(c=>(c.impact>.04||c.d.out&&c.v>0)&&abs(roadGap(own,c))<16)
+    const timed=isStage(room.track)
+    const contact=!timed&&latest.cars.some(c=>(c.impact>.04||c.d.out&&c.v>0)&&abs(roadGap(own,c))<16)
     // Stock cars are moving under pace control before the race clock runs.
     // Use the decreasing formation timer to pace those render frames and
     // keep input locked until the authoritative green flag arrives.
@@ -602,6 +636,7 @@ const Online=(()=>{
           c.u+=min(0,a)*(next.u-old.u)
         }
         c.s+=a*(next.s-old.s);c.t+=a*(next.t-old.t)
+        if(timed)c.s=clamp(c.s,-5,L)
         c.yaw+=a*angle(next.yaw-old.yaw)
         if(next.jumpZ>0&&old.jumpZ>0){
           c.jumpZ=max(0,next.jumpZ+a*(next.jumpZ-old.jumpZ))
@@ -630,6 +665,7 @@ const Online=(()=>{
     if(room.away?.includes(c.slot))return 'reconnecting'
     if(room.waiting?.includes(c.slot))return 'in room'
     if(room.gone?.includes(c.slot)||departed.has(c.slot)||c.d.out==='Disconnected')return 'left'
+    if(isStage(room.track))return c.d.out?'DNF':Math.floor(100*clamp(c.s/L,0,.999))+'%'
     const w=c.walk,compact=room.players>2
     if(w?.hit)return c.recovery?.by!=null?'getting up':c.recovery?.truck?'medic called':'down'
     if(w?.theft)return w.theft.phase==='pull'?'hijacking':w.theft.phase==='wire'?'hotwiring':'taking a ride'
@@ -683,6 +719,11 @@ const Online=(()=>{
       pendingPod=pod
       socket.send(JSON.stringify({type:'pod',pod}))
     }
+    $('roomTire').onchange=()=>{
+      if(!room||started||!isStage(room.track)||socket?.readyState!==1)return
+      pendingTire={track:room.track,compound:$('roomTire').value}
+      socket.send(JSON.stringify({type:'stageTire',...pendingTire}))
+    }
     $('launch').onclick=()=>{
       if(!host()||present()<2||$('launch').disabled||socket?.readyState!==1)return
       $('launch').disabled=starting=true
@@ -691,6 +732,7 @@ const Online=(()=>{
     $('editRoom').onclick=edit
     $('cancelRoom').onclick=cancelEdit
     $('applyRoom').onclick=apply
+    $('roomTrack').onchange=trackSettings
     $('roomNoAI').onchange=()=>{$('roomGrid').disabled=room.series==='stock'||$('roomNoAI').checked}
     $('endHeat').onclick=$('endWaiting').onclick=endHeat
     $('exitRoom').onclick=leave
@@ -713,12 +755,19 @@ const Online=(()=>{
       lobby('Your room code is filled in. Tap Join for an open seat. To resume a race, return to your original tab.')
     }
     if(globalThis.RoomLink){
+      for(const [id,tire] of Object.entries(Strategy.compounds))$('roomTire').add(new Option(tire.name,id))
       for(const [field,key] of [['roomTrack','track'],['roomLaps','laps'],['roomGrid','grid'],['roomLevel','level']]){
         for(const button of document.querySelectorAll('button[data-'+key+']')){
           const value=button.dataset[key]
           const label=key==='track'?button.querySelector('span').firstChild.textContent:key==='level'?button.textContent:value
           $(field).add(new Option(label,value))
         }
+      }
+      for(const button of document.querySelectorAll('button[data-stage]')){
+        const id=button.dataset.stage
+        const option=new Option(Garage.label(id)+' · Stage',id)
+        $('roomTrack').add(option)
+        stageChoices.push(option)
       }
       const saved=RoomLink.saved(endpoint)
       const invite=location.hash.match(/^#room=([A-Z0-9]{6})$/i)
@@ -735,5 +784,5 @@ const Online=(()=>{
     })
   }
   return {init,leave,stop,hud,advance,action,returnToRoom,cancelEdit,get inRoom(){return !!room?.persistent},
-    get active(){return started},get ended(){return final},get order(){return order},set order(v){order=v}}
+    get active(){return started},get ended(){return final},get order(){return order},set order(v){order=room&&isStage(room.track)?null:v}}
 })()

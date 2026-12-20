@@ -82,6 +82,11 @@ const Terrain=(()=>{
   // Keep paint and foliage anchored to the same metres across laps. The
   // circuit lengths aren't multiples of the 6 m curb and grandstand repeat.
   function repeats(lo,hi,draw){
+    // Include the start apron and the run-out instead of painting another lap.
+    if(isStage(course)){
+      for(let i=Math.floor(lo/6)*6;i<hi;i+=6)draw(i,6)
+      return
+    }
     for(let lap=Math.floor(lo/L);lap<=Math.floor(hi/L);lap++){
       const from=max(0,lo-lap*L),to=min(L,hi-lap*L)
       for(let i=Math.floor(from/6)*6;i<to;i+=6)draw(i,min(6,L-i))
@@ -380,7 +385,8 @@ const Terrain=(()=>{
     // A bed tapers to the same barrier the simulation uses.
     const cinders=course==='foundry'
     for(const [a,b,bank] of gravelBeds){
-      if(bank!==side||(wrap(a-lo)>hi-lo&&wrap(lo-a)>b-a))continue
+      if(bank!==side)continue
+      if(isStage(course)?b<lo||a>hi:wrap(a-lo)>hi-lo&&wrap(lo-a)>b-a)continue
       g.beginPath()
       for(let i=a;i<=b;i+=2){let p=point(i,side*9.5);g.lineTo(p.x,p.y)}
       for(let i=b;i>=a;i-=2){let p=point(i,side*(barrier(i,side)-.4));g.lineTo(p.x,p.y)}
@@ -1086,6 +1092,9 @@ const Terrain=(()=>{
   // Whole-lap paintings would be especially expensive on the Mountain
   // Course. Keep these venues on the same moving 552 m tile as the others.
   const scenery={
+    spruce:{title:'SPRUCE RUN',ground:'#456449',verge:'#88944f',accent:'#ffb940',curb:'#f4efc8'},
+    arroyo:{title:'COPPER WASH',ground:'#eba75c',verge:'#bd643c',accent:'#ef5035',curb:'#ffe198'},
+    fjord:{title:'NORTH SOUND',ground:'#647e70',verge:'#839585',accent:'#5df0e0',curb:'#fff5cf'},
     endurance:{title:'PORT LUMIÈRE',ground:'#222c47',verge:'#293856',asphalt:'#30364b',curb:'#6292bd',accent:'#ffb850'},
     mesa:{title:'RED MESA',ground:'#d9834a',verge:'#c87944',accent:'#f75221',curb:'#ffe3a0'},
     forest:{title:'PINE RIDGE',ground:'#34563b',verge:'#657949',accent:'#e14530',curb:'#fcf5dc'},
@@ -1097,14 +1106,14 @@ const Terrain=(()=>{
   }
   // Stamp a few seeded variants in *world* coordinates so dunes, glowing
   // lava channels and pasture lines stay fixed as the camera turns.
-  const trailOrPort=venue=>venue==='forest'||venue==='mesa'||venue==='endurance'
+  const trailOrPort=venue=>venue==='forest'||venue==='mesa'||venue==='endurance'||isStage(venue)
   function landscape(){
     // Paint the background at the tile's native density. These axis-aligned
     // brushes fit exactly, so skip filtering millions of background pixels.
     // Restore normal filtering for rotated foliage, terrain and the road.
     const native=trailOrPort(course)
     if(native){g.save();g.imageSmoothingEnabled=false}
-    const foundry=course==='foundry',desert=course==='canyon'||course==='mesa',w=48
+    const foundry=course==='foundry',desert=course==='canyon'||course==='mesa'||course==='arroyo',w=48
     for(let x=Math.floor((center.x-span/2)/w);x*w<center.x+span/2;x++){
       for(let y=Math.floor((center.y-span/2)/w);y*w<center.y+span/2;y++){
         stamp(course+'field'+((x+3*y)&3),w,w,()=>{
@@ -1302,10 +1311,47 @@ const Terrain=(()=>{
       g.restore()
     })
   }
+  // The cliff follows the right rail, with timber piers at either end of
+  // the sound and a rock shelf below the lighthouse.
+  function sound(lo,hi){
+    for(const [depth,width,ink] of [[99,176,'#114464'],[42,56,'#146782'],[25,23,'#218a99'],[18,9,'#57b7b3']])
+      trace(lo,hi,depth,width,ink)
+    // At hairpins, keep the far water band off the wooded inside bank.
+    trace(lo,hi,-24,32,scenery[course].ground)
+    trace(lo,hi,i=>barrier(i,1)+1.9,3.8,'#364c56')
+    trace(lo,hi,i=>barrier(i,1)+3.9,.6,'#c6efe3')
+    repeats(lo,hi,i=>{
+      seed=i*7327
+      local(i,barrier(i,1)+3.4)
+      stamp('swell'+(i/6&3),9,92,()=>{
+        for(let k=0;k<48;k++)box(rnd()*6-3,90*rnd()-45,1+rnd()*2,.22,k%3?'#b1fff889':'#173d655e')
+        for(let k=0;k<9;k++)box(rnd()*6-3,rnd()*3-45,1+rnd(),.35,'#e8fffbb0')
+      },0,46)
+      if(i<390||i>4180){
+        if(i%36===0){
+          box(-1.7,-3,4,27,'#38364377')
+          box(-2,-3,4,26,'#935237')
+          for(let j=-3;j<23;j++)box(-2,j,4,.86,'#ddac75')
+          for(const x of [-2,2])for(let j=0;j<24;j+=5)dot(x,j,.51,'#ffe5ab')
+          g.scale(.63,.63);yacht(9,19,(i/36&1)+1)
+        }
+      }else if(i%12===0){
+        const r=abs(i-1158)<18||abs(i-4600)<18?10:1+rnd()*3
+        poly('#3b5361',-r,0,-.6*r,r,.6*r,1.35*r,r,.5*r,.8*r,-2,-.9*r,-2)
+        poly('#91a39a',-r,-1,-.65*r,.8*r,.4*r,r,.7*r,-2)
+      }
+      g.restore()
+    })
+  }
   function trailSide(i,side){
-    const mesa=course==='mesa',edge=barrier(i,side)
+    const wash=course==='arroyo',mesa=wash||course==='mesa',edge=barrier(i,side)
+    const timber=course==='spruce',coast=course==='fjord'
+    if(coast&&side>0)return
+    if(timber&&i>1750&&i<2180&&i%24)return
     if(mesa){
-      if(i%18===0)outcrop(i,side,i>=1950&&i<2370?8:14+rnd()*18)
+      const narrows=wash?i>=1430&&i<1920:i>=1950&&i<2370
+      if(i%18===0&&(!wash||i<818||narrows||i>=2750))outcrop(i,side,narrows?8:14+rnd()*18)
+      if(wash&&i>=818&&i<1430&&i%36)return
       local(i,side*(edge+3+rnd()*8))
       stamp('yucca'+(i/6&3),6,6,()=>{
         dot(.75,.8,1.39,'#77363856')
@@ -1316,7 +1362,7 @@ const Terrain=(()=>{
         dot(0,0,.38,'#e6cc69')
       })
       g.restore()
-    }else if(side===-1&&i>=2790&&i<3390){
+    }else if(side===-1&&(timber?i>=480&&i<830:coast?i>=3110&&i<3400:i>=2790&&i<3390)){
       local(i,-edge-15)
       stamp('rapids'+(i/6&3),10,27,()=>{
         box(-5,-13,10,26,'#a4aa8a');box(-5,-11,10,22,'#549795')
@@ -1329,12 +1375,12 @@ const Terrain=(()=>{
       })
       g.restore()
     }else{
-      const spectators=i>=3760&&i<4090
+      const spectators=course==='forest'&&i>=3760&&i<4090
       if(spectators)camp(i,side)
       local(i,side*(edge+(spectators?17:4)))
       forest(side)
       g.restore()
-      if(i>=2400&&i<2670&&i%18===0){
+      if(i%18===0&&(timber?i>=830&&i<1140||i>=3190:!coast&&i>=2400&&i<2670)){
         local(i,side*(edge+4))
         for(let j=0;j<7;j++){
           box(-6,j*.62-2,12,.65,'#432d28')
@@ -1352,13 +1398,15 @@ const Terrain=(()=>{
     asphalt:['#d7d0b6','#41494b','#fbdf83']
   }
   function trailRoad(lo,hi){
-    const {surfaces,jumps=[]}=worldTracks[course]
+    const {surfaces,jumps=[],stage}=worldTracks[course]
     // Draw the continuous colour and ruts first. Stamping each six-metre
     // section as a rectangle would leave gaps on the outside of bends.
-    for(let lap=Math.floor(lo/L);lap<=Math.floor(hi/L);lap++){
+    for(let lap=stage?0:Math.floor(lo/L);lap<=(stage?0:Math.floor(hi/L));lap++){
       const base=lap*L
       for(let j=0;j<surfaces.length;j++){
-        const [start,kind]=surfaces[j],a=max(lo,base+start),b=min(hi,base+(surfaces[j+1]?.[0]||L))
+        const [start,kind]=surfaces[j]
+        const a=stage&&j===0?lo:max(lo,base+start)
+        const b=stage&&j===surfaces.length-1?hi:min(hi,base+(surfaces[j+1]?.[0]||L))
         if(a>=b)continue
         const [edge,bed,line]=hardpack[kind]
         trace(a,b,0,19.6,edge);trace(a,b,0,18.1,bed)
@@ -1394,8 +1442,13 @@ const Terrain=(()=>{
       g.restore()
     })
     for(const [lip] of jumps){
-      if(wrap(lip-lo)>hi-lo)continue
+      if(stage?lip<lo||lip>hi:wrap(lip-lo)>hi-lo)continue
       local(lip)
+      if(stage){
+        lettering('JUMP',-15,0,2.6,'#fff6d8')
+        for(const side of [-1,1])for(let j=0;j<10;j++)
+          box(-18+j*2,side*8.9-.65,2,1.3,j%2?'#232437':'#ffb22e')
+      }
       for(let j=0;j<9;j++){
         box(-21+2*j,-8,2.04,16,'#ffd47c'+(18+5*j))
         box(3+2*j,-8,2.04,16,'#561d20'+(58-5*j))
@@ -1406,18 +1459,52 @@ const Terrain=(()=>{
       g.restore()
     }
   }
+  // Flat cameras see the same timing controls as the projected gantries.
+  const stageControls=()=>[[0,'START'],[L/3,'SPLIT 1'],[2*L/3,'SPLIT 2'],[L,'FINISH']]
+  function stageLines(lo,hi){
+    const {accent,title}=scenery[course]
+    for(const [s,label] of stageControls()){
+      if(s<lo||s>hi)continue
+      local(s)
+      const finish=s===L,start=s===0,ink='#172438'
+      if(finish){
+        for(let j=0;j<4;j++)for(let k=0;k<28;k++)
+          box(j*.6-1.2,k*.6-8.4,.61,.61,(j+k)%2?ink:'#fffdf0')
+      }else{
+        box(-.55,-8.4,1.1,16.8,'#fffdeb')
+        box(-.25,-8.4,.5,16.8,accent)
+      }
+      const x=start?5:-5
+      box(x-1.9,-7.6,3.8,15.2,ink)
+      for(const side of [-1,1])box(x-1.9,side*7.15-.45,3.8,.9,accent)
+      lettering(label,x,0,2.38,'#fff9e5')
+      if(start)lettering(title,11,0,1.95,'#fff9e5')
+      g.restore()
+    }
+  }
   function paintVenue(lo,hi){
     const {title,curb,accent,verge}=scenery[course]
     const isle=course==='isleman',tuscany=course==='mugello',sarthe=course==='lemans'
     const canyon=course==='canyon',foundry=course==='foundry',space=canyon||foundry
     const harbor=course==='endurance',trail=!!worldTracks[course].surfaces
+    const stage=isStage(course)
     landscape()
+    if(course==='fjord')sound(lo,hi)
     repeats(lo,hi,i=>{
-      const s=wrap(i+L/2)-L/2
+      const s=stage?i:wrap(i+L/2)-L/2
       const village=isle&&islandVillage(i)
       const mountain=isle&&i>=39500&&i<55500
       for(const side of [-1,1]){
         seed=i*87211+side*1973
+        if(stage){
+          trailSide(i,side)
+          const crowd=s<90||s>L-90||abs(s-L/3)<28||abs(s-2*L/3)<28
+          if(crowd&&(side<0||course!=='fjord')){
+            seed=i*39293+side*584
+            camp(i,side)
+          }
+          continue
+        }
         if(side===Pit.side&&s>=Pit.open-12&&s<Pit.exit+12)continue
         if(trail){
           if(abs(s)<146&&side!==Pit.side)camp(i,side)
@@ -1441,7 +1528,8 @@ const Terrain=(()=>{
     for(const side of [-1,1]){
       gravelTrap(lo,hi,side)
       const rail=i=>side*barrier(i,side)
-      if(trail){
+      if(course==='fjord')armco(lo,hi,side)
+      else if(trail){
         trace(lo,hi,rail,1.18,'#422b29')
         trace(lo,hi,rail,.68,'#956443')
         trace(lo,hi,i=>rail(i)-side*.36,.21,'#f9cf89')
@@ -1465,13 +1553,14 @@ const Terrain=(()=>{
     if(trail)trailRoad(lo,hi)
     else venueRoad(lo,hi)
     if(harbor)portLights(lo,hi)
-    if(lo<12&&hi>=0){
+    if(stage)stageLines(lo,hi)
+    else if(lo<12&&hi>=0){
       local(0);lettering(title,6,0,1.74,space?'#fff8e7dc':'#fffdecae');g.restore()
     }
     // Signs use the same section changes as the elevation display.
     for(const [s,name] of worldTracks[course].sections){
-      if(wrap(s-lo)>hi-lo)continue
-      const side=abs(s)<215?-Pit.side:at(s+46).k<0?1:-1
+      if(stage?s<lo||s>hi:wrap(s-lo)>hi-lo)continue
+      const side=stage?-1:abs(s)<215?-Pit.side:at(s+46).k<0?1:-1
       local(s,side*(barrier(s,side)+3))
       const w=max(6,name.length*.75)
       box(-w,-1.52,w*2,3.04,'#172338');box(-w,-1.6,w*2,.21,accent)
@@ -1911,6 +2000,7 @@ const Terrain=(()=>{
       }
       g.restore()
     })
+    if(isStage(course))return
     if(lo<Pit.exit&&hi>Pit.entry)pitLane(lo,hi)
     if(course==='talladega')speedwayPaint(lo,hi)
     if(lo<=0&&hi>=-10-(grid.length-1)*8){
@@ -2012,7 +2102,8 @@ const Terrain=(()=>{
   function move(cam,ctx,compact){
     // Allow for a 24 m step either way from the tile centre and up to 23 m
     // of lateral runoff. Change density only when the tile needs replacing.
-    const here=wrap(cam.s+L/2)-L/2
+    const stage=isStage(circuit),here=stage?cam.s:wrap(cam.s+L/2)-L/2
+    const distance=abs(stage?cam.s-tile:wrap(cam.s-tile+L/2)-L/2)
     const density=cam.kart?5:cam.radius<=120?6:cam.radius<=154?5:4
     const paint=colors.join(',')
     // Retain a whole tile while the view, runoff and the next bend fit.
@@ -2020,7 +2111,7 @@ const Terrain=(()=>{
     // look back. Repaint immediately if the camera or pit layout changes.
     const travel=!cam.kart&&!cam.walking&&trailOrPort(circuit)
     const reuse=travel&&tile!=null&&density===ppm&&
-      abs(wrap(cam.s-tile+L/2)-L/2)+cam.radius<260&&
+      distance+cam.radius<260&&
       hypot(cam.p.x-center.x,cam.p.y-center.y)+cam.radius+12<span/2
     const lead=travel?max(0,min(66,size/(2*density)-cam.radius-40)):0
     const n=reuse?tile:travel?Math.round((here+lead)/6)*6:Math.round(here/48)*48
@@ -2029,9 +2120,9 @@ const Terrain=(()=>{
     // Karts need a longer look ahead but use the same local cache.
     // Five texels/m leave room to cross several 48 m sections per paint.
     const localWalk=(cam.kart||cam.walking)&&tile!=null&&(ppm===6||cam.kart&&ppm===5)&&
-      abs(wrap(cam.s-tile+L/2)-L/2)<120&&
+      distance<120&&
       hypot(cam.p.x-center.x,cam.p.y-center.y)+cam.radius+12<span/2
-    const changed=(nearPit(n)||localWalk&&nearPit(tile))&&pitChanged()
+    const changed=!stage&&(nearPit(n)||localWalk&&nearPit(tile))&&pitChanged()
     if(changed||(tile!==n&&!localWalk)||cam.radius+50>span/2||course!==circuit||palette!==paint||grid!==startGrid){
       course=circuit;dry=circuit==='laguna';palette=paint;grid=startGrid
       build(n,density)
@@ -2044,5 +2135,5 @@ const Terrain=(()=>{
     const x=(center.x-cam.p.x-span/2)*cam.k,y=(center.y-cam.p.y-span/2)*cam.k
     canvas.style.transform='translate('+cam.x+'px,'+cam.y+'px) perspective('+cam.f+'px) rotateX('+cam.pitch+'rad) rotate('+cam.rot+'rad) translate('+x+'px,'+y+'px) scale('+cam.k/ppm+')'
   }
-  return {move,islandVillage,invalidate(){tile=undefined}}
+  return {move,islandVillage,stageControls,invalidate(){tile=undefined}}
 })()

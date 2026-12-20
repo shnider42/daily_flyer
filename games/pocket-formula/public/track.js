@@ -1,7 +1,24 @@
 const coords=[[356,228],[242,30],[241,21],[246,13],[257,9],[268,12],[306,31],[396,75],[440,102],[485,135],[526,169],[558,204],[732,411],[744,422],[765,435],[802,459],[819,476],[832,498],[841,518],[847,540],[852,582],[855,596],[860,610],[870,628],[955,765],[1010,852],[1025,884],[1035,908],[1046,947],[1114,1186],[1219,1548],[1244,1635],[1245,1649],[1242,1665],[1234,1677],[1222,1688],[1206,1696],[1197,1705],[1191,1715],[1186,1731],[1187,1747],[1208,1841],[1207,1857],[1204,1872],[1193,1888],[1179,1899],[940,2064],[925,2070],[910,2071],[894,2066],[881,2057],[872,2043],[868,2029],[867,2015],[872,2001],[880,1987],[892,1977],[997,1913],[1008,1901],[1014,1889],[1017,1876],[1015,1859],[972,1732],[959,1680],[928,1520],[913,1429],[910,1413],[902,1396],[892,1383],[877,1368],[860,1357],[842,1350],[822,1346],[760,1342],[736,1345],[714,1351],[692,1361],[674,1373],[653,1392],[639,1411],[625,1439],[566,1587],[513,1719],[501,1739],[488,1753],[469,1764],[451,1769],[434,1769],[417,1766],[402,1759],[378,1743],[362,1736],[342,1733],[323,1735],[305,1741],[290,1752],[281,1764],[269,1780],[172,1932],[162,1941],[151,1947],[136,1950],[120,1949],[106,1943],[41,1895],[2,1867],[-7,1854],[-17,1839],[-23,1824],[-27,1807],[-28,1789],[-25,1768],[-19,1750],[-10,1726],[3,1690],[26,1650],[51,1615],[88,1572],[151,1511],[188,1482],[220,1464],[382,1379],[405,1365],[428,1347],[448,1328],[466,1307],[482,1285],[504,1245],[522,1206],[562,1116],[569,1097],[573,1076],[574,1050],[570,1026],[546,965],[520,897],[488,813],[480,781],[473,744],[468,710],[465,680],[456,544],[458,536],[463,529],[472,527],[486,529],[501,529],[511,527],[517,520],[519,511],[515,500],[463,416],[356,228]]
 const {sin,cos,atan2,hypot,abs,min,max,sqrt,PI}=Math,clamp=(x,l,h)=>max(l,min(x,h))
 let circuit,L,road,gravelBeds
-const wrap=s=>(s%L+L)%L,at=s=>road[wrap(Math.round(s))]
+let openRoad=false,aprons=null
+const wrap=s=>openRoad?clamp(s,0,L):(s%L+L)%L
+function at(s){
+  const i=Math.round(s)
+  if(!openRoad)return road[(i%L+L)%L]
+  if(i>=0&&i<=L)return road[i]
+  // Continue both tangents through the start area and finish runout.
+  // Only the central race metres count toward times or pace notes.
+  const edge=i<0?0:L,p=road[edge]
+  if(!aprons)return p
+  let q=aprons.get(i)
+  if(!q){
+    const d=i-edge
+    q={...p,x:p.x+d*cos(p.a),y:p.y+d*sin(p.a)}
+    if(abs(d)<=512)aprons.set(i,q)
+  }
+  return q
+}
 const trackCache=new Map()
 
 // Approximate arcade runoff zones, expressed in the same track coordinates
@@ -222,6 +239,93 @@ const nordGravel=[
 // Each section starts at a lap metre and groups its bends as
 // [apex metre, span in metres, signed heading change in degrees].
 const worldTracks={
+  // Open rally roads. The initial heading defines the launch straight,
+  // and the last grade levels out through the end of the timed section.
+  spruce:{
+    stage:true,length:3540,heading:-74,map:[370,-1275,.12513,.425],
+    surfaces:[[0,'gravel'],[796,'dirt'],[1740,'gravel'],[2410,'dirt'],[3170,'gravel']],
+    jumps:[[940,.225],[2560,.19]],
+    sections:[
+      [0,'Timber Camp',[194,116,32],[360,80,-79]],
+      [480,'Slate Creek',[542,94,64],[710,88,-34]],
+      [830,'Loggers’ Rise',[1090,86,52]],
+      [1140,'Twin Pines',[1255,94,-153],[1500,86,151],[1650,82,-47]],
+      [1750,'High Meadow',[1888,160,27],[2074,126,48]],
+      [2180,'Firebreak',[2275,86,-99]],
+      [2460,'Ski Hill'],
+      [2750,'Mill Descent',[2800,98,94],[2945,84,-68],[3090,78,124]],
+      [3190,'Sawmill',[3280,96,-79],[3408,78,-27]]
+    ],
+    gravel:[[303,432,1],[482,626,-1],[1170,1334,1],[1410,1582,-1],
+      [2220,2340,1],[2740,2870,-1],[3020,3160,-1],[3212,3358,1]],
+    elevation:[
+      [0,9,0],[106,9,0],[251,17,.07],[435,12,-.065],[556,8,0],
+      [764,19,.102],[896,35,.125],[936,41,.18],[947,41.9,0],
+      [1008,37,0],[1176,50,.102],[1360,70,.119],[1540,84,.062],
+      [1776,101,0],[1952,97,-.052],[2180,82,0],[2290,87,.08],
+      [2440,99,.03],[2518,102,.064],[2556,107,.16],[2567,107.8,0],
+      [2620,104,-.091],[2740,90,-.134],[2890,72,-.09],
+      [3040,64,-.044],[3180,51,-.112],[3370,39,0],[3540,39,0]
+    ]
+  },
+  arroyo:{
+    stage:true,length:4200,heading:-152,map:[1009,73,.12402,.625],
+    surfaces:[[0,'dirt'],[806,'sand'],[1390,'dirt'],[1950,'sand'],[2260,'dirt'],
+      [2590,'sand'],[3120,'dirt'],[3840,'gravel']],
+    jumps:[[646,.195],[2094,.25],[3350,.21]],
+    sections:[
+      [0,'Start Camp',[220,152,52],[402,128,73]],
+      [510,'Quarry Lip'],
+      [818,'Dry Lake',[922,174,28],[1148,118,-60],[1300,86,44]],
+      [1430,'Narrows',[1480,86,-92],[1634,84,74],[1815,124,84]],
+      [1920,'Big Dune'],
+      [2300,'Cactus Flats',[2340,112,-32],[2490,108,36]],
+      [2750,'The Switch',[2818,90,-122],[3020,92,145]],
+      [3150,'Trestle',[3196,86,-35]],
+      [3510,'Tailings',[3596,114,102],[3740,94,-113]],
+      [3920,'Mine Gate',[3990,132,26]]
+    ],
+    gravel:[[338,488,-1],[1080,1240,1],[1418,1566,1],[1570,1695,-1],
+      [2748,2895,1],[2935,3110,-1],[3520,3666,-1],[3670,3816,1]],
+    elevation:[
+      [0,36,0],[128,36,0],[295,31,-.06],[448,24,0],[599,32,.072],
+      [642,38,.161],[653,38.9,0],[711,35,-.082],[908,17,0],
+      [1310,16,0],[1482,29,.105],[1626,36,0],[1832,22,-.078],
+      [1964,18,0],[2040,21,.081],[2090,29,.183],[2101,30,0],
+      [2162,25,-.112],[2314,11,0],[2488,16,.013],[2612,12,-.04],
+      [2748,10,0],[2996,34,.123],[3176,49,.044],[3300,54,.061],
+      [3346,60,.17],[3357,60.9,0],[3418,57,-.095],[3540,42,-.106],
+      [3734,36,0],[3954,31,-.068],[4100,26,0],[4200,26,0]
+    ]
+  },
+  fjord:{
+    stage:true,length:4860,heading:-105,map:[-219,-1682,.09789,-.575],
+    surfaces:[[0,'asphalt'],[1540,'gravel'],[3050,'asphalt'],[3520,'gravel'],[4190,'asphalt']],
+    jumps:[[2340,.20]],
+    sections:[
+      [0,'Fishing Pier',[248,152,31],[478,132,-49]],
+      [650,'Sea Wall',[768,164,-62],[998,130,88]],
+      [1130,'Lighthouse Point',[1212,106,144],[1404,126,-85]],
+      [1600,'Slate Climb',[1694,152,-54],[1876,102,61],[2052,90,-123]],
+      [2170,'Cloud Pass'],
+      [2570,'Cliff Road',[2644,142,46],[2810,112,-57],[2958,92,59]],
+      [3110,'Waterfall',[3228,176,81],[3426,104,-139]],
+      [3570,'Harbour Drop',[3670,138,78],[3868,142,58],[4050,104,-69]],
+      [4220,'Boat Yard',[4430,212,30]],
+      [4620,'Ferry Ramp']
+    ],
+    gravel:[[922,1082,-1],[1138,1300,-1],[1340,1480,1],[1988,2132,1],
+      [2890,3020,-1],[3132,3318,-1],[3356,3509,1],[4000,4116,1]],
+    elevation:[
+      [0,2,0],[173,2,0],[470,13,.054],[740,36,.068],[906,39,0],
+      [1090,28,-.058],[1320,22,0],[1540,31,.084],[1732,55,.124],
+      [1880,69,.067],[2080,91,.126],[2216,105,.036],
+      [2290,109,.065],[2336,115,.16],[2347,115.8,0],[2410,111,-.077],
+      [2650,86,-.123],[2860,69,0],[3140,90,.072],[3310,96,0],
+      [3520,86,-.093],[3712,65,-.127],[3970,34,-.096],[4140,21,-.066],
+      [4410,5,-.03],[4700,3,0],[4860,3,0]
+    ]
+  },
   // Port Lumière. The 1.85 km pit straight and 1.44 km breakwater
   // reward a tall final gear. Both end in a change of direction.
   endurance:{
@@ -695,13 +799,35 @@ const worldTracks={
   }
 }
 
+function isStage(name=circuit){
+  return Object.hasOwn(worldTracks,name)&&worldTracks[name].stage===true
+}
+
+// Use the very same signed arcs as the road builder. A positive turn
+// points to the driver's right. Call its entry rather than its apex.
+// Severity follows radius in metres, with one for the tightest turns.
+function rallyNotes(layout){
+  const notes=[]
+  for(const [,,...bends] of layout.sections)for(const [apex,span,turn] of bends){
+    const radius=span*180/(PI*abs(turn))
+    const grade=radius<39?1:radius<53?2:radius<74?3:radius<108?4:radius<174?5:6
+    notes.push({s:apex-Math.floor(span/2),type:'turn',dir:turn>0?'right':'left',grade,apex,span})
+  }
+  for(const [s] of layout.jumps||[])notes.push({s,type:'jump'})
+  for(const [s,surface] of layout.surfaces)if(s)notes.push({s,type:'surface',surface})
+  if(layout.stage)notes.push({s:layout.length,type:'finish'})
+  return notes.sort((a,b)=>a.s-b.s)
+}
+for(const layout of Object.values(worldTracks))if(layout.surfaces)layout.notes=rallyNotes(layout)
+
 const suzukaUnderpass=2580,suzukaBridge=4790
 function dressWorldTrack(layout){
   let section=0,surface=0
-  for(let i=0;i<L;i++){
+  for(let i=0;i<road.length;i++){
     if(layout.sections[section+1]?.[0]<=i)section++
     const p=road[i]
     p.section=layout.sections[section][1]
+    if(layout.stage)p.halfWidth=8.6
     if(layout.surfaces){
       if(layout.surfaces[surface+1]?.[0]<=i)surface++
       p.surface=layout.surfaces[surface][1]
@@ -723,9 +849,10 @@ function dressWorldTrack(layout){
 // Use floor here so a boundary is crossed at its mark, including in reverse.
 function trackSurface(s){return at(Math.floor(s)).surface||'asphalt'}
 function trackJump(s){
-  if(circuit!=='mesa')return 0
+  const jumps=worldTracks[circuit]?.jumps
+  if(!jumps)return 0
   const i=wrap(s)
-  for(const [lip,slope] of worldTracks.mesa.jumps)if(i>=lip&&i<lip+6)return slope
+  for(const [lip,slope] of jumps)if(i>=lip&&i<lip+6)return slope
   return 0
 }
 
@@ -754,6 +881,10 @@ function sampleBends(sections,heading){
     road.push({x,y})
     x+=cos(a+delta/2);y+=sin(a+delta/2)
     a+=delta
+  }
+  if(openRoad){
+    road.push({x,y})
+    return
   }
   // Spread the sub-metre closing error of the rounded bend angles over
   // the entire lap, with no discontinuity for the pit lane or suspension.
@@ -792,10 +923,11 @@ const nordElevation=[
 ]
 
 function sampleElevation(profile){
-  // Close the cubic Hermite curve through the timing line with the same
-  // height and tangent on each lap.
-  const h=new Float64Array(L)
-  for(let j=0;j<profile.length;j++){
+  // A circuit closes through the timing line. A stage has a separate
+  // final sample, with flat land beyond the first and last controls.
+  const h=new Float64Array(road.length)
+  if(openRoad)h[L]=profile.at(-1)[1]
+  for(let j=0;j<profile.length-(openRoad?1:0);j++){
     const [a,y,g]=profile[j],[b,z,k]=profile[(j+1)%profile.length]
     const span=(b||L)-a
     for(let i=0;i<span;i++){
@@ -808,7 +940,7 @@ function sampleElevation(profile){
   const radius=9
   let sum=0,low=Infinity
   for(let i=-radius;i<=radius;i++)sum+=h[wrap(i)]
-  for(let i=0;i<L;i++){
+  for(let i=0;i<road.length;i++){
     road[i].height=sum/(2*radius+1)
     low=min(low,road[i].height)
     sum+=h[wrap(i+radius+1)]-h[wrap(i-radius)]
@@ -846,6 +978,8 @@ function setTrack(name){
   if(!layout&&name!=='nord'&&name!=='laguna'&&name!=='indy'&&name!=='talladega')name='spa'
   if(name===circuit)return
   circuit=name
+  openRoad=!!layout?.stage
+  aprons=null
   const speedway=name==='talladega',oval=name==='indy'||speedway
   const nord=name==='nord'
   L=layout?layout.length:nord?20832:speedway?4281:oval?4023:name==='spa'?7004:3602
@@ -857,9 +991,10 @@ function setTrack(name){
     trackCache.delete(name)
     trackCache.set(name,cached)
     road=cached.road
+    if(openRoad)aprons=new Map()
     return
   }
-  let metres=L
+  let metres=openRoad?L+1:L
   for(const lap of trackCache.values())metres+=lap.road.length
   for(const [id,lap] of trackCache){
     if(metres<=72000)break
@@ -901,17 +1036,19 @@ function setTrack(name){
   const step=4,horizon=328
   const candidates=new Int32Array(Math.ceil((L+horizon)/step))
   const target=(i,j)=>{
-    const p=road[i%L],q=road[j%L]
+    const p=road[openRoad?i:i%L],q=road[openRoad?j:j%L]
     return q.limit**2+23*(j-i)+2*9.81*(q.height-p.height)
   }
   for(let phase=0;phase<step;phase++){
     let first=0,last=0
-    for(let i=L-1-phase+horizon;i>=0;i-=step){
-      const p=road[i%L],own=p.limit**2
+    // A stage stops at the flying finish. Never start braking for
+    // the first corner again while approaching the last timing gate.
+    for(let i=(openRoad?L:L-1+horizon)-phase;i>=0;i-=step){
+      const p=road[openRoad?i:i%L],own=p.limit**2
       while(first<last&&candidates[first]>i+horizon)first++
       while(first<last&&own<=target(i,candidates[last-1]))last--
       candidates[last++]=i
-      if(i<L)p.safe=min(p.limit,sqrt(target(i,candidates[first])))
+      if(i<road.length)p.safe=min(p.limit,sqrt(target(i,candidates[first])))
     }
   }
   for (const p of road) {p.left=0; p.right=0}
@@ -921,9 +1058,10 @@ function setTrack(name){
       road[i][side===1?'right':'left']=10*f*f*(3-2*f)
     }
   }
+  if(openRoad)aprons=new Map()
   trackCache.set(name,name==='suzuka'?
     {road,outer:loopOutside(suzukaBridge,L+suzukaUnderpass),spoon:loopOutside(suzukaUnderpass,suzukaBridge)}:
-    {road,outer:loopOutside(0,L)})
+    {road,outer:openRoad?1:loopOutside(0,L)})
 }
 
 // Called after translating to the minimap centre. Return the inverse scale

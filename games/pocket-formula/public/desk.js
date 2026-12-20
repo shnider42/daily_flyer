@@ -90,6 +90,11 @@ const RaceDesk=(()=>{
     const caption=document.createElement('small')
     caption.textContent='Event · '+(race?(o.rules==='chaos'?'Chaos':names[o.rules]):'Solo')
     $('raceDesk').prepend(caption)
+    if(Meeting.isStage(Garage.options().track)){
+      $('raceDesk').textContent='Point to point'
+      caption.textContent='Rally stage'
+      $('raceDesk').prepend(caption)
+    }
     if(!race)return
     $('setup').hidden=o.rules==='competitive'
     if(!o.footStart){
@@ -151,6 +156,7 @@ const RaceDesk=(()=>{
     Timing.select('race')
   }
   function format(){
+    if(Meeting.isStage(Garage.options().track))return $('venue').click()
     open('Race format',Garage.label(Garage.options().track))
     const o=options(),racing=Timing.mode==='race'&&!Timing.footStart
     const group=section('Race rules')

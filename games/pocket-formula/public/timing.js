@@ -169,6 +169,7 @@ const Timing=(()=>{
   function switchSeries(requested=pref(formatKey(),'race')){
     // Mixed-class times never enter a dedicated leaderboard,
     // even through an old Hot Lap preference or a copied URL.
+    if(typeof isStage==='function'&&isStage(Garage.options().track))requested='race'
     footStart=requested==='foot'
     mode=!Garage.isChaos&&Object.hasOwn(modes,requested)&&!location.hash.startsWith('#room=')?requested:'race'
   }
@@ -206,6 +207,7 @@ const Timing=(()=>{
     },60000)
   }
   function select(next){
+    if(typeof isStage==='function'&&isStage(Garage.options().track))return
     if(Garage.isChaos&&next!=='race'&&next!=='foot')return
     footStart=next==='foot'
     mode=footStart?'race':next
@@ -280,12 +282,13 @@ const Timing=(()=>{
         me.d.out?'Retired · This attempt did not count.':notice||modes[mode][1]
       if(!paused)$('start').innerHTML='Try again <span>➜</span>'
     }
+    if(me.stageSplits){$('recordsBtn').hidden=true;return}
     if(Garage.isChaos)return
     summary()
     if(solo&&grid&&!records.status(selected()).loaded)records.refresh(selected())
   }
   function open(){
-    if(Garage.isChaos)return
+    if(Garage.isChaos||me.stageSplits)return
     board=selected()
     $('recordSeries').value=board.series
     $('recordTrack').value=board.track
@@ -360,7 +363,7 @@ const Timing=(()=>{
   function hud(){
     $('splitPanel').hidden=!timed||!!me.d.out
     const service=typeof raceEvent!=='undefined'&&['endurance','junkyard'].includes(raceEvent)
-    $('pitBtn').hidden=!!timed||!service&&!me.pit&&['chariot','pod','bike'].includes(me.kind)
+    $('pitBtn').hidden=!!me.stageSplits||!!timed||!service&&!me.pit&&['chariot','pod','bike'].includes(me.kind)
     $('hud').classList.toggle('solo',!!timed)
     if(!timed)return
     $('leaveCar').hidden=true

@@ -3,7 +3,11 @@
 // saved setup or multiplayer client to relax a competitive race.
 const Meeting=(()=>{
   const labels={standard:'Grand Prix',endurance:'Endurance',championship:'Championship',junkyard:'Junkyard Grand Prix',escape:'The Great Escape'}
+  const isStage=track=>['spruce','arroyo','fjord'].includes(track)
   function rules(o){
+    if(o.series==='rally'&&isStage(o.track))return {
+      event:'standard',rules:'competitive',activities:false,laps:1,level:'medium',footStart:false,noAI:true
+    }
     const chaos=o.series==='chaos'
     let event=Object.hasOwn(labels,o.event)?o.event:'standard'
     if(chaos&&event==='championship'||!chaos&&event==='escape')event='standard'
@@ -19,6 +23,6 @@ const Meeting=(()=>{
   function points(place,finished){
     return finished?([25,18,15,12,10,8,6,4,2,1][place-1]||0):0
   }
-  return {labels,rules,calendar,points}
+  return {labels,rules,calendar,points,isStage}
 })()
 if(typeof module!=='undefined')module.exports=Meeting

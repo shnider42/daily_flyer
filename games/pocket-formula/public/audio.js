@@ -17,7 +17,7 @@ const RaceAudio=(()=>{
       mix[name]=value
       for(const gain of sound?.faders[name]||[])gain.setTargetAtTime(value,sound.ctx.currentTime,.012)
     }
-    if(!mix.master||!mix.spotter)stopRadio()
+    if(!mix.master||!mix.spotter)stopVoices()
   }
   const redline=19000,upshift=18600
   const shiftAt=[27,37,47,57,66,74,82,89.5] // m/s at the shift point
@@ -330,7 +330,7 @@ const RaceAudio=(()=>{
     bus.connect(main)
     // Route the spotter outside the engine ducking bus. Both voice and
     // speaker faders remain live for the duration of a transmission.
-    const receiver=stock&&ctx.decodeAudioData?fader('spotter',main):null
+    let receiver=stock&&ctx.decodeAudioData?fader('spotter',main):null
     if(receiver)loadRadio(ctx)
     const room=place?{place}:null
     const field=reflections(ctx,bus,room)
@@ -744,7 +744,8 @@ const RaceAudio=(()=>{
       if(room.tail)levels.push(room.tail)
     }
     for(const v of [motor,box,rumble,noise,thud])v.start()
-    return {ctx,stock,chaos,swap,team,strayVoice,nacelles,turbine,receiver,dispose,faders,levels,room,pack,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
+    return {get paceBus(){return receiver??=fader('spotter',main)},
+      ctx,stock,chaos,swap,team,strayVoice,nacelles,turbine,receiver,dispose,faders,levels,room,pack,traffic,nearest,soles,shell,history:new Map(),elapsed:0,cycleRate:period/ctx.sampleRate,
       selectMotor,quadVoice,auxiliary,tread:tread.frequency,
       kartVoice,bikeVoice,midwayVoices,patrolVoice,impactVoice,chime:()=>toyTone('sine',2460),sides,aiEvents:[],hornVoice,lockVoice,musician,effects,blast,flame,grind,
       broken:new Map(),crush,snap,clatter,ring:ring.frequency,wheels,shutter,
@@ -2275,6 +2276,10 @@ const RaceAudio=(()=>{
     candidate=lastCall='';stable=cooldown=reminder=0
     cutCall()
   }
+  function stopVoices(){
+    stopRadio()
+    if(typeof CoDriver!=='undefined')CoDriver.stop()
+  }
   function setSpotter(on){
     radio=!!on
     if(!radio)stopRadio()
@@ -2343,7 +2348,7 @@ const RaceAudio=(()=>{
   let sound,owner,m,nap,enabled=false
   function selectSeries(ctx,stock,chaos,place=venue()){
     if(sound?.ctx===ctx&&sound.stock===stock&&sound.chaos===chaos&&(sound.room?.place||null)===place)return
-    if(sound)stopRadio()
+    if(sound)stopVoices()
     sound?.dispose()
     sound=build(ctx,stock,place,chaos)
   }
@@ -2398,7 +2403,7 @@ const RaceAudio=(()=>{
     sound.airborne=false;sound.lastZ=sound.foot=0
   }
   function silence(){
-    stopRadio()
+    stopVoices()
     if(!enabled||!sound)return
     enabled=false
     clearField()
@@ -2469,7 +2474,8 @@ const RaceAudio=(()=>{
     const overrun=(1-load)*clip((c.v-9)/22)
     const shake=(stock?.0035:.002)*sin(m.t*23)+d.engine*.017*sin(m.t*49)
     const hz=m.rpm/120*(1+shake)
-    set(s.master,.68-(utterance?.21*mix.spotter:0),stock?.018:.008)
+    const duck=utterance?.21:typeof CoDriver!=='undefined'&&CoDriver.speaking?.32:0
+    set(s.master,.68-duck*mix.spotter,stock?.018:.008)
     set(s.motor,hz,.012)
     set(s.burn,hz*s.cycleRate*(spec?spec.pulses.length/10:1),.012)
     set(s.colour,stock?940+rev*1430+load*3410:1420+rev*1710+load*3840,.019)
@@ -2546,6 +2552,8 @@ const RaceAudio=(()=>{
     set(s.spin,950+1200*burst+90*sin(m.t*44),.015)
   }
   return {unlock,update,silence,setMix,setSpotter,transmission,revs,redline,stockRedline,limitFor,
+    get noteBus(){return enabled&&sound?.ctx.decodeAudioData?sound.paceBus:null},
+    get noteVolume(){return mix.master*mix.spotter},
     get needsGesture(){return enabled&&sound?.ctx.state==='suspended'}}
 })()
 if(typeof module!=='undefined')module.exports=RaceAudio

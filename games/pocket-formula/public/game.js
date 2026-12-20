@@ -845,6 +845,8 @@ function frame(now){
       if(typeof FeatsUI!=='undefined'&&mixedSeries)FeatsUI.observe(me,circuit)
     }
   }
+  if(typeof CoDriver!=='undefined')CoDriver.update()
+  if(typeof StageUI!=='undefined'&&me.stageSplits&&cars.length>1&&me.finished&&state!=='run')StageUI.standings()
   if(racing||dirty){drawWorld(clock+retireTime);dirty=false}
   if(state!=='run'&&state!=='grid'&&menuArtDirty){inspectCar(clock+retireTime);menuArtDirty=false}
   requestAnimationFrame(frame)
@@ -860,4 +862,6 @@ Online.init()
 if(typeof ActionWheel!=='undefined')ActionWheel.init()
 if(typeof Controller!=='undefined')Controller.init()
 if(typeof ShiftControls!=='undefined')ShiftControls.init()
+if(typeof CoDriver!=='undefined')CoDriver.init()
+if(typeof StageUI!=='undefined')StageUI.menu()
 requestAnimationFrame(frame)

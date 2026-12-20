@@ -20,7 +20,9 @@ const startingTire=(car,choice)=>choice===undefined?(car.kind==='rally'?'rally':
 const LEVELS = ['basic','medium','hardcore']
 const LAPS = [1,3,5,10]
 const CLASSIC_TRACKS = ['spa','laguna','indy','nord','talladega']
-const TRACKS = Object.keys(LENGTHS)
+// Point-to-point times are separate from the circuit record boards.
+const validTrack = track=>typeof track==='string'&&(Object.hasOwn(LENGTHS,track)||Meeting.isStage(track))
+const stageReady = r=>r.options.series==='rally'&&r.meeting&&r.peers.every(p=>!p||p.stages)
 const NEW_TRACKS = new Set(['isleman','lemans','mugello','canyon','foundry'])
 const MOTOR_TRACKS = new Set(['endurance','mesa','forest'])
 const fixedTires=series=>Roster.dedicated(series)&&!Roster.motorsport(series)
@@ -71,6 +73,10 @@ function neutral(disconnected=false) {
 // The old stock flag advertises support for the larger grid. The series
 // field independently identifies a garage and support for the new circuits.
 function incompatible(m,track,series) {
+  if(Meeting.isStage(track)){
+    if(series!=='rally')return 'Select Rally to race a timed stage.'
+    if(m.stages!==true||m.meeting!==true)return 'Reload Pocket Racing for timed rally stages.'
+  }
   if((MOTOR_TRACKS.has(track)||Roster.motorsport(series)||series==='chaos')&&m.motors!==true)
     return 'Reload Pocket Racing for the expanded grid and terrain.'
   if((NEW_TRACKS.has(track)||series==='chariot')&&m.worlds!==true)
@@ -124,6 +130,7 @@ function control(message,{foot,karts,extras,stunts,options},car) {
       typeof boost!=='boolean'||(!extras&&(boost||EXTRAS.includes(action)))||
       (!stunts&&STUNTS.includes(action))||
       (!chaos&&(FOOTBALL.includes(action)||action==='invade'||action==='cruiser'||action==='helicopter'))||
+      (Meeting.isStage(options.track)&&(box||repair||action||walkX||walkY||boost||jet||pitchAxis||jamHold))||
       (options.activities===false&&action&&!['commentator','roleNext','rolePrev','roleUse','offDuty'].includes(action))||
       (!karts&&(boost||action==='fun'||action==='kart'||action==='comet'||action==='helicopter')) ||
       (!foot && (walkX || walkY || action || actionSeq)) ||
@@ -264,7 +271,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     if(r.options.noAI)r.options.gridSize=players
     const cup=r.calendar?{stage:r.stage,calendar:r.calendar,points:r.peers.map(p=>p?.points||0)}:null
     const room={...(cup?{cup}:{}),...(r.meeting?{meeting:true}:{}),type:'room',code:r.code,motors:true,drift:true,...(r.worlds?{worlds:true}:{}),karts:r.karts,extras:r.extras,solos:r.extras,recovery:r.extras,stunts:r.stunts,players,maxPlayers:r.maxPlayers,
-      foot:r.foot,crew:r.foot,...(r.options.series==='chaos'?{chaos:true,theft:true,combat:true,police:true,helicopter:true,football:true}:{}),...r.options}
+      foot:r.foot,crew:r.foot,...(stageReady(r)?{stages:true}:{}),...(r.options.series==='chaos'?{chaos:true,theft:true,combat:true,police:true,helicopter:true,football:true}:{}),...r.options}
     // Cached two-seat clients expect a vacant guest in the initial packet.
     if(r.maxPlayers===2&&players===1){
       room.drivers=[...room.drivers,null]
@@ -364,7 +371,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
     // Transfer only seat state. Disconnect callbacks from a half-open socket
     // must never remove the new owner or replay the previous controls.
     Object.assign(peer,{session:old.session,room:r,slot:old.slot,waiting:old.waiting,
-      points:old.points,actionAck:old.actionAck,compact:old.compact,input:old.input})
+      points:old.points,actionAck:old.actionAck,compact:old.compact,stages:old.stages,input:old.input})
     clearInput(peer,ms)
     old.room=null
     r.peers[peer.slot]=peer
@@ -399,11 +406,15 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       Object.assign(o,{laps,footStart,difficulty:m.difficulty})
     }else{
       const {track,level,noAI=false,gridSize=r.configuredGridSize}=m
-      if(!LAPS.includes(laps)||!LEVELS.includes(level)||!TRACKS.includes(track)||
+      if(!LAPS.includes(laps)||!LEVELS.includes(level)||!validTrack(track)||
          typeof noAI!=='boolean'||noAI&&!r.extras||(o.series==='stock'?gridSize!==33:!GRIDS.includes(gridSize)))
         return problem(peer,'Invalid race settings.')
       if(MOTOR_TRACKS.has(track)&&!r.motors)return problem(peer,'Reload the game for the new terrain.')
       if(NEW_TRACKS.has(track)&&!r.worlds)return problem(peer,'Reload the game for the new tracks.')
+      if(Meeting.isStage(track)){
+        if(o.series!=='rally')return problem(peer,'Select Rally to race a timed stage.')
+        if(!stageReady(r))return problem(peer,'All drivers must reload for timed rally stages.')
+      }
       r.configuredGridSize=gridSize
       Object.assign(o,{track,level,laps,footStart,noAI,gridSize})
       meeting(r,m)
@@ -538,7 +549,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
           return problem(peer,'Invalid on-foot start.')
         if(rooms.size>=16)return problem(peer,'All rooms are busy. Please try again soon.')
         const {laps=1,level='medium',track='spa',series=Roster.series(track),gridSize=series==='stock'?33:series==='formula'?22:12}=m
-        if(!LAPS.includes(laps)||!LEVELS.includes(level)||!TRACKS.includes(track))return problem(peer,'Invalid race settings.')
+        if(!LAPS.includes(laps)||!LEVELS.includes(level)||!validTrack(track))return problem(peer,'Invalid race settings.')
         const error=incompatible(m,track,series)
         if(error)return problem(peer,error)
         if(series==='stock'?gridSize!==33:!GRIDS.includes(gridSize))return problem(peer,'Invalid race settings.')
@@ -589,6 +600,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         r.options.drivers.push(series==='chaos'?seat??0:seat)
       }
       peer.compact=m.compact===true
+      peer.stages=m.stages===true
       peer.room=r
       return register(peer,m,r)
     }
@@ -609,6 +621,14 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(r.race){peer.waiting=true;changed(r)}
         return
       }
+    }
+    if(m.type==='stageTire'&&!r.chariot){
+      // Late selections cannot change a running car or a different venue.
+      if(r.race||r.options.track!==m.track)return
+      if(!Meeting.isStage(m.track)||!Strategy.available({kind:r.options.series},m.compound))
+        return problem(peer,'Unknown stage tire.')
+      r.options.compounds[peer.slot]=m.compound
+      return lobby(r)
     }
     if(m.type==='pod'&&r.options.pods){
       if(r.race)return

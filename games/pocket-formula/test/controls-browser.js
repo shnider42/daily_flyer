@@ -345,6 +345,7 @@ async function main(){
     await wideChecks(browser,base)
     await desktopChecks(browser,base)
     await require('./navigation-browser.js')(browser,base,errors)
+    await require('./stages-browser.js')(browser,base,errors)
     await require('./driving-browser.js')(browser,base,errors)
     await require('./wide-arena-browser.js')(browser,base,errors,touchInput,center)
     assert.deepEqual(errors,[])

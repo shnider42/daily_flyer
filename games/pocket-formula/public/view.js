@@ -412,6 +412,7 @@ function drawWorld(t,cam){
   for(const c of field)if(c.breaks&&!(art&&CircuitArt.otherDeck(cam,c.s)))Wreckage.draw(g,cam,c,t,flying)
   for(const c of field){
     if(c===me&&mounted)continue
+    if(c.stageSplits&&c!==me&&abs(c.s-me.s)<5&&abs(c.t-me.t)<2.8)continue
     if(c.finished&&c!==me||art&&CircuitArt.otherDeck(cam,c.s))continue
     const p=point(c.s,c.t),center=ground(cam,p)
     if(!center)continue
@@ -428,6 +429,12 @@ function drawWorld(t,cam){
     if(!project(cam,p,yaw,0,c.fleet==='helicopter'?c.z:0))continue
     if(c.kind==='chariot'||c.kind==='pod'||c.kind==='bike'){
       ChaosArt.draw(g,c,t,{cam,center,rotation:yaw+cam.rot})
+      continue
+    }
+    if(c.stageSplits&&c!==me){
+      g.save();g.globalAlpha=.34
+      CarArt.draw(g,c,t,{cam,center,rotation:yaw+cam.rot})
+      g.restore()
       continue
     }
     CarArt.draw(g,c,t,{cam,center,rotation:yaw+cam.rot})
@@ -550,9 +557,16 @@ function drawMap(){
     const ctx=outline.getContext('2d'),scale=mapFrame(ctx)
     ctx.beginPath()
     for(let i=0;i<L;i+=6)ctx.lineTo(at(i).x,at(i).y)
-    ctx.closePath()
+    if(me.stageSplits)ctx.lineTo(at(L).x,at(L).y)
+    else ctx.closePath()
     ctx.strokeStyle='#07111ce0';ctx.lineWidth=101*scale;ctx.stroke()
     ctx.strokeStyle='#f4f6f5';ctx.lineWidth=38*scale;ctx.stroke()
+    if(me.stageSplits)for(let j=0;j<=3;j++){
+      const p=at(j*L/3)
+      ctx.fillStyle=['#c9ff43','#60d6ff','#60d6ff','#ff7052'][j]
+      ctx.beginPath();ctx.arc(p.x,p.y,(j===0||j===3?104:72)*scale,0,7)
+      ctx.strokeStyle='#07111c';ctx.lineWidth=32*scale;ctx.stroke();ctx.fill()
+    }
   }
   mini.drawImage(outline,0,0)
   const scale=mapFrame(mini)
@@ -1386,7 +1400,7 @@ function drawHud(throttle=0){
   if(!$('map').hidden)drawMap()
   $('profile').hidden=count>-.45||!!me.d.out||!!me.walk
   if(!$('profile').hidden)drawProfile()
-  if(typeof timed==='undefined'||!timed){
+  if(!me.stageSplits&&(typeof timed==='undefined'||!timed)){
     textAt('fieldSize',me.d.out?'':'/'+cars.length)
     textAt('place','P'+position());textAt('timer',time())
   }
@@ -1414,9 +1428,11 @@ function drawHud(throttle=0){
     me.v>p.safe-2&&p.safe<85?'Brake':'')
   showLights()
   stockSpotter()
-  showFlag()
+  if(me.stageSplits)$('caution').hidden=true
+  else showFlag()
   textAt('warning',count>0?'':warn)
   if(typeof Timing!=='undefined')Timing.hud()
+  if(typeof StageUI!=='undefined')StageUI.hud()
 }
 function carReport(){
   const list=Damage.report(me)
@@ -1424,7 +1440,7 @@ function carReport(){
   const crash=me.breaks?.[0]
   textAt('damageHead','#'+me.number+' · '+me.team+' / '+me.d.level)
   $('stint').style.textTransform=crash?.wall?'none':''
-  const stint=crash?.wall?Math.round(hypot(crash.along,crash.across)/.44704)+' mph · Wall impact':visitor?Math.round(me.energy*100)+(me.kind==='chariot'?'% stamina':me.kind==='bike'?'% energy':'% boost'):me.compound+' · '+Math.round(Strategy.life(me)*100)+'% left · '+me.stops+' stop'+(me.stops===1?'':'s')+
+  const stint=crash?.wall?Math.round(hypot(crash.along,crash.across)/.44704)+' mph · Wall impact':visitor?Math.round(me.energy*100)+(me.kind==='chariot'?'% stamina':me.kind==='bike'?'% energy':'% boost'):me.compound+' · '+Math.round(Strategy.life(me)*100)+'% left'+(me.stageSplits?'':' · '+me.stops+' stop'+(me.stops===1?'':'s'))+
     (me.bestLap?' · Best '+time(me.bestLap):'')
   textAt('stint',me.rig?stint+' · '+Damage.condition(me):stint)
   textAt('condition',list.shift()||'No damage')

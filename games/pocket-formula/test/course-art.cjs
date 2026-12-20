@@ -102,3 +102,23 @@ test('circuit chariots advertise and report bashes only in contact races',()=>{
   assert.deepEqual(power(false,1),['Bash 100%','Surge / Bash'])
   assert.deepEqual(power(true,0),['Surge 100%','Surge'])
 })
+
+test('rally tiles show each timing control and jump without repeating the start at the finish',()=>{
+  const {setup,draw}=harness()
+  for(const [id,jumps] of [['spruce',[940,2560]],['arroyo',[646,2094,3350]],['fjord',[2340]]]){
+    const length=setup(id,'rally')
+    const start=draw(0,false)
+    assert.ok(start.track.includes('START'))
+    assert.ok(!start.track.includes('FINISH')&&!start.track.includes('PIT'))
+    for(const [s,label] of [[length/3,'SPLIT 1'],[2*length/3,'SPLIT 2'],[length,'FINISH']]){
+      const frame=draw(s-43)
+      assert.ok(frame.track.includes(label),id+' stripe '+label)
+      assert.ok(frame.scene.includes(label),id+' gantry '+label)
+      assert.ok(!frame.track.includes('START')&&!frame.track.includes('PIT'))
+      assert.ok(frame.stamps>0&&frame.stamps<1200,id+' local scenery only')
+      assert.deepEqual(draw(s).scene,[],'passing the control leaves the road clear')
+    }
+    for(const lip of jumps)assert.ok(draw(lip-40).track.includes('JUMP'),id+' '+lip)
+    assert.deepEqual(draw(0,false),start,id+' return to start after a restart')
+  }
+})
