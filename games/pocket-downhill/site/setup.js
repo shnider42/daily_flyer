@@ -53,7 +53,7 @@ const groups={
 const hint={
  Rider:'Grip wheels hold a tighter line. Slide wheels break loose earlier. Looser trucks turn faster. More assist follows the bend and steadies the board.',
  Touch:'A floating stick starts where you touch. Increase travel for finer turns. A curve above 1× softens small movements on touch and controller.',
- View:'Auto uses 3D on supported GPUs. Lightweight simplifies the scenery and keeps the same riding physics. Graphics quality adjusts resolution.',
+ View:'Auto uses 3D on supported GPUs and can switch to Lightweight if frames stay slow. Choose 3D to keep full scenery. Riding physics stay the same.',
  Audio:'Listen for the change in wheel noise as grip runs out. On iPhone, check Silent Mode if audio is quiet.'
 };
 const fmt=(n,suffix)=>suffix==='px'?n+'px':suffix?n.toFixed(2)+suffix:Math.round(n*100)+'%';

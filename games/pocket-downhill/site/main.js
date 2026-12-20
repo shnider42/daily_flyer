@@ -3,10 +3,11 @@ import {courses,start,step,recover,road} from './physics.js';
 import {World} from './world.js';
 import {Compat} from './compat.js';
 import {controls} from './controls.js';
+import {Pacing} from './pacing.js';
 import {RideSound} from './sound.js';
 import {settings as p,records,modes,save,time,speed,unit,length,preferences,instructions} from './setup.js';
 
-const audio=new RideSound();
+const audio=new RideSound(),pacing=new Pacing();
 const colors=['#a7ecae','#8ed8ff','#ffcb71','#ffad5d','#ff906c'];
 const targets=[65,90,95,125,145];
 const zero={effects:0,wind:0,wheelsVolume:0};
@@ -257,6 +258,13 @@ function tick(now){
   const before=mode,ctrl=input.sample(Math.min(dt,.12));
   if(mode==='play'&&before===mode&&dt>0)advance(dt,ctrl);
   const animate=mode==='menu'&&!screen&&p.motion&&now-paint>=1000/24;
+  const auto=mode==='play'&&!state.crashed&&!document.hidden&&p.renderer==='auto'&&p.quality==='auto'&&world instanceof World;
+  if(pacing.observe(dt,auto)){
+    // Leave active pointer capture, the timer and the current run intact.
+    world.dispose();makeCompat();
+    world.resize(innerWidth,innerHeight,devicePixelRatio||1);
+    message('Lightweight graphics',1.65);
+  }
   if(dirty||mode==='play'||animate){
     try{world.draw(state,p,mode==='menu'?Math.min(.1,(now-paint)/1000):dt,mode)}
     catch(e){

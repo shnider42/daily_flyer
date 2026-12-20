@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {Pacing} from '../site/pacing.js';
+const pacing=new Pacing();
+for(let i=0;i<360;i++)assert.equal(pacing.observe(i%8===0?.4:1/50,true),false);
+for(let i=0;i<120;i++)assert.equal(pacing.observe(.28,false),false);
+for(let i=0;i<30;i++)assert.equal(pacing.observe(i%6===0?2:.28,true),false);
+assert.equal(pacing.observe(0,true),false);
+for(let i=0;i<9;i++)assert.equal(pacing.observe(.46,true),false);
+assert.equal(pacing.observe(.46,true),true);
+for(let i=0;i<160;i++)assert.equal(pacing.observe(1/30,true),false);
+console.log('Verified sustained slowdown detection, foreground gaps, manual override and isolated stalls.');
