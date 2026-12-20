@@ -56,7 +56,7 @@ const Kart=(()=>{
       s:0,t:0,v:0,u:0,yaw:0,steer:0,impact:0,wallLock:0,pedal:0,dust:0,gravel:false,
       gravelTime:0,engineOff:false,horn:0,hornWait:0,reverse:false,back:0,retired:0,
       occupied:false,stopping:false,ovalSpeed:0,serial:(c.kartSerial||0)+1}
-    if(comet)Object.assign(k,{comet:true,z:0,vz:0,pitch:0,bank:0,boosting:false,boost:1,
+    if(comet)Object.assign(k,{comet:true,z:0,vz:0,pitch:0,bank:0,boosting:false,boost:1,jet:false,empty:false,second:false,dodgeTime:0,
       serveWait:0,hits:0,aerials:0,park:false,grounded:true,flip:0,flipX:0,flipY:0,kick:0,canFlip:true,
       rings:0,nextRing:0,stress:0,blaze:0,burst:0,reboot:0,shield:0,pilot:null})
     Damage.init(k,comet?'basic':c.d.level,c.d.random)
@@ -80,7 +80,8 @@ const Kart=(()=>{
           if(abs(roadGap(w,k))<a.h.length+.5&&abs(w.t-k.t)<a.h.width+.5)return false
         }else if(hypot(roadGap(w,k),w.t-k.t)<1.9)return false
       }
-      if(abs(roadGap(b,k))>12)continue
+      // Football runners were checked above and have no vehicle footprint.
+      if(b.footballPlayer||abs(roadGap(b,k))>12)continue
       const other=footprint(b)
       if(abs(a.p.height-other.p.height)>3)continue
       const dx=other.p.x+other.h.offset*other.x-a.p.x,dy=other.p.y+other.h.offset*other.y-a.p.y
@@ -107,7 +108,7 @@ const Kart=(()=>{
     if(k.burst)return
     k.burst=.001;k.blaze=0;k.reboot=1.65
     k.reseat=k.occupied||!!k.pilot
-    k.occupied=k.boosting=k.stopping=k.reverse=false
+    k.occupied=k.jet=k.boosting=k.stopping=k.reverse=false
     k.engineOff=true;k.skating=null;k.flip=0;k.canFlip=false
     k.v=k.u=k.vz=k.horn=k.pedal=0
     k.impact=1
@@ -123,12 +124,12 @@ const Kart=(()=>{
   }
   function eject(k){
     k.pilot={age:0,x:0,y:0,z:k.z+1.1,vz:max(-3,k.vz)+4.8,side:k.slot%2?-1:1}
-    k.occupied=k.boosting=k.stopping=false
+    k.occupied=k.jet=k.boosting=k.stopping=false
     k.engineOff=true;k.horn=0
   }
   function abandon(c){
     const k=c.kart
-    k.pilot=null;k.occupied=k.boosting=k.stopping=k.reseat=false
+    k.pilot=null;k.occupied=k.jet=k.boosting=k.stopping=k.reseat=false
     k.engineOff=true;k.horn=0;c.walk.kart=false
   }
   function tumble(k,dt){
@@ -147,12 +148,18 @@ const Kart=(()=>{
   }
   function flip(k,input){
     if(!k.canFlip||k.flip||k.skating||k.blaze)return
-    const x=abs(input.turn||0)>.2?input.turn:0,y=abs(input.throttle||0)>.2?input.throttle:x?0:1
-    const n=hypot(x,y)
-    k.flipX=x/n;k.flipY=y/n
     const dodge=airborne(k)
-    k.flip=.001;k.canFlip=false;k.grounded=false
-    k.vz=dodge?max(2.9,k.vz+2):7.6
+    const x=abs(input.turn||0)>.2?input.turn:0,y=abs(input.throttle||0)>.2?input.throttle:0
+    k.canFlip=false;k.second=true;k.dodgeTime=0
+    if(dodge&&!x&&!y){
+      // A neutral second jump arrests a fall without adding forward speed.
+      k.vz=min(12,max(0,k.vz)+7.1)
+      return
+    }
+    const n=hypot(x,y)||1
+    k.flipX=x/n;k.flipY=x||y?y/n:1
+    k.flip=.001;k.cancelFlip=false;k.grounded=false
+    k.vz=dodge?max(2.9,min(6,k.vz+1)):7.6
     const forward=(k.reverse?-k.v:k.v)+k.flipY*13
     k.v=min(58,abs(forward));k.reverse=forward<0
     if(k.park)k.u+=17*k.flipX
@@ -220,13 +227,27 @@ const Kart=(()=>{
       return true
     }
     if(k.flip){
-      k.flip+=dt/.54
-      if(k.flip>=1){k.flip=0;k.kick=0}
+      // Opposite input checks the rotation before the car rolls over.
+      // Keep the dodge impulse and spend the jump even on a cancellation.
+      const oppose=(input.pitchAxis||0)*k.flipY-(input.turn||0)*k.flipX
+      if(k.occupied&&!k.stopping&&k.flip>.10&&k.flip<.39&&oppose>.72)k.cancelFlip=true
+      k.flip+=k.cancelFlip?-dt/.36:dt/.54
+      if(k.flip>=1||k.flip<=0){k.flip=0;k.kick=0;k.cancelFlip=false}
     }
-    if(!k.flip&&!airborne(k))k.canFlip=true
-    if(!k.park)return false
-    if(input.boost&&!k.held&&k.occupied)launch(k)
-    k.held=!!input.boost
+    if(!airborne(k)){
+      k.canFlip=!k.flip;k.second=false;k.dodgeTime=0
+    }else if(k.dodgeTime>0){
+      k.dodgeTime=max(0,k.dodgeTime-dt)
+      if(!k.dodgeTime)k.canFlip=false
+    }
+    const pilot=k.occupied&&!k.d.out&&!k.stopping&&!k.blaze
+    const held=pilot&&input.boost===true
+    if(held&&!k.held)launch(k)
+    k.held=held
+    if(!k.park){
+      cometThrust(k,dt,input,pilot)
+      return false
+    }
     Freeride.step(k,dt,k.occupied?input:{turn:0,throttle:0,boost:false})
     if(k.pilot&&k.grounded)burst(k)
     return true
@@ -251,7 +272,7 @@ const Kart=(()=>{
       if(fleet)Object.assign(next,{fleet,beacon:0,gearWait:saved?.gearWait||0,link:null,crank:0})
       if(fleet==='helicopter')Helicopter.init(next)
       let found=false
-      search:for(const ds of fleet?[0,1.6,-1.6,3.2,-3.2]:[0]){
+      search:for(const ds of fleet?[0,1.6,-1.6,3.2,-3.2,4.8,-4.8,6.4,-6.4]:[0]){
         for(const dt of fleet?[0,.4,-.4,.8,-.8,1.2,-1.2,1.8,-1.8]:[0,.2,-.2,.55,-.55,.92,-.92]){
           next.s=w.s+ds;next.t=w.t+dt*side
           if(free(next,c,bodies)){found=true;break search}
@@ -332,23 +353,17 @@ const Kart=(()=>{
     if(name==='jump')launch(k)
     if(name==='fun')Midway.serve(c)
   }
-  // A tap is a ballistic hop. Held thrust bends the arc towards a hover,
-  // then gravity takes over until the wheels touch down. Never auto-launch
-  // on the next landing just because a trigger is still held.
+  // A tap and the follow-up are mechanical jumps. They work on an empty
+  // tank. Driving off a ramp saves the dodge until landing.
   function launch(k){
-    if(airborne(k)||k.reverse||k.skating||k.boost<.12)return
-    k.grounded=false
+    if(airborne(k)||k.skating||k.flip||k.blaze)return
+    k.grounded=false;k.dodgeTime=1.25
     k.vz=k.park?9.5:7.2
-    k.boost-=.12
   }
-  function flight(k,dt,held,turn){
-    if(held&&!k.held)launch(k)
-    k.held=held
-    k.boosting=held&&k.boost>0&&!!(k.z||k.vz)
+  function flight(k,dt,turn){
     if(k.z||k.vz){
       const target=min(6.5,1.6*(5.5-k.z))
-      const thrust=k.boosting?clamp(9.81+5.5*(target-k.vz),0,22):0
-      if(k.boosting)k.boost=max(0,k.boost-dt*.5)
+      const thrust=k.jet?23*sin(k.pitch):k.boosting?clamp(9.81+5.5*(target-k.vz),0,22):0
       k.z+=dt*(k.vz+.5*(thrust-9.81)*dt)
       k.vz+=dt*(thrust-9.81)
       if(k.z>5.5){k.z=5.5;k.vz=min(k.vz,0)}
@@ -360,7 +375,7 @@ const Kart=(()=>{
       }
     }
     const response=1-Math.exp(-dt*10)
-    k.pitch+=(clamp(k.vz*.052,-.4,.4)-k.pitch)*response
+    if(k.grounded)k.pitch*=1-response
     k.bank+=((k.z?turn*.46:0)-k.bank)*response
   }
   // Negative keys keep the ordinary car-to-car latch stable when a kart
@@ -377,10 +392,8 @@ const Kart=(()=>{
     if(k.comet){
       k.serveWait=max(0,k.serveWait-dt)
       if(stuntStep(c,k,dt,input))return
-      const pilot=k.occupied&&!k.d.out&&!k.stopping
-      flight(k,dt,pilot&&input.boost===true,pilot?input.turn||0:0)
+      flight(k,dt,k.occupied?input.turn||0:0)
       if(k.burst)return
-      if(!k.z)k.boost=min(1,k.boost+dt*.25)
     }
     if(k.d.out){
       k.engineOff=true;k.pedal=0;k.horn=0
@@ -402,13 +415,17 @@ const Kart=(()=>{
     // A brake tap always stops. Continue holding from rest for reverse.
     k.back=throttle<-.5&&!braking&&!k.z&&k.v<.2&&!k.skating?k.back+dt:0
     if(k.back>.55)k.reverse=true
-    if(k.reverse&&(!k.v&&throttle>=0||k.skating))k.reverse=false
+    if(k.reverse&&(!k.v&&(throttle>=0||k.jet)||k.skating))k.reverse=false
     const dir=k.reverse?-1:1
     const demand=braking?-1:throttle*dir
     // Boost alone can catch a serve. Brake in flight to cut the
     // forward push without also giving up lift.
     let driveForce
-    if(k.z){
+    if(k.jet){
+      // Burn against existing reverse motion before accelerating forward.
+      // A jet can reach top speed without the driver also holding gas.
+      driveForce=dir*(23*cos(k.pitch)+max(0,throttle)*5)
+    }else if(k.z){
       // Extra launch thrust lets the pilot transfer a thumb from Serve to
       // Boost. Fade it out by 20 m/s and cut it entirely under full brake.
       const launchThrust=12*clamp(1-k.v/20,0,1)*min(1,1+demand)
@@ -467,10 +484,10 @@ const Kart=(()=>{
     return {...(k.slick?{slick:q(k.slick)}:{}),...(k.protectedUntil?{protectedUntil:k.protectedUntil}:{}),isKart:true,ownerId:k.ownerId,id:k.id,serial:k.serial,stock:k.stock,number:k.number,color:k.color,accent:k.accent,
       ...(k.fleet?Fleet.snapshot(k,q):{}),
       ...(k.comet?{comet:true,z:q(k.z),vz:q(k.vz),pitch:q(k.pitch),bank:q(k.bank),boost:q(k.boost),
-        park:k.park,grounded:k.grounded,flip:q(k.flip),flipX:q(k.flipX),flipY:q(k.flipY),canFlip:k.canFlip,
+        park:k.park,...(k.park?{padMask:k.padMask||0}:{}),grounded:k.grounded,flip:q(k.flip),cancelFlip:!!k.cancelFlip,flipX:q(k.flipX),flipY:q(k.flipY),canFlip:k.canFlip,
         rings:k.rings,nextRing:k.nextRing,blaze:q(k.blaze),burst:q(k.burst),reboot:q(k.reboot),
         pilot:k.pilot?{x:q(k.pilot.x),y:q(k.pilot.y),z:q(k.pilot.z),age:q(k.pilot.age),landed:!!k.pilot.landed}:null,
-        boosting:k.boosting,serveWait:q(k.serveWait),hits:k.hits,aerials:k.aerials}:{}),
+        boosting:k.boosting,jet:k.jet,empty:k.empty,dodgeTime:q(k.dodgeTime),serveWait:q(k.serveWait),hits:k.hits,aerials:k.aerials}:{}),
       helmetThrown:k.helmetThrown,occupied:k.occupied,stopping:k.stopping,engineOff:k.engineOff,
       s:q(k.s),t:q(k.t),yaw:q(k.yaw),steer:q(k.steer),v:q(k.v),u:q(k.u),pedal:q(k.pedal),
       horn:q(k.horn),hornWait:q(k.hornWait),impact:q(k.impact),gravel:k.gravel,sliding:!!k.skating,

@@ -63,3 +63,21 @@ test('four players can fly independently and all clients agree on altitude, bank
   assert.deepEqual(peers.map(p=>p.app.me.s),parked)
   for(const p of peers)assert.equal(p.app.me.completed,0)
 })
+
+test('a guest can board a tow truck while 5v5 is running and both seats see a rejected hook',async t=>{
+  const {peers:[host,guest],tick}=await chaosRoom(t,[0,1])
+  host.app.Online.action('five')
+  await tick()
+  assert.equal(host.app.cars[0].football.match.players.length,10)
+  guest.app.Online.action('towTruck')
+  await tick()
+  const driver=guest.app.me
+  assert.equal(driver.kart?.fleet,'towTruck')
+  guest.app.Online.action('fleetUse')
+  await tick()
+  assert.match(driver.walk.notice,/wreck within 10 m/)
+  assert.equal(host.app.cars[driver.id].walk.notice,driver.walk.notice)
+  assert.equal(host.app.cars[driver.id].kart.link,null)
+  assert.equal(host.app.cars[0].football.match.players.length,10)
+  assert.equal(host.app.cars.length,2)
+})

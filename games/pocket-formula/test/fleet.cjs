@@ -162,6 +162,72 @@ test('safety car slows a moving racer under full throttle and releases on discon
   assert.ok(!Fleet.pacer(cars)&&b.pedal===1)
 })
 
+function towIncident(){
+  const scene=start('chaos',{noAI:false,gridSize:6})
+  const {c,cars,press}=scene
+  const wreck=cars.find(v=>!v.human&&v.kind==='formula')
+  for(const v of cars)if(!v.human&&v!==wreck)v.finished=true
+  press('towTruck')
+  Object.assign(c.kart,{s:392,t:0})
+  Object.assign(wreck,{s:400,t:0,v:0,u:0,walkedOut:true,retired:5})
+  Object.assign(wreck.d,{out:'Engine fire',fire:false})
+  return {...scene,wreck}
+}
+
+test('a stopped truck can tow an evacuated NPC wreck only after the driver reaches safety',()=>{
+  const {c,b,cars,room,press,tick,wreck}=towIncident()
+  Object.assign(b.walk,{s:400,t:2.4})
+  press('rescue',b)
+  assert.equal(wreck.rescue.by,b.id)
+  press('fleetUse')
+  assert.equal(c.kart.link,null)
+  press('rescue',b)
+  assert.ok(wreck.rescue.body&&!wreck.rescue.safe&&wreck.rescue.by==null)
+  press('fleetUse')
+  assert.equal(c.kart.link,null,'dropping a casualty on the road is not an evacuation')
+  assert.match(c.walk.notice,/rescue/i)
+  press('rescue',b)
+  tick(310,{}, {walkX:1})
+  assert.ok(wreck.rescue.safe&&wreck.rescue.body.t>Foot.wall(wreck.rescue.body.s,1))
+  assert.equal(Fleet.dispatch(c,cars)?.where.id,wreck.id)
+  assert.match(Fleet.hud(c,cars).status,/^Ready\b/)
+  press('fleetUse')
+  const hooked=room.snapshot().cars
+  assert.equal(hooked[c.id].kart.link,wreck.id)
+  assert.equal(hooked[wreck.id].d.hookStart,400)
+  press('fleetUse')
+  const released=room.snapshot().cars
+  assert.equal(released[c.id].kart.link,null)
+  assert.equal(released[wreck.id].d.hookStart,400)
+  assert.equal(c.crew.points,0)
+})
+
+test('tow status and rejected hooks explain movement, range and fire',()=>{
+  const {c,cars,wreck,press}=towIncident()
+  const reject=reason=>{
+    c.walk.notice='';c.walk.ttl=0
+    const status=Fleet.hud(c,cars).status
+    assert.doesNotMatch(status,/^ready\b/i)
+    assert.match(status,reason)
+    press('fleetUse')
+    assert.equal(c.kart.link,null)
+    assert.ok(c.walk.ttl>0)
+    assert.notEqual(c.walk.notice,Fleet.models.towTruck.tip)
+    assert.match(c.walk.notice,reason)
+  }
+  wreck.v=4
+  reject(/stop|mov|roll|settle|wait/i)
+  wreck.v=0
+  wreck.s=408
+  reject(/closer|range|\d+\s*m\b/i)
+  wreck.s=400
+  wreck.d.fire=true
+  reject(/fire|burn|extinguish|douse/i)
+  wreck.d.fire=false
+  c.kart.v=3
+  reject(/stop|brake|slow/i)
+})
+
 test('a taut cable pulls a genuine wreck clear, preserves DNF and pays once',()=>{
   const {c,b,cars,tick,press,room}=start()
   press('towTruck');press('fleetUse')
@@ -180,6 +246,9 @@ test('a taut cable pulls a genuine wreck clear, preserves DNF and pays once',()=
   assert.ok(c.t>original+1&&c.d.out==='Engine fire')
   assert.equal(c.crew.points,4)
   assert.equal(c.kart.link,null)
+  const cleared=room.snapshot().cars[c.id].d
+  assert.equal(cleared.cleared,true)
+  assert.equal(cleared.hookStart,c.d.hookStart)
   assert.equal(c.completed+b.completed,0)
   press('fleetUse')
   assert.equal(c.kart.link,null)

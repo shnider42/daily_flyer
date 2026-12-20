@@ -67,6 +67,41 @@ test('gate credit needs a crossing at the correct height and in the right sequen
   assert.equal(k.rings,1)
 })
 
+test('grounded pilots collect quarter and full pads on flat tarmac, with independent six-second resets',()=>{
+  assert.ok(park.pads.length<=24)
+  assert.deepEqual(new Set(park.pads.map(p=>p.charge)),new Set([.25,1]))
+  for(const [i,p] of park.pads.entries()){
+    const bit=1<<i
+    for(let a=0;a<Math.PI*2;a+=Math.PI/8)
+      assert.equal(park.ramp(p.s+p.r*Math.cos(a),p.t+p.r*Math.sin(a)),undefined)
+    const k=car(),other=car(1)
+    for(const pilot of [k,other]){
+      Object.assign(pilot,{s:p.s-p.r-.2,t:p.t,boost:0,v:52,empty:true})
+      drive(pilot,1,{jet:true})
+      assert.equal(pilot.padMask,bit)
+      assert.equal(pilot.boost,Math.min(1,p.charge+.34/90))
+      assert.ok(!pilot.empty)
+      drive(pilot,1,{jet:true})
+      assert.ok(pilot.jet)
+    }
+    Object.assign(k,{s:0,t:0,v:0})
+    drive(k,538)
+    assert.equal(k.padMask,bit)
+    drive(k,1)
+    assert.equal(k.padMask,0)
+    assert.equal(other.padMask,bit)
+  }
+})
+
+test('park refills ignore a flyover, a full tank, an abandoned car and the circuit',()=>{
+  const {s,t}=park.pads[0]
+  for(const cfg of [{z:1,grounded:false},{boost:1},{occupied:false},{park:false},{blaze:1},{burst:.1}]){
+    const k=Object.assign(car(),{s,t,boost:.25},cfg)
+    drive(k,1)
+    assert.equal(k.padMask,0)
+  }
+})
+
 test('park steering can pivot at rest, reverse, and circle at speed outside track limits',()=>{
   const k=car()
   drive(k,170,{turn:1})

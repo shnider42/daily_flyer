@@ -1745,7 +1745,7 @@ test('compact clients share a pad change before acknowledgement and chain on the
 test('gear rooms keep drills offline, reject malformed commands and release stale holds',async t=>{
   const {connect,engine,advance}=await setup(t)
   const [host,guest]=await Promise.all([connect(),connect()])
-  const options={foot:true,karts:true,extras:true,maxPlayers:4}
+  const options={foot:true,karts:true,extras:true,stunts:true,maxPlayers:4}
   host.send({type:'create',...options})
   const {code}=await host.read('room')
   guest.send({type:'join',...options,code})
@@ -1753,20 +1753,26 @@ test('gear rooms keep drills offline, reject malformed commands and release stal
   host.send({type:'start'})
   await Promise.all([host.read('state'),guest.read('state')])
   const cmd={type:'input',turn:0,throttle:1,seq:1,actionSeq:1}
+  for(const invalid of [{jet:1},{pitchAxis:1.5},{pitchAxis:'1'}]){
+    host.send({...cmd,...invalid})
+    assert.match((await host.read('error')).message,/Invalid driver input/)
+  }
   for(const invalid of [{action:'drill'},{boost:1},{boost:'true'},{jamHold:1},{action:'lead5'}]){
     guest.send({...cmd,...invalid})
     assert.match((await guest.read('error')).message,/Invalid driver input/)
   }
-  guest.send({...cmd,boost:true,jamHold:true,action:'jump'})
+  guest.send({...cmd,boost:true,jet:true,pitchAxis:-.7,jamHold:true,action:'jump'})
   const flushed=once(guest.ws,'pong')
   guest.ws.ping()
   await flushed
   advance(50)
   await host.read('state')
+  assert.ok(engine.inputs[1].jet&&engine.inputs[1].pitchAxis===-.7)
   assert.equal(engine.inputs[1].boost,true)
   assert.equal(engine.inputs[1].jamHold,true)
   advance(460)
   await host.read('state')
+  assert.ok(!engine.inputs[1].jet&&engine.inputs[1].pitchAxis===0)
   assert.equal(engine.inputs[1].boost,false)
   assert.equal(engine.inputs[1].jamHold,false)
 })
@@ -2069,4 +2075,32 @@ test('Total Chaos players only starts on foot with identical chariots and no pla
     assert.equal(cars.length,2)
     assert.ok(cars.every(c=>c.kind==='chariot'&&c.engineOff&&c.walk?.post&&!c.walk.hit))
   }
+})
+
+test('room peers see independent ground boost, pitched thrust and neutral double jump',{timeout:10000},async t=>{
+  const factory=new Function('options',roomSource()+`
+    const race=onlineRace({...options,footStart:true})
+    for(const c of cars)if(!c.human)c.finished=true
+    return race
+  `)
+  const {host,guest,tick}=await indyRoom(t,factory)
+  const remote=guest.app.cars[host.app.me.id]
+  for(const client of [host,guest])client.app.Online.action('comet')
+  await tick(100)
+  host.app.Online.action('park')
+  await tick(100)
+  host.controls.jet=true
+  await tick(210)
+  assert.ok(remote.kart.jet&&remote.kart.v>3&&remote.kart.boost<1&&!remote.kart.z)
+  assert.ok(!guest.app.me.kart.jet&&!guest.app.me.kart.v)
+  host.controls.pitchAxis=1
+  host.app.Online.action('jump')
+  await tick(200)
+  assert.ok(remote.kart.z>1&&remote.kart.pitch>.6&&remote.kart.canFlip)
+  Object.assign(host.controls,{jet:false,pitchAxis:0})
+  host.app.Online.action('flip')
+  await tick(100)
+  assert.ok(!remote.kart.flip&&!remote.kart.canFlip&&remote.kart.vz>9&&!remote.kart.jet)
+  assert.equal(remote.kart.dodgeTime,0)
+  host.app.Online.stop()
 })

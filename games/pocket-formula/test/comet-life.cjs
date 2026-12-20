@@ -294,3 +294,73 @@ test('a four-player park head-on respawns both pilots without affecting either o
   assert.equal(new Set(after.map(driver=>driver.kart.t)).size,4)
   assert.ok(after.every(driver=>driver.kart.park&&driver.kart.occupied&&!driver.d.out))
 })
+
+for(const park of [false,true]){
+  const where=park?'Stunt Park':'circuit'
+  function launch(){
+    const a=start()
+    if(park)a.tap('park')
+    const k=a.c.kart
+    Object.assign(k,{s:park?-85:210,t:park?-55:0})
+    return {...a,k}
+  }
+  test(where+' jet accelerates without jumping, cuts on empty and rearms on release',()=>{
+    const {k,tick,snap}=launch()
+    const burn={...idle,jet:true}
+    tick(45,burn)
+    assert.ok(k.v>10&&k.grounded&&k.jet&&k.boosting&&!k.z)
+    assert.ok(snap().kart.jet&&k.boost<.85&&k.boost>.8)
+    k.boost=.001
+    tick(12,burn)
+    assert.ok(!k.jet&&!k.boosting&&k.empty&&k.boost>0)
+    tick(20)
+    const before=k.boost
+    tick(3,burn)
+    assert.ok(k.jet&&k.boost<before&&!k.empty)
+  })
+  test(where+' jump and neutral double jump work on empty, then require a landing',()=>{
+    const {k,tick,tap}=launch()
+    k.boost=0
+    tap('jump')
+    k.boost=0
+    tick(33)
+    const up=k.vz
+    const jump=tap('flip')
+    assert.ok(!k.flip&&!k.canFlip&&k.vz>up+3&&!k.v)
+    const boosted=k.vz
+    tick(9,jump)
+    tap('flip',{turn:1})
+    assert.ok(!k.flip&&k.vz<boosted&&!k.v&&!k.u)
+    tick(340)
+    assert.ok(k.grounded&&k.canFlip)
+  })
+  test(where+' nose controls trade speed for height and the aerial dodge window expires',()=>{
+    const run=pitchAxis=>{
+      const {k,tap,tick}=launch()
+      tap('jump')
+      tick(40,{...idle,pitchAxis,jet:true})
+      return {k,tap,tick}
+    }
+    const level=run(0).k
+    const {k,tap,tick}=run(1)
+    assert.ok(k.pitch>.9&&k.v<level.v&&k.z>level.z&&k.canFlip)
+    tick(80,{...idle,jet:true,pitchAxis:.5})
+    assert.ok(k.z&&!k.canFlip&&!k.dodgeTime)
+    tap('flip',{throttle:1})
+    assert.ok(!k.flip&&!k.canFlip)
+  })
+  test(where+' countersteering cancels a diagonal flip without granting a third jump',()=>{
+    const {k,tap,tick,snap}=launch()
+    tap('jump')
+    tick(12)
+    tap('flip',{turn:-1,throttle:1})
+    assert.ok(k.flipX<-.7&&k.flipY>.7&&k.v>8)
+    tick(10)
+    tick(2,{...idle,turn:1,pitchAxis:1})
+    assert.ok(snap().kart.cancelFlip)
+    tick(15)
+    assert.ok(!k.flip&&k.v>6&&!k.canFlip&&k.z>0)
+    tap('flip',{turn:1})
+    assert.ok(!k.flip)
+  })
+}

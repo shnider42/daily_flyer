@@ -199,6 +199,7 @@ const RaceDesk=(()=>{
     const w=me.walk,retired=!!me.d.out,free=w&&w.post&&!w.hit&&!w.jump&&!w.safe&&!w.gust&&!w.kart&&
       !w.kit&&!w.chute&&!w.invasion&&!w.instrument&&!w.scoot&&!w.camera&&w.ride==null&&!w.theft
     const available=free||!w&&retired&&Foot.canExit(me)
+    const blocked=Fleet.blocked(me)
     open('Trackside',names[raceRules]+'  /  '+Garage.label(circuit))
     function act(id){
       Garage.modal()
@@ -226,13 +227,13 @@ const RaceDesk=(()=>{
           'Four downs, one pass per play. First to two touchdowns wins. AI fills open spots.',ready)
     }
     const heading=count>0?'Available after the start':!w&&!retired?'Stop, cut the engine and step out':
-      available?'Choose a ride':w?.kart?'Hop out to change vehicles':w?.hit?'Call a medic to recover':'Stand clear with empty hands'
+      blocked||(available?'Choose a ride':w?.kart?'Hop out to change vehicles':w?.hit?'Call a medic to recover':'Stand clear with empty hands')
     const rides=section(heading)
     if(w?.kart&&me.kart?.fleet==='helicopter')add(rides,'kart',me.kart.stopping?'Cancel exit':'Land & exit','Land on clear pavement and step out.')
     else if(w?.kart)add(rides,'kart','Hop out','Brake and leave this ride.')
     else if(!w&&!retired)add(rides,'exit','Step out','Return to Trackside once on foot.',Foot.canExit(me)&&count<=0)
     for(const [id,m] of Object.entries(Fleet.models)){
-      if(Fleet.allowed(id))add(rides,id,m.name,m.tip,!!available&&count<=0)
+      if(Fleet.allowed(id))add(rides,id,m.name,m.tip,!!available&&!blocked&&count<=0)
     }
     const stunts=section('Stunts')
     add(stunts,'chute',w?.chute?'Flare':'Parachute','Launch on foot or bail out of an airborne Comet.',Stunts.canChute(me))
@@ -246,13 +247,18 @@ const RaceDesk=(()=>{
       const speed=helicopter?Math.hypot(k.v,k.u):k.v
       textAt('where',f.name+' · '+(me.stock?Math.round(speed/.44704)+' mph':Math.round(speed*3.6)+' km/h'))
       textAt('crewTask',f.name+' · '+f.status)
-      textAt('crewHint',w.ttl&&(!helicopter||!k.z)?w.notice:f.tip)
+      const key=typeof Controller!=='undefined'&&Controller.key?.('engine')||(touch?'':'E')
+      const hint=f.job?.b?[key,f.action+' #'+f.job.b.number].filter(Boolean).join(' · '):f.tip
+      const recent=w.ttl&&w.notice!==f.status&&(!helicopter||!k.z)&&!f.job?.b
+      textAt('crewHint',recent?w.notice:hint)
       $('crewBar').hidden=!helicopter
       if(helicopter){
         $('crewBar').firstElementChild.style.transform='scaleX('+k.z/Helicopter.ceiling+')'
       }else{
         textAt('useText',f.action)
-        textAt('useTip',touch?f.status:'E · '+f.status)
+        const short=f.job?.b?'#'+f.job.b.number:f.job?.reason?
+          !Kart.stopped(k)?'Stop':k.fleet==='towTruck'?'10 m':'6 m':f.status
+        textAt('useTip',[key,short].filter(Boolean).join(' · '))
         $('useKit').disabled=!!k.d.out||!!k.stopping
       }
     }

@@ -87,7 +87,7 @@ const ChaosAI=(()=>{
     return go(c,a,cars,dt,{s:w.s,t:side*Foot.wall(w.s,side)})
   }
   function aid(c,a,cars,dt){
-    const w=c.walk,r=c.rescue,b=cars[a.patient]
+    const w=c.walk,r=c.rescue,b=Recovery.find(cars,a.patient)
     if(r?.reviving!=null||r?.spray)return {}
     if(r?.drag!=null){
       if(a.age>15)return action('rescue')
@@ -99,6 +99,7 @@ const ChaosAI=(()=>{
     }
     if(!b||a.age>12||b.rescue?.absent||b.rescue?.safe)return
     const down=b.walk?.hit&&Recovery.nearest(c,cars)===b
+    if(!down&&b.footballPlayer)return
     const target=down?b.walk:b.rescue?.body||(b.walk?.kart?b.kart:b)
     if(!target||distance(w,target)>24)return
     const gap=distance(w,target)
@@ -121,10 +122,10 @@ const ChaosAI=(()=>{
   }
   function patient(c,cars){
     let chosen,score=19
-    for(const b of cars){
+    for(const b of Recovery.patients(cars)){
       if(c===b||b.finished||b.rescue?.absent||b.rescue?.safe||b.rescue?.by!=null||
         b.recovery?.by!=null||b.recovery?.truck||b.walk?.theft||b.stagger)continue
-      const down=b.walk?.hit&&(b.human||b.outing)
+      const down=Recovery.down(b)
       const target=down?b.walk:b.rescue?.body||(b.walk?.kart?b.kart:b)
       if(!target||!down&&!target.d?.fire&&!Rescue.eligible(b))continue
       const d=distance(c,target)
@@ -231,6 +232,19 @@ const ChaosAI=(()=>{
     a.descending=true
     return action('kart')
   }
+  // Check the full run-out before committing to thrust or a flip. Include
+  // runners independently of the chassis they left behind.
+  function runway(c,k,field,edge,reach){
+    for(let d=0;d<=reach;d+=20){
+      if(abs(at(k.s+d).k)>=.001||Foot.wall(k.s+d,edge)<=abs(k.t)+2.5)return false
+    }
+    return !field.some(b=>{
+      if(b===k||b===c||b.finished)return false
+      const w=b.walk||b.medic||b.officer||b.rescue?.body
+      return w&&!w.safe&&!w.kart&&abs(roadGap(w,k))<reach||
+        !b.footballPlayer&&abs(roadGap(b,k))<reach
+    })
+  }
   function pilot(c,a,cars,dt){
     const k=c.kart
     if(k.blaze&&typeof Stunts!=='undefined'&&Stunts.canChute(c))return action('chute')
@@ -248,10 +262,21 @@ const ChaosAI=(()=>{
     const look=clamp(k.v*.7,6,20),curve=at(k.s+look).k
     let line=edge*min(park?15:4.6,Foot.wall(k.s+look,edge)-1.7)
     let speed=park?7:min(k.comet?29:23,sqrt(9/max(.001,abs(curve))))
-    let jump=false,warn=false
-    const field=Combat.field(cars)
+    let jump=false,warn=false,yielding=false
+    const field=k.comet?trafficField():Combat.field(cars)
     for(const b of field){
       if(k===b||b.finished||b.park||aboveTraffic(b))continue
+      if(k.comet){
+        const w=b.walk||b.medic||b.officer||b.rescue?.body
+        if(w&&!w.safe&&!w.kart&&w.ride==null&&abs(w.t-k.t)<3.6){
+          const gap=roadGap(w,k)
+          if(gap>0&&gap<look+18){
+            yielding=true
+            speed=min(speed,max(0,(gap-5)*.8))
+          }
+        }
+        if(b.footballPlayer)continue
+      }
       const gap=roadGap(b,k)
       if(gap<.2||gap>look+13||abs(b.t-k.t)>contactHull(b).width+1.3)continue
       if(park)return action('kart')
@@ -262,8 +287,9 @@ const ChaosAI=(()=>{
         speed=min(speed,max(0,(gap-4)*.85))
       }
     }
+    if(yielding){jump=false;a.boost=0}
     if(park&&abs(k.t-line)<1.1&&k.v<9&&k.link==null)return action('kart')
-    if(k.comet&&!park&&!a.served&&k.v>14&&!jump){
+    if(k.comet&&!park&&!a.served&&k.v>14&&!jump&&!yielding){
       a.served=true
       return action('fun')
     }
@@ -275,13 +301,19 @@ const ChaosAI=(()=>{
     a.boost=max(0,(a.boost||0)-dt)
     const input={turn,throttle,boost:a.boost>0}
     if(warn&&!k.hornWait){a.honked=true;input.action='use'}
-    else if(k.comet&&a.served&&!a.flipped&&!park&&!jump&&!k.z&&!k.skating&&
-      !k.reverse&&k.canFlip&&k.v>16&&k.v<23&&abs(turn)<.13&&abs(k.yaw)<.05&&
-      [0,20,40,60,80].every(d=>abs(at(k.s+d).k)<.001&&Foot.wall(k.s+d,edge)>abs(k.t)+2.5)&&
-      !field.some(b=>b!==k&&b!==c&&!b.finished&&(abs(roadGap(b,k))<82||
-        b.walk&&abs(roadGap(b.walk,k))<82))){
-      a.flipped=true
-      return {turn:0,throttle:.7,action:'flip'}
+    else if(k.comet&&a.served&&!a.flipped&&!park&&!jump&&!yielding&&!input.boost&&
+      k.grounded&&!k.skating&&!k.gravel&&!k.reverse&&k.canFlip&&throttle>.5&&k.v<24){
+      if(k.v>16&&k.v<23&&abs(turn)<.18&&abs(k.yaw)<.04&&runway(c,k,field,edge,82)){
+        a.flipped=true
+        return {turn:0,throttle:.7,action:'flip'}
+      }
+      // One continuous run per outing. Careful drivers wait longer and
+      // everyone saves charge for an obstacle jump.
+      if((!a.jetted||a.drive?.jet)&&k.boost>.55&&k.v>15+4*c.style.care&&
+        abs(turn)<.26&&abs(k.yaw)<.08&&runway(c,k,field,edge,42)){
+        a.jetted=true
+        input.jet=true
+      }
     }
     return input
   }

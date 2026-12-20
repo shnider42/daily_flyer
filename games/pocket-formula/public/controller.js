@@ -287,14 +287,19 @@ const Controller=(()=>{
       else if(me.kart?.comet&&hit('pit'))requestAction('flip')
       else if(me.kart?.comet&&hit('jump'))requestAction('jump')
       else if(me.kart?.comet&&pressed.includes(funButton))requestAction('fun')
-      else if(hit('engine'))requestAction('use')
+      else if(!me.kart?.comet&&hit('engine'))requestAction('use')
       return
     }
     if(me.walk&&pressed.includes(funButton)){
       const pass=typeof Football!=='undefined'&&mixedSeries&&!$('footballPass').hidden
       requestAction(pass?'football':'fun');return
     }
-    if(pressed.includes(15)&&(me.walk||!$('giveRide').hidden)){requestAction('ride');return}
+    if(pressed.includes(15)&&(me.walk||!$('giveRide').hidden)){
+      // Keep Ride everywhere except beside a patient or while giving aid.
+      const help=me.walk&&(me.rescue?.reviving!=null||typeof Recovery!=='undefined'&&Recovery.inReach(me,cars))
+      requestAction(help?'rescue':'ride')
+      return
+    }
     if(pressed.includes(12)&&me.walk){requestAction('scoot');return}
     if(pressed.includes(14)&&me.walk&&!mixedSeries){requestAction('photo');return}
     if(hit('camera')&&!me.walk){cycleCamera();return}
@@ -475,6 +480,7 @@ const Controller=(()=>{
       if(sample&&Math.hypot(sample.walkX,sample.walkY)>.22)
         return {turn:sample.walkX,throttle:sample.walkY}
     },
+    get jet(){return !!(sample&&previous?.includes(map.engine))},
     get boost(){return !!(sample&&previous?.includes(map.jump))},
     get fire(){return !!(sample&&previous?.includes(map.fire))},
     combine:(...args)=>Input.combine(sample,...args)}

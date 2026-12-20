@@ -229,6 +229,25 @@ function hillForces(c){
   const load=1+.16*Math.tanh(normal/(.42*(9.81+.0022*v2)))
   return {gravity,load}
 }
+function cometThrust(k,dt,input,pilot){
+  const air=!k.grounded,axis=pilot?input.pitchAxis||0:0,jet=pilot&&input.jet===true
+  // Holding Jump keeps the original assisted arc. The separate jet
+  // always takes priority and points along the nose, even on the ground.
+  if(!jet)k.empty=false
+  else if(!k.boost)k.empty=true
+  k.jet=jet&&!k.empty&&k.boost>0&&!k.skating
+  k.boosting=k.jet||!jet&&air&&pilot&&input.boost===true&&!k.second&&k.boost>0
+  if(k.boosting){
+    const rate=k.jet?.33:k.park?.32:.6
+    k.boost=max(0,k.boost-dt*rate)
+  }else if(!air)k.boost=min(1,k.boost+dt*(k.park?(k.v<1?.64:.34):.25))
+  if(jet&&!k.boost)k.empty=true
+  if(air){
+    const pitch=k.flip?0:(axis||k.jet)?clamp(axis,-1,1)*1.19:clamp(k.vz*.052,-.4,.4)
+    k.pitch+=(pitch-k.pitch)*(1-Math.exp(-dt*8))
+  }
+}
+
 function advancePlayer(c,dt,turn,grip,loose,pull,prevSpeed){
   const origin=point(c.s,c.t)
   // Higher precision near center on the stick. Release centers the front
@@ -242,7 +261,8 @@ function advancePlayer(c,dt,turn,grip,loose,pull,prevSpeed){
   if(abs(c.steer)<.0001)c.steer=0
   // The short wheelbase turns tighter at pit speed. Grip limits the
   // lateral acceleration and reverse changes the direction of rotation.
-  const rate=c.isKart?Math.sign(c.v)*min(abs(c.v)*.32,2.5,15/max(1,abs(c.v)))*grip:steeringRate(c.v,grip)
+  const rate=c.comet&&c.z?2.35/(1+abs(c.v)*.012):
+    c.isKart?Math.sign(c.v)*min(abs(c.v)*.32,2.5,15/max(1,abs(c.v)))*grip:steeringRate(c.v,grip)
   const delta=dt*(c.steer*rate+pull*.033)
   const heading=origin.a+c.yaw
   const direction=heading+.5*delta
@@ -1911,7 +1931,7 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
   }
   if(!timed){
     for(const c of cars)if(c.stowedKart||c.stowedComet||c.stowedFleet)Kart.reserves(c,dt)
-    for(const c of cars)if(c.kart)Kart.step(c,dt,!c.human?c.outing?.drive||{}:inputs?inputs[c.slot]||{}:{turn,throttle,boost:!!local?.boost})
+    for(const c of cars)if(c.kart)Kart.step(c,dt,!c.human?c.outing?.drive||{}:inputs?inputs[c.slot]||{}:{turn,throttle,boost:!!local?.boost,jet:local?.jet,pitchAxis:local?.pitchAxis})
     collide()
     if(typeof Freeride!=='undefined')Freeride.collide(cars)
     for(const c of cars)if(c.kart)Kart.finishStep(c,cars,dt)
@@ -1994,7 +2014,8 @@ function onlineRace(options){
   const quant=n=>Math.round(n*1000)/1000
   const damage=d=>({broken:d.broken,front:d.front,rear:d.rear,body:d.body,frontSide:d.frontSide,rearSide:d.rearSide,bodySide:d.bodySide,
              tires:d.tires.slice(),suspension:d.suspension.slice(),crush:d.crush.map(quant),floor:d.floor,leak:d.leak,heat:quant(d.heat),engine:quant(d.engine),drive:quant(d.drive),electric:quant(d.electric),
-             fire:d.fire,blast:d.blast,out:d.out,cut:d.cut})
+             fire:d.fire,blast:d.blast,out:d.out,cut:d.cut,
+             ...(d.hookStart!=null?{hookStart:d.hookStart}:{}),...(d.cleared?{cleared:true}:{})})
   return {
     step(dt,inputs){simulate(dt,0,0,inputs)},
     ended(){
@@ -2022,7 +2043,7 @@ function onlineRace(options){
             ...(w.theft?{theft:{...w.theft,age:quant(w.theft.age),resist:quant(w.theft.resist)}}:{}),
             ...(w.reply?{reply:quant(w.reply)}:{}),
             ...(w.shield?{shield:quant(w.shield)}:{}),
-            ...(w.trauma?{trauma:true}:{}),
+            ...(w.trauma?{trauma:true}:{}),...(w.hit&&w.motion?{tumbling:true}:{}),
             ...(w.hit||w.gust?{fall:quant(w.fall),roll:quant(w.roll),
               ...(w.gust?{gust:{...w.gust,age:quant(w.gust.age)}}:{rehits:w.rehits}),
               tip:quant(w.tip),twist:quant(w.twist),

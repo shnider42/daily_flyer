@@ -7,12 +7,16 @@ const {join}=require('node:path')
 const code=['freeride','stunt-park'].map(name=>readFileSync(join(__dirname,'../public',name+'.js'),'utf8')).join('\n;\n')
 
 function scene(W,H,angled=true){
-  const captures={skies:0,cars:[],scales:[],rings:[],balls:[],shadows:[],effects:[],stack:0}
+  const captures={skies:0,cars:[],scales:[],rings:[],balls:[],shadows:[],effects:[],stack:0,pads:0,spent:0}
   const noop=()=>{}
   const trace=(...args)=>{if(!args.every(Number.isFinite))assert.fail('non-finite projection '+args)}
   const gradient=()=>({addColorStop:noop})
   const g={fillRect:trace,lineTo:trace,moveTo:trace,arc:trace,ellipse:trace,rotate:trace,
-    beginPath:noop,closePath:noop,fill:noop,stroke:noop,translate:trace,drawImage:(_, ...args)=>trace(...args),
+    beginPath:noop,closePath:noop,stroke:noop,translate:trace,drawImage:(_, ...args)=>trace(...args),
+    fill(){
+      if(this.fillStyle==='#fff4ae')captures.pads++
+      if(this.fillStyle==='#716452')captures.spent++
+    },
     createLinearGradient:gradient,createRadialGradient:gradient,setTransform:trace,
     save(){captures.stack++},restore(){assert.ok(captures.stack>0);captures.stack--},
     fillText(n,x,y){trace(x,y);captures.rings.push(n)}}
@@ -38,6 +42,20 @@ function scene(W,H,angled=true){
 }
 
 const car=()=>({s:-190,t:-6,z:0,v:0,yaw:0,park:true,nextRing:0})
+test('the local pilot sees glowing pads or dark sockets according to their own cooldown mask',()=>{
+  for(const [w,h,angled] of [[390,844,true],[844,390,true],[1280,720,false],[2560,1440,true]]){
+    const {draw,geometry,captures}=scene(w,h,angled)
+    const {s,t}=geometry.pads[0]
+    const a={...car(),s:s-5,t},b={...a,t:t+4,padMask:(1<<geometry.pads.length)-1}
+    draw(a,[{kart:b}])
+    const lit=captures.pads
+    assert.ok(lit>0&&!captures.spent)
+    draw(b,[{kart:a}])
+    assert.ok(captures.spent>0)
+    assert.equal(captures.pads,lit)
+  }
+})
+
 test('the stunt camera shows the correct jump, pilots and beach balls in its own world',()=>{
   const {draw,captures}=scene(1280,720)
   const a=car(),b={...car(),t:-2},other={...car(),park:false}

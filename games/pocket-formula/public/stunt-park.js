@@ -293,6 +293,24 @@ const StuntPark=(()=>{
     return p.depth> -r&&p.x>=-crop&&p.x<=W+crop&&p.y>=-crop&&p.y<=H+crop
   }
 
+  // Recessed lights stay on the deck under the cars and their shadows.
+  // A second luminous rim distinguishes a full tank from a quarter.
+  const rim=Array.from({length:8},(_,i)=>[cos(i*tau/8),sin(i*tau/8)])
+  function pickups({point,path,light},mask,time){
+    for(let i=0;i<Freeride.pads.length;i++){
+      const {s,t,r,charge}=Freeride.pads[i],p=point(s,t)
+      if(!centreVisible(p,r*1.3))continue
+      const plate=(size,color)=>path(color,rim.map(([x,y])=>point(s+x*r*size,t+y*r*size)))
+      const dark=mask&(1<<i)
+      plate(1,dark?'#716452':'#ffae32')
+      plate(.84,'#1b2434')
+      if(dark)continue
+      if(charge===1){plate(.69,'#fff1a0');plate(.56,'#472b1e')}
+      plate(.43,'#ff8417')
+      light(p,limit(p.k*r*(.22+.04*sin(time*5+i)),1,44),'#fff4ae')
+    }
+  }
+
   function jump(lens,ramp,active,time){
     const {point,shape,light}=lens
     const {s,t,yaw,width,length,h}=ramp,w=width/2,l=length/2
@@ -407,6 +425,7 @@ const StuntPark=(()=>{
     g.save();g.setTransform(D,0,0,D,0,0)
     sky(g,cam)
     runway(g,cam,l)
+    pickups(l,k.padMask,time)
     const order=[]
     for(const [i,r] of Kart.ramps.entries()){
       const d=point(r.s,r.t).depth

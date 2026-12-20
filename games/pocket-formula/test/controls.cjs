@@ -623,7 +623,9 @@ test('a Comet can dodge mid-boost, flick in any direction, eject and switch venu
   let time=0
   const tick=()=>game.frame(time+=40)
   const taps=[],frames=[]
+  let jet
   env.simulate=(dt,x,y,net,cmd)=>{
+    jet=cmd.jet
     frames.push([x,y,cmd.boost])
     if(cmd.action)taps.push([cmd.action,x,y,cmd.boost])
   }
@@ -659,7 +661,12 @@ test('a Comet can dodge mid-boost, flick in any direction, eject and switch venu
   assert.deepEqual(taps.pop(),['flip',-1,0,true])
   point('fly','pointerup',4)
   point('left','pointerup',3)
-  key('ShiftLeft');key('KeyG');key('KeyQ');key('KeyK')
+  env.onkeydown({code:'ShiftLeft',preventDefault(){}});tick()
+  assert.ok(jet&&!taps.length)
+  key('KeyX')
+  env.onkeyup({code:'ShiftLeft'});tick()
+  assert.ok(!jet)
+  key('KeyG');key('KeyQ');key('KeyK')
   point('stuntPark','pointerdown',8);tick()
   point('ejectComet','pointerdown',9);tick()
   assert.deepEqual(taps.splice(0).map(t=>t[0]),['flip','park','eject','kart','park','eject'])

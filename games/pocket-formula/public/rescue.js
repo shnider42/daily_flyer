@@ -57,6 +57,7 @@ const Rescue=(()=>{
     if(r.reviving!=null){
       if(!action&&mag<=.18)return {}
       Recovery.interrupt(c,cars)
+      if(c.walk)TrackCrew.tell(c.walk,'Revive cancelled',1)
       return {walkX:x,walkY:y}
     }
     if(r.by!=null){
@@ -122,8 +123,12 @@ const Rescue=(()=>{
       const patient=typeof Recovery!=='undefined'&&Recovery.nearest(c,cars)
       if(patient&&Recovery.assist(c,patient))return
       const b=nearest(c,cars)
-      if(!b&&patient)return TrackCrew.tell(w,'Get closer to #'+patient.number)
-      if(!b)return TrackCrew.tell(w,'No trapped drivers')
+      if(patient&&(!b||distance(w,person(b))>reach(b)))return TrackCrew.tell(w,'Get closer to #'+patient.number)
+      if(!b){
+        const busy=typeof Recovery!=='undefined'&&Recovery.patients(cars).find(p=>
+          Recovery.down(p)&&distance(w,p.walk)<=Recovery.reach&&(p.recovery?.by!=null||p.recovery?.truck?.stage==='carry'))
+        return TrackCrew.tell(w,busy?'Already receiving aid · #'+busy.number:'No driver in reach')
+      }
       if(distance(w,person(b))>reach(b))return TrackCrew.tell(w,'Move beside #'+b.number)
       extract(c,b,cars)
     }

@@ -38,6 +38,12 @@
 #hud:not(.touch) #actionBtn{left:auto;right:var(--right);bottom:var(--bottom)}
 #hud:not(.touch).walking #actionBtn{bottom:calc(130px + var(--bottom))}
 #hud.gearOpen #actionBtn{display:none}
+/* Keep the bailout clear of Jump and Boost when it appears in flight. */
+#hud.touch.comet #pullChute{
+  left:var(--edge-l);right:auto;bottom:calc(var(--act-bottom) + var(--aux-h) + 7px);
+  height:var(--aux-h);border-radius:12px
+}
+[data-layout=mirror] #hud.touch.comet #pullChute{left:auto;right:var(--edge-r)}
 #hud #actionWheel{
   position:absolute;inset:0;z-index:20;pointer-events:auto;display:grid;place-items:center;
   background:radial-gradient(circle,#07111efc 4%,#07111ee0 136px,#08112039 260px);
@@ -146,6 +152,7 @@
   [data-layout=stack] #hud.touch #caution{bottom:calc(var(--base) + var(--drive-h) + 75px)}
 }
 @media(orientation:landscape) and (max-height:550px){
+  [data-layout=stack] #gameRoot #hud.touch.comet #map{right:calc(var(--right) + 104px);top:var(--top)}
   #hud{--base:max(12px,env(safe-area-inset-bottom));--map-w:calc(min(16vh,82px) * var(--map-size))}
   #hud.touch #profile{display:none}
   #hud.touch #footStatus{max-width:25vw}
@@ -243,6 +250,7 @@
   width:min(210px,100% - var(--edge-l) - var(--edge-r) - var(--power-w) - 92px)
 }
 @media(orientation:portrait){
+  [data-layout=wide] #hud.touch.comet #pullChute{width:76px;padding-inline:2px;font-size:12px}
   [data-layout=wide] #hud.touch:not(.walking,.retired) :is(#speed,#leaveCar,#resistTheft){
     left:calc(50% + (var(--edge-l) - var(--edge-r)) / 2);max-width:calc(100% - var(--edge-l) - var(--edge-r) - 2 * var(--power-w) - 14px);
     white-space:nowrap

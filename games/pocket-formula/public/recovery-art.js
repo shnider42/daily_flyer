@@ -201,7 +201,7 @@ const RecoveryArt=(()=>{
     // The litter and its passenger are drawn together between the bearers.
     const v=c.recovery?.truck
     if(c.walk?.hit&&(v?.stage==='carry'||v?.partner&&v.stage==='aid'))return null
-    const id=c.rescue?.reviving,patient=id!=null&&cars[id]
+    const id=c.rescue?.reviving,patient=id!=null&&(cars[id]||typeof Recovery!=='undefined'&&Recovery.find(cars,id))
     return patient?.walk?.hit&&patient.recovery&&!c.walk.hit?kneel(c.walk,patient):c.walk
   }
   // Centimetres in the same pelvis-relative frame as the runner's rig.
@@ -287,7 +287,8 @@ const RecoveryArt=(()=>{
         }
       }
       if(!p||p.kart||p.ride!=null||c.rescue?.absent)continue
-      const down=(c.human||c.kind&&(c.outing||p.outing)||r?.truck?.stretcher)&&p.hit&&(c===me?r?.progress>0:looking&&TrackCrew.distance(p,w)<26)
+      const patient=typeof Recovery!=='undefined'?Recovery.down(c):p.hit&&(c.human||c.footballPlayer||c.kind&&(c.outing||p.outing))
+      const down=patient&&(c===me?r?.progress>0:looking&&TrackCrew.distance(p,w)<26)
       if(!(down||p.shield>0)||hidden(cam,p.s))continue
       const q=ground(cam,point(p.s,p.t))
       if(!q||q.k<4||q.x<0||q.x>W||q.y<0||q.y>H+2*q.k)continue

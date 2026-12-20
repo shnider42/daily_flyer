@@ -1673,11 +1673,15 @@ const CarArt = (() => {
           g.restore()
         }
         if(!hot)continue
-        const length=1.73+.25*sin(time*29+s)+.19*sin(time*57)
+        const length=(c.jet?2.2+min(1,c.v/58)*1.7:1.73)+.25*sin(time*29+s)+.19*sin(time*57)
+        if(c.jet&&c.v>44&&!c.flip){
+          const reach=(c.v-44)*.43
+          line(g,'#54dfff66',.09,...at(.79*s,tail,.97),...at(.87*s,tail+reach,.86))
+        }
         for(const [color,f] of [['#4975ff9c',1.35],['#26deff',1],['#f3ffff',.6]]){
           const r=.18*f
           panel(color,a-r,tail,.35,a+r,tail,.35,a+.74*r,tail+.47,.18,
-            a,tail+length*f,-.38*f,a-.74*r,tail+.47,.18)
+            a,tail+length*f,c.jet?.31:-.38*f,a-.74*r,tail+.47,.18)
         }
       }
     }

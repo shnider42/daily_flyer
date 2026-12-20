@@ -855,7 +855,7 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 }
 
 /* A kart reuses the car's steering and pedals, even when the car is retired. */
-#hud.karting :is(#runPad,#walkingHelp),#hud.karting #footButtons button:not(#getKart,#useKit,#fly,#serveBall,#flipComet,#stuntPark,#ejectComet),
+#hud.karting :is(#runPad,#walkingHelp),#hud.karting #footButtons button:not(#getKart,#useKit,#fly,#jetComet,#serveBall,#flipComet,#stuntPark,#ejectComet),
 #hud:not(.karting) #kartHelp,#hud:is(.touch,.struck) #kartHelp{display:none}
 #hud.karting #footButtons{grid-template-columns:1.3fr 1fr;width:min(265px,44vw)}
 #kartHelp{max-width:calc(56vw - var(--left) - var(--right) - 12px)}
@@ -934,6 +934,11 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 #hud.comet #footButtons :is(#fly,#flipComet):enabled{background:#95e6ff;color:#081621;border-color:#d4f7ff}
 #hud.comet #footButtons :is(#fly,#flipComet):enabled small{color:#0d3650}
 #hud.comet #footButtons #fly.inUse{background:var(--lime)}
+#gameRoot #hud.comet:not(.gearOpen) #footButtons #jetComet{
+ grid-column:1/-1;background:#ffcb68;color:#1e1304;border-color:#ffe8b4;touch-action:none
+}
+#gameRoot #hud.comet #footButtons #jetComet small{color:#513104}
+#gameRoot #hud.comet:not(.gearOpen) #footButtons #jetComet.inUse{background:var(--lime)}
 #hud.comet #footButtons #getKart:enabled,#hud.comet #footButtons #useKit:enabled{background:#09131bdd;color:#f1f6fa;border-color:#aec4d87a}
 #hud.comet #footButtons :is(#getKart,#useKit):enabled small{color:#c1d5e5}
 #hud.comet #footButtons #useKit{grid-column:1/-1}
@@ -987,10 +992,14 @@ kbd{font:700 12px Arial;border:1px solid #d6e4e680;border-radius:3px;padding:2px
 #hud.touch.comet.inPark #footButtons #serveBall .full{display:inline}
 /* Keep the hoop on the horizon visible when lining up a launch. */
 @media(orientation:landscape){
- #hud.inPark:not(.rebuilding,.retired) #crewInfo{
-  left:auto;right:calc(var(--right) + 101px);transform:none;max-width:min(34vw,250px)
+ #hud.touch.inPark:not(.rebuilding,.retired) #crewInfo{
+  left:auto;right:calc(var(--right) + 150px);transform:none;max-width:min(34vw,250px)
  }
- #hud.touch.inPark:not(.rebuilding,.retired) #crewInfo{right:calc(var(--right) + 150px)}
+}
+@media(orientation:landscape) and (min-width:1080px){
+ #hud.inPark:not(.touch,.rebuilding,.retired) #crewInfo{
+  left:auto;right:calc(var(--right) + 230px);transform:none;max-width:250px
+ }
 }
 @media(orientation:portrait){
  #hud.inPark:not(.rebuilding) #crewInfo{

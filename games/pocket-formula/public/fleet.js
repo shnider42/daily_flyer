@@ -30,8 +30,16 @@ const Fleet=(()=>{
   const distance=(a,b)=>TrackCrew.distance(a,b)
   const radii={towTruck:10,fireEngine:15,ambulance:6,cruiser:65}
   const address=c=>c.walk?.kart?c.kart:c.walk||c
-  const towable=b=>b&&!b.pit&&!b.finished&&b.d.out&&b.d.out!=='Driver hit'&&b.d.out!=='Disconnected'&&
-    !b.d.fire&&!b.rig?.runaway&&!b.rescue?.body&&b.rescue?.by==null&&Kart.stopped(b)&&(!b.human||b.walk)
+  // An evacuated AI stays visible behind the rail. Its empty chassis can
+  // be cleared once the rescue is complete, never during the drag.
+  function towBlock(b){
+    if(!b||!b.d.out||b.finished||b.pit||b.d.out==='Disconnected'||b.d.out==='Driver hit')return 'No retired wreck'
+    if(b.d.fire)return 'Put out the fire first'
+    if(b.rescue?.by!=null||b.rescue?.body&&!b.rescue.safe)return 'Finish the rescue first'
+    if(b.human&&!b.walk)return 'Driver must get out'
+    if(b.rig?.runaway||!Kart.stopped(b))return 'Wait for wreck to stop'
+    return ''
+  }
   const stretched=b=>b.d.hookStart!=null&&abs(b.s-b.d.hookStart)>=45
   const claimed=(b,grid)=>grid.some(c=>c.kart?.fleet==='towTruck'&&c.kart.link===b.id)
   const shoulder=b=>abs(b.t)>=min(9.2,barrier(b.s,sign(b.t)||1)-stockSpan(b,sign(b.t)||1)-1.55)
@@ -84,14 +92,14 @@ const Fleet=(()=>{
   function target(c,type,cars,range=radii[type]){
     const k=c.walk.kart?c.kart:c.walk
     if(type==='ambulance'){
-      const b=Recovery.nearest(c,cars)
-      if(b&&!b.walk.motion&&distance(k,b.walk)<=range)return b
+      const b=Recovery.nearest(c,cars,true)
+      if(b&&distance(k,b.walk)<=range)return b
       return
     }
     let chosen
     for(const b of type==='fireEngine'?Kart.field(cars):cars){
       if(k===b||b.finished||b.park||b.z>1.5)continue
-      if(type==='towTruck'&&(!towable(b)||shoulder(b)||b.d.cleared||stretched(b)||claimed(b,cars)))continue
+      if(type==='towTruck'&&(towBlock(b)||shoulder(b)||b.d.cleared||stretched(b)||claimed(b,cars)))continue
       if(type==='fireEngine'&&!b.d.fire)continue
       if(type==='cruiser'&&(b===c||!b.law?.stars||b.walk?.hit||b.kart?.park&&b.walk?.kart||b.rescue?.absent))continue
       const gap=distance(k,type==='cruiser'?address(b):b)
@@ -106,11 +114,51 @@ const Fleet=(()=>{
     const dx=q.x-p.x,dy=q.y-p.y
     k.end={x:dy*cos(a)-dx*sin(a),y:-dx*cos(a)-dy*sin(a)}
   }
+  function blocked(c){
+    const w=c.walk
+    if(c.stagger)return 'Wait until steady'
+    if(w?.returning)return 'Cancel return first'
+    if(Rescue.busy(c))return 'Finish or cancel rescue first'
+    if(w?.theft)return 'Finish the takeover first'
+    if(w?.instrument)return 'Put the instrument away'
+    if(w?.invasion)return 'End invasion first'
+    if(w?.chute||w?.jump)return 'Land first'
+    if(w?.safe)return 'Jump back onto the track'
+    if(w?.kit)return 'Deliver your supplies first'
+    if(w?.scoot||w?.camera||w?.ride!=null)return 'Step off or put gear away'
+    if(!w?.kart&&c.kart){
+      if(c.kart.burst||c.kart.blaze)return 'Stay clear of the Comet'
+      if(!Kart.stopped(c.kart))return 'Wait for the vehicle to stop'
+    }
+    return ''
+  }
+  // The prompt and the actual command must choose the same reachable job.
+  function service(c,cars){
+    const k=c.kart,type=k.fleet
+    if(!Kart.stopped(k))return {reason:'Stop first'}
+    const b=target(c,type,cars)
+    if(b)return {b}
+    if(type==='ambulance'){
+      const waiting=Recovery.nearest(c,cars)
+      if(Recovery.tumbling(waiting)&&distance(k,waiting.walk)<=radii[type])return {reason:'Wait for landing'}
+      return {reason:'No patient within 6 m'}
+    }
+    let near,range=radii.towTruck
+    for(const wreck of cars){
+      if(!wreck.d.out||wreck.d.out==='Driver hit'||wreck.d.out==='Disconnected'||wreck.finished||wreck.pit)continue
+      const gap=distance(k,wreck)
+      if(gap<=range){near=wreck;range=gap}
+    }
+    if(!near)return {reason:'No wreck within 10 m'}
+    return {reason:towBlock(near)||(near.d.cleared||shoulder(near)?'Already clear':
+      stretched(near)?'Tow limit reached':'Already hooked')}
+  }
   function act(c,action,cars){
     const w=c.walk,k=c.kart
-    if(!open()||c.finished||!w?.post||w.hit||w.gust||w.chute||w.invasion||w.theft||w.instrument||w.returning||
-      c.stagger||c.rescue?.absent||Rescue.busy(c))return
+    if(!open()||c.finished||!w?.post||w.hit||w.gust||c.rescue?.absent)return
     const tell=t=>TrackCrew.tell(w,t)
+    const reason=blocked(c)
+    if(reason)return tell(reason)
     if(action!=='fleetUse'){
       if(!Object.hasOwn(models,action)||w.kart||!allowed(action))return
       Kart.board(c,cars,false,action)
@@ -132,9 +180,9 @@ const Fleet=(()=>{
       k.beacon=3;k.gearWait=11
       tell('Sprint · 3 s')
     }else{
-      if((type==='towTruck'||type==='ambulance')&&!Kart.stopped(k))return tell('Stop first')
-      const b=target(c,type,cars)
-      if(!b)return tell(models[type].tip)
+      const job=type==='towTruck'||type==='ambulance'?service(c,cars):{b:target(c,type,cars)}
+      const b=job.b
+      if(!b)return tell(job.reason||models[type].tip)
       if(type==='towTruck'){
         k.link=b.id;k.load=b.d;k.rope=min(6.5,distance(k,b))
         b.d.hookStart??=b.s
@@ -164,7 +212,7 @@ const Fleet=(()=>{
   // never pushes. Keep the wreck solid even after reaching the shoulder.
   function pull(c,k,field,dt){
     const b=field[k.link]
-    if(!towable(b)||b.d!==k.load||distance(k,b)>12||stretched(b)){
+    if(towBlock(b)||b.d!==k.load||distance(k,b)>12||stretched(b)){
       park(k);return TrackCrew.tell(c.walk,'Cable released')
     }
     const gap=distance(k,b)
@@ -179,7 +227,7 @@ const Fleet=(()=>{
           if(o.finished)return false
           const w=o.walk
           if(w&&!w.kart&&!w.safe&&distance(w,b)<a.h.length+.45)return true
-          if(o===b||abs(roadGap(b,o))>10||Kart.clearAbove(o,b))return false
+          if(o.footballPlayer||o===b||abs(roadGap(b,o))>10||Kart.clearAbove(o,b))return false
           const other=footprint(o)
           if(abs(a.p.height-other.p.height)>3)return false
           return overlap(a,other,other.p.x+other.h.offset*other.x-a.p.x-a.h.offset*a.x,
@@ -232,10 +280,12 @@ const Fleet=(()=>{
     if(k.fleet==='helicopter')return Helicopter.hud(k)
     const model=models[k.fleet]
     const action=k.link!=null?'Unhook':k.fleet==='safetyCar'&&k.beacon?'Green':model.action
+    const job=ready(k)&&k.link==null&&!k.gearWait&&['towTruck','ambulance'].includes(k.fleet)?service(c,cars):null
     const status=k.d.out?'Wrecked':k.stopping?'Stopping':k.link!=null?'Towing #'+cars[k.link].number:
-      k.beacon?(k.fleet==='safetyCar'?'Yellow · ':'')+ceil(k.beacon)+'s':k.gearWait?ceil(k.gearWait)+'s':'Ready'
+      k.beacon?(k.fleet==='safetyCar'?'Yellow · ':'')+ceil(k.beacon)+'s':k.gearWait?ceil(k.gearWait)+'s':
+      job?.reason||(job?.b?'Ready · #'+job.b.number:'Ready')
     const tip=k.link!=null?'Pull to the shoulder at up to '+(c.stock?'18 mph':'29 km/h'):model.tip
-    return {name:model.name,action,status,tip}
+    return {name:model.name,action,status,tip,job}
   }
   // Stranded Chaos drivers volunteer once. On-foot rescue, a possible
   // return to racing and existing responders all take priority.
@@ -266,7 +316,7 @@ const Fleet=(()=>{
     a.worked=true
     return 'fleetUse'
   }
-  return {models,allowed,actions,act,step,speed,force,name,limit,pacer,yellow,tick,park,snapshot,hud,dispatch,pedalDamage,volunteer,pilot}
+  return {models,allowed,blocked,actions,act,step,speed,force,name,limit,pacer,yellow,tick,park,snapshot,hud,dispatch,pedalDamage,volunteer,pilot}
 })()
 
 // The pilot controls speed and lateral movement in the circuit frame.

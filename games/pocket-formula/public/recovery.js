@@ -7,16 +7,23 @@ const Recovery=(()=>{
   const bearing=(a,b)=>atan2(b.t-a.t,roadGap(b,a))
   const reach=2.35
   const state=c=>c.recovery??={truck:null,by:null,progress:0}
-  const participant=c=>c?.human||c?.kind&&(c.outing||c.walk?.outing||mixedSeries&&c.walk?.trauma)||
+  const participant=c=>c?.human||c?.kind&&(c.outing||c.walk?.outing||mixedSeries&&c.walk?.hit)||
     mixedSeries&&c?.footballPlayer
   const down=c=>participant(c)&&c.walk?.hit&&!c.finished&&!c.rescue?.absent
+  const tumbling=c=>!!(c?.walk?.motion||c?.walk?.tumbling)
   const carried=c=>c.recovery?.truck?.stage==='carry'
   const extras=cars=>mixedSeries&&typeof Football!=='undefined'?Football.patients(cars):[]
+  // Race IDs index the grid. Pickup runners have independent, sparse IDs.
+  function patients(cars){
+    const bench=extras(cars)
+    return bench.length?cars.concat(bench):cars
+  }
+  const find=(cars,id)=>cars[id]||extras(cars).find(b=>b.id===id)
   // A fallen driver or pickup player gets one staggered call per fall.
   // Use the same action as a human. Leave manual calls uncapped and avoid
   // sending a convoy into the next pile-up while two NPC crews are busy.
   function canCall(c,cars,dt){
-    if(!mixedSeries||!raceActivities||c.human||!down(c)||c.walk.motion||
+    if(!mixedSeries||!raceActivities||c.human||!down(c)||c.walk.motion||c.temper?.fallen&&!c.walk.trauma||
       c.recovery?.truck||c.recovery?.by!=null||c.recovery?.queued)return false
     const w=c.walk
     w.callWait??=.18+.08*(c.id%7)
@@ -35,21 +42,29 @@ const Recovery=(()=>{
     if(!mixedSeries||!able(c)||Rescue.busy(c)||c.walk.instrument||c.walk.camera||
       c.walk.gust||c.walk.chute||c.walk.theft)return
     let best,range=30
-    for(const b of cars.concat(extras(cars))){
+    for(const b of patients(cars)){
       if(!b.walk?.trauma||!down(b)||b.recovery?.truck||b.recovery?.queued||b.recovery?.by!=null)continue
       const d=distance(c.walk,b.walk)
       if(d<range){range=d;best=b}
     }
     return best
   }
-  function nearest(c,cars){
+  function nearest(c,cars,ambulance=false){
     let best,range=Infinity
     if(!c.walk)return
-    for(const b of cars)if(b!==c&&down(b)&&!carried(b)&&(b.recovery?.by==null||b.recovery.by===c.id)){
-      const d=distance(c.walk,b.walk)
+    const from=ambulance&&c.walk.kart?c.kart:c.walk
+    for(const b of patients(cars)){
+      if(b===c||!down(b)||carried(b)||b.recovery?.by!=null&&b.recovery.by!==c.id)continue
+      if(ambulance&&(tumbling(b)||b.recovery?.by!=null))continue
+      const d=distance(from,b.walk)
       if(d<range){range=d;best=b}
     }
     return best
+  }
+  function inReach(c,cars){
+    if(!able(c)||Rescue.busy(c)||c.walk.instrument)return false
+    const b=nearest(c,cars)
+    return !!b&&distance(c.walk,b.walk)<=reach
   }
   function assist(c,b){
     if(!able(c)||!down(b)||carried(b)||distance(c.walk,b.walk)>reach)return false
@@ -68,7 +83,7 @@ const Recovery=(()=>{
     r.by=null;r.progress=0
   }
   function interrupt(c,cars){
-    const b=cars[c.rescue?.reviving]
+    const b=find(cars,c.rescue?.reviving)
     if(b?.recovery?.by===c.id)release(b,cars)
     c.rescue.reviving=null
   }
@@ -430,7 +445,7 @@ const Recovery=(()=>{
       return
     }
     TrackCrew.start(c,cars)
-    c.walk.post=w.post||c.walk.post
+    c.walk.post=w.post||(c.temper?.phase&&!c.human?null:c.walk.post)
     if(c.d.out==='Driver hit'){
       c.d.out='';c.retired=c.finishTime=0
       c.engineOff=true
@@ -495,5 +510,5 @@ const Recovery=(()=>{
       stage:v.stage,time:q(v.time),dir:v.dir,medic:person(v.medic),
       ...(v.stretcher?{stretcher:true,partner:person(v.partner)}:{})}:null}
   }
-  return {route,witness,nearest,reach,assist,ambulance,interrupt,dispatch,canCall,step,snapshot,vehicles,hurt,hurtMedic,extras}
+  return {route,witness,patients,find,down,tumbling,nearest,inReach,reach,assist,ambulance,interrupt,dispatch,canCall,step,snapshot,vehicles,hurt,hurtMedic,extras}
 })()

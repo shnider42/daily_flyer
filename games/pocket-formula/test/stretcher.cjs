@@ -8,7 +8,7 @@ const source=Array.from(index.matchAll(/src="([^"?]+)\?v=/g),m=>read(m[1])).join
 const dt=1/90,idle={turn:0,throttle:0}
 function scene(options={}){
   const sim=new Function('module',source+`
-    return {reset,simulate,onlineRace,Foot,Recovery,Temper,TrackCrew,Football,point,
+    return {reset,simulate,onlineRace,Foot,Recovery,Rescue,Temper,TrackCrew,Football,Fleet,point,
       get cars(){return cars},get time(){return clock+retireTime}}
   `)()
   const {Foot,Recovery}=sim
@@ -24,9 +24,10 @@ function scene(options={}){
   }
   const until=fn=>{for(let i=0;i<2700;i++){if(fn())return;tick()}assert.fail('Recovery stalled')}
   const hit=(c,speed)=>Foot.fall(c,{c:{id:-1,v:speed,u:0},p:sim.point(c.walk.s,c.walk.t)},cars)
-  const call=c=>{inputs[c.slot]={...idle,action:'medic',actionSeq:c.actionSeq+1};tick();inputs[c.slot]=idle}
+  const press=(c,action)=>{inputs[c.slot]={...idle,action,actionSeq:c.actionSeq+1};tick();inputs[c.slot]=idle}
+  const call=c=>press(c,'medic')
   Object.assign(player.walk,{s:1400,t:0})
-  return {sim,cars,player,other,room,tick,until,hit,call,Foot,Recovery}
+  return {sim,cars,player,other,room,tick,until,hit,call,press,Foot,Recovery}
 }
 
 test('a serious hit waits for a call, then two medics carry one patient clear of the racing line',()=>{
@@ -148,6 +149,91 @@ test('an injured football NPC retains the same identity after the game ends unti
   until(()=>!b.recovery)
   tick()
   assert.ok(!Football.patients(cars).length)
+})
+
+test('a guest can start, cancel and finish hands-on aid for a football player outside the racing grid',()=>{
+  const {sim,cars,player,other,room,hit,press,tick,until}=scene()
+  const {Football,Rescue}=sim
+  press(player,'five')
+  const runner=Football.patients(cars)[0]
+  assert.ok(runner.id>=cars.length)
+  const view=()=>{
+    const rows=room.snapshot().cars
+    const patient=Football.unpack(rows[0].football).bots.find(b=>b.id===runner.id)
+    return {helper:rows[other.id],patient}
+  }
+  hit(runner,31)
+  assert.equal(view().patient.walk.tumbling,true)
+  until(()=>!runner.walk.motion)
+  Object.assign(other.walk,{s:runner.walk.s-1,t:runner.walk.t})
+  assert.equal(Rescue.prompt(other,cars).revive,true)
+  press(other,'rescue')
+  tick(25)
+  const started=view()
+  assert.equal(started.helper.rescue.reviving,runner.id)
+  assert.equal(started.patient.recovery.by,other.id)
+  assert.ok(started.patient.recovery.progress>0&&started.patient.recovery.progress<1)
+  press(other,'rescue')
+  const stopped=view()
+  assert.ok(stopped.patient.walk.hit&&stopped.patient.recovery?.by==null)
+  assert.ok(stopped.helper.rescue.reviving==null&&!stopped.patient.recovery?.progress)
+  assert.equal(other.crew.points,0)
+  press(other,'rescue')
+  tick(137)
+  assert.ok(!runner.walk.hit&&runner.walk.shield>0)
+  assert.equal(other.crew.points,6)
+  const done=view()
+  assert.ok(!done.patient.walk.hit&&done.helper.rescue.reviving==null)
+  assert.equal(cars.length,2)
+})
+
+test('a lightly hit AI who walked out to argue can be revived without repairing the wreck',()=>{
+  const {sim,cars,player,hit,press,tick,until}=scene({solo:true,noAI:false,drivers:[0],gridSize:6})
+  const b=cars.find(c=>!c.human&&!c.walk)
+  // Let the confrontation start before the driver's next volunteer check.
+  Object.assign(b,{s:1420,t:0,retired:3,footCheck:.35})
+  b.d.random=()=>0
+  sim.Temper.provoke(b,player)
+  b.d.out='Chassis failure'
+  sim.Temper.step(cars,dt)
+  assert.ok(b.temper.phase==='argue'&&b.walk&&!b.outing)
+  hit(b,10)
+  until(()=>!b.walk.motion)
+  assert.ok(b.walk.hit&&!b.walk.trauma&&!b.outing)
+  Object.assign(player.walk,{s:b.walk.s-1,t:b.walk.t})
+  assert.equal(sim.Rescue.prompt(player,cars).revive,true)
+  press(player,'rescue')
+  assert.equal(b.recovery.by,player.id)
+  tick(137)
+  assert.ok(!b.walk.hit&&b.walk.shield>0)
+  assert.equal(b.d.out,'Chassis failure')
+  assert.equal(player.crew.points,6)
+})
+
+test('an ambulance helps a settled football player while the closer driver is still tumbling',()=>{
+  const {sim,cars,player,other,room,hit,press,until}=scene()
+  press(player,'five')
+  const runner=sim.Football.patients(cars)[0]
+  hit(runner,18)
+  until(()=>!runner.walk.motion)
+  Object.assign(other.walk,{s:1510,t:0})
+  press(other,'ambulance')
+  const k=other.kart
+  assert.equal(k.fleet,'ambulance')
+  Object.assign(runner.walk,{s:k.s+5,t:k.t})
+  Object.assign(player.walk,{s:k.s+3.8,t:k.t})
+  hit(player,27)
+  assert.ok(player.walk.motion&&!runner.walk.motion)
+  assert.equal(sim.Fleet.dispatch(other,cars)?.where,runner.walk)
+  const rows=room.snapshot().cars
+  rows[0].football=sim.Football.unpack(rows[0].football)
+  assert.equal(rows[player.id].walk.tumbling,true)
+  assert.equal(sim.Fleet.dispatch(rows[other.id],rows)?.where,sim.Football.actor(rows,runner.id).walk)
+  press(other,'fleetUse')
+  assert.ok(player.walk.hit&&player.walk.motion)
+  assert.ok(!runner.walk.hit&&runner.walk.shield>0)
+  assert.equal(other.crew.points,6)
+  assert.ok(k.gearWait>0)
 })
 
 test('the stretcher renders both bearers and exactly one patient in overhead and angled cameras',()=>{

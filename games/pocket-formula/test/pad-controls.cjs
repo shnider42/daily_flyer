@@ -324,3 +324,77 @@ test('Chaos D-pad left keeps photo taps, calls police once per hold and preserve
   hold()
   assert.deepEqual(actions,['photo','spray'])
 })
+
+test('D-pad right prioritizes a nearby revive, preserves Ride, and shares the keyboard rescue command',()=>{
+  const {env,tick,tap}=desktop()
+  const actions=[]
+  let nearby=false
+  env.Recovery={inReach:()=>nearby}
+  env.simulate=(dt,x,y,n,cmd)=>{if(cmd.action)actions.push(cmd.action)}
+  tick();tap(0)
+  env.me.walk={post:{}}
+  tap(15)
+  nearby=true;tap(15)
+  nearby=false;env.me.rescue={reviving:0};tap(15)
+  env.me.rescue.reviving=null;tap(15)
+  for(const code of ['Digit3','Numpad3']){
+    env.onkeydown({code,preventDefault(){}})
+    tick()
+  }
+  assert.deepEqual(actions,['ride','rescue','rescue','ride','rescue','rescue'])
+})
+
+test('tow hooks and ambulance care use E and the assigned engine button exactly once per press',()=>{
+  for(const remap of [false,true]){
+    const prefs=new Map()
+    if(remap)prefs.set('pf.pad.xbox',JSON.stringify({gas:7,brake:6,engine:5,pit:2,car:3,jump:0,pause:9,camera:1}))
+    const {env,tick,tap,press}=desktop(prefs)
+    const actions=[]
+    env.timed=false
+    env.simulate=(dt,x,y,n,cmd)=>{if(cmd.action)actions.push(cmd.action)}
+    tick();tap(0)
+    env.me.walk={post:{},kart:true}
+    for(const fleet of ['towTruck','ambulance']){
+      env.me.kart={fleet,v:0,d:{}}
+      const button=remap?5:1
+      press(button,1);tick();press(button,0)
+      env.onkeydown({code:'KeyE',preventDefault(){}})
+      tick()
+    }
+    assert.deepEqual(actions,['fleetUse','fleetUse','fleetUse','fleetUse'])
+  }
+})
+
+test('Comet keeps jet, assisted jump, pitch and dodge aim separate from the triggers',()=>{
+  const {env,api,tick,press,tap,pad,$}=desktop()
+  tick();tap(0)
+  env.me.walk={post:{},kart:true}
+  env.me.kart={comet:true,z:0,canFlip:true}
+  const actions=[]
+  env.simulate=(dt,x,y,net,cmd)=>{if(cmd.action)actions.push([cmd.action,x,y])}
+  press(1,1)
+  assert.ok(api.controls().jet&&!api.controls().boost&&!actions.length)
+  press(7,1)
+  env.me.kart.z=2
+  tap(0)
+  assert.deepEqual(actions.pop(),['flip',0,0])
+  pad.axes=[0,1,0,0]
+  tick()
+  assert.equal(api.controls().pitchAxis,1)
+  tap(0)
+  assert.deepEqual(actions.pop(),['flip',0,-1])
+  pad.axes[1]=0
+  press(7,0);press(1,0)
+  tap(2)
+  assert.deepEqual(actions.pop(),['flip',0,1])
+  env.onkeydown({code:'ShiftLeft',preventDefault(){}})
+  assert.ok(api.controls().jet&&!actions.length)
+  env.onkeyup({code:'ShiftLeft'})
+  assert.ok(!api.controls().jet)
+  const jet=$('jetComet')
+  jet.onpointerdown({pointerId:5,clientY:85,button:0,preventDefault(){}})
+  jet.onpointermove({pointerId:5,clientY:18})
+  assert.ok(api.controls().jet&&api.controls().pitchAxis===1)
+  jet.onpointercancel({pointerId:5})
+  assert.ok(!api.controls().jet&&!api.controls().pitchAxis)
+})

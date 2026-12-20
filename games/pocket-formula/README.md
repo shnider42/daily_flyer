@@ -280,7 +280,7 @@ Connect a controller by USB or Bluetooth. Focus the game and press a button to w
 | A | Cross | Select in menus | Jump the wall or call a medic when down |
 | D-pad up | D-pad up | — | Ride or dismount stool or cooler |
 | D-pad left | D-pad left | — | Equip camera or take photo |
-| D-pad right | D-pad right | Accept pickup | Request, cancel or leave ride |
+| D-pad right | D-pad right | Accept pickup | Revive nearby or cancel aid. Otherwise request, cancel or leave a ride |
 | D-pad down | D-pad down | Sound mixer | Call, board or park a kart |
 | LB | L1 | — | Toss a beach ball or return a pass |
 | View | Share | Hold for Actions | Tap for Gear, hold for Actions |
@@ -355,16 +355,23 @@ Start **On foot**, then select **Actions → Gear → Comet** on clear pavement.
 
 | Action | Keyboard | Xbox / PlayStation |
 | --- | --- | --- |
-| Jump, hold to boost | Space | A / Cross |
-| Directional flip or dodge | X, Shift or jump again in the air | X / Square or jump again in the air |
+| Jump, hold for assisted flight | Space | A / Cross |
+| Boost on the ground or in flight | Hold Shift | Hold B / Circle (mapped engine) |
+| Raise or lower the nose under boost | S / W or Down / Up | Pull back / push forward on the steering stick |
+| Double jump | Tap Space again with no direction | Tap A / Cross again with the stick centered |
+| Directional flip or dodge | X or jump again while aiming | X / Square or jump again while aiming |
 | Eject, even in flight | Q | D-pad right |
 | Stunt Park or return to circuit | G | D-pad up |
 | Serve a beach ball | T | LB / L1 |
 | Brake and exit on the circuit | K or F | Y / Triangle |
 
-Steer as you flip. With no direction selected the Comet flips forward. On touch, swipe **Flip** toward the desired dodge, including diagonally. The wheels need to touch down before another dodge. Serve a ball and boost after it, or use a dodge to hit it harder. A ground volley earns one crew point and an aerial earns three. You can hit another pilot's ball. Both players must be in the same area.
+Boost accelerates from rest. Jump and pull back while boosting to climb. Tilt forward to trade height for speed. On touch, hold **Boost** and slide up to climb or down to dive. The two buttons work together. Lift off Boost to conserve fuel. The tank refills on the ground. If it runs dry, release the button before boosting again. Honk with **E** or **Actions → Stunts → Honk**.
 
-The 480 × 330 m park has eight jumps and eight numbered hoops. Follow the arrow and fly through the highlighted hoop in the direction of its ramp to refill boost. Start by driving straight from the launch bays. Your hoop progress survives a crash. Driving in the park never earns race laps. **To circuit** returns you in the Comet. Brake and exit there to walk again.
+A tap jumps even with an empty tank. For the next 1.25 seconds you can double jump or dodge once. Rolling off a ramp saves that move until landing. The dedicated **Flip** button defaults to forward. Aim with the steering stick, WASD or arrows, or swipe **Flip** on touch. Aim diagonally to combine roll and pitch. Quickly reverse the direction to cancel the spin and keep the impulse. Landing restores the jump. Serve a ball and boost after it, or use a dodge to hit it harder. A ground volley earns one crew point and an aerial earns three. You can hit another pilot's ball. Both players must be in the same area.
+
+The 480 × 330 m park has eight jumps and eight numbered hoops. Drive over the 12 small amber pads for a quarter tank or the four double-ring corner pads for a full tank. Each pad relights six seconds after pickup for that pilot. Other players have their own refills. Follow the arrow and fly through the highlighted hoop in the direction of its ramp to refill boost. Start by driving straight from the launch bays. Your hoop progress survives a crash. Driving in the park never earns race laps. **To circuit** returns you in the Comet. Brake and exit there to walk again.
+
+On the circuit, a stranded AI pilot can boost once on a clear straight, save fuel for a jump over a wreck or flip with extra space. More cautious drivers wait longer. They cut thrust and slow for runners. Other racers avoid occupied low Comets as traffic. AI pilots stick to obstacle jumps and quick flips while they have a clear route. Pilots choose the timing of manual double jumps, flip cancels and precise pitch adjustments themselves. The Stunt Park is a player practice area.
 
 Repeated knocks can set the Comet on fire. A hard impact can break it apart immediately. **Eject** launches the pilot out of the cabin. After a loss a fresh Comet appears automatically about 1.65 seconds after the breakup, with full boost and a brief period of protection. Existing race retirements, damage to the parked race car, kart wear and kart replacement timers are independent of this reset. A parked, empty Comet can also blow up without moving its former pilot.
 
@@ -374,7 +381,7 @@ Repeated knocks can set the Comet on fire. A hard impact can break it apart imme
 
 **Driver down** gives you a choice. Select **Call AI medic** with **R** or **A / Cross**. A service car drives up the shoulder, brakes, and parks. The medic walks over, kneels for 2.25 seconds, then heads back to the car and drives away. This works in solo races and players-only rooms. AI racers give the crew room. In other series the medical team stays outside the physical collision field. Total Chaos adds [vulnerable stretcher crews](#stretcher-calls) for serious hits.
 
-**Revive** replaces **Rescue** when you stand within 2.35 m of another downed player. Use **Gear → Revive**, **3** or **Gear → D-pad right** and stay still for 1.5 seconds to earn six crew points. Move or tap again to cancel. The green cross shows progress. A player can help before the medic arrives.
+**Revive** replaces **Rescue** within 2.35 m of a downed driver or football player. Use **Gear → Revive**, **3** (including the number pad) or **D-pad right**. The controller shortcut also works with Gear closed. Stay still for 1.5 seconds after the fall settles to earn six crew points. A driver who has already been lifted onto a stretcher stays with that crew. AI volunteers can help injured runners, skip people already receiving aid and use the same reach and timing. Gear selection and button shortcuts are player controls. Move or tap again to cancel. The green cross shows progress. A player can help before the medic arrives.
 
 After either revive, you have three seconds of protection to get clear. The rocket is unavailable during that time. A driveable car can rejoin from where you parked it. Damage, mechanical retirements and lap progress carry over. You can still run around after a mechanical retirement.
 

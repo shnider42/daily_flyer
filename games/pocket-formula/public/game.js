@@ -167,7 +167,7 @@ showTuning()
 const contactsById=new Map()
 const runPad=$('runPad')
 let footX=0,footY=0,footAction=null,gearOpen=false,boostPointer=null
-let musicPointer=null,flipPress=null,flipAim=null,chaosPointer=null
+let musicPointer=null,flipPress=null,flipAim=null,chaosPointer=null,jetPress=null
 const musicKeys=['Digit7','Digit8','Digit9','Digit0']
 function setGear(open){
   if(gearOpen!==open)musicPointer=null
@@ -202,10 +202,14 @@ function requestAction(action,aim=null){
     if(action!=='kart'&&action!=='use'&&!(k?.comet&&['jump','fun','comet','flip','park','eject'].includes(action)))return
     if(k?.comet){
       if(awaitingComet()||k.blaze&&action!=='eject')return
-      // A second jump is a dodge. Keeping the first press down never
-      // triggers a flip, even if the car goes airborne on a ramp.
-      if(action==='jump'&&(k.park?!k.grounded:k.z||k.vz))action='flip'
-      if(action==='flip')flipAim=aim
+      // Capture aim on the button edge, even when the first jump is
+      // awaiting the server. Pedal triggers never aim a gamepad dodge.
+      if(action==='jump'||action==='flip'){
+        const {turn,throttle}=aim||controls('aim')
+        flipAim={turn,throttle}
+        if(action==='flip'&&Math.hypot(turn,throttle)<.21)flipAim.throttle=1
+        if(action==='jump'&&(k.park?!k.grounded:k.z||k.vz))action='flip'
+      }
     }
   }else if(action==='flip'||action==='park'||action==='eject')return
   if(action==='drill'&&(!me.walk||!canDrill()))return
@@ -359,6 +363,21 @@ fly.onpointerup=fly.onpointercancel=fly.onlostpointercapture=e=>{
 fly.onclick=e=>{if(!e.detail&&!e.pointerType)requestAction('jump')}
 // A single thumb can hold the class ability and keep accelerating.
 // Car controls and the on-foot Comet keep their existing bindings.
+const jetPad=$('jetComet')
+jetPad.onpointerdown=e=>{
+  if(e.button!==0||jetPad.disabled||jetPress||!me.walk?.kart||!me.kart?.comet)return
+  e.preventDefault()
+  jetPress={id:e.pointerId,y:e.clientY,pitch:0}
+  jetPad.setPointerCapture?.(e.pointerId)
+}
+jetPad.onpointermove=e=>{
+  if(e.pointerId!==jetPress?.id)return
+  const dy=jetPress.y-e.clientY
+  jetPress.pitch=Math.sign(dy)*clamp((Math.abs(dy)-8)/46,0,1)
+}
+jetPad.onpointerup=jetPad.onpointercancel=jetPad.onlostpointercapture=e=>{
+  if(e.pointerId===jetPress?.id)jetPress=null
+}
 const chaosBoost=$('chaosBoost')
 chaosBoost.onpointerdown=e=>{
   if(state!=='run'||Garage.sheet||me.walk||me.d.out||!guestRig(me)||chaosPointer!==null||e.button!==0)return
@@ -429,7 +448,7 @@ function clearInput(){
   firePointer=null;fireUntil=0
   policeUntil=0
   if(chaosPointer!==null)releaseChaos()
-  keys={};footAction=null;boostPointer=musicPointer=flipPress=flipAim=null;setGear(false)
+  keys={};footAction=null;boostPointer=musicPointer=flipPress=flipAim=jetPress=null;setGear(false)
   for(const id of contactsById.keys())releaseControl(id)
 }
 function moveStick(e,press){
@@ -614,7 +633,8 @@ onkeydown=e=>{
   }
   if(state==='run'&&me.walk&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
     if(me.walk.kart&&me.kart?.comet){
-      const stunt={KeyX:'flip',ShiftLeft:'flip',ShiftRight:'flip',KeyQ:'eject',KeyG:'park'}[e.code]
+      if(e.code==='ShiftLeft'||e.code==='ShiftRight'){e.preventDefault();keys[e.code]=1;return}
+      const stunt={KeyX:'flip',KeyQ:'eject',KeyG:'park'}[e.code]
       if(stunt){e.preventDefault();requestAction(stunt);return}
     }
     if(mixedSeries&&e.shiftKey&&e.code==='KeyR'&&!me.walk.kart){
@@ -630,7 +650,7 @@ onkeydown=e=>{
       requestAction(e.code==='KeyE'?'use':'lead'+(musicKeys.indexOf(e.code)+1))
       return
     }
-    const mapped={Digit1:'comet',Digit2:'spray',Digit3:'rescue',Digit4:'guitar',Digit5:'drums',Digit6:'drill',
+    const mapped={Digit1:'comet',Digit2:'spray',Digit3:'rescue',Numpad3:'rescue',Digit4:'guitar',Digit5:'drums',Digit6:'drill',
       KeyL:'rocket',KeyE:'use',KeyV:'photo',KeyG:'scoot',KeyQ:'flag',KeyK:'kart',KeyT:'fun',
       ShiftLeft:'dash',ShiftRight:'dash',KeyR:me.walk.hit?'medic':'return'}[e.code]
     if(mapped){e.preventDefault();requestAction(mapped);return}
@@ -696,8 +716,10 @@ function controls(action){
   if(me.walk?.kart&&me.kart?.fleet==='helicopter')command.boost=!!(keys.Space||boostPointer!==null||pad?.boost)
   if(me.walk?.kart&&me.kart?.comet){
     command.boost=!!(keys.Space||boostPointer!==null||pad?.boost)
-    // A thumb on Boost can't also reach the accelerator.
-    if(action==='flip')Object.assign(command,flipAim||pad?.flipAim)
+    command.jet=!!(keys.ShiftLeft||keys.ShiftRight||jetPress||pad?.jet)
+    command.pitchAxis=jetPress?.pitch||-y||-(pad?.flipAim?.throttle||0)
+    if(action==='aim')Object.assign(command,pad?.flipAim||{turn:steer||x,throttle:gas||y})
+    else if(action==='flip')Object.assign(command,flipAim)
     else if(boostPointer!==null&&!command.throttle)command.throttle=1
   }
   return command

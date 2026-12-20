@@ -427,7 +427,7 @@ const Football=(()=>{
       runners:f.bots.map(c=>{
         const w=c.walk
         const row=[c.id,c.number,q(w.s),q(w.t),q(w.yaw),q(w.speed),q(w.stride),q(w.z)]
-        if(w.hit||c.recovery)row.push(w.hit?{hit:true,trauma:!!w.trauma,fall:q(w.fall),roll:q(w.roll),tip:q(w.tip),
+        if(w.hit||c.recovery)row.push(w.hit?{hit:true,...(w.motion?{tumbling:true}:{}),trauma:!!w.trauma,fall:q(w.fall),roll:q(w.roll),tip:q(w.tip),
           twist:q(w.twist),bones:w.bones}:null,Recovery.snapshot(c))
         return row
       })}

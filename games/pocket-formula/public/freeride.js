@@ -20,11 +20,39 @@ const Freeride=(()=>{
   jump(-151,65,-PI/2,22,20,5,39,9,6)
   jump(-90,-108,0,28,24,6,42,11,7)
   jump(103,-86,PI/4,24,22,6,38,10,6)
+  // Quarter charges line the taxiways. The four big refills reward
+  // routing out to the corners between jumps.
+  const pads=[
+    [-171,-5],[-167,5],[-40,4],[24,-5],[145,5],[167,-12],
+    [0,54],[0,-58],[-43,116],[67,-108],[-151,103],[-132,-108],
+    [-196,-126,1],[192,-126,1],[192,126,1],[-196,126,1]
+  ].map(([s,t,charge=.25])=>({s,t,charge,r:charge===1?3.6:2.4}))
+  function recharge(k,dt){
+    // The mask is the only cooldown state the camera needs. Each pilot
+    // has a separate set, even when the same pad is crossed together.
+    const collect=k.grounded&&k.occupied&&!k.stopping&&!k.blaze&&k.boost<1
+    if(!collect&&!k.padMask)return
+    for(let i=0;i<pads.length;i++){
+      const bit=1<<i
+      if(k.padMask&bit){
+        if((k.padWait[i]-=dt)>1e-8)continue
+        k.padMask&=~bit
+      }
+      if(!collect)continue
+      const {s,t,r,charge}=pads[i],x=k.s-s,y=k.t-t
+      if(x*x+y*y>r*r)continue
+      k.boost=min(1,k.boost+charge);k.empty=false
+      k.padWait??=[]
+      k.padWait[i]=6
+      k.padMask|=bit
+    }
+  }
   function spawn(k){
     k.s=-190;k.t=((k.slot||0)-1.5)*4
     k.yaw=k.z=k.vz=k.v=k.u=k.pitch=k.bank=k.pedal=k.steer=0
     k.grounded=true;k.reverse=k.boosting=false
     k.rings??=0;k.nextRing??=0
+    k.padMask??=0
   }
   function ramp(s,t){
     for(const a of ramps){
@@ -49,7 +77,7 @@ const Freeride=(()=>{
     if(across*across+height*height>(g.r-.5)**2)return
     k.rings++
     k.nextRing=(k.nextRing+1)%rings.length
-    k.boost=1
+    k.boost=1;k.empty=false
   }
   const forward=k=>k.reverse?-k.v:k.v
   function speed(k,v){
@@ -103,7 +131,7 @@ const Freeride=(()=>{
     }
     if(!k.grounded){
       const target=limit(1.7*(15-k.z),11)
-      const thrust=k.boosting?max(0,min(26,9.81+4.5*(target-k.vz))):0
+      const thrust=k.jet?23*sin(k.pitch):k.boosting?max(0,min(26,9.81+4.5*(target-k.vz))):0
       const a=thrust-9.81
       k.z+=dt*(k.vz+.5*dt*a)
       k.vz+=dt*a
@@ -118,17 +146,15 @@ const Freeride=(()=>{
     const tilt=to&&k.grounded?Math.atan(to.h/to.length):0
     const pitch=k.grounded?tilt*cos(k.yaw-(to?.yaw||0)):limit(k.vz*.04,.48)
     const bank=k.grounded?tilt*sin(k.yaw-(to?.yaw||0)):k.steer*.52
-    k.pitch+=(pitch-k.pitch)*(1-exp(-dt*14))
+    if(k.grounded)k.pitch+=(pitch-k.pitch)*(1-exp(-dt*14))
     k.bank+=(bank-k.bank)*(1-exp(-dt*12))
   }
   function step(k,dt,input){
     if(!k.park||k.burst||dt<=0)return
     const s=k.s,t=k.t,z=k.z,control=k.occupied&&!k.stopping
+    cometThrust(k,dt,input,control&&!k.blaze)
     const turn=control?limit(input.turn||0,1):0
     k.pedal=control?limit(input.throttle||0,1):0
-    k.boosting=!!(control&&input.boost&&k.boost>0&&!k.grounded)
-    if(k.boosting)k.boost=max(0,k.boost-.32*dt)
-    else if(k.grounded)k.boost=min(1,k.boost+dt*(k.v<1?.64:.34))
     // Steering still works at rest. Carry momentum through a turn in
     // the air, and let the tires progressively recover grip on landing.
     k.steer+=(turn*(.5+.5*abs(turn))-k.steer)*(1-exp(-22*dt))
@@ -140,8 +166,8 @@ const Freeride=(()=>{
     let drive=v*cos(slip)+k.u*sin(slip)
     k.u=(k.u*cos(slip)-v*sin(slip))*exp(-dt*(k.flip?1.3:k.grounded?7.5:.54))
     const braking=k.pedal*drive<0
-    const power=k.boosting?19+12*max(0,1-k.v/20):0
-    drive+=dt*(power+k.pedal*(braking?25:k.grounded?k.pedal<0?10:16:8))
+    const power=k.jet?23*cos(k.pitch):k.boosting?19+12*max(0,1-k.v/20):0
+    drive+=dt*(power+(k.jet?max(0,k.pedal)*5:k.pedal*(braking?25:k.grounded?k.pedal<0?10:16:8)))
     const drag=dt*((k.grounded?1.35:.26)+.0031*drive*drive)
     drive=sign(drive)*max(0,abs(drive)-drag)
     // Backwards dodges and rebounds can briefly exceed reverse speed.
@@ -153,6 +179,7 @@ const Freeride=(()=>{
     fence(k)
     if(!k.burst)surface(k,dt,s,t,z)
     if(control&&!k.burst)gate(k,s,t,z)
+    if(!k.burst)recharge(k,dt)
   }
   function collide(cars){
     for(let i=0;i<cars.length;i++){
@@ -180,5 +207,5 @@ const Freeride=(()=>{
       }
     }
   }
-  return {step,collide,floor,rings,ramps,spawn,parkS,parkT,ramp,level}
+  return {step,collide,floor,rings,ramps,pads,spawn,parkS,parkT,ramp,level}
 })()

@@ -318,6 +318,10 @@ const Online=(()=>{
         if(pending?.action==='flip'&&pending.turn==null){
           pending.turn=command.turn;pending.throttle=command.throttle
         }
+        if(me.walk?.kart&&me.kart?.comet){
+          if(axes.jet)command.jet=true
+          if(axes.pitchAxis)command.pitchAxis=axes.pitchAxis
+        }
         if(me.walk?.kart?me.kart?.comet||me.kart?.fleet==='helicopter':me.kind&&guestRig(me))command.boost=!!axes.boost
       }
     }
@@ -458,6 +462,9 @@ const Online=(()=>{
       if(next.football&&typeof Football!=='undefined')c.football=Football.unpack(next.football)
       if(transfer){colors[c.id]=c.color;c.tireSlip=0}
       if(c===me&&!next.pit&&!transfer&&!((room.theft||guestRig(next))&&next.walk))c.engineOff=engineOff
+      // Tow limits belong to this chassis, including after a vehicle swap.
+      if(d.hookStart!=null&&next.d.hookStart==null)delete d.hookStart
+      if(d.cleared&&!next.d.cleared)delete d.cleared
       c.d=Object.assign(d,next.d)
       // Small, short-lived objects use at most 50 ms of prediction. Never
       // write render offsets into a previous or compact baseline snapshot.

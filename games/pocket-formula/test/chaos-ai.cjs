@@ -6,7 +6,7 @@ const read=n=>readFileSync(require.resolve('../public/'+n),'utf8')
 const shared=read('index.html').split('<!-- Shared race simulation -->')[1].split('<!-- End shared race simulation -->')[0]
 const source=Array.from(shared.matchAll(/src="([^"?]+)\?v=/g),m=>read(m[1])).join('\n;\n')
 const sim=new Function('module',source+`
-  return {reset,onlineRace,simulate,Foot,Kart,Temper,Recovery,TheftAI,
+  return {reset,onlineRace,simulate,Foot,Kart,Temper,Recovery,TheftAI,Football,
     get cars(){return cars},get L(){return L},green(){count=-1;clock=10;startDuration=6}}
 `)()
 const dt=1/90,idle={turn:0,throttle:0}
@@ -235,5 +235,27 @@ test('Comet pilots attempt one flip on a clear straight and skip it with traffic
       }
     })
     assert.equal(flips,traffic?0:1)
+  }
+})
+
+test('a stranded AI can reach a football casualty and leaves an existing helper in charge',()=>{
+  for(const claimed of [false,true]){
+    const {a,b,cars,tick}=scene(401)
+    Foot.startOnFoot(b,cars)
+    Object.assign(b.walk,{s:407,t:1})
+    sim.Football.act(b,'five',cars)
+    const runner=sim.Football.patients(cars)[0]
+    Foot.knock(runner,cars,{s:runner.walk.s-1,t:runner.walk.t})
+    Object.assign(runner.walk,{s:406,t:1,motion:null,fall:1.4})
+    if(claimed){
+      b.rescue={charge:1,by:null,drag:null}
+      assert.ok(Recovery.assist(b,runner))
+    }
+    tick()
+    if(claimed)assert.notEqual(a.outing?.patient,runner.id)
+    else assert.equal(a.outing?.patient,runner.id)
+    tick(330)
+    assert.ok(!runner.walk.hit)
+    assert.equal((claimed?b:a).crew.points,6)
   }
 })

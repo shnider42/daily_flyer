@@ -765,15 +765,20 @@ function flightHud(k,key,speed){
   const score=k.hits+(k.hits===1?' hit · ':' hits · ')+k.aerials+(k.aerials===1?' aerial':' aerials')
   textAt('crewTask',k.blaze?'On fire · '+k.blaze.toFixed(1)+' s':k.z.toFixed(1)+' m · Boost '+Math.round(k.boost*100)+'%')
   const notice=park&&me.walk.ttl&&me.walk.notice
-  textAt('crewHint',k.blaze?'Eject now · Auto respawn':outside?'Return over rail · '+max(0,margin)+' m left':notice?notice:k.flip?'Flipping':ring?
+  textAt('crewHint',k.blaze?'Eject now · Auto respawn':outside?'Return over rail · '+max(0,margin)+' m left':notice?notice:k.cancelFlip?'Leveling out':k.flip?'Flipping':k.empty?'Release boost to rearm':
+    air&&canFlip&&k.dodgeTime>0?'Double jump or flip · '+k.dodgeTime.toFixed(1)+' s':ring?
     (ball?targetLabel(ball,'Ball'):'Ring height '+ring.z.toFixed(1)+' m'):
-    k.hits?score:ball?'Boost to volley':air&&canFlip?'Tap boost again to flip':'Serve, then hold boost')
+    k.hits?score:ball?'Boost to volley':air&&canFlip?'Jump again or flip':air?'Land to reset':k.jet?'Boosting':'Jump, then aim and flip')
   $('crewBar').firstElementChild.style.transform='scaleX('+k.boost+')'
   $('serveBall').disabled=!!(k.serveWait||k.stopping||k.blaze)
   textAt('serveTip',hint('fun','T',k.serveWait?k.serveWait.toFixed(1)+'s':touch?'Ready':'Toss ahead'))
-  $('fly').disabled=!!(k.stopping||k.reverse)
-  $('fly').classList.toggle('inUse',!!k.boosting)
-  textAt('flyTip',hint('jump','Space',k.boost<.12&&!air?'Charging':'Hold to fly'))
+  $('fly').disabled=!!(k.stopping||k.blaze)
+  $('fly').classList.toggle('inUse',!!k.boosting&&!k.jet)
+  textAt('flyText',air&&canFlip?'Jump ×2':'Jump')
+  textAt('flyTip',hint('jump','Space',air&&canFlip?'Aim to flip':air?'Land first':'Hold to fly'))
+  $('jetComet').disabled=!!(k.stopping||k.blaze)
+  $('jetComet').classList.toggle('inUse',!!k.jet)
+  textAt('jetTip',hint('engine','Shift',k.empty?'Release':air?touch?'Slide ↑ ↓':key('engine')?'Stick ↓ to lift':'S to lift':'Hold · '+Math.round(k.boost*100)+'%'))
   $('flipComet').disabled=!canFlip
   textAt('flipTip',hint('pit','X',k.flip?'Flipping':air&&!canFlip?'Land first':touch?'Steer or swipe':'Steer to aim'))
   textAt('parkText',park?'To circuit':'Stunt Park')
@@ -781,7 +786,7 @@ function flightHud(k,key,speed){
   $('stuntPark').disabled=!!k.blaze
   textAt('ejectTip',[dpad('→','Q'),touch?'Auto respawn':'Respawn'].filter(Boolean).join(' · '))
   textAt('useText','Honk')
-  textAt('useTip',hint('engine','E',k.hornWait?'Wait':'Beep'))
+  textAt('useTip',k.hornWait?'Wait':'E · Beep')
   $('useKit').disabled=!!(k.hornWait||k.blaze)
   textAt('kartText',park?'To circuit':k.stopping?'Cancel exit':Kart.stopped(k)?'Hop out':'Brake & exit')
   textAt('kartTip',hint('car','F / K',park?'Return':k.stopping?'Braking':Kart.stopped(k)?'On foot':'Auto stop'))
@@ -791,7 +796,7 @@ function gearHud(w,key,locked){
   const comet=w.kart&&me.kart?.comet
   const heli=w.kart&&me.kart?.fleet==='helicopter'
   $('flightActions').hidden=!(comet||heli)||locked
-  if(comet||heli)textAt('flyText',heli?'Climb':'Boost')
+  if(heli)textAt('flyText','Climb')
   const available=!locked&&w.post&&!w.kart&&!w.scoot&&!w.camera&&w.ride==null
   $('openGear').hidden=!available
   const open=typeof gearOpen!=='undefined'&&gearOpen
@@ -806,8 +811,10 @@ function gearHud(w,key,locked){
   const label=(button,kb,extra)=>[pad?button:touch?'':kb,extra].filter(Boolean).join(' · ')
   textAt('gearTitle',label(pad,'Z',open?'Back':w.instrument?'Jam':'Gear'))
   const info=typeof Rescue!=='undefined'?Rescue.prompt(me,cars):null
-  textAt('gearTip',reviving?'Reviving':info?.revive?'Revive '+info.rescue:dragging?'Release driver':helped?'Stand up':w.instrument?
-    open?'Tap a pad or hold':'Solos & fills':open?'Trackside tools':touch?'Comet · Rescue · Rocket':'Rescue · Stunts · Music')
+  const patient=reviving&&Recovery.find(cars,me.rescue.reviving)
+  const care=patient&&Recovery.tumbling(patient)?'Waiting for landing':patient?'Reviving #'+patient.number+' · '+Math.floor((patient.recovery?.progress||0)*100)+'%':'Reviving'
+  textAt('gearTip',reviving?care:info?.revive?'Revive '+info.rescue:dragging?'Release driver':helped?'Stand up':w.instrument?
+    open?'Tap a pad or hold':'Solos & fills':open?w.ttl?w.notice:'Trackside tools':touch?'Comet · Rescue · Rocket':'Rescue · Stunts · Music')
   if(!open||!info)return info
   const solo=canDrill()
   $('gearTray').classList.toggle('soloOff',!solo)
@@ -1033,14 +1040,6 @@ function crewHud(w,key,locked,steal){
     $('useKit').disabled=false
     textAt('useText',action)
     textAt('useTip',hint('engine','E',w.chaining?'Chaining':'Hold to chain'))
-  }else if(me.rescue?.reviving!=null){
-    const patient=cars[me.rescue.reviving]
-    title='Reviving #'+patient.number
-    detail='Stay close · Move to cancel'
-    progress=patient.recovery?.progress||0
-  }else if(assist?.revive){
-    title=assist.hint
-    detail=key('gear')?key('gear')+' · D-pad →':touch?'Gear · Revive':'Press 3 to help'
   }else if(dispute){
     title='#'+dispute.number+' wants a word'
     const open=typeof gearOpen!=='undefined'&&gearOpen
@@ -1097,6 +1096,16 @@ function crewHud(w,key,locked,steal){
   }else{
     title=ready?'Collect supplies':supply+' post · '+dir(w,post)
     detail=ready?'Bring them to a parked car':w.thrown?'Grab supplies or find helmet':'Face target from 4–11 m to throw'
+  }
+  if(me.rescue?.reviving!=null){
+    const patient=Recovery.find(cars,me.rescue.reviving)
+    title=patient?'Reviving #'+patient.number:'Reviving'
+    detail=patient&&Recovery.tumbling(patient)?'Waiting for landing':'Stay still · Move to cancel'
+    progress=patient?.recovery?.progress||0
+  }else if(assist?.revive&&!w.instrument&&!w.theft){
+    title=w.ttl&&w.notice==='Revive cancelled'?w.notice:assist.hint
+    detail=key('gear')?'D-pad → · Stay still':touch?'Gear · Revive':'Press 3 · Stay still'
+    progress=0
   }
   textAt('crewTask',title)
   textAt('crewHint',detail)
@@ -1202,10 +1211,11 @@ function footballHud(w,key,locked){
   const f=Football.state(cars)
   info.classList.toggle('gridiron',!!f?.match?.players.includes(me.id)&&!locked)
   if(!f||locked||!Football.ready(me))return
+  const canHelp=Recovery.inReach(me,cars)
   const {match:m,ball:b}=f,side=Football.team(m,me.id),own=b?.owner===me.id
   const binding=key('fun')||(touch?'':'B')
   if(m&&side<0){
-    if(TrackCrew.distance(w,m)<25&&!w.ttl){
+    if(!canHelp&&TrackCrew.distance(w,m)<25&&!w.ttl){
       textAt('crewTask','5v5 · Cyan '+m.score[0]+' – '+m.score[1]+' Orange')
       textAt('crewHint',touch?'Actions → Activities → Join 5v5':'Join 5v5 · X')
     }
@@ -1221,6 +1231,7 @@ function footballHud(w,key,locked){
     textAt('footballTip',[binding,receiver?'#'+receiver.number:call?'Get open':'Aim to lob'].filter(Boolean).join(' · '))
     pass.disabled=!!(call&&m.call>0)
   }
+  if(canHelp)return
   if(!m){
     textAt('crewTask',own?'Football · Your ball':b.flight?'Pass in the air':b.owner==null?'Loose ball':'Football · #'+Football.actor(cars,b.owner).number)
     textAt('crewHint',own?'Face a runner and throw':b.owner==null&&!b.flight?'Run over it to pick up':'Move under the ball to catch')
