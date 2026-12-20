@@ -97,7 +97,8 @@ export function featureEdition(projects,now=new Date()) {
 export function featuredProjects(projects,now=new Date()) {return featureEdition(projects,now).projects;}
 export function normalize(value) { return String(value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
 export function selectProjects(projects, {query='',type='all',sort='updated',favoritesOnly=false,kind='',device='all'}={}, favorites=new Set()) {
-  const tokens = normalize(query).trim().split(/\s+/).filter(Boolean);
+  // Keep the shared series name together. A search for racing alone also finds independent games like Pocket ATV.
+  const tokens = normalize(query).replace(/\s+/g,' ').match(/pocket racing\b|\S+/g) ?? [];
   const selected = projects.filter(p => {
     if(type!=='all' && p.type!==type) return false;
     if(kind && p.subtype!==kind) return false;

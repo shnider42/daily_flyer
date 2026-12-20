@@ -19,6 +19,12 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.6.0 · December 20, 2026
+
+The directory now lists **81 themes** across **50 games, 20 tools, 7 catch-ups and 4 stories**. [Pocket ATV](https://dfe-pocket-atv.onrender.com/) joins Sports with solo riding and rooms for up to six. Search for **Train Yard** to find the game, or [open the freight train map directly](https://dfe-pocket-atv.onrender.com/?map=train-yard).
+
+Search for **Pocket Racing** to see the six games on the shared host, each with its own direct launch link. A broader **racing** search also finds independent games such as Pocket ATV and Northline. The December 19 notes cover shared circuit changes to towing, revives and the Comet. The December 20 [Total Chaos](https://dfe-pocket-formula.onrender.com/?series=chaos) card explains how to start 5v5 football while the race continues. [Roster Radar](https://dfe-fantasy-catch-up.onrender.com/) now reflects the December 19 Week 15 snapshot. The 15 Featured choices, existing favorites and Recently updated default are unchanged.
+
 ### Version 2.5.1 · December 19, 2026
 
 The [Pocket Pow Chaos shortcut](https://dfe-pocket-pow.onrender.com/?mode=chaos) opens the game with Chaos selected. The original Pocket Pow card keeps its ID and standard launch link so returning players can resume their preferred mode. The updated card covers the five-star patrol chase, stolen snowmobiles, helicopter flight and avalanche escapes.

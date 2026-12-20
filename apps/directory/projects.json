@@ -1,5 +1,60 @@
 [
   {
+    "id": "pocket-atv",
+    "featureEligible": false,
+    "title": "Pocket ATV",
+    "subtitle": "Beat the train to the next ramp.",
+    "description": "Race through Red Mesa and Timberline, or chain tricks in Freestyle. Ride solo or share a room code with up to five friends.",
+    "type": "games",
+    "subtype": "Sports",
+    "tags": [
+      "ATV",
+      "Off-road racing",
+      "Quad bike",
+      "Motorsport",
+      "Free Ride",
+      "Freestyle",
+      "Circuit",
+      "Chaos",
+      "Stunts",
+      "Nitro",
+      "Solo",
+      "Online multiplayer",
+      "Touch",
+      "Keyboard",
+      "Train Yard",
+      "Freight train"
+    ],
+    "art": "pocket-atv",
+    "url": "https://dfe-pocket-atv.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-atv/games/pocket-atv",
+    "createdAt": "2026-12-19",
+    "datePrecision": "day",
+    "dateSource": "First public Pocket ATV deployment on December 19, 2026 in New York (c9aeccb).",
+    "aliases": [
+      "DFE Pocket ATV",
+      "PocketATV",
+      "Quad racing",
+      "Offroad",
+      "Off road",
+      "Four wheeler",
+      "Free roam",
+      "6 players",
+      "Six-player",
+      "Trainyard",
+      "https://dfe-pocket-atv.onrender.com/?map=train-yard"
+    ],
+    "updatedAt": "2026-12-19",
+    "updateSummary": "In Train Yard, match the freight train’s speed and jump onto a moving flatbed. Cross the map boundary and you’ll fly back separately from your quad.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/f15a7f6e85f7a3056580e7c683ce77fbe5c92c8c",
+    "device": {
+      "best": "mobile",
+      "note": "Steer with your left thumb. Hold Pop and release at the ramp’s lip. Basic keyboard controls are available too."
+    },
+    "featureWeight": 2
+  },
+  {
     "id": "pocket-pow",
     "featureEligible": false,
     "title": "Pocket Pow",
@@ -76,7 +131,17 @@
       "Multiplayer",
       "Touch",
       "Keyboard",
-      "Gamepad"
+      "Gamepad",
+      "On foot",
+      "Revive",
+      "Comet",
+      "Stunt Park",
+      "Aerial dodge",
+      "Double jump",
+      "Boost pads",
+      "Tow truck",
+      "Junkyard Grand Prix",
+      "Repair stripe"
     ],
     "art": "pocket-stock",
     "url": "https://dfe-pocket-formula.onrender.com/?series=stock",
@@ -97,9 +162,9 @@
       "Pocket Racing",
       "DFE Pocket Racing"
     ],
-    "updatedAt": "2026-12-18",
-    "updateSummary": "Request an unplanned pit stop on any lap. In the Junkyard Grand Prix, every car starts damaged and one repair stripe can save your run.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6efab1e003343eb930831dbe68834e6fd327c085",
+    "updatedAt": "2026-12-19",
+    "updateSummary": "Pit on any lap. In Casual, stop your tow truck within 10 meters of a wreck. The Hook prompt shows which car you can tow or what’s blocking you.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e22a9d655804953cb50e1442e8bd5d7c4b013d3d",
     "device": {
       "best": "mobile",
       "note": "Thumb steering and pedals keep both hands on the phone. Try the onboard view with a controller or keyboard."
@@ -124,7 +189,16 @@
       "Multiplayer",
       "Touch",
       "Keyboard",
-      "Gamepad"
+      "Gamepad",
+      "On foot",
+      "Revive",
+      "Comet",
+      "Stunt Park",
+      "Aerial dodge",
+      "Double jump",
+      "Boost pads",
+      "Feed",
+      "Endurance"
     ],
     "art": "pocket-chariots",
     "url": "https://dfe-pocket-formula.onrender.com/?series=chariot",
@@ -144,9 +218,9 @@
       "Pocket Racing",
       "DFE Pocket Racing"
     ],
-    "updatedAt": "2026-12-18",
-    "updateSummary": "Private rooms fit up to four racers on circuits or eight in the arena. On Endurance circuits, call for feed on any lap.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6efab1e003343eb930831dbe68834e6fd327c085",
+    "updatedAt": "2026-12-19",
+    "updateSummary": "Race with up to eight in the arena or four on a circuit. On the circuit, use Revive on foot to help a fallen rival get back to their chariot.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e22a9d655804953cb50e1442e8bd5d7c4b013d3d",
     "device": {
       "best": "mobile",
       "note": "Use touch controls to steer, surge and rein in. The arena and circuits also support a keyboard or controller."
@@ -158,7 +232,7 @@
     "featureEligible": false,
     "title": "Total Chaos",
     "subtitle": "Five classes on one grid.",
-    "description": "Race stock cars, open-wheel cars, motorcycles, chariots and hover pods together. Dodge traps, steal a ride or outlast a police chase with up to four players.",
+    "description": "Race five vehicle classes together with up to four players. Pilot a police helicopter, call paramedics for a stretcher rescue or start a football game in traffic.",
     "type": "games",
     "subtype": "Sports",
     "tags": [
@@ -174,7 +248,17 @@
       "Keyboard",
       "Gamepad",
       "Helicopters",
-      "Police"
+      "Police",
+      "5v5 football",
+      "Manual snap",
+      "Touchdown",
+      "Scoreboard",
+      "Paramedics",
+      "Stretcher",
+      "Revive",
+      "Comet boost",
+      "Aerial flips",
+      "Stunt Park"
     ],
     "art": "total-chaos",
     "url": "https://dfe-pocket-formula.onrender.com/?series=chaos",
@@ -195,9 +279,9 @@
       "Pocket Racing",
       "DFE Pocket Racing"
     ],
-    "updatedAt": "2026-12-19",
-    "updateSummary": "Police stay on the scene longer. Take the controls of a helicopter to bring the chase into the air.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/5881d04532540134cb9da2489c864667ef20dbb3",
+    "updatedAt": "2026-12-20",
+    "updateSummary": "On foot, open Actions → Activities → Start 5v5. Pick a receiver, snap the ball and run or throw. First to two touchdowns wins while the race continues.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/548b771bb9ba07d83231aa63d6b9b3e72099e0cf",
     "device": {
       "best": "mobile",
       "note": "Tap Actions or drag to a choice on the wheel. On desktop, use Tab or hold the controller’s View button."
@@ -222,7 +306,17 @@
       "Multiplayer",
       "Touch",
       "Keyboard",
-      "Gamepad"
+      "Gamepad",
+      "On foot",
+      "Revive",
+      "Comet",
+      "Stunt Park",
+      "Aerial dodge",
+      "Double jump",
+      "Boost pads",
+      "Endurance",
+      "Pit stops",
+      "Ghost racing"
     ],
     "art": "pocket-bikes",
     "url": "https://dfe-pocket-formula.onrender.com/?series=bike",
@@ -241,9 +335,9 @@
       "Pocket Racing",
       "DFE Pocket Racing"
     ],
-    "updatedAt": "2026-12-18",
-    "updateSummary": "Race a ghost on any of the 14 circuits. In Endurance, manage fuel through rain and darkness and call for a stop on any lap.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6efab1e003343eb930831dbe68834e6fd327c085",
+    "updatedAt": "2026-12-19",
+    "updateSummary": "Chase a ghost on any of 14 circuits. In Casual, hop off your bike and try the Comet’s new double jump, or aim your second jump to dodge in midair.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e22a9d655804953cb50e1442e8bd5d7c4b013d3d",
     "device": {
       "best": "mobile",
       "note": "Hold Wheelie on a straight and release before turning. Use Space on a keyboard or the jump button on a gamepad."
@@ -268,7 +362,17 @@
       "Multiplayer",
       "Touch",
       "Keyboard",
-      "Gamepad"
+      "Gamepad",
+      "On foot",
+      "Revive",
+      "Comet",
+      "Stunt Park",
+      "Aerial dodge",
+      "Double jump",
+      "Boost pads",
+      "Endurance",
+      "Leaderboard",
+      "Pit stops"
     ],
     "art": "pocket-pods",
     "url": "https://dfe-pocket-formula.onrender.com/?series=pod",
@@ -291,9 +395,9 @@
       "Pocket Racing",
       "DFE Pocket Racing"
     ],
-    "updatedAt": "2026-12-18",
-    "updateSummary": "All four chassis share a leaderboard. Endurance races add rain, night driving and a chance to refuel on any lap.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6efab1e003343eb930831dbe68834e6fd327c085",
+    "updatedAt": "2026-12-19",
+    "updateSummary": "All four pods share a leaderboard. Take a break in the Comet’s Stunt Park, where the new corner pads refill your entire boost tank.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e22a9d655804953cb50e1442e8bd5d7c4b013d3d",
     "device": {
       "best": "mobile",
       "note": "Hold Boost on a straight and brake to recharge faster. Keyboard and gamepad controls are available too."
@@ -449,7 +553,15 @@
       "Multiplayer",
       "Touch",
       "Keyboard",
-      "Gamepad"
+      "Gamepad",
+      "On foot",
+      "Revive",
+      "Comet",
+      "Stunt Park",
+      "Aerial dodge",
+      "Double jump",
+      "Boost pads",
+      "Unplanned pit stop"
     ],
     "art": "pocket-formula",
     "url": "https://dfe-pocket-formula.onrender.com/?series=formula",
@@ -478,9 +590,9 @@
       "Pocket Racing",
       "DFE Pocket Racing"
     ],
-    "updatedAt": "2026-12-18",
-    "updateSummary": "Call for tires and repairs on any race lap, even in a one-lap race. Hold Pit for a quick stop or tap to choose the work.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6efab1e003343eb930831dbe68834e6fd327c085",
+    "updatedAt": "2026-12-19",
+    "updateSummary": "Call for tires or repairs on any lap. On foot, stand beside a fallen driver and choose Gear → Revive or press right on the D-pad.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e22a9d655804953cb50e1442e8bd5d7c4b013d3d",
     "device": {
       "best": "mobile",
       "note": "Steer with your left thumb and work the pedals with your right. Keyboard and controller support included."
@@ -1022,7 +1134,11 @@
     "tags": [
       "Football",
       "Watchlists",
-      "Sleeper"
+      "Sleeper",
+      "Waiver wire",
+      "ESPN",
+      "NFL",
+      "Trending adds"
     ],
     "art": "roster-radar",
     "url": "https://dfe-fantasy-catch-up.onrender.com/",
@@ -1035,9 +1151,9 @@
       "Fantasy Catch Up",
       "Fantasy Football Catch-up"
     ],
-    "updatedAt": "2026-12-10",
-    "updateSummary": "The December 10 Week 14 snapshot includes 3,242 player identities, 24 retained reports, 30 trending adds and all 15 games, with confirmed byes and preserved source timestamps.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/910347723e2832a9e1cd34f26d73a75cfce1d12b",
+    "updatedAt": "2026-12-19",
+    "updateSummary": "The Week 15 snapshot includes all 16 games, 30 trending adds and 198 reports from ESPN’s league and team feeds. No teams have a bye.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/32f3dcf420259b0e6c55c2562a7abddb494ed0a7",
     "device": {
       "best": "desktop",
       "note": "Player tables, league imports and side-by-side fantasy research are easier at a desk."

@@ -45,7 +45,7 @@ test('recent updates surface older projects without changing their creation orde
 });
 test('game subtype filter distinguishes sports from the other games',()=>{
   assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Sports',sort:'name'}).map(p=>p.id),[
-    'corner-pocket','pocket-baseball','pocket-bikes','pocket-boxing','pocket-chariots','pocket-basketball',
+    'corner-pocket','pocket-atv','pocket-baseball','pocket-bikes','pocket-boxing','pocket-chariots','pocket-basketball',
     'pocket-formula','gridiron','hockey','pocket-pods','pocket-pow','pocket-skate','soccer','pocket-stock',
     'volleyball','shenanigans-golf','sunday-broadcast','total-chaos'
   ]);
@@ -241,6 +241,32 @@ test('the catalog refresh preserves the approved Featured pool and cites each re
   assert.equal(baseball.createdAt,'2026-11-12');
   assert.ok(baseball.updatedAt>='2026-12-18');
   assert.ok(catalog.find(p=>p.id==='gridiron').updatedAt>='2026-12-14');
+});
+
+test('Pocket ATV maps, riding and multiplayer searches lead to one mobile sports game',()=>{
+  for(const query of ['Pocket ATV','Train Yard','Red Mesa','Timberline','quad racing','offroad','ATV multiplayer']){
+    const matches=selectProjects(catalog,{query,type:'games',kind:'Sports',device:'mobile'});
+    assert.deepEqual(featureIds(matches),['pocket-atv'],query);
+  }
+  const game=catalog.find(p=>p.id==='pocket-atv');
+  assert.equal(projectLink(game),'https://dfe-pocket-atv.onrender.com/');
+  assert.equal(game.art,game.id);
+  assert.equal(game.createdAt,'2026-12-19');
+  assert.equal(game.featureEligible,false);
+  assert.equal(catalog.filter(p=>p.url===game.url).length,1);
+  assert.ok(selectProjects(catalog,{query:'racing'}).includes(game));
+  assert.deepEqual(featureIds(selectProjects(catalog,{query:'POCKET   racing 5v5'})),['total-chaos']);
+});
+
+test('football on the racetrack and fantasy football open their own destinations',()=>{
+  for(const query of ['5v5 football','paramedics','manual snap','football scoreboard']){
+    const results=selectProjects(catalog,{type:'games',query});
+    assert.deepEqual(featureIds(results),['total-chaos'],query);
+    assert.equal(new URL(projectLink(results[0])).searchParams.get('series'),'chaos');
+  }
+  const [fantasy]=selectProjects(catalog,{type:'catch-up',query:'Fantasy Catch Up'});
+  assert.equal(fantasy.id,'roster-radar');
+  assert.ok(fantasy.updatedAt>='2026-12-19');
 });
 
 test('Pocket Pow is one mobile sports game for both skiing and snowboarding',()=>{

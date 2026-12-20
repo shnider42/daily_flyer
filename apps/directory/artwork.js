@@ -2,6 +2,7 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  'pocket-atv':{background:'#ee4933',foreground:'#fff4d1',accent:'#ffdc39'},
   'pocket-pow':{background:'#07549a',foreground:'#fffdfa',accent:'#ffcf36'},
   'pocket-stock':{background:'#101e32',foreground:'#fff5da',accent:'#fbb632'},
   'pocket-chariots':{background:'#a03d26',foreground:'#fff0bb',accent:'#eab669'},
@@ -98,6 +99,73 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  'pocket-atv':u=>({
+    defs:`<linearGradient id="${u}-sky" x2="0" y2="1"><stop stop-color="#ee4933"/><stop offset=".62" stop-color="#ffb943"/><stop offset="1" stop-color="#ffe282"/></linearGradient>
+      <g id="${u}-tire">
+        <circle r="56" fill="#151b2e" stroke="#151b2e" stroke-width="10" stroke-dasharray="13 6.55"/>
+        <circle r="47" fill="#31344b" stroke="#0f1524" stroke-width="3"/>
+        <circle r="41" fill="#151b2e" stroke="#4a485a" stroke-width="3"/>
+        <circle r="27" fill="#ee4c2b" stroke="#f9ae49" stroke-width="4"/>
+        <circle r="19" fill="#151b2e"/>
+        <circle r="14" fill="none" stroke="#f8772c" stroke-width="10" stroke-dasharray="4 10.66"/>
+        <circle r="7" fill="#fff4d1"/>
+        <path fill="#ffae58" d="M-51-10Q-39-52 2-51L-21-44-39-26Z"/>
+      </g>
+      <g id="${u}-wagon"><path d="M0 0H57V22H0ZM-3 23H60V26H-3Z"/><circle cx="9" cy="27" r="4"/><circle cx="48" cy="27" r="4"/>
+        <path d="M2 2H55M6 5V19M15 5V19M24 5V19M33 5V19M42 5V19M51 5V19" fill="none" stroke="#be503a" stroke-width="2"/></g>
+      <g id="${u}-title">
+        ${type('POCKET',0,60,78,'#fff4d1',{width:281,spacing:1})}
+        <path fill="#ffdc39" fill-rule="evenodd" d="M0 190 29 72H91L108 190H67L65 170H43L38 190ZM49 143H64L59 99ZM97 72H186V103H161V190H122V103H97ZM190 72H230L237 156L253 72H291L258 190H203Z"/>
+      </g>`,
+    body:`${rect(0,0,640,420,`url(#${u}-sky)`)}
+      <circle cx="452" cy="157" r="125" fill="#fff2b8"/>
+      <path fill="#ffe39a" d="M0 37H165L0 46ZM0 210 245 204 0 222ZM354 123 578 116 640 119V125ZM550 77 640 71V77Z"/>
+      <path fill="#da5c37" d="M0 204 42 215 45 179 55 170 112 170 114 208 139 215 159 238 225 225 234 192 250 187 251 176 299 176 301 207 327 222 334 203 360 195 364 171 378 166 382 206 445 243 544 209 566 173 577 171 581 138 622 138 624 170 640 180V376H0Z"/>
+      <path fill="#a0403b" d="M0 237 84 246 120 226 166 260 263 241 300 257 518 246 574 189 594 176 597 142 622 138 624 170 640 180V340H0Z"/>
+      <path fill="#ffb53d" d="M0 269 153 263 224 249 330 278V342H0Z"/>
+      <g transform="translate(-16 274) rotate(-3)" fill="#54293a">
+        ${[0,62,124].map(x=>`<use href="#${u}-wagon" x="${x}"/>`).join('')}
+        <path d="M186 4H206V0H219V4H230V-6H257V10H272L279 25H185Z"/>
+        <path fill="#ffcb63" d="M234-3H242V5H234ZM245-3H253V5H245ZM189 17H272V20H189Z"/>
+        <circle cx="200" cy="26" r="5"/><circle cx="258" cy="26" r="5"/>
+        ${rect(0,31,340,6,'#54293a')}${line('M40 36V92L102 36V81L165 36V83L226 36V62','#54293a',7)}
+      </g>
+      <path fill="#67283b" d="M0 324 158 353 299 330 504 343 640 276V420H0Z"/>
+      <path fill="#191e30" d="M0 383 195 344 299 340 228 372 459 354 640 303V420H0Z"/>
+      <path fill="#df5233" d="M0 394 241 338 154 355 217 324 302 320 233 350 262 350 106 395 168 368ZM386 388 640 320V334ZM506 420 608 378 587 383 640 362V420Z"/>
+      <path fill="#ffbd40" d="M32 386 299 312 163 363 183 350ZM86 321 225 319 254 335ZM171 413 308 349 275 374Z"/>
+      <g transform="rotate(-14 423 235)">
+        <use href="#${u}-tire" transform="translate(361 274) scale(.8 .86)"/>
+        <use href="#${u}-tire" transform="translate(556 271) scale(.83 .9)"/>
+        <g stroke="#141a2a" stroke-width="7" stroke-linejoin="round">
+          <path fill="#32354c" d="M313 228 468 219 538 256 499 279 371 296 302 255Z"/>
+          <path fill="#e93925" d="M275 207 354 191 415 201 462 157 558 171 584 205 558 226 493 225 438 270 354 261 311 222Z"/>
+          <path fill="#fff7da" d="M263 191 345 175 393 191 411 220 366 216 337 202 273 209ZM437 191 474 156 549 161 576 178 585 201 546 203 523 183 493 186 465 206Z"/>
+          <path fill="#181e30" d="M340 174 404 181 439 170 450 188 411 199 360 193Z"/>
+          <path fill="none" d="M452 173 469 125 505 132 496 170M335 281 386 248 425 278 500 244" stroke-width="12"/>
+          <path fill="#25263b" d="M363 140 399 145 443 191 422 246 444 262 431 277 383 268 383 255 398 208 352 182Z"/>
+          <path fill="#ffcc26" d="M348 157 370 111 413 75 464 88 448 119 410 134 403 165Z"/>
+          <path fill="#ff5524" d="M409 96 425 83 452 112 482 117 476 141 430 131Z"/>
+          <path fill="#20213a" d="M476 118 492 116 500 135 482 140 474 135Z"/>
+          <path fill="#fff5d2" d="M421 69Q410 25 459 21Q490 19 503 47L517 51 497 62 493 77 500 92 471 100 436 85Z"/>
+        </g>
+        <path fill="#ed3e25" d="M424 57Q421 33 452 27L488 41 451 39ZM461 94 479 82 492 82 494 91 473 96Z"/>
+        <path fill="#151b2e" d="M422 59 468 47 510 51 498 61 492 79 468 82 452 64 426 69Z"/>
+        <path fill="#60e8f2" d="M463 59 496 55 489 72 475 73Z"/>
+        <path fill="#faf4db" d="M367 142 381 114 402 98 392 124 417 121 406 131 386 137 389 120ZM385 186 410 194 397 211 424 210 406 249 392 247 405 216 384 217 398 199ZM433 114 453 116 465 133 454 131Z"/>
+        <path fill="#ffbf2d" d="M515 165 549 168 568 179 535 178ZM275 195 335 182 349 190 282 202ZM397 260 424 258 435 264 427 271 395 265Z"/>
+        <path fill="#151b2e" d="M532 208 573 208 566 227 554 230ZM468 208 477 199 501 193 496 204Z"/>
+        ${line('M471 216 509 277M302 276 346 218','#ffce42',10,'stroke-dasharray="4 4"')}
+        <use href="#${u}-tire" transform="translate(309 280) scale(.94 1)"/>
+        <use href="#${u}-tire" transform="translate(503 282) scale(1.03 1.12)"/>
+      </g>
+      <g fill="#ffb638">${Array.from({length:23},(_,i)=>`<path transform="translate(${110+i*67%192} ${315+i*37%83}) scale(${.5+i%4*.24})" d="M0 0 11-4 6 3Z"/>`).join('')}</g>
+      <g transform="translate(68 51) scale(.92) skewY(-5) skewX(-13)">
+        <use href="#${u}-title" y="7" stroke="#171d2c" stroke-width="16" stroke-linejoin="round"/>
+        <use href="#${u}-title" stroke="#171d2c" stroke-width="9" stroke-linejoin="round"/>
+        <use href="#${u}-title"/>
+      </g>${paper(u,.16)}`,
+  }),
   'pocket-pow':u=>({
     defs:`<linearGradient id="${u}-sky" x2="0" y2="1"><stop stop-color="#03408c"/><stop offset="1" stop-color="#33b2f0"/></linearGradient>
       <g id="${u}-fir"><path fill="#0b345f" d="M0-80-11-43-5-47-20-21-12-25-28 0H28L12-25 20-21 5-47 11-43Z"/><path fill="#8ecdee" d="M0-80 8-52 0-59-7-51ZM0-52 15-30 2-36-11-29Z"/></g>
