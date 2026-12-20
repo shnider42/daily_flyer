@@ -48,3 +48,16 @@ Each tab ran the full game in the foreground for 30 seconds after a four-second 
 | 1280×720 | 1 | 1264×711 → 1080×607 | 36.3 | 16.7 / 116.6 | 433.3, 316.6, 283.3 |
 
 Repeated stalls longer than 450 ms previously reset the resolution adjustment window. During an earlier test at 2560×1440 the buffer stayed at 1264×711 for the entire sample and averaged 11.7 FPS. The new sampler lets resolution step down through repeated stalls. Long frames remain a limitation in this software environment, particularly at 1440p. A capped simulation step limits how far the board can travel after a stall, so elapsed game time can lag wall time. These results do not establish hardware performance on iPhone or desktop GPUs.
+
+## Cornering and slide timing
+
+Each tab ran the full game in the foreground for 30 seconds after a four-second warm-up. On The Plunge, the rider held Tuck with no steering and used Slide at 5.5–6.0 and 8.0–10.5 seconds on the in-game timer. The test selected Get up here if a fall occurred. Headless Chromium 158.0.8127.0 on Linux used the Xeon Platinum 8573C host and SwiftShader. Auto selected Canvas 2D and adaptive resolution with the default chase camera. Both phone layouts used touch emulation. Buffer sizes show the start and end of the measurement period.
+
+| CSS viewport | DPR | Drawing buffer | Average FPS | Frame p50 / p95 (ms) | Three longest frames (ms) |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 2560×1440 | 1 | 1264×711 → 730×410 | 15.3 | 16.7 / 666.6 | 766.7, 766.6, 750.0 |
+| 430×932 | 3 | 644×1396 → 372×806 | 36.2 | 16.7 / 66.6 | 183.3, 166.7, 150.0 |
+| 932×430 | 3 | 1396×644 → 806×372 | 36.6 | 16.7 / 66.7 | 216.7, 183.4, 183.3 |
+| 1280×720 | 1 | 1264×711 → 1080×607 | 41.7 | 16.7 / 83.3 | 533.3, 216.7, 216.7 |
+
+Some runs shared the host with UI tests. The 1440p profile still shows long stalls when using software rendering. Physical phone and GPU performance remain unmeasured.

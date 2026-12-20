@@ -8,8 +8,13 @@ function element(id){
   });
   return ui.get(id);
 }
-globalThis.document={getElementById:element,querySelectorAll:()=>[]};
-globalThis.window={addEventListener(){}};
+const slide=element('slide');
+slide.dataset={hold:'slide'};
+slide.setPointerCapture=()=>{};
+slide.classList.add=()=>{};
+const listeners={};
+globalThis.document={getElementById:element,querySelector:()=>slide,querySelectorAll:s=>s==='[data-hold]'?[slide]:[]};
+globalThis.window={addEventListener(type,fn){listeners[type]=fn}};
 globalThis.innerWidth=430;
 globalThis.innerHeight=932;
 globalThis.matchMedia=()=>({matches:false});
@@ -48,3 +53,26 @@ press(13);press(0);press(1);
 assert.equal(document.activeElement,items[1]);
 assert.deepEqual(sent,['confirm','back']);
 console.log('Verified gamepad course selection, recovery and first-fall choices.');
+
+// Touch and keyboard presses can begin and end between slow frames.
+element('shade').hidden=true;
+input.set('play');
+const touch={pointerId:7,stopPropagation(){},preventDefault(){}};
+const key={code:'Space',preventDefault(){}};
+for(const tap of [
+  ()=>{slide.onpointerdown(touch);listeners.pointerup(touch)},
+  ()=>{listeners.keydown(key);listeners.keyup(key)}
+]){
+  tap();
+  input.sample(0);
+  assert.equal(input.sample(1/30).slide,true);
+  assert.equal(input.sample(1/30).slide,false);
+  tap();
+  input.reset();
+  assert.equal(input.sample(1/30).slide,false);
+}
+buttons[0].pressed=true;
+assert.equal(input.sample(1/30).slide,true);
+buttons[0].pressed=false;
+assert.equal(input.sample(1/30).slide,false);
+console.log('Verified short slide taps, input reset and controller slide release.');

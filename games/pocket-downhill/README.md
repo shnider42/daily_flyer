@@ -18,14 +18,16 @@ The game starts on The Plunge once for new and returning players and remembers s
 | Kick at any speed | Tap or hold Push | E | X |
 | Tuck with low-speed kick-off | Hold Tuck | W, up | RT |
 | Footbrake | Brake | S, down | LT |
-| Slide | Hold Slide and steer | Space or left Shift | A |
+| Slide | Tap or hold Slide while steering | Space or left Shift | A |
 | Get up | Get up | R | A |
 | Camera | Pause, Setup, View | C | Y |
 | Pause | Pause icon | Esc or P | Menu |
 
 Tap Push for a complete stride, or hold it for repeated kicks. Slide your thumb between Push and Tuck to switch without lifting. A kick interrupts a tuck, then the rider tucks again if you keep holding Tuck. Each kick adds less at higher speeds. Tucking is more effective on a fast straight. Footbraking and slides take priority over pushing.
 
-Gravity keeps the board rolling. Footbraking is easier to control than a slide. Above 11 mph, steer and hold Slide to pitch the board sideways. Release it early to let the wheels grip again. Regular is left foot forward and goofy is right foot forward. Switching stance mirrors the rider, including the sliding hand and heel/toe direction.
+Gravity keeps the board rolling. Above 11 mph, steer and tap Slide to carry momentum through a bend. The gold ring on the touch button fills over the first 0.72 seconds. Hold longer to turn the board farther sideways and shed speed progressively, reaching full braking force at 1.55 seconds. Release to regain grip. A quick change of edges keeps the slide going. Use Brake for immediate, steady deceleration.
+
+The grip bar shows how much cornering force the wheels are delivering. Taking a bend too fast can send you wide. Release Tuck and slow down to recover. Striking the rail still throws you off the board. Regular is left foot forward and goofy is right foot forward. Switching stance mirrors the rider, including the sliding hand and heel/toe direction.
 
 Time Trial compares three quarter-course splits with your previous best. Slide Jam counts distance spent sliding on pavement, with a target per course. Free Ride hides the timer. A fall separates the rider from the board and the clock keeps running. Get up manually or enable auto recovery. MPH, miles and feet are the defaults. Switch to metric in Setup under View. Settings and records are stored in the current browser. There is no account or remote leaderboard.
 

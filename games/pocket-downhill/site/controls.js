@@ -3,7 +3,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export function controls(prefs,command){
   const keys=new Set(),held=new Map(),pad=$('pad'),stick=$('stick'),knob=stick.querySelector('b');
   let touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0,gamepad=false;
-  let pushTap=false,x=0,joy=null,anchor=0,prev=[],mode='menu',crashed=false,locked=false,buttonAxis=0;
+  let pushTap=false,slideTap=false,x=0,joy=null,anchor=0,prev=[],mode='menu',crashed=false,locked=false,buttonAxis=0;
   const hit=code=>[...held.values()].includes(code);
   const layout=()=>{
     const {steering,lefty,buttons,opacity,lift}=prefs;
@@ -37,7 +37,7 @@ export function controls(prefs,command){
   }
   function reset(){
     for(const pointerId of [...held.keys(),joy])release({pointerId});
-    keys.clear();pushTap=false;x=buttonAxis=0;locked=true;
+    keys.clear();pushTap=slideTap=false;x=buttonAxis=0;locked=true;
   }
   const move=e=>{
     // Roll one thumb between the two drive buttons without dropping
@@ -74,6 +74,7 @@ export function controls(prefs,command){
   document.querySelectorAll('[data-hold]').forEach(el=>el.onpointerdown=e=>{
     e.stopPropagation();e.preventDefault();if(crashed)return;
     if(el.dataset.hold==='push')pushTap=true;
+    if(el.dataset.hold==='slide')slideTap=true;
     source('touch');el.setPointerCapture(e.pointerId);held.set(e.pointerId,el.dataset.hold);el.classList.add('down');
   });
   window.addEventListener('pointermove',move);
@@ -105,6 +106,7 @@ export function controls(prefs,command){
     }
     if(mode==='play'&&['KeyA','KeyD','KeyW','KeyE','KeyS','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft'].includes(e.code)){
       if(e.code==='KeyE'&&!e.repeat)pushTap=true;
+      if((e.code==='Space'||e.code==='ShiftLeft')&&!e.repeat&&!crashed)slideTap=true;
       e.preventDefault();source('keyboard');keys.add(e.code);
     }
   });
@@ -141,10 +143,11 @@ export function controls(prefs,command){
     const steer=clamp(Math.sign(raw)*Math.pow(t,prefs.curve)*prefs.sensitivity,-1,1);
     // A short tap may start and end between two animation frames.
     const push=!!(pushTap||hit('push')||keys.has('KeyE')||buttons[2]);
-    if(dt>0)pushTap=false;
+    const slide=!!(slideTap||hit('slide')||keys.has('Space')||keys.has('ShiftLeft')||buttons[0]);
+    if(dt>0)pushTap=slideTap=false;
     return {steer,push,tuck:!!(hit('tuck')||keys.has('KeyW')||keys.has('ArrowUp')||buttons[7]),
       brake:!!(hit('brake')||keys.has('KeyS')||keys.has('ArrowDown')||buttons[6]),
-      slide:!!(hit('slide')||keys.has('Space')||keys.has('ShiftLeft')||buttons[0])};
+      slide};
   }
   return {sample,layout,reset,set(m,fall=false){mode=m;crashed=fall;reset();layout()},
     rumble(){if(!gamepad||!prefs.vibrate)return;

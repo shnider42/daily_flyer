@@ -122,8 +122,9 @@ export function instructions(){
   '<h3>Use both thumbs</h3><p><b>Carve</b> with small left or right drags on the steering side. Lift to straighten. The hill pulls you downhill even with no input.</p>'+
   '<p>Tap <b>Push</b> for one kick at any speed or hold for repeated kicks. Each kick adds less as you get faster. Hold <b>Tuck</b> to cut drag. It also kicks off from a slow roll. Slide your thumb between the two buttons without lifting.</p>'+
   '<p>Hold <b>Brake</b> to drag a foot. Braking and sliding take priority over kicking.</p>'+
-  '<p>Above <b>'+speed(5)+' '+unit()+'</b>, steer and hold <b>Slide</b>. Ease off before the exit to let the wheels grip again. Regular puts your left foot forward, goofy puts your right foot forward. Switching stance swaps heelside and toeside.</p>'+
-  '<h3>Read the bend</h3><p>The arrow shows the bend ahead. Orange means you may be carrying too much speed. The bar under your speed shows grip in use. If it fills, ease off the turn or slide.</p>'+
+  '<p>Above <b>'+speed(5)+' '+unit()+'</b>, steer and tap <b>Slide</b> to drift through a bend. Release before the gold ring fills to carry speed. Hold longer and the board turns farther sideways to slow you down. Let the wheels grip again between slides.</p>'+
+  '<p>Regular puts your left foot forward, goofy puts your right foot forward. Switching stance swaps heelside and toeside.</p>'+
+  '<h3>Read the bend</h3><p>The arrow shows the bend ahead. Orange warns of a fast approach. The bar under your speed shows grip in use. If the board runs wide, ease off Tuck and slow down before you reach the rail.</p>'+
   '<p>After a fall, tap <b>Get up</b> or wait for auto recovery. The timer keeps running until you pause. Recovery puts you back in the center, '+length(4)+' uphill.</p>'+
   '<h3>Other controls</h3><p><b>Keyboard</b> · A/D or arrows to steer, E to push, W to tuck, S to brake, Space to slide, C for camera, R to recover, Esc to pause.</p>'+
   '<p><b>Controller</b> · Left stick to steer, X to push, RT to tuck, LT to brake, A to slide or recover, Y for camera, Menu to pause.</p>'+

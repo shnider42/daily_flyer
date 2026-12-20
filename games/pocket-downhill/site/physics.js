@@ -100,6 +100,10 @@ const compounds = {
   balanced: { mu: .765, sliding: .50, roll: .012, breakaway: 7.5, hook: 7, scrub: 4.65 },
   slide:    { mu: .665, sliding: .44, roll: .011, breakaway: 10,  hook: 5, scrub: 3.95 }
 };
+// Short checks leave the board at a shallow angle. Keep rotating into
+// a full speed check only if the rider stays on the slide.
+export const CARRY = .72;
+const BROADSIDE = 1.55;
 
 export function start(course) {
   return {
@@ -107,6 +111,7 @@ export function start(course) {
     lean: 0, slide: 0, tuck: 0, brake: 0, push: 0,
     time: 0, crashed: false, finished: false, crashes: 0,
     slideMeters: 0, bestSlide: 0, currentSlide: 0, slideType: '',
+    slideTime: 0, slidePulse: 0, scrub: 0,
     topSpeed: 4, offroad: false, reason: '', grip: 0,
     // Integrator, steering, weight transfer, skid and push cycle.
     remainder: 0, steer: 0, lateral: 0, skid: 0, pushClock: 0, pushQueued: false, slideDir: 0
@@ -140,12 +145,18 @@ function ride(r, course, input, options) {
 
   // Slides pivot the deck independently of the rider's momentum. Ease off
   // early to hook up. Steering across centre transfers onto the other rail.
-  const sliding = input.slide && r.v >= (r.slideDir ? 3.8 : 5);
+  const sliding = (input.slide || (r.slidePulse > 0 && !input.brake)) && r.v >= (r.slideDir ? 3.8 : 5);
+  r.slidePulse = sliding ? Math.max(0, r.slidePulse - H) : 0;
   if (sliding) {
     r.slideDir = abs(steer) > .22 ? sign(steer) :
       r.slideDir || sign(curve) || (regular ? -1 : 1);
   } else r.slideDir = 0;
-  const yaw = r.slideDir * (.8 + .2 * abs(steer));
+  // Swapping edges or briefly feathering the button doesn't restart the
+  // carry phase. Let the wheels roll straight between separate checks.
+  if (sliding) r.slideTime = Math.min(BROADSIDE, r.slideTime + H);
+  else if (abs(r.slide) < .25) r.slideTime = Math.max(0, r.slideTime - 2 * H);
+  r.scrub = smooth(clamp((r.slideTime - CARRY) / (BROADSIDE - CARRY), 0, 1));
+  const yaw = r.slideDir * (.8 + .2 * abs(steer)) * (.64 + .36 * r.scrub);
   r.slide = follow(r.slide, yaw, sliding ? wheels.breakaway : wheels.hook);
   if (!sliding && abs(r.slide) < .01) r.slide = 0;
   const drift = abs(r.slide);
@@ -171,10 +182,13 @@ function ride(r, course, input, options) {
 
   const normal = G / Math.sqrt(1 + grade * grade);
   const roll = normal * wheels.roll;
-  const air = (.00414 - .00236 * r.tuck) * r.v * r.v;
+  // The low stance cuts drag during a quick slide. Gravity, rolling
+  // resistance and wind still act throughout, even on a steep descent.
+  const low = Math.max(r.tuck, Math.min(.75, drift * 1.45) * (1 - r.scrub));
+  const air = (.00414 - .00236 * low) * r.v * r.v;
   const shoulder = onGravel ? .10 + .065 * r.v + .008 * r.v * r.v : 0;
   const downhill = grade * normal * Math.cos(r.heading);
-  const scrub = wheels.scrub * drift + .014 * abs(r.lateral) + 1.9 * r.skid;
+  const scrub = wheels.scrub * drift * (.06 + .94 * r.scrub) + .014 * abs(r.lateral) + 1.9 * r.skid;
   const acceleration = downhill + thrust - roll - air - shoulder - 3.25 * r.brake - scrub;
   r.v = Math.max(0, r.v + H * acceleration);
 
@@ -187,23 +201,27 @@ function ride(r, course, input, options) {
   const response = 7 + 6 * trucks;
   r.steer = follow(r.steer, steer, response);
   const authority = Math.min(speed2 * .18, 6.8) * (.8 + .4 * trucks);
-  const carve = authority * r.steer * (.65 + .35 * abs(r.steer)) * (1 - .16 * r.tuck - .32 * drift);
+  const broadside = drift * (.25 + .75 * r.scrub);
+  const carve = authority * r.steer * (.65 + .35 * abs(r.steer)) * (1 - .16 * r.tuck - .32 * broadside);
   // Partial feed-forward only. The player must hold a line and set
   // entry speed. Damping makes a released touch settle without a snap.
   const guide = assist * (.44 * (corner - bankAccel) - .04 * r.x);
-  const damp = (.25 + .55 * assist) * (1 - .58 * drift);
+  const damp = (.25 + .55 * assist) * (1 - .58 * broadside);
   const demand = carve + guide - damp * r.vx;
   const traction = normal * wheels.mu * (onGravel ? .55 : 1) * (1 - .1 * r.brake);
-  const overload = abs(demand) / traction;
-  r.grip = clamp(overload, 0, 1);
-  // Saturating the contact patch briefly is recoverable. A deliberate
-  // slide unloads it, trading longitudinal speed for room to turn.
-  const excess = drift > .12 ? 0 : Math.max(0, overload - 1);
-  r.skid = clamp(r.skid + H * (excess > 0 ? 3 * excess : -1.9), 0, 1);
-  const slip = Math.max(drift, r.skid);
+  // Steering and assist can both request the same turn. Cap that request
+  // at the wheels' grip. Only slip if the actual bend needs more force
+  // than the wheels can deliver and the rider is moving to the outside.
+  const required = corner - bankAccel;
+  const wide = curve * r.vx < 0 && demand * sign(curve) > traction * .95;
+  const excess = wide && drift < .12 ? clamp((abs(required) / traction - 1) * 1.5, 0, 1) : 0;
+  const skid = excess * smooth(clamp(abs(r.vx) / 1.8, 0, 1));
+  r.skid = follow(r.skid, skid, skid > r.skid ? 4 : 9);
+  const slip = Math.max(broadside, r.skid);
   const limit = traction * (1 - slip * (1 - wheels.sliding / wheels.mu));
   const target = clamp(demand, -limit, limit);
   r.lateral = follow(r.lateral, target, 13 - 8 * slip);
+  r.grip = clamp(abs(r.lateral) / limit, 0, 1);
   const turn = (r.lateral + bankAccel - corner) * Math.cos(r.heading) / Math.max(r.v, 1);
   r.heading = clamp(r.heading + H * turn, -1.1, 1.1);
   if (r.v < 1) r.heading *= r.v;
@@ -240,8 +258,6 @@ function ride(r, course, input, options) {
       r.x = sign(r.x) * (edge + .55);
       r.heading = r.vx = r.lateral = 0;
     }
-  } else if (r.skid >= 1 && r.v > 8) {
-    crash(r, r.offroad ? 'Lost grip on gravel' : 'Lost traction');
   }
 }
 
@@ -251,6 +267,7 @@ export function step(r, course, input, options, dt) {
   if (r.finished || !Number.isFinite(dt) || dt <= 0) return;
   // Latch a tap if the display refreshed between fixed simulation ticks.
   if (input.push && !r.crashed && !input.brake && !input.slide) r.pushQueued = true;
+  if (input.slide && !r.slideDir && !r.crashed && r.v >= 5) r.slidePulse = .18;
   r.remainder += dt;
   while (r.remainder >= H - 1e-10 && !r.finished) {
     r.remainder -= H;

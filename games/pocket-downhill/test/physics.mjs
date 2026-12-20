@@ -104,7 +104,9 @@ for(const stop of ['brake','slide']){
   const r=simulate(.3,{push:true},{},{v:11});
   const before=r.v;
   step(r,alpine,{push:true,[stop]:true},{},.25);
-  assert.ok(!r.push && !r.pushClock && r.v<before);
+  assert.ok(!r.push && !r.pushClock);
+  if(stop==='brake') assert.ok(r.v<before && r.brake>.85);
+  else assert.ok(Math.abs(r.v-before)<.25 && Math.abs(r.slide)>.35);
 }
 const gravelKick=simulate(.62,{push:true},{},{v:9,x:alpine.width/2});
 assert.ok(gravelKick.v<simulate(.62,{push:true},{},{v:9}).v);
@@ -112,7 +114,7 @@ assert.ok(gravelKick.v<simulate(.62,{push:true},{},{v:9}).v);
 for (const stance of ['regular', 'goofy']) {
   for (const steer of [-1, 1]) {
     const r = simulate(.7, { slide: true, steer }, { stance }, { v: 14 });
-    assert.ok(r.slide * steer > .9 && r.slideMeters > 6 && r.v < 12);
+    assert.ok(r.slide * steer > .55 && r.slideMeters > 6 && Math.abs(r.v-14)<.25);
     assert.equal(r.slideType, (steer === 1) === (stance === 'regular') ? 'Toeside' : 'Heelside');
     assert.ok(r.x * steer > 0);
     step(r, alpine, {}, { stance }, .65);
@@ -121,6 +123,60 @@ for (const stance of ['regular', 'goofy']) {
 }
 const skid = wheels => simulate(.22, { slide: true }, { wheels }, { v: 14 });
 assert.ok(Math.abs(skid('slide').slide) > Math.abs(skid('grip').slide));
+
+// Regression: full left plus the steering guide once triggered a fall
+// near the centreline on The Plunge, even as the required force eased.
+const corner = start(plunge);
+step(corner,plunge,{tuck:true},{},8);
+step(corner,plunge,{},{},4.75);
+step(corner,plunge,{steer:-1},{},2.3);
+assert.ok(!corner.crashed && corner.s>309 && Math.abs(corner.x)<1.5 && corner.skid<.1);
+step(corner,plunge,{steer:-.6},{},1.7);
+step(corner,plunge,{},{},.8);
+assert.ok(!corner.crashed && corner.s>349);
+// An over-fast entry still travels wide, warns, and hits the barrier.
+const wide = start(plunge);
+let worstSlip=0;
+for(let i=0;i<1800&&!wide.crashed;i++){
+  step(wide,plunge,{tuck:true,steer:wide.s>=260?-1:0},{},1/120);
+  if(!wide.offroad)worstSlip=Math.max(worstSlip,wide.skid);
+}
+assert.ok(worstSlip>.35 && wide.crashed && wide.reason==='Hit the rail');
+
+// A shallow check must carry speed through the bend and the release.
+// A long slide rotates farther across the road and builds a braking force.
+for (const wheels of ['balanced','slide','grip']) {
+  const config={wheels};
+  const quick=simulate(.5,{slide:true,steer:.6},config,{v:16,s:70});
+  assert.ok(quick.slideMeters>4 && Math.abs(quick.v-16)<.3 && !quick.scrub);
+  step(quick,alpine,{},config,.75);
+  assert.ok(quick.v>15.45 && Math.abs(quick.slide)<.02 && !quick.slideTime && !quick.crashed);
+  const held=simulate(.7,{slide:true},config,{v:16});
+  assert.ok(Math.abs(held.v-16)<.25 && !held.scrub);
+  step(held,alpine,{slide:true},config,.45);
+  assert.ok(held.scrub>.4 && held.scrub<.7);
+  step(held,alpine,{slide:true},config,1.35);
+  assert.ok(held.v<12.1 && Math.abs(held.slide)>.77 && held.scrub===1);
+  step(held,alpine,{},config,1.2);
+  assert.ok(!held.scrub && !held.slideTime);
+}
+// A tap between ticks is visible. Switching sides and tiny gaps don't
+// refresh the free part of a slide before grip returns.
+const flick={...start(alpine),v:16};
+step(flick,alpine,{slide:true},{},.002);
+step(flick,alpine,{},{},.17);
+assert.ok(flick.slideMeters>.4 && flick.v>15.8);
+step(flick,alpine,{},{},.8);
+assert.ok(!flick.slide && !flick.slidePulse);
+const linked=simulate(.65,{slide:true,steer:.5},{},{v:16});
+step(linked,alpine,{},{},.07);
+step(linked,alpine,{slide:true,steer:-.5},{},.6);
+assert.ok(linked.scrub>.5 && linked.slide<-.5);
+const fixed=simulate(2,{slide:true},{},{v:16});
+for(const hz of [24,30,60,90,120,144]){
+  const held=simulate(2,{slide:true},{},{v:16},hz);
+  for(const key of ['v','s','slide','slideMeters','scrub'])close(held[key],fixed[key]);
+}
 const crash = simulate(3, { tuck: true, steer: -1 });
 assert.equal(crash.crashed, true);
 assert.ok(crash.s > 4 && crash.v > 4 && crash.vx < 0 && crash.crashes === 1);

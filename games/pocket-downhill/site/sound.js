@@ -201,7 +201,7 @@ export class RideSound {
     const {v, s, offroad, crashed, push, tuck, brake, lean} = state;
     const speed = clamp(v / 25);
     const turn = Math.abs(lean);
-    const slip = Math.abs(state.slide);
+    const slip = Math.max(Math.abs(state.slide), .78 * (state.skid || 0));
     const vol = this.wheelsVolume;
     if (push > .58 && !this.pushing && !crashed) {
       this.hit(this.bus, this.grit, 0, .24, .55 * vol, .48, 1.28, .023);
