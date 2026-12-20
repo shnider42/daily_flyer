@@ -207,14 +207,14 @@ export class RideSound {
       this.hit(this.bus, this.grit, 0, .24, .55 * vol, .48, 1.28, .023);
       this.hit(this.bus, this.body, .012, .27, .41 * vol, .86, .38);
     }
-    this.pushing = push > .36;
+    this.pushing = push > .58 || (this.pushing && push > .32);
     if (this.lastS < 0 || s < this.lastS || !!offroad !== this.rough) {
       this.rough = !!offroad;
       this.nextJoint = s + (offroad ? .4 : between(7, 19));
     }
     this.lastS = s;
     if (s >= this.nextJoint && !crashed && v > 1) {
-      this.nextJoint = s + (offroad ? between(1.2, 3.2) : between(14, 41));
+      this.nextJoint = s + (offroad ? between(1.2, 3.2) : between(11, 31));
       const tap = vol * (.08 + speed * .24) * (offroad ? 1.4 : .88);
       // Two trucks cross a seam about 65 cm apart.
       this.knock(0, tap, between(.86, 1.18));
@@ -226,11 +226,11 @@ export class RideSound {
     set(this.fx.gain, this.effects, t);
     const riding = crashed ? 0 : 1;
     const breeze = (1 + .07 * Math.sin(3.8 * t) + .044 * Math.cos(10 * t)) * (1 - tuck * .23);
-    const wind = this.wind * speed * speed * breeze * riding;
+    const wind = this.wind * speed * (.24 + .76 * speed) * breeze * riding;
     this.air(t, wind * .51, .75 + speed * .49);
-    this.rush(t, wind * (.19 + .04 * turn), .57 + .53 * speed);
+    this.rush(t, wind * (.19 + .04 * turn), .59 + .61 * speed);
     const wheels = vol * Math.sqrt(speed) * riding;
-    const rate = .23 + 1.18 * speed;
+    const rate = .23 + 1.28 * speed;
     const gravel = offroad ? 1 : 0;
     this.roll(t, wheels * (.33 + .12 * turn + gravel * .2), rate * (1 - gravel * .24));
     this.road(t, wheels * (.09 + .055 * turn + gravel * .24), .47 + speed * .82);

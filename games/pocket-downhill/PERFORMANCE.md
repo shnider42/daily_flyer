@@ -22,3 +22,16 @@ Frame times use foreground requestAnimationFrame intervals. JS draw timings meas
 ## Whole-game check
 
 In a separate 30-second foreground run after a 10-second warm-up, the released Auto path on the same Chromium host chose Canvas 2D. The emulated portrait viewport was 430×932 at DPR 3. The drawing buffer moved from 401×871 to 372×806 and ended at 390×845. A coast down Brienz Pass with live simulation, a fall, recovery, touch HUD and audio enabled averaged 41.6 FPS. Median and 95th percentile frame intervals were 16.7 ms and 50 ms. The longest three were 383.4, 166.6 and 166.6 ms. This test used default steering assist and no steering input. Physical device measurements remain outstanding.
+
+## Manual push and speed pass
+
+Whole-game Auto test in headless Chromium 158.0.8127.0 on the same Linux CPU environment. Each visible tab followed the start of Brienz Pass for 30 seconds of wall time after a 4-second warm-up with E held to repeat kicks. The software GPU triggered Canvas 2D. The two phone layouts used mobile and touch emulation. Some runs shared host resources with other tests.
+
+| CSS viewport | DPR | Drawing buffer | Average FPS | Frame p50 / p95 (ms) | Three longest frames (ms) |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 430×932 | 3 | 644×1396 → 372×806 | 22.8 | 16.7 / 166.7 | 700.0, 350.0, 349.9 |
+| 932×430 | 3 | 1396×644 → 806×372 | 24.2 | 16.7 / 150.0 | 766.6, 766.6, 466.6 |
+| 1280×720 | 1 | 1264×711 → 730×410 | 35.3 | 16.7 / 116.7 | 499.8, 366.6, 333.4 |
+| 2560×1440 | 1 | 1264×711 | 12.3 | 16.7 / 783.3 | 1533.3, 1183.3, 1016.7 |
+
+These runs fell below the targets, particularly at 1440p. Long frames can slow the simulation because it bounds catch-up time. This exercise differs from the original coasting and renderer-only tests. It cannot establish a frame-rate change or predict hardware performance. The camera and audio changes target perceived speed at the same road speed. On-device frame pacing still needs a physical phone and desktop GPU.

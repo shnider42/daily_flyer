@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as T from '../site/three.module.min.js';
 import {courses} from '../site/physics.js';
-import {survey,buildChunk} from '../site/pass.js';
+import {survey,buildChunk,rideLens} from '../site/pass.js';
 import {Rider} from '../site/rider.js';
 for(const c of courses){
   const path=survey(c);
@@ -31,3 +31,10 @@ for (const stance of ['regular','goofy'])for(const slide of [-.95,0,.95]){
   assert.ok(rider.bones.board.position.distanceTo(rider.bones.jersey.position)>.3);
 }
 console.log('Checked continuous road geometry, scenery and independent rider and board falls.');
+
+assert.deepEqual(rideLens(20,0),{focal:1,height:1});
+for (const motion of [.6,1]){
+  const slow=rideLens(3,motion), fast=rideLens(20,motion);
+  assert.ok(fast.height<slow.height && fast.focal<slow.focal);
+  assert.deepEqual(rideLens(22,motion),rideLens(40,motion));
+}

@@ -4,14 +4,18 @@ export const defaults={
   steering:'floating',touch:'auto',lefty:false,buttons:1,opacity:.82,lift:0,travel:54,dead:.06,curve:1.28,sensitivity:1,
   camera:'chase',zoom:1,quality:'auto',renderer:'auto',motion:matchMedia('(prefers-reduced-motion: reduce)').matches?0:.6,
   wind:.54,wheelsVolume:.66,effects:.69,muted:false,vibrate:true,
-  hints:true,units:'km',autoRecover:true,nav:true,hud:true
+  hints:true,units:'mi',autoRecover:true,nav:true,hud:true
 };
 export const modes={
  time:['Time trial','clock','Set the quickest time. Compare your pace with your best run at each quarter.'],
- slide:['Slide jam','slide','Link long slides on pavement. Bank as many metres as possible before the finish.'],
+ slide:['Slide jam','slide','Link long slides on pavement. Bank as much slide distance as possible before the finish.'],
  free:['Free ride','mountain','Explore without a clock. Take your time and experiment with your setup.']
 };
-export const settings=read('options',defaults);
+// V1 stored the old metric default even on an unrelated preference edit.
+// Apply the MPH default once, preserving all other choices and records.
+const saved=read('options',{});
+export const settings={...defaults,...saved,unitsVersion:2};
+if(saved.unitsVersion!==2)settings.units=defaults.units;
 export const records=read('runs',{});
 export function read(key,base){
   try{return {...base,...JSON.parse(localStorage.getItem('downhill.v1.'+key))}}catch{return {...base}}
@@ -23,6 +27,7 @@ export const time=t=>{const cs=Math.round(t*100);return Math.floor(cs/6000)+':'+
 export const speed=v=>Math.round(v*(settings.units==='km'?3.6:2.236936));
 export const unit=()=>settings.units==='km'?'km/h':'mph';
 export const length=(m,large=false)=>settings.units==='km'?(large?(m/1000).toFixed(2)+' km':Math.round(m)+' m'):(large?(m/1609.344).toFixed(2)+' mi':Math.round(m*3.28084)+' ft');
+export const turnDistance=m=>settings.units==='mi'?Math.ceil(m*3.28084/10)*10+' ft':length(Math.ceil(m/5)*5);
 const groups={
  Rider:[
    ['stance','Front foot',{regular:'Left · Regular',goofy:'Right · Goofy'}],
@@ -44,7 +49,7 @@ const groups={
    ['zoom','Zoom',.75,1.3,.05],['motion','Camera motion',0,1,.05],
    ['renderer','Renderer',{auto:'Auto',webgl:'3D',canvas:'Lightweight'}],
    ['quality','Graphics',{auto:'Auto',low:'Battery saver',high:'High detail'}],
-   ['units','Units',{km:'Metric',mi:'US customary'}],['nav','Turn cues'],['hud','Instruments'],['hints','Control hints']
+   ['units','Units',{mi:'MPH · miles',km:'KM/H · metric'}],['nav','Turn cues'],['hud','Instruments'],['hints','Control hints']
  ],
  Audio:[
    ['muted','Mute all'],['wind','Wind',0,1,.05],['wheelsVolume','Wheels',0,1,.05],['effects','Ambience & hits',0,1,.05]
@@ -109,11 +114,12 @@ export function preferences(tab,changed,backend,done){
 }
 export function instructions(){
   return '<h3>Use both thumbs</h3><p><b>Carve</b> with small left or right drags on the steering side. Lift to straighten. The hill pulls you downhill even with no input.</p>'+
-  '<p>Hold <b>Push</b> to kick off. It becomes <b>Tuck</b> at speed. Release to stand up and catch the wind. Hold <b>Brake</b> to drag a foot.</p>'+
+  '<p>Tap <b>Push</b> for one kick at any speed or hold for repeated kicks. Each kick adds less as you get faster. Hold <b>Tuck</b> to cut drag. It also kicks off from a slow roll. Slide your thumb between the two buttons without lifting.</p>'+
+  '<p>Hold <b>Brake</b> to drag a foot. Braking and sliding take priority over kicking.</p>'+
   '<p>Above <b>'+speed(5)+' '+unit()+'</b>, steer and hold <b>Slide</b>. Ease off before the exit to let the wheels grip again. Regular puts your left foot forward, goofy puts your right foot forward. Switching stance swaps heelside and toeside.</p>'+
   '<h3>Read the bend</h3><p>The arrow shows the bend ahead. Orange means you may be carrying too much speed. The bar under your speed shows grip in use. If it fills, ease off the turn or slide.</p>'+
-  '<p>After a fall, tap <b>Get up</b> or wait for auto recovery. The timer keeps running until you pause. Recovery puts you back in the centre, four metres uphill.</p>'+
-  '<h3>Other controls</h3><p><b>Keyboard</b> · A/D or arrows to steer, W to push and tuck, S to brake, Space to slide, C for camera, R to recover, Esc to pause.</p>'+
-  '<p><b>Controller</b> · Left stick to steer, RT to push and tuck, LT to brake, A to slide or recover, Y for camera, Menu to pause.</p>'+
+  '<p>After a fall, tap <b>Get up</b> or wait for auto recovery. The timer keeps running until you pause. Recovery puts you back in the center, '+length(4)+' uphill.</p>'+
+  '<h3>Other controls</h3><p><b>Keyboard</b> · A/D or arrows to steer, E to push, W to tuck, S to brake, Space to slide, C for camera, R to recover, Esc to pause.</p>'+
+  '<p><b>Controller</b> · Left stick to steer, X to push, RT to tuck, LT to brake, A to slide or recover, Y for camera, Menu to pause.</p>'+
   '<p>Use '+icon('settings').replace('<svg','<svg style="display:inline-block;vertical-align:middle"')+' for gear, controls, camera and audio. Personal bests stay in this browser.</p>';
 }

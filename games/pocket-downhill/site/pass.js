@@ -2,6 +2,14 @@ import * as T from './three.module.min.js';
 import {road} from './physics.js';
 import {scenery} from './scenery.js';
 const V=T.Vector3, sin=Math.sin,cos=Math.cos,abs=Math.abs;
+
+// Open the lens and bring the follow camera down closer to the road.
+// Both renderers use physical speed, independent of the displayed units.
+export function rideLens(v,motion){
+  const speed=Math.min(1,Math.max(0,(v-2)/20));
+  const amount=speed*(2-speed)*motion;
+  return {focal:1-.19*amount,height:1-.17*amount};
+}
 const palettes={
   alpine:['#9eb558','#849c41','#c3ca71','#797e6e','#a2ada0','#605f5a'],
   coast:['#d9b365','#b1904e','#efcc84','#ad8869','#d2b693','#826652'],
@@ -70,6 +78,12 @@ export function roadMaterials(){
     data.data[k]=tone-5; data.data[k+1]=tone;data.data[k+2]=tone+5;data.data[k+3]=255;
   }
   ctx.putImageData(data,0,0);
+  // Coarser aggregate stays visible between the wheels and the bottom
+  // edge of a portrait display, even when the fine grain mipmaps away.
+  for(let i=0;i<690;i++){
+    ctx.fillStyle=i%2?'#ece6d82b':'#22253340';
+    ctx.fillRect(rng()*512,rng()*512,1+3*rng(),1+2*rng());
+  }
   ctx.strokeStyle='#32383c33';ctx.lineWidth=1.1;
   for(let i=0;i<7;i++){
     let x=rng()*512,y=rng()*512;ctx.beginPath();ctx.moveTo(x,y);
@@ -99,12 +113,19 @@ export function buildChunk(course,layout,from,to,materials){
     if(usa){
       for(const k of [-1,1])band(s,t,.06*k,.17*k,.013,'#f9bd49');
     }else if(!(s%8))band(s,s+3.6,-.076,.076,.017,night?'#ffbd67':line);
+    if(s%8===6){
+      band(s,s+.23,-.115,.115,.016,night?'#292936':'#414348');
+      band(s+.025,s+.16,-.075,.075,.027,usa||night?'#ffcd60':'#ede5cf');
+    }
     for(const k of [-1,1]){
       const x=w*k, post=x+k*.8;
       band(s,t,x-k*.38,x-k*.23,.014,line);
       band(s,t,x,x+k*.55,0,night?'#404252':usa?'#b49771':'#b3ad96');
       band(s,t,x+k*.55,x+k*1.2,0,colors[0]);
-      if(s%12===0)band(s,s+.18,x-k*.44,x-k*.24,.023,night?'#fffbd9':'#e7dfb1');
+      if(s%4===0){
+        band(s,s+.26,x-k*.77,x-k*.50,.016,night?'#333244':'#4a4e56');
+        band(s+.02,s+.17,x-k*.74,x-k*.53,.026,night?'#fffbd9':'#e7dfb1');
+      }
       // A corrugated metal rail has a bright cap and dark fold.
       const rail=night?'#72738b':'#b2bab9',dark=night?'#343550':'#687781';
       wall(s,t,post,.47,.77,rail);

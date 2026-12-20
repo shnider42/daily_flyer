@@ -2,6 +2,7 @@
 // Canvas compatibility renderer. Project a ribbon cut from the same road
 // survey as the WebGL course. All positions remain in metres until projection.
 import {road} from './physics.js';
+import {rideLens} from './pass.js';
 import {Rider} from './rider.js';
 const {max, min, abs, sin, cos, floor, ceil, PI} = Math;
 const clamp=(n,a,b)=>max(a,min(b,n));
@@ -177,7 +178,7 @@ function landscape(c,view,r,menu){
   const grade=pivot.grade;
   const angle=heading+(!menu?r.heading*.19:0);
   const zoom=view.zoom;
-  const lens=min(h*.97,w*1.12)*zoom, feet=view.feet;
+  const lens=min(h*.97,w*1.12)*zoom*view.focal, feet=view.feet;
   const eye=(menu?2.45:2.66)*max(1,.79*h/w)*view.height;
   const behind=eye*lens/(feet-sea);
   const riderX=menu?-.55:r.x;
@@ -252,7 +253,7 @@ function landscape(c,view,r,menu){
           rect(c,q%2?'#fffbdf24':'#24333c33',X,Y,size*3,size);
         }
       }
-      if(id==='alpine'){
+      if(id==='alpine'||id==='night'){
         if(i%4<2)band(-.084,.084,t.line);
       }else{
         band(-.21,-.07,t.line);band(.07,.21,t.line);
@@ -260,6 +261,19 @@ function landscape(c,view,r,menu){
       for(const side of [-1,1]){
         const edge=side*half;
         band(edge-side*.34,edge-side*.21,white);
+      }
+      if(z<52){
+        const stud=(u,color)=>{
+          // Project just inside the strip so the next overlapping
+          // shoulder segment cannot cut off the near half of a stud.
+          const X=.86*(x+u*k)+.14*(fx+u*fk),Y=.86*(y+u*bank*k)+.14*(fy+u*fb*fk);
+          rect(c,'#222734a6',X-.135*k,Y-.045*k,.27*k,.086*k);
+          rect(c,color,X-.103*k,Y-.032*k,.206*k,.049*k);
+        };
+        if(i%2===0){
+          stud(.64-half,white);stud(half-.64,white);
+        }
+        if(i%4===3)stud(0,t.line);
       }
       // Roll through the moving shadows cast by the downhill-side rail.
       band(half-1.14,half-1.45,'#1e1d352b');
@@ -423,8 +437,10 @@ export class Compat{
     const r=menu?{s:3,x:0,heading:0}:state;
     const low=settings.camera==='low',wide=settings.camera==='wide';
     const motion=settings.motion??1;
+    const lens=rideLens(menu?0:r.v,motion);
+    this.focal=lens.focal;
     this.zoom=menu?1:settings.zoom||1;
-    this.height=menu?1:(low?.69:wide?1.29:1)/Math.sqrt(this.zoom);
+    this.height=menu?1:(low?.69:wide?1.29:1)*lens.height/Math.sqrt(this.zoom);
     this.feet=h*(menu?(portrait?.605:.797):portrait?.731:.797);
     const sea=h*(menu?(portrait?.365:.464):low?.45:wide?.313:.385);
     if(!this.bg||sea!==this.sea){

@@ -95,7 +95,7 @@ export function start(course) {
     slideMeters: 0, bestSlide: 0, currentSlide: 0, slideType: '',
     topSpeed: 4, offroad: false, reason: '', grip: 0,
     // Integrator, steering, weight transfer, skid and push cycle.
-    remainder: 0, steer: 0, lateral: 0, skid: 0, pushClock: 0, slideDir: 0
+    remainder: 0, steer: 0, lateral: 0, skid: 0, pushClock: 0, pushQueued: false, slideDir: 0
   };
 }
 
@@ -136,22 +136,32 @@ function ride(r, course, input, options) {
   if (!sliding && abs(r.slide) < .01) r.slide = 0;
   const drift = abs(r.slide);
   r.brake = follow(r.brake, input.brake && !sliding ? 1 : 0, 10);
-  const drive = input.tuck && !input.brake && !sliding;
-  r.tuck = follow(r.tuck, drive && r.v >= 7 && !r.pushClock ? 1 : 0, 6);
-  // One complete stride per kick. Drop the foot immediately for a brake.
-  if (drive && (r.pushClock || r.v < 7)) {
+  // A tap commits to one stride. Holding repeats it at a human cadence.
+  // Tuck keeps the old low-speed kick-off. Manual pushes can interrupt a
+  // tuck at any speed, but braking and sliding need the same trailing foot.
+  const freeFoot = !input.brake && !sliding;
+  const kick = input.push || r.pushQueued || (input.tuck && r.v < 7);
+  r.pushQueued = false;
+  if (freeFoot && (kick || r.pushClock)) {
     r.pushClock += H;
     if (r.pushClock >= .72) r.pushClock = 0;
   } else r.pushClock = 0;
   r.push = Math.sin(Math.PI * r.pushClock / .72) ** 2;
+  const tucked = freeFoot && input.tuck && !r.pushClock;
+  r.tuck = follow(r.tuck, tucked ? 1 : 0, 6);
+
+  // At a sprint the foot has much less time to match the pavement.
+  // Above roughly 30 mph getting low beats continuous kicking.
+  const effort = 4.45 / (1 + (r.v / 8.7) ** 4);
+  const thrust = effort * r.push * (onGravel ? .64 : 1) * (1 - .22 * abs(r.lean));
 
   const normal = G / Math.sqrt(1 + grade * grade);
   const roll = normal * wheels.roll;
-  const air = (.0044 - .00255 * r.tuck) * r.v * r.v;
+  const air = (.00414 - .00236 * r.tuck) * r.v * r.v;
   const shoulder = onGravel ? .10 + .065 * r.v + .008 * r.v * r.v : 0;
   const downhill = grade * normal * Math.cos(r.heading);
   const scrub = wheels.scrub * drift + .014 * abs(r.lateral) + 1.9 * r.skid;
-  const acceleration = downhill + 3.8 * r.push - roll - air - shoulder - 3.25 * r.brake - scrub;
+  const acceleration = downhill + thrust - roll - air - shoulder - 3.25 * r.brake - scrub;
   r.v = Math.max(0, r.v + H * acceleration);
 
   // Positive banking helps right-hand corners. In road coordinates the
@@ -221,6 +231,8 @@ function ride(r, course, input, options) {
 // 30, 60 and 120 Hz displays. Call only while the clock should be running.
 export function step(r, course, input, options, dt) {
   if (r.finished || !Number.isFinite(dt) || dt <= 0) return;
+  // Latch a tap if the display refreshed between fixed simulation ticks.
+  if (input.push && !r.crashed && !input.brake && !input.slide) r.pushQueued = true;
   r.remainder += dt;
   while (r.remainder >= H - 1e-10 && !r.finished) {
     r.remainder -= H;

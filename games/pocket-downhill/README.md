@@ -7,16 +7,19 @@ A mobile-first, single-player DFE longboarding game. Five original descents rang
 | Action | Touch | Keyboard | Standard controller |
 | --- | --- | --- | --- |
 | Carve | Drag with the steering thumb | A/D, left/right | Left stick or D-pad |
-| Kick, then tuck | Hold Push/Tuck | W, up | RT |
+| Kick at any speed | Tap or hold Push | E | X |
+| Tuck with low-speed kick-off | Hold Tuck | W, up | RT |
 | Footbrake | Brake | S, down | LT |
 | Slide | Hold Slide and steer | Space or left Shift | A |
 | Get up | Get up | R | A |
 | Camera | Pause, Setup, View | C | Y |
 | Pause | Pause icon | Esc or P | Menu |
 
-Gravity keeps the board rolling. Tucking reduces aerodynamic drag. Footbraking is easier to control than a slide. Above 18 km/h, steer and hold Slide to pitch the board sideways. Release it early to let the wheels grip again. Regular is left foot forward and goofy is right foot forward. Switching stance mirrors the rider, including the sliding hand and heel/toe direction.
+Tap Push for a complete stride, or hold it for repeated kicks. Slide your thumb between Push and Tuck to switch without lifting. A kick interrupts a tuck, then the rider tucks again if you keep holding Tuck. Each kick adds less at higher speeds. Tucking is more effective on a fast straight. Footbraking and slides take priority over pushing.
 
-Time Trial compares three quarter-course splits with your previous best. Slide Jam counts metres spent sliding on pavement, with a target per course. Free Ride hides the timer. A fall separates the rider from the board and the clock keeps running. Get up manually or enable auto recovery. Settings and records are stored in the current browser. There is no account or remote leaderboard.
+Gravity keeps the board rolling. Footbraking is easier to control than a slide. Above 11 mph, steer and hold Slide to pitch the board sideways. Release it early to let the wheels grip again. Regular is left foot forward and goofy is right foot forward. Switching stance mirrors the rider, including the sliding hand and heel/toe direction.
+
+Time Trial compares three quarter-course splits with your previous best. Slide Jam counts distance spent sliding on pavement, with a target per course. Free Ride hides the timer. A fall separates the rider from the board and the clock keeps running. Get up manually or enable auto recovery. MPH, miles and feet are the defaults. Switch to metric in Setup under View. Settings and records are stored in the current browser. There is no account or remote leaderboard.
 
 ## Running locally
 

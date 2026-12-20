@@ -1,7 +1,7 @@
 import * as T from './three.module.min.js';
 import {Rider} from './rider.js';
 import {road} from './physics.js';
-import {survey, buildChunk, roadMaterials} from './pass.js';
+import {survey, buildChunk, roadMaterials, rideLens} from './pass.js';
 import {vista} from './vista.js';
 
 const V=T.Vector3,up=new V(0,1,0),clamp=T.MathUtils.clamp;
@@ -221,9 +221,12 @@ export class World{
       look.y+=portrait?.32:.89;
     }else{
       const far=settings.camera==='wide',low=settings.camera==='low';
-      const reach=(far?6.5:low?3.8:4.9)*(portrait?1.15:1)/settings.zoom;
-      const height=(far?3.25:low?1.05:2.06)/Math.sqrt(settings.zoom);
-      camera.fov=(portrait?65:56)+(far?5:0)+Math.min(5,state.v*.22)*settings.motion;
+      const lens=rideLens(state.v,settings.motion);
+      // Travel with the widening view to hold the rider's apparent size.
+      const reach=(far?6.5:low?3.8:4.9)*(portrait?1.15:1)*lens.focal/settings.zoom;
+      const height=(far?3.25:low?1.05:2.06)*lens.height/Math.sqrt(settings.zoom);
+      const baseFov=(portrait?65:56)+(far?5:0);
+      camera.fov=Math.atan(Math.tan(baseFov*Math.PI/360)/lens.focal)*360/Math.PI;
       const shift=clamp(-x*.24-curve*25,-1.15,1.15);
       this.offset=snap?shift:this.offset+(shift-this.offset)*k;
       eye=set(this.offset,height,-reach);

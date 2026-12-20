@@ -5,7 +5,7 @@ import {Compat} from './compat.js';
 import {controls} from './controls.js';
 import {Pacing} from './pacing.js';
 import {RideSound} from './sound.js';
-import {settings as p,records,modes,save,time,speed,unit,length,preferences,instructions} from './setup.js';
+import {settings as p,records,modes,save,time,speed,unit,length,turnDistance,preferences,instructions} from './setup.js';
 
 const audio=new RideSound(),pacing=new Pacing();
 const colors=['#a7ecae','#8ed8ff','#ffcb71','#ffad5d','#ff906c'];
@@ -16,6 +16,7 @@ let course=courses[p.route]||courses[0],state=start(course),mode='menu',screen='
 let fallTime=0,last=0,paint=0,split=0,splits=[],toast='',toastEnd=0,delta='',previous=null;
 let storage=true,requested;
 const input=controls(p,command);
+const pushButton=document.querySelector('[data-hold=push]');
 const resize=()=>{
   world.resize(innerWidth,innerHeight,devicePixelRatio||1);
   input.reset();input.layout();dirty=true;
@@ -209,16 +210,16 @@ function instruments(ctrl){
     const warning=turn&&Math.abs(turn.curve)*r.v*r.v>(p.wheels==='grip'?7:p.wheels==='slide'?5:6)&&gap<r.v*3;
     const art=turn?gap>135?'forward':turn.curve>0?'turnR':'turnL':'flag';
     $('turn').style.color=warning?'#ff995b':'var(--paper)';
-    put('turn',icon(art)+(gap>0?length(Math.ceil(gap/5)*5):warning?'Slow':'Hold'));
+    put('turn',icon(art)+(gap>0?turnDistance(gap):warning?'Slow':'Hold'));
     $('progress').firstElementChild.style.width=(100*r.s/course.length)+'%';
-    put('distance',length(course.length-r.s,course.length-r.s>=1000)+' left');
+    put('distance',length(course.length-r.s,course.length-r.s>=(p.units==='mi'?160.9344:1000))+' left');
   }
   if(p.mode==='time'){
     put('clock',time(r.time));put('delta',delta|| (previous.time?'PB '+time(previous.time):''));
   }else if(p.mode==='slide'){
     put('clock',length(r.slideMeters));put('delta',r.slideMeters>=targets[p.route]?'Target met':'/ '+length(targets[p.route]));
   }
-  put('push',r.v<7?'Push':'Tuck');
+  pushButton.classList.toggle('stroke',r.push>.25);
   let status='';
   if(!r.crashed){
     if(r.currentSlide)status=r.slideType+' · '+length(r.currentSlide);
@@ -226,7 +227,8 @@ function instruments(ctrl){
     else if(r.offroad)status='Gravel';
     else if(r.skid>.18)status='Losing grip';
     else if(toastEnd>r.time)status=toast;
-    else if(p.hints&&r.time<3.2&&!ctrl.tuck)status='Push for speed';
+    else if(p.hints&&r.time<3.2&&!ctrl.tuck&&!ctrl.push&&!r.pushClock)status='Push for speed';
+    else if(p.hints&&r.time<5&&r.v>10&&ctrl.push&&!ctrl.tuck)status='Tuck to cut drag';
     else if(p.hints&&r.time>5&&r.time<8&&r.slideMeters===0)status='Steer + slide to slow';
   }
   put('notice',status);

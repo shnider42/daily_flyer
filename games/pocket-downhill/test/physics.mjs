@@ -49,6 +49,44 @@ assert.ok(simulate(.5, { steer: 1 }, { trucks: 1 }).x > simulate(.5, { steer: 1 
 const gravel = simulate(.4, {}, {}, { v: 12, x: alpine.width / 2 });
 assert.ok(gravel.offroad && gravel.v < simulate(.4, {}, {}, { v: 12 }).v);
 
+// Manual push never turns into a tuck. A very short tap (even between
+// fixed ticks) finishes one stroke. Tapping faster cannot stack impulses.
+function tap(speed, pressSeconds = .002) {
+  const r = { ...start(alpine), v: speed };
+  step(r, alpine, {push:true}, {}, pressSeconds);
+  step(r, alpine, {}, {}, .35 - pressSeconds);
+  assert.ok(r.push > .98);
+  step(r, alpine, {}, {}, .45);
+  assert.ok(!r.pushClock && !r.push && !r.tuck);
+  return r.v;
+}
+let lastGain = Infinity;
+for (const v of [0, 4, 7, 10, 14, 20, 25]) {
+  const fullKick = tap(v);
+  close(tap(v,.28),fullKick);
+  const gain = fullKick - simulate(.8, {}, {}, {v}).v;
+  assert.ok(gain > 0 && gain < lastGain);
+  lastGain = gain;
+}
+for (const hz of [24, 60, 144]) {
+  const held = simulate(1, {push:true}, {}, {v:14}, hz);
+  assert.ok(held.push > .7 && !held.tuck);
+  close(held.v,simulate(1,{push:true},{},{v:14}).v);
+}
+assert.ok(simulate(1,{tuck:true},{},{v:18}).v > simulate(1,{push:true},{},{v:18}).v);
+const interrupted = simulate(.35, {push:true,tuck:true}, {}, {v:13,tuck:1});
+assert.ok(interrupted.push > .95 && interrupted.tuck < .2);
+step(interrupted,alpine,{tuck:true},{},.9);
+assert.ok(!interrupted.push && interrupted.tuck > .9);
+for(const stop of ['brake','slide']){
+  const r=simulate(.3,{push:true},{},{v:11});
+  const before=r.v;
+  step(r,alpine,{push:true,[stop]:true},{},.25);
+  assert.ok(!r.push && !r.pushClock && r.v<before);
+}
+const gravelKick=simulate(.62,{push:true},{},{v:9,x:alpine.width/2});
+assert.ok(gravelKick.v<simulate(.62,{push:true},{},{v:9}).v);
+
 for (const stance of ['regular', 'goofy']) {
   for (const steer of [-1, 1]) {
     const r = simulate(.7, { slide: true, steer }, { stance }, { v: 14 });
@@ -107,7 +145,7 @@ for (const c of courses) {
   const unattended = start(c);
   step(unattended, c, { tuck: true }, {}, 60);
   assert.ok(unattended.crashed && !unattended.finished);
-  console.log(`${c.name} — ${r.time.toFixed(2)}s, ${(r.topSpeed * 3.6).toFixed(1)} km/h, ${Math.round(r.slideMeters)}m sliding`);
+  console.log(`${c.name} — ${r.time.toFixed(2)}s, ${(r.topSpeed * 2.236936).toFixed(1)} mph, ${Math.round(r.slideMeters * 3.28084)} ft sliding`);
 }
 const night = courses.find(c => c.id === 'night');
 assert.ok(descend(night, {}, null).crashed);
