@@ -69,7 +69,8 @@ const ChaosDrive=(()=>{
       if(r.launch)return 0
     }
     const attack=c.style?.attack??.5,care=c.style?.care??.5
-    const safe=gas>.28&&abs(turn)<(c.kind==='bike'?.3:.5)&&
+    const balanced=c.kind!=='bike'||!c.moto||c.moto.risk<.42+.22*attack&&c.moto.wobble<.22
+    const safe=balanced&&gas>.28&&abs(turn)<(c.kind==='bike'?.3:.5)&&
       !(c.doubleGap<130||c.yellowGap<95||c.gravel||c.slick||c.impact>.2||c.reverse||damaged(c))
     r.rest=max(0,r.rest-dt)
     if(!safe&&r.rush){r.rush=false;r.rest=.42+.34*care}

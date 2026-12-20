@@ -176,9 +176,9 @@ function changes(state,previous) {
     }
     // On landing, brake release or switching chassis a field can disappear
     // completely. A compact baseline still needs an explicit reset.
-    for(const key of ['trans','jumpZ','jumpPitch','handbrake','slipAngle'])if(old[key]!=null&&c[key]==null){
+    for(const key of ['trans','moto','jumpZ','jumpPitch','handbrake','slipAngle'])if(old[key]!=null&&c[key]==null){
       updates??={}
-      updates[key]=key==='trans'?null:key==='handbrake'?false:0
+      updates[key]=key==='trans'||key==='moto'?null:key==='handbrake'?false:0
     }
     if(updates)row.push(updates)
     return row

@@ -20,7 +20,7 @@ const Flags=(()=>{
     else c.slowSince=undefined
     const stopped=now>2.5&&c.slowSince!=null&&now-c.slowSince>=.65
     const sideways=abs(c.yaw)>1.05||abs(c.u)>10&&abs(c.yaw)>.45
-    const obstacle=c.d.out||stopped||sideways
+    const obstacle=c.d.out||stopped||sideways||!!c.moto?.crash
     const hazard=obstacle||c.impact>=.45
     if(!hazard)return now<c.holdUntil?c.hazard:0
     c.holdUntil=now+.65

@@ -119,12 +119,12 @@ function roadGap(a,b){
   return d-L*Math.round(d/L)
 }
 function canDriveIn(c){
-  return !stageRace&&!timed&&!c.walk&&!c.pit&&!c.d.out&&!c.finished&&c.s<raceLaps*L
+  return !stageRace&&!timed&&!c.moto?.crash&&!c.walk&&!c.pit&&!c.d.out&&!c.finished&&c.s<raceLaps*L
 }
 function canBox(c){
   // A request is independent of the tire strategy. Even a one-lap race
   // has an entry, but there is no next opportunity beyond the last one.
-  return !stageRace&&!timed&&(!guestRig(c)||raceEvent==='endurance'||raceEvent==='junkyard')&&
+  return !stageRace&&!timed&&!c.moto?.crash&&(!guestRig(c)||raceEvent==='endurance'||raceEvent==='junkyard')&&
     !c.walk&&!c.pit&&!c.d.out&&!c.finished&&c.s<=raceLaps*L+Pit.open
 }
 function wingPart(c,type,zone){
@@ -1445,6 +1445,15 @@ function traffic(c,p,grip,hill){
   const release=!c.stock&&now<c.mind.launch?.78:1
   const throttle=clamp((target-c.v)*.48,-1,(accel+launch*(1-accel))*release)
   const controls=recoveryControls(c,{turn,throttle},runners?null:back)
+  // Let a rider with a loaded front tire relax the brake progressively.
+  // Hold the avoidance line in traffic even if a fall is the alternative.
+  if(c.kind==='bike'&&c.moto&&!controls.reverse&&!avoid&&!walkers&&!blocks&&!runners){
+    const m=c.moto
+    if(m.risk>.44+.25*style.attack||m.wobble>.2){
+      controls.turn*=.78
+      controls.throttle=clamp(controls.throttle,-.32,.48)
+    }
+  }
   if(Drift.loose(c)){
     const safe=clearBend&&!avoid&&!walkers&&!blocks&&!runners&&!controls.reverse&&
       !c.backout&&!c.pit&&!c.walk&&!c.d.out&&abs(controls.turn)<.72
@@ -1566,6 +1575,7 @@ const RoadContact=(()=>{
 })()
 
 function drive(c,dt,turn,throttle,ability=false,command=null){
+  if(c.moto&&(c.finished||c.walk||c.d.out||c.reverse||c.pit))Moto.clear(c)
   if(c.finished||c.walk||c.d.out||c.skating)Drift.clear(c)
   if(c.finished)return
   if(c.walk||c.d.out){
@@ -1626,6 +1636,15 @@ function drive(c,dt,turn,throttle,ability=false,command=null){
     Skid.step(c,dt,0,clock+retireTime)
     return
   }
+  if(c.moto?.crash){
+    // Consume shift edges while dismounted without applying a queued
+    // shift on pickup. Anti-stall can return a stopped bike to first.
+    if(!ai&&typeof Gearbox!=='undefined')Gearbox.step(c,dt,command,0,true)
+    Damage.step(c,dt,0)
+    Moto.slide(c,dt)
+    Skid.step(c,dt,0,clock+retireTime)
+    return
+  }
   if(!c.skating&&ai&&!c.pit&&!c.order&&raceLaps>1){
     if(!stockOval())Racecraft.pitCall(c)
     // Recheck late for damage sustained on the approach.
@@ -1639,6 +1658,7 @@ function drive(c,dt,turn,throttle,ability=false,command=null){
     c.tireSlip=0;c.pedal=0
     c.surface='asphalt'
     if(c.trans)delete c.trans
+    if(c.moto)Moto.clear(c)
     return
   }
   RoadContact.jump(c,dt,p)
@@ -1731,6 +1751,15 @@ function drive(c,dt,turn,throttle,ability=false,command=null){
   }else if(guestRig(c)){
     const driveInput=airborne?0:throttle<0?throttle*surface.brake:throttle
     const control=ChaosDrive.step(c,dt,turn,driveInput,power,grip,ability)
+    if(c.kind==='bike'){
+      const gas=power>0?max(0,c.boosting?1:throttle)*min(1,box?.power??1):0
+      Moto.balance(c,dt,turn,gas,max(0,-throttle),grip,control)
+      if(c.moto?.crash){
+        Moto.slide(c,dt)
+        Skid.step(c,dt,0,clock+retireTime)
+        return
+      }
+    }
     turn=control.turn
     grip=control.grip
     if(c.v>0)c.v=max(0,c.v+dt*(hill.gravity-health.drag-drag-(box?.drag||0)))
@@ -2063,7 +2092,7 @@ function score(c){
   // Through traffic can defer a stop to the following lap. Let a driver's
   // request carry over, but don't send AI in for a stale tire strategy.
   if(c.order&&c.s>(raceLaps-(c.human?0:1))*L+Pit.open)c.order=null
-  if(c.finished||c.walk||c.d.out||c.s<(c.completed+1)*L)return
+  if(c.finished||c.walk||c.d.out||c.moto?.crash||c.s<(c.completed+1)*L)return
   // Some pit boxes are beyond the timing stripe. On the final pass the
   // committed stop must count in full, whichever side the bay is on.
   if(c.completed+1===raceLaps&&c.pit&&!c.pit.served)return
@@ -2106,6 +2135,7 @@ function scoreTimed(previous,dt){
   const width=at(me.s).halfWidth??8.6
   const off=circuit==='talladega'?me.t< -7.4:circuit==='indy'?me.t<-(width+1):abs(me.t)>width
   if(off)invalidateLap('Track limits')
+  if(me.moto?.crash)invalidateLap('Rider down')
 
   // Keep the target in unwrapped race distance so reversing over a split
   // cannot count it twice. Interpolate within the 90 Hz simulation tick.
@@ -2116,6 +2146,7 @@ function scoreTimed(previous,dt){
   if(!timed.started){
     startFlyingLap(now)
     if(off)invalidateLap('Track limits')
+    if(me.moto?.crash)invalidateLap('Rider down')
     return
   }
   const ms=Math.round((now-timed.start)*1000)
@@ -2132,6 +2163,7 @@ function scoreTimed(previous,dt){
     if(flying){
       startFlyingLap(now)
       if(off)invalidateLap('Track limits')
+      if(me.moto?.crash)invalidateLap('Rider down')
     }else{
       me.finishTime=now
       me.finished=true
@@ -2372,6 +2404,7 @@ function onlineRace(options){
         }:{}
         return {id,...driver,
           ...(stageRace?{stageSplits:c.stageSplits.slice()}:{}),
+          ...(c.kind==='bike'?{moto:Moto.snapshot(c)}:{}),
           ...(c.trans?Gearbox.snapshot(c):{}),
           ...(c.handbrake?{handbrake:true}:{}),
           ...(abs(c.slipAngle||0)>.001?{slipAngle:quant(c.slipAngle)}:{}),

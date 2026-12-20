@@ -1853,7 +1853,16 @@ const RaceAudio=(()=>{
     if(c.surface||c.id===-1)return c.surface||'asphalt'
     return typeof trackSurface==='function'&&Number.isFinite(c.s)?trackSurface(c.s):'asphalt'
   }
-  const wheelSlip=c=>max(clip(c.tireSlip||0),c.trans?.wheelspin?.57:0)
+  const riding=c=>c.kind==='bike'&&!c.walk&&!c.pit&&!c.finished&&c.moto
+  function wheelSlip(c){
+    const tire=max(clip(c.tireSlip||0),c.trans?.wheelspin?.57:0)
+    const ride=riding(c)
+    if(!ride)return tire
+    if(ride.crash)return 0
+    // A tire can scrub while it is still following the road, well before
+    // there is enough lateral movement to draw a long skid mark.
+    return max(tire,clip(c.v/13)*max(clip(ride.front||0),.88*clip(Math.abs(ride.slip||0))))
+  }
   const gritHz=surface=>surface==='sand'?480:surface==='gravel'?1190:740
   const thrust=(rig,i)=>((rig?.engines??3)&(1<<i))?clip(rig?.integrity?.[i]??1):0
   const pairCount=bits=>(bits&1)+((bits>>1)&1)
@@ -1867,15 +1876,24 @@ const RaceAudio=(()=>{
     set(team.hoof.gain,pressure*(b.boosting?.75:.6)*Math.sqrt(horses/4),.032)
     set(team.wheel.gain,pressure*(.25+.21*Math.abs(b.bash||0))*wheels/2,.022)
   }
-  const twinHz=(rpm,boost)=>rpm/93*(boost?1.18:1)
+  function twinHz(rpm,c,pedal){
+    // The automatic bike flares as the driven tire breaks loose. Keep
+    // manual ratios and clutch-controlled revs from the shared gearbox.
+    const ride=riding(c)
+    if(ride&&!ride.crash&&!c.boosting&&(!c.trans||c.trans.mode==='auto')){
+      const spin=clip(Math.abs(ride.slip||0))*clip(pedal)*clip(c.v/14)
+      rpm=min(redline,rpm*(1+.12*spin))
+    }
+    return rpm/93*(c.boosting?1.18:1)
+  }
   function mixedDrive(s,c,pedal,set,bikePower){
     const live=!c.walk&&!c.d.out&&!c.d.cut&&!c.engineOff&&!c.finished
     const team=c.kind==='chariot'&&(live||c.rig?.runaway>0),pod=c.kind==='pod'&&live
     if(c.kind==='bike'||s.twin){
       const bike=s.twin??=s.bikeVoice()
-      set(bike.pitch,twinHz(c.rpm,c.boosting)*(1+.008*sin(47*s.elapsed)),.012)
+      set(bike.pitch,twinHz(c.rpm,c,pedal)*(1+.008*sin(47*s.elapsed)),.012)
       set(bike.level,bikePower*(.118+.126*clip(pedal)+(c.boosting?.107:0)),.014)
-      const kick=live&&c.kind==='bike'&&c.bash
+      const kick=live&&c.kind==='bike'&&!c.moto?.crash&&c.bash
       if(kick&&!s.kicking){
         const v=s.boot??=s.impactVoice(),t=s.ctx.currentTime
         v.clear(t)
@@ -1945,7 +1963,8 @@ const RaceAudio=(()=>{
       const dragging=rig&&rig.wheels<3&&b.v>0
       const roll=b.breaks?.[0]?.roll&&typeof Damage!=='undefined'&&Damage.roll(b)
       const events=separated(s,b,roll)
-      if(!events&&!b.d.fire&&!roll&&!pulse&&!dragging)return
+      const fallen=riding(b)?.crash&&b.v>0&&ground(b)
+      if(!events&&!b.d.fire&&!roll&&!pulse&&!dragging&&!fallen)return
       const d=b===seat||now===listener?0:Math.sqrt(range2(listener,now))
       const gain=(b===c||b===seat?1:.78)*clip(1-d/125)/(1+d/15)
       if((events&31)&&gain>volume){broken=events&31;volume=gain;breakDistance=d}
@@ -1953,6 +1972,16 @@ const RaceAudio=(()=>{
       if(b.d.fire)flame=max(flame,gain*clip((16-(b.retired||0))/11))
       if(roll&&roll.lift<.16)grind=max(grind,gain*clip((b.v||0)/19))
       if(dragging&&!(roll?.lift>.16))grind=max(grind,gain*clip(b.v/16)*(rig.wheels?.64:1))
+      if(fallen){
+        // Bodywork scraping is on the impact channel even with the
+        // engine cut. Loose ground muffles it and kicks up grit instead.
+        const drag=gain*clip(b.moto.down||0)*clip(b.v/22)
+        grind=max(grind,drag*(fallen==='asphalt'?.95:.27))
+        if(fallen!=='asphalt'&&.19*drag>s.nearGrit){
+          s.nearGrit=.19*drag
+          s.nearGritHz=gritHz(fallen)+490*drag
+        }
+      }
       const hit=clip(max(pulse,(events&landBit)?.76:0))*gain*(b.d.broken?.63:1)
       if(hit>knock){knock=hit;delay=d/343}
     }
@@ -1979,7 +2008,8 @@ const RaceAudio=(()=>{
       const key=b.vehicleId??b.id??b
       const now=source(b)
       crash(b,now)
-      if(!b.finished&&!b.pit&&(b.tireSlip||b.trans?.wheelspin)&&!special(b)){
+      const ride=riding(b)
+      if(!b.finished&&!b.pit&&(b.tireSlip||b.trans?.wheelspin||ride?.slip||ride?.front)&&!special(b)){
         const d=Math.sqrt(range2(listener,now))
         if(d<36){
           const road=ground(b),scrub=wheelSlip(b)*(1-d/36)
@@ -1993,7 +2023,7 @@ const RaceAudio=(()=>{
         }
       }
       const runaway=b.kind==='chariot'&&b.rig?.runaway>0
-      if(b.finished||!runaway&&(b.d.out||b.d.cut||b.engineOff)){
+      if(b.finished||!runaway&&(b.d.out||b.d.cut||b.engineOff||ride?.crash)){
         s.history.delete(key)
         continue
       }
@@ -2183,7 +2213,7 @@ const RaceAudio=(()=>{
       const shift=doppler*v.tune
       if(b.kind==='chariot')gallop(v.team,p.speed,b,3.9,shift,set)
       else if(b.kind==='pod')set(v.freq,turbineHz(v.profile||rotorFor(b),p.speed,p.pedal,b.boosting)*shift,.062)
-      else if(b.kind==='bike')set(v.freq,twinHz(v.revs.rpm,b.boosting)*shift,.021)
+      else if(b.kind==='bike')set(v.freq,twinHz(v.revs.rpm,b,p.pedal)*shift,.021)
       else{
         const hz=v.revs.rpm/120*shift
         // Match the pulse frequency to the passing engine even when
@@ -2448,8 +2478,9 @@ const RaceAudio=(()=>{
     const seat=c.walk?.kart&&c.kart,park=!!seat?.park
     throttle=pitInput(c,throttle)
     const parked=c.kind&&c.walk&&!park
-    if(parked)throttle=0
-    const motorPower=revs(m,c.v,dt,throttle,d,c.pit,fresh&&(stock||!!m.profile),c.engineOff||park||special(c),c)*
+    const fallen=riding(c)?.crash
+    if(parked||fallen)throttle=0
+    const motorPower=revs(m,c.v,dt,throttle,d,c.pit,fresh&&(stock||!!m.profile),c.engineOff||park||fallen||special(c),c)*
       (parked?.54*clip(1-distanceTo(seat||c.walk,c)/65):1)
     const power=c.kind==='bike'?0:motorPower
     c.gear=m.gear
@@ -2495,7 +2526,7 @@ const RaceAudio=(()=>{
     // A short exhaust bark on ignition cut or rev matching, with a second
     // softer pulse when the pedal snaps shut. Schedule on the audio clock
     // to keep the transients short even on a slow frame.
-    if(m.pop||d.out||d.cut||c.engineOff){
+    if(m.pop||d.out||d.cut||c.engineOff||fallen){
       const pop=m.pop*(.085+.15*rev)*(1-.5*d.engine)
       s.crackle.cancelScheduledValues(t)
       set(s.crackle,pop,.002)
@@ -2508,14 +2539,23 @@ const RaceAudio=(()=>{
       }
     }
     const surface=ground(vehicle)
-    const skid=max(wheelSlip(vehicle),.65*brake)
+    const ride=surface&&riding(vehicle)
+    const rolling=ride&&!ride.crash
+    // Low fork chatter pulses with the actual bar movement. A washing
+    // front chirps higher than a rear stepping out under power.
+    const chatter=rolling?clip(speed/20)*max(
+      clip(((ride.risk||0)-.6)*2.5)*(.48+.17*sin(m.t*96)),
+      .45*clip(ride.wobble||0)+.55*clip(Math.abs(ride.shake||0))):0
+    const wash=rolling?clip(ride.front||0):0
+    const rear=rolling?clip(Math.abs(ride.slip||0)):0
+    const skid=max(wheelSlip(vehicle),.65*brake,chatter)
     const lock=vehicle.handbrake&&surface?skid:0
     const own=park||surface!=='asphalt'||c.pit||special(c)?0:wheelSlip(c)
     const slip=max(own,mixTraffic(s,c,grid,dt,set,impact,won))
     const grit=surface==='gravel'?.13:surface==='dirt'?.064:surface==='sand'?.094:0
-    const noise=surface==='trap'?clip(speed/22)*(.26+.08*sin(m.t*53)):
-      grit?clip(speed/9+(vehicle.trans?.wheelspin?.74:0))*(grit+.21*skid+.062*lock)*(.9+.10*sin(m.t*39)):0
-    const pitch=grit?gritHz(surface)+1280*skid-390*lock:930
+    const noise=surface==='trap'?clip(speed/22)*(.26+.08*sin(m.t*53)+.095*chatter):
+      grit?clip(speed/9+(vehicle.trans?.wheelspin?.74:0))*(grit+.21*skid+.062*lock)*(.9+.10*sin(m.t*39)):.15*chatter
+    const pitch=grit?gritHz(surface)+1280*skid-390*lock:chatter?390+230*chatter+150*wash:930
     set(s.tread,s.nearGrit>noise?s.nearGritHz:pitch,.03)
     set(s.dirt,max(noise,s.nearGrit)+.33*min(noise,s.nearGrit),.012)
     const enclosed=s.room?ambience(s.room,c,s.elapsed,set):0
@@ -2542,7 +2582,7 @@ const RaceAudio=(()=>{
     const locked=surface==='asphalt'?lock:0
     set(s.tire,.20*slip+.065*locked,.023)
     set(s.rubber,.62*slip,.025)
-    set(s.resonance,840+360*slip-205*locked+185*drive+60*sin(m.t*26)+30*sin(m.t*44),.014)
+    set(s.resonance,840+360*slip-205*locked+185*drive+60*sin(m.t*26)+30*sin(m.t*44)+300*wash-230*rear,.014)
     // Two short pneumatic bursts. Only the final tire change has tool noise,
     // even for longer wing repairs or a car waiting for a gap after service.
     const left=!park&&c.pit?.phase==='service'&&!d.out?(c.pit.remaining||0):0

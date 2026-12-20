@@ -130,6 +130,21 @@ Bolder AI drivers use short handbrake taps on clear loose switchbacks. They skip
 
 Regular circuit rules apply. Stop and turn off the ignition to dismount. Riders can be thrown by impacts, and pod turbines can fail. Both classes can drive into the [pits](#pit-stops) during a race. Bike kicks, police, vehicle theft, firearms, oil and traps stay in Total Chaos. Existing Formula and Stock trackside activities remain available.
 
+### Riding at the limit
+
+Try [Mugello](https://dfe-pocket-formula.onrender.com/?series=bike&track=mugello) for a fast braking zone or [Pine Ridge](https://dfe-pocket-formula.onrender.com/?series=bike&track=forest) for a change of grip. The bar above the speedometer shows which way the bike leans. Amber means the tires are getting loaded and red signals a risk of falling. Tire sounds, handlebar movement and vibration on supported controllers give you other cues.
+
+| What you feel | What to do |
+| --- | --- |
+| The front starts slipping as you brake into a turn | Ease the brake and reduce lean. If the front folds, the bike slides out underneath you in a **lowside**. |
+| The rear steps out under power | Let the bike stand up and roll off the throttle gradually. If the rear suddenly catches during a big slide, a **highside** can pitch the rider over the bike. |
+| The bars start shaking after a rough landing or fast changes of direction | Keep the steering steady. Rapid corrections at high speed can feed the wobble. Set the front down straight after a wheelie. |
+| You run onto loose dirt or gravel | Reduce lean and give the tires room to slow you down before turning back. A gravel trap is more punishing than a dirt track. |
+
+A fall separates the rider and bike. They coast, tumble and slow down independently. The bike remains a collision hazard and triggers local yellow flags. If the machine survives, the rider automatically picks it up where it stopped. The race clock keeps running. A fall invalidates a timed lap. Heavy impacts still use the existing damage, ejection and medical systems.
+
+Solo riders and multiplayer rooms use the same handling. The server sends the fall, rider pose and recovery to each seat, including anyone reconnecting. AI riders budget grip for bends, ease their controls when unsettled and hold off on a wheelie or a Chaos kick until the bike is stable. Their reaction thresholds vary with aggression. No extra control bindings are needed.
+
 ### Choosing a pod
 
 Pick a chassis under **Chassis** on the starting screen, in Race setup or in a multiplayer lobby. In Chaos, select Pod first. Each driver controls their own selection. Changing tracks, rematching or reconnecting keeps your choice. A stolen pod keeps its chassis, damage and energy. AI pilots use the same turbines, choose different opportunities to boost and hold back in traffic.

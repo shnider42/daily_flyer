@@ -873,3 +873,85 @@ test('rear lock lowers scrub pitch, and nearby sliding cars throw audible grit u
     assert.equal(dirt.level.value,0)
   }
 })
+
+test('motorcycle chatter tracks headshake, separates front wash from rear slip, and lifts with the tire',()=>{
+  const graph=audioGraph(),{a,filters}=graph
+  const c={id:1,kind:'bike',v:48,d:damage,t:0,s:0,moto:{lean:.7}}
+  const tick=()=>a.update(c,.016,.45,0,true)
+  tick()
+  const tread=filters.findLast(f=>f.Q.value===.8&&f.frequency.value===930)
+  const rubber=filters.findLast(f=>f.Q.value===18)
+  const started=graph.voices
+  assert.equal(tread.level.value+rubber.level.value,0)
+  c.moto.risk=.91;tick()
+  assert.ok(tread.level.value>0&&tread.frequency.value<720)
+  c.moto={wobble:.9,shake:0};tick()
+  const low=tread.level.value
+  c.moto.shake=-.9;tick()
+  assert.ok(tread.level.value>low&&low>0)
+  c.moto={front:.8};tick()
+  const wash=rubber.frequency.value
+  assert.ok(rubber.level.value>0)
+  c.moto={slip:-.8};tick()
+  assert.ok(rubber.level.value>0&&rubber.frequency.value<wash-250)
+  c.surface='gravel';tick()
+  assert.ok(tread.level.value>.18)
+  assert.equal(rubber.level.value,0)
+  c.moto.shake=.8;c.jumpZ=.4;tick()
+  assert.equal(tread.level.value+rubber.level.value,0)
+  c.jumpZ=0;c.surface='asphalt';c.v=0;tick()
+  assert.equal(tread.level.value+rubber.level.value,0)
+  assert.equal(graph.voices,started)
+  c.kind='rally';c.v=48;tick()
+  assert.equal(tread.level.value+rubber.level.value,0)
+})
+
+test('slipping bike revs flare under power, manual revs stay synchronized and a fall cuts the motor',()=>{
+  const graph=audioGraph(),{a,filters,oscillators}=graph
+  const c={id:2,kind:'bike',v:44,d:damage,t:0,s:0,moto:{}}
+  const tick=(pedal=1)=>a.update(c,.016,pedal,0,true)
+  tick()
+  const twin=oscillators.findLast(o=>o.wave?.real.length===18)
+  const exhaust=filters.findLast(f=>f.frequency.value===3240).level
+  const ratio=()=>twin.frequency.value*93/c.rpm
+  assert.ok(Math.abs(ratio()-1)<.01)
+  c.moto.slip=1;tick()
+  assert.ok(ratio()>1.04&&exhaust.value>0)
+  tick(0)
+  assert.ok(Math.abs(ratio()-1)<.01)
+  c.trans={mode:'sequential',gear:3,rev:.64};tick()
+  assert.ok(Math.abs(ratio()-1)<.01)
+  c.moto={crash:'high',down:1,slip:1};tick()
+  assert.equal(exhaust.value,0)
+  c.moto={};tick()
+  assert.ok(exhaust.value>0)
+})
+
+test('a downed bike scrapes under its own momentum, with one attenuated debris voice for a pack',()=>{
+  const graph=audioGraph(),{a,filters}=graph
+  const c={id:1,kind:'bike',v:38,d:damage,t:0,s:0,moto:{down:1,crash:'low',rider:{z:1}},tireSlip:.8}
+  const tick=(pack=[])=>a.update(c,.016,0,0,true,pack)
+  tick()
+  const grind=filters.findLast(f=>f.frequency.value===1180).level
+  const rubber=filters.findLast(f=>f.Q.value===18).level
+  const loud=grind.value
+  assert.ok(loud>.12&&rubber.value===0)
+  c.gravel=true;tick()
+  assert.ok(grind.value>0&&grind.value<loud*.6)
+  c.gravel=false;c.v=0;tick()
+  assert.equal(grind.value,0)
+  c.kind='formula';delete c.moto;c.tireSlip=0
+  const b={...c,id:2,s:7,v:34,kind:'bike',moto:{front:.8}}
+  tick([b])
+  assert.ok(rubber.value>0)
+  b.moto={crash:'low',down:1};tick([b])
+  assert.ok(grind.value>0&&grind.value<loud&&rubber.value===0)
+  const started=graph.voices
+  tick(Array.from({length:22},(_,i)=>({...b,id:i+2,s:i+7})))
+  assert.ok(grind.value<loud&&graph.voices===started)
+  b.s=155;tick([b])
+  assert.equal(grind.value,0)
+  b.s=5;tick([b])
+  a.silence()
+  assert.equal(grind.value,0)
+})

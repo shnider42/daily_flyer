@@ -533,6 +533,7 @@ const Online=(()=>{
       const d=c.d,engineOff=c.engineOff,kart=c.kart
       if(transfer&&!guestRig(next))clearSpecials(c)
       Object.assign(c,next)
+      if(!next.moto&&c.moto)c.moto=null
       // Derive dust and audio from the same course profile locally.
       if(typeof trackSurface==='function')c.surface=next.pit?'asphalt':trackSurface(next.s)
       if(!next.trans&&c.trans)c.trans=null
@@ -638,6 +639,12 @@ const Online=(()=>{
         c.s+=a*(next.s-old.s);c.t+=a*(next.t-old.t)
         if(timed)c.s=clamp(c.s,-5,L)
         c.yaw+=a*angle(next.yaw-old.yaw)
+        if(next.moto?.rider&&old.moto?.rider&&next.moto.crash===old.moto.crash){
+          const w=next.moto.rider,last=old.moto.rider
+          const u=clamp(a,-1,0)
+          c.moto={...next.moto,rider:{s:w.s+u*(w.s-last.s),t:w.t+u*(w.t-last.t),
+            z:w.z+u*(w.z-last.z),yaw:w.yaw+u*angle(w.yaw-last.yaw)}}
+        }
         if(next.jumpZ>0&&old.jumpZ>0){
           c.jumpZ=max(0,next.jumpZ+a*(next.jumpZ-old.jumpZ))
           c.jumpPitch=(next.jumpPitch||0)+a*((next.jumpPitch||0)-(old.jumpPitch||0))

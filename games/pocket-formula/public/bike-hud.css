@@ -1,0 +1,46 @@
+/* Extend from the center toward the loaded side of the bike. */
+#bikeLean{
+  display:flex;align-items:center;gap:.42em;margin:.3em 0;
+  font:800 clamp(11px,1vw,16px)/1 Arial;letter-spacing:.035em;color:#b8cfdf;
+  --grip:var(--lime)
+}
+#bikeLean.close{--grip:#ffbe53}
+#bikeLean.lost{--grip:#ff7756}
+#bikeLean i{
+  position:relative;flex:1;height:.52em;min-width:30px;background:#435466;
+  border-radius:1px
+}
+#bikeLean i:before,#bikeLean i:after{content:'';position:absolute;left:50%}
+#bikeLean i:before{
+  top:0;bottom:0;width:50%;background:var(--grip);
+  transform-origin:left;transform:scaleX(var(--bank))
+}
+#bikeLean i:after{top:-.13em;bottom:-.13em;width:2px;margin-left:-1px;background:white}
+#hud.touch #bikeLean{font-size:10px;margin:1px 0}
+#hud #warning.bikeAdvice{
+  font-style:normal;letter-spacing:.015em;color:#ffd487;background:#101b25f7;
+  border-left:4px solid #ffb247;text-transform:none
+}
+#hud #warning.bikeFall{background:#9f2d19;color:white;border-color:#ff8c67}
+
+/* Make room for the extra instrument without moving the brake or gas. */
+@media(orientation:portrait){
+  #hud.ridingBike.touch #warning.bikeAdvice{top:calc(var(--top) + 185px)}
+  #hud.ridingBike.touch:not(.manual) #chaosActions{
+    bottom:calc(var(--act-bottom) + max(var(--aux-h),72px) + 8px)
+  }
+  [data-layout=wide] #hud.ridingBike.touch.manual #chaosActions{
+    bottom:calc(var(--shifter-base) + var(--aux-h) + 118px)
+  }
+  [data-layout=stack] #gameRoot #hud.ridingBike.touch:not(.manual) #speed{padding-inline:4px;left:45%}
+}
+@media(orientation:landscape){
+  [data-layout=wide] #hud.ridingBike.touch:not(.manual) #pedals{
+    bottom:calc(var(--base) + max(81px,13vh))
+  }
+}
+@media(max-height:700px){
+  #hud.ridingBike.manual:not(.touch) #shiftHints{display:none}
+  #hud.ridingBike.manual:not(.touch) #bikeLean{margin-block:1px}
+  #hud.ridingBike.manual:not(.touch) #shiftReadout{display:flex;justify-content:center;gap:.6em;font-size:12px}
+}

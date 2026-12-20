@@ -231,7 +231,15 @@ test('air, reverse, a pit visit and unsupported vehicles never retain a rear loc
   for(const series of ['bike','pod','chariot','atv']){
     const c=corner(series)
     pulse(c,22,1,.9,true)
-    assert.ok(!c.handbrake&&!c.slipAngle)
+    assert.ok(!c.handbrake)
+    if(series==='bike'){
+      // A powered bike can slide on gravel. An unsupported handbrake
+      // request must make no difference to either tire or to its path.
+      const free=corner(series)
+      pulse(free,22,1,.9,false)
+      assert.ok(free.moto.slip>0&&free.slipAngle>0)
+      for(const key of ['s','t','yaw','v','u','slipAngle','moto'])assert.deepEqual(c[key],free[key])
+    }else assert.ok(!c.slipAngle)
   }
   const pit=corner('rally','rally','forest',0)
   Object.assign(pit,{s:sim.length-150,t:9,v:15,yaw:.12,slipAngle:.08,handbrake:true})

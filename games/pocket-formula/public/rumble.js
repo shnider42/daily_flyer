@@ -113,6 +113,15 @@ const Rumble=(()=>{
     let low=0,high=0,ms=38,spacing=.12
     if(c.gravel){low=.21;high=.3;ms=61;spacing=.116}
     else if(curb){low=.22;high=.46;ms=44;spacing=min(.22,6/c.v)}
+    if(c.moto){
+      const m=c.moto
+      if(m.crash){low=max(low,.32*speed);high=max(high,.44*speed)}
+      else if(m.risk>.36||m.wobble>.12){
+        low=max(low,.29*abs(m.slip))
+        high=max(high,.45*m.front,.58*m.wobble)
+        spacing=.085
+      }
+    }
     if(brake>.06)low=max(low,.26*brake)
     if(slide>.08&&!c.gravel){
       high=max(high,.4*slide)

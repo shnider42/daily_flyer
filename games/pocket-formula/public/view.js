@@ -198,19 +198,20 @@ function camera(){
   // swing across the frame without swinging the road out of view.
   // The onboard mount below still follows the nose more closely.
   const p=point(s,grid?0:car.t)
-  const heading=grid?p.a-.31:chaseHeading(p.a+car.yaw-.8*(car.slipAngle||0),car)
+  const fallen=grid?0:car.moto?.down||0
+  const heading=grid?p.a-.31:chaseHeading(p.a+(car.yaw-.8*(car.slipAngle||0))*(1-fallen),car)
   const mode=sideMode||(car.isKart&&angled?'chase':typeof cameraMode==='string'?cameraMode:angled?'angled':'flat')
   const tilted=sideMode?mode!=='flat':angled
   const wreck=car.d.broken&&!grid?min(1,car.retired*1.65):0
   const pullback=!grid&&car.d.out?clamp((car.retired||0)*2.6,0,1):0
-  const close=grid||!tilted?0:(1-pullback)
+  const close=grid||!tilted?0:(1-pullback)*(1-fallen)
   // A low over-the-shoulder mount keeps the team or turbines visible.
   const riding=car.kind==='chariot'||car.kind==='pod'||car.kind==='bike'
   const chase=mode==='chase'?close*(car.isKart?.65:riding?.78:1):mode==='onboard'&&riding?close:0
   const onboard=mode==='onboard'&&!riding?close:0
   const pitch=grid?(cars.length>6?.63:.24):tilted?(helicopter?42+8*chase:sideMode?57+9*chase:comet?55:60-16*wreck+10*chase+(portrait?15:18)*onboard)*PI/180:0
   let y=H*(grid?(portrait?.188:.48):(portrait?.643-.12*wreck:.695-.17*wreck)+
-    chase*(portrait?.092:.05)+onboard*(portrait?.196:.19))
+    chase*(portrait?.092:.05)+onboard*(portrait?.196:.19)-.12*fallen)
   const x=W*(grid&&!portrait?(jp?.83:it?.669:.74):.5)
   const cr=cos(pitch),sr=sin(pitch)
   const normal=tilted?min(W/(23+6*speed),H/(29+28*speed)):min(W/29,H/(55+speed*51),W/(20+speed*12))
@@ -1336,7 +1337,7 @@ function machineHud(){
   const moves=contact?move+' / '+contact:move
   const name=me.bash&&contact?contact:me.winded?'Rest':touch||me.boosting?move:moves
   const key=typeof Controller!=='undefined'&&Controller.key?.('jump')||(touch?'':'Space')
-  textAt('chaosPower',name+' '+Math.round(100*me.energy)+'%'+(key?' · '+key:''))
+  textAt('chaosPower',bike&&me.moto?.crash?'Auto recovery':name+' '+Math.round(100*me.energy)+'%'+(key?' · '+key:''))
   textAt('chaosBoost',moves)
   return true
 }
@@ -1407,6 +1408,27 @@ function drawHud(throttle=0){
   textAt('speedUnit',me.stock?'mph':'km/h')
   textAt('speedNum',String(Math.round(me.stock?me.v/.44704:me.v*3.6)))
   const active=machineHud()
+  // The center line is upright. The bar follows the bike, even when
+  // countersteer has already moved the thumbstick in the other direction.
+  const moto=active&&me.kind==='bike'&&!me.pit&&!me.reverse&&me.moto
+  let advice='',meter=$('bikeLean')
+  if(moto){
+    if(!meter){
+      $('chaosPower').insertAdjacentHTML('afterend','<div id="bikeLean">Lean<i></i></div>')
+      meter=$('bikeLean')
+    }
+    meter.style.setProperty('--bank',Math.round(moto.lean*100)/100)
+    const risk=max(moto.risk,moto.wobble,moto.front,abs(moto.slip))
+    meter.classList.toggle('close',risk>.37)
+    meter.classList.toggle('lost',!!moto.crash||risk>.72)
+    if(moto.crash)advice=moto.age>.4&&moto.down<1?'Remounting':moto.crash==='high'?'Highside':'Lowside'
+    else if(moto.wobble>.22)advice='Wobble · Steady bars'
+    else if(abs(moto.slip)>max(.28,moto.front))advice='Rear slide · Ease off slowly'
+    else if(moto.front>.28)advice=throttle<-.15?'Front slip · Ease brake':'Front slip · Lean less'
+    else if(moto.risk>.58)advice='Grip limit · Lean less'
+  }
+  if(meter&&meter.hidden===!!moto)meter.hidden=!moto
+  $('hud').classList.toggle('ridingBike',!!moto)
   textAt('gear',me.d.out?'–':me.reverse?'R':me.engineOff?'N':me.trans?String(me.trans.gear):active?(me.boosting?'▲':''):String(me.gear||1))
   const powerBar=active&&!me.trans
   const revs=me.trans?me.trans.rev:powerBar?me.energy:me.rpm?clamp(me.rpm/RaceAudio.limitFor(me.kind,me.stock),0,1):0
@@ -1430,7 +1452,9 @@ function drawHud(throttle=0){
   stockSpotter()
   if(me.stageSplits)$('caution').hidden=true
   else showFlag()
-  textAt('warning',count>0?'':warn)
+  $('warning').classList.toggle('bikeAdvice',!!advice)
+  $('warning').classList.toggle('bikeFall',!!moto?.crash)
+  textAt('warning',count>0?'':advice||warn)
   if(typeof Timing!=='undefined')Timing.hud()
   if(typeof StageUI!=='undefined')StageUI.hud()
 }

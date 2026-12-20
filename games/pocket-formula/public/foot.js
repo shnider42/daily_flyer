@@ -23,7 +23,7 @@ const Foot=(()=>{
   }
   function canExit(c){
     // A secondary contact may arrest horizontal motion before touchdown.
-    if(c.breaks?.[0]?.roll&&c.retired<1.65)return false
+    if(c.moto?.crash||c.breaks?.[0]?.roll&&c.retired<1.65)return false
     return !c.walk&&!c.finished&&!c.pit&&still(c)&&!!(c.kind&&mixedSeries||c.engineOff||c.d.out)
   }
   function canEnter(c){

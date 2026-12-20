@@ -85,6 +85,7 @@ const Skid=(()=>{
       return
     }
     const bike=c.kind==='bike',quad=c.kind==='atv'
+    const moto=bike&&c.moto
     const earth=c.surface&&c.surface!=='asphalt'
     const ink=earth?(c.surface==='sand'?'#874820':c.surface==='gravel'?'#392d28':'#502b1d'):rubber
     // A locked rear axle scrubs even when sliding straight. A powered
@@ -92,7 +93,17 @@ const Skid=(()=>{
     const angle=abs(c.slipAngle||0)
     const drift=unit((angle-.034)/.31)*unit(c.v/19)
     const rearSlip=c.handbrake?min(1,.74+.38*drift):drift
-    let patch
+    // A bike on its side drags the fairing instead of both wheels.
+    // Only the physical slide, never an airborne wheel, makes a scrape.
+    if(moto?.down>.55){
+      const side=.51*moto.side,slip=speed*moto.down
+      if(trail.patch!==0)wheels[0].active=false
+      trail.patch=0
+      c.tireSlip=slip
+      trace(wheels[0],p.x-side*dy,p.y+side*dx,slip,.36,c.s,limit,ink)
+      return
+    }
+    let patch,strongest=0
     for(let i=0;i<4;i+=bike?2:1){
       const w=wheels[i],rear=i>=2,side=bike?0:(i%2?1:-1)*(quad?.59:c.kind==='rally'?.85:c.isKart?.61:1)
       const along=bike?(rear?-.815:.815):quad?(rear?-.72:.7):c.isKart?(rear?-.68:.65):c.kind==='rally'?(rear?-1.23:1.26):rear?-1.51:1.56
@@ -102,14 +113,15 @@ const Skid=(()=>{
       const wear=bike?max(c.d.tires[i],c.d.tires[i+1]):c.d.tires[i]
       const defect=.64*unit((wear-.57)/.18)
       // Stronger front marks during braking, rear marks during a spin.
-      const slip=speed*max(rear?rearSlip:0,sliding*(rear?1:.85),defect,
+      const scrub=moto?(rear?abs(moto.slip||0):moto.front||0):0
+      const slip=speed*max(scrub,rear?rearSlip:0,sliding*(rear?1:.85),defect,
         brake*(rear?.41:.8),overload*(rear?.24:.55))
       const offset=c.t+side*cos(c.yaw)+along*sin(c.yaw)
       if(wear>=1||abs(offset)>8.15||bike&&!rear&&c.boosting){
         if(!bike)w.active=false
         continue
       }
-      if(bike)patch=along
+      if(bike&&slip>=strongest){strongest=slip;patch=along}
       if(slip<.09&&!(earth&&rear&&speed>.5)){
         if(!bike)w.active=false
         continue
@@ -123,7 +135,9 @@ const Skid=(()=>{
     // The two bike tires run in line. Even when sliding sideways, leave
     // only one track, anchored at the rear contact patch during wheelies.
     if(bike){
-      if(!c.tireSlip)wheels[0].active=false
+      if(trail.patch!==patch)wheels[0].active=false
+      trail.patch=patch
+      if(patch==null||!c.tireSlip&&!(earth&&speed>.5))wheels[0].active=false
       else trace(wheels[0],p.x+patch*dx,p.y+patch*dy,c.tireSlip,.225,c.s,limit,ink)
     }
   }

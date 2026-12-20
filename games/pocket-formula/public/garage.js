@@ -38,12 +38,12 @@ const Garage=(()=>{
     formula:'Quick off the line. Take a tight line through slower traffic and protect your wings.',
     stock:'Heavy V8. Stay in the draft and use the extra bodywork in a squeeze.',
     chariot:'Slowest ride. Steer and surge to bash. Hard hits can cost you a horse, a wheel or your seat.',
-    bike:'Lean through corners. Hold Wheelie in a straight line or steer into a side kick. Hard hits can throw you off.',
+    bike:'Hold Wheelie on a straight. Steer into a rival for a kick. Ease out of the lean on gravel and keep the bars steady if the front wobbles.',
     pod:'Fastest and fragile. Boost on straights. Lose a turbine and you’ll have to fight the pull.'
   }
   const racingNotes={
     chariot:'Hold Surge for speed. Steer into a rival to bash. Ease off to recover your team’s stamina.',
-    bike:'Hold Wheelie on a straight for extra speed. Release before turning to regain grip.',
+    bike:'Release Wheelie and brake before leaning in. If the rear slides, ease off the gas gradually. Snapping it shut can throw you over the bike.',
     pod:'Hold Boost on a straight. Ease off to recharge. Losing a turbine disables boost.'
   }
   const entry=()=>Roster.entrants(seriesName())[race.driver]||Roster.local(seriesName())
