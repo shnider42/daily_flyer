@@ -1,0 +1,115 @@
+import {$} from './icons.js';
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+export function controls(prefs,command){
+  const keys=new Set(),held=new Map(),pad=$('pad'),stick=$('stick'),knob=stick.querySelector('b');
+  let touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0,gamepad=false;
+  let x=0,joy=null,anchor=0,prev=[],mode='menu',crashed=false,locked=false,buttonAxis=0;
+  const hit=code=>[...held.values()].includes(code);
+  const layout=()=>{
+    const {steering,lefty,buttons,opacity,lift}=prefs;
+    const phone=prefs.touch==='show'||prefs.touch!=='hide'&&touch&&!gamepad;
+    $('touch').hidden=!phone||crashed;
+    $('keys').hidden=phone||crashed||!prefs.hints;
+    $('stick').hidden=steering==='arrows';$('arrows').hidden=steering!=='arrows';
+    $('touch').classList.toggle('mirror',lefty);
+    const w=innerWidth,h=innerHeight;
+    const d=Math.max(44,Math.min(clamp(Math.min(w*.19,h*.20),65,105)*buttons,(w*.5-Math.max(22,.05*w))/2.12,(h*.6-12)/2));
+    const vars=$('hud').style;
+    vars.setProperty('--d',d+'px');vars.setProperty('--opacity',opacity);vars.setProperty('--lift',Math.max(0,Math.min(h*.15*lift,h*.69-2*d-24))+'px');
+    $('keys').textContent=gamepad?'Left stick carve   ·   RT tuck   ·   LT brake   ·   A slide   ·   Y camera':'A / D carve   ·   W tuck   ·   S brake   ·   Space slide   ·   C camera';
+    $('desktopHint').textContent=gamepad?'D-pad   Course     /     A   Drop in':!touch?'←  →   Course     /     Enter   Drop in':'';
+  };
+  function source(kind){
+    if(kind==='pad'&&!gamepad){gamepad=true;layout()}
+    if(kind!=='pad'&&gamepad){gamepad=false;layout()}
+    if(kind==='touch'&&!touch){touch=true;layout()}
+  }
+  function release(e){
+    if(joy===e.pointerId){
+      joy=null;x=0;
+      knob.style.transform='';
+      stick.style.removeProperty('left');stick.style.removeProperty('right');stick.style.removeProperty('bottom');
+      stick.classList.remove('down');
+    }
+    const k=held.get(e.pointerId);
+    held.delete(e.pointerId);
+    if(k&&!hit(k))document.querySelector('[data-hold='+k+']').classList.remove('down');
+  }
+  function reset(){
+    for(const pointerId of [...held.keys(),joy])release({pointerId});
+    keys.clear();x=buttonAxis=0;locked=true;
+  }
+  const move=e=>{
+    if(joy!==e.pointerId)return;
+    x=clamp((e.clientX-anchor)/prefs.travel,-1,1);
+    knob.style.transform='translateX('+(x*56)+'%)';
+  };
+  pad.addEventListener('pointerdown',e=>{
+    if(prefs.steering==='arrows'||joy!==null||crashed)return;
+    e.preventDefault();source('touch');pad.setPointerCapture(e.pointerId);
+    const box=stick.getBoundingClientRect(),zone=pad.getBoundingClientRect();
+    joy=e.pointerId;stick.classList.add('down');
+    if(prefs.steering==='floating'){
+      anchor=e.clientX;
+      const loc=clamp(anchor-zone.left,box.width*.45,zone.width-box.width*.45);
+      stick.style.left=(loc-box.width/2)+'px';stick.style.right='auto';
+      stick.style.bottom=clamp(zone.bottom-e.clientY-box.height/2,0,zone.height-box.height)+'px';
+    }else anchor=box.left+box.width/2;
+    move(e);
+  });
+  document.querySelectorAll('[data-hold]').forEach(el=>el.onpointerdown=e=>{
+    e.stopPropagation();e.preventDefault();if(crashed)return;
+    source('touch');el.setPointerCapture(e.pointerId);held.set(e.pointerId,el.dataset.hold);el.classList.add('down');
+  });
+  window.addEventListener('pointermove',move);
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(event,release);
+  window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')source('touch')},true);
+  window.addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey)return;
+    if(!$('shade').hidden){
+      if(e.code==='Escape'&&!e.repeat)command('back');
+      return;
+    }
+    if(mode==='menu'&&document.activeElement?.matches('button')&&['Enter','Space'].includes(e.code))return;
+    const action=mode==='menu'?{ArrowLeft:'prev',ArrowRight:'next',Enter:'ride',Space:'ride',KeyH:'help',KeyO:'setup'}:
+      {Escape:'pause',KeyP:'pause',KeyC:'camera',KeyR:'recover',Enter:'recover'};
+    if(action[e.code]){
+      e.preventDefault();if(!e.repeat)command(action[e.code]);return;
+    }
+    if(mode==='play'&&['KeyA','KeyD','KeyW','KeyS','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft'].includes(e.code)){
+      e.preventDefault();source('keyboard');keys.add(e.code);
+    }
+  });
+  window.addEventListener('keyup',e=>keys.delete(e.code));
+  function sample(dt){
+    let g;try{g=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected)}catch{}
+    let axis=0,buttons=[];
+    if(g){
+      buttons=g.buttons.map(b=>b.pressed||b.value>.2);
+      axis=g.axes[0]||0;
+      if(buttons.some(Boolean)||Math.abs(axis)>.25)source('pad');
+      if(!buttons.some(Boolean)&&Math.abs(axis)<.2)locked=false;
+      const edge=n=>buttons[n]&&!prev[n];prev=buttons;
+      if(edge(9))command($('shade').hidden?(mode==='menu'?'ride':'pause'):'back');
+      else if(!$('shade').hidden){if(edge(1))command('back');else if(edge(0))command('confirm')}
+      else if(mode==='menu'){if(edge(0))command('ride');if(edge(14))command('prev');if(edge(15))command('next')}
+      else if(crashed&&edge(0))command('recover');
+      else if(edge(3))command('camera');
+      if(locked){buttons=[];axis=0}
+    }else if(gamepad){prev=[];gamepad=false;layout()}
+    const right=keys.has('KeyD')||keys.has('ArrowRight')||hit('right')||buttons[15];
+    const left=keys.has('KeyA')||keys.has('ArrowLeft')||hit('left')||buttons[14];
+    const target=(right?1:0)-(left?1:0);
+    buttonAxis+=(target-buttonAxis)*(1-Math.exp(-dt*(target?8:13)));
+    const raw=x||axis||buttonAxis;
+    const t=clamp((Math.abs(raw)-prefs.dead)/(1-prefs.dead),0,1);
+    const steer=clamp(Math.sign(raw)*Math.pow(t,prefs.curve)*prefs.sensitivity,-1,1);
+    return {steer,tuck:!!(hit('tuck')||keys.has('KeyW')||keys.has('ArrowUp')||buttons[7]),
+      brake:!!(hit('brake')||keys.has('KeyS')||keys.has('ArrowDown')||buttons[6]),
+      slide:!!(hit('slide')||keys.has('Space')||keys.has('ShiftLeft')||buttons[0])};
+  }
+  return {sample,layout,reset,set(m,fall=false){mode=m;crashed=fall;reset();layout()},
+    rumble(){if(!gamepad||!prefs.vibrate)return;
+      try{Array.from(navigator.getGamepads()).find(g=>g)?.vibrationActuator?.playEffect('dual-rumble',{duration:220,strongMagnitude:.75,weakMagnitude:.45})?.catch(()=>{})}catch{}}
+  };
+}

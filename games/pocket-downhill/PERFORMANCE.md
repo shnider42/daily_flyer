@@ -1,0 +1,24 @@
+# Pocket Downhill 1.0.0 renderer benchmark
+
+Each case ran in a visible tab for at least 30 seconds after a 10-second warm-up. Auto quality, chase camera and a recorded Brienz Pass descent from 97 to 480 m with two slides were identical across cases. Buffer sizes show the start and end of measurement.
+
+Headless Chromium 158.0.8127.0 on Linux used an Intel Xeon Platinum 8573C. WebGL 2 ran through ANGLE and SwiftShader on the CPU. The compatibility run directly selected Canvas 2D. The two phone layouts used mobile viewport emulation.
+
+| Renderer | CSS viewport | DPR | Drawing buffer | FPS | Frame p50 / p95 (ms) | Three longest frames (ms) | JS draw p50 / p95 (ms) |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |
+| WebGL 2 | 1280×720 | 1 | 1072×603 → 794×446 | 6.2 | 133.3 / 350.0 | 616.6, 583.4, 516.7 | 1.1 / 10.5 |
+| WebGL 2 | 2560×1440 | 1 | 1429×804 → 794×446 | 6.4 | 133.4 / 366.7 | 633.3, 499.9, 466.7 | 0.9 / 15.0 |
+| WebGL 2 | 390×844 | 3 | 728×1577 → 405×876 | 6.7 | 116.6 / 366.7 | 1633.3, 833.4, 783.3 | 0.8 / 11.4 |
+| WebGL 2 | 844×390 | 3 | 1577×728 → 876×405 | 3.9 | 233.3 / 566.6 | 850.0, 683.3, 650.0 | 1.0 / 34.2 |
+| Initial Canvas 2D | 390×844 | 3 | 644×1395 | 7.4 | 16.7 / 33.4 | 4333.2, 4299.9, 3949.8 | 3.3 / 21.5 |
+| Initial Canvas 2D repeat | 390×844 | 3 | 644×1395 | 12.5 | 16.7 / 16.8 | 1583.2, 1533.3, 1516.6 | 2.5 / 3.8 |
+| Final Canvas 2D | 390×844 | 3 | 743×1610 → 543×1176 | 39.7 | 16.7 / 33.5 | 166.8, 116.7, 116.6 | 3.4 / 6.7 |
+
+The original Canvas path stalled repeatedly while rendering software frames. Requesting CPU-backed Canvas 2D buffers brought the measured run above the 30 FPS mobile target. Auto now chooses the lightweight renderer when it recognizes SwiftShader or similar software rendering. The WebGL samples lasted 30.0–30.2 seconds. Host load and buffer adaptation can affect comparisons.
+
+Frame times use foreground requestAnimationFrame intervals. JS draw timings measure the synchronous call, which excludes deferred rendering and compositing. The harness omitted the HUD, sound, inputs and live physics. The [repository targets](https://github.com/shnider42/daily_flyer/blob/master/docs/3d-game-performance.md) are 60 FPS for desktop and 30 FPS for mobile compatibility. Check sustained frame pacing, touch targets and readability on physical phones and a GPU-backed desktop before drawing conclusions about device performance.
+
+
+## Whole-game check
+
+In a separate 30-second foreground run after a 10-second warm-up, the released Auto path on the same Chromium host chose Canvas 2D. The emulated portrait viewport was 430×932 at DPR 3. The drawing buffer moved from 401×871 to 372×806 and ended at 390×845. A coast down Brienz Pass with live simulation, a fall, recovery, touch HUD and audio enabled averaged 41.6 FPS. Median and 95th percentile frame intervals were 16.7 ms and 50 ms. The longest three were 383.4, 166.6 and 166.6 ms. This test used default steering assist and no steering input. Physical device measurements remain outstanding.

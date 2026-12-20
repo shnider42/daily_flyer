@@ -1,0 +1,325 @@
+import * as THREE from './three.module.min.js';
+
+// The middle half of an equirectangular sky fits in 16 MiB at 4k.
+// Draw it once on course change. The two solid poles reuse the first
+// and last texel rows so we can still look straight up during a fall.
+const W = 4096, H = 1024;
+const skies = {
+  alpine: ['#07529e','#209ce0','#92d9f5','#fff6db','#c9e0ed'],
+  coast:  ['#325184','#769bbb','#ffd09c','#ffedb6','#eda080'],
+  forest: ['#10659b','#56aed0','#ffdcaa','#fff8d7','#e1cbbe'],
+  desert: ['#085585','#3a9dcb','#ffcc8c','#ffefc5','#eba284'],
+  night:  ['#0f1037','#303971','#cf7d90','#ffa58a','#624e81']
+};
+
+function panorama(id) {
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  const ctx = cv.getContext('2d', { alpha: false });
+  const colors = skies[id];
+  let seed = 41123;
+  const r = (a = 0, b = 1) => a + (b - a) * ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
+  const pick = list => list[Math.floor(r(0, list.length))];
+  const fill = (style, x, y, w, h) => { ctx.fillStyle = style; ctx.fillRect(x, y, w, h); };
+  const wash = (a, b, ...colors) => {
+    const g = ctx.createLinearGradient(0, a, 0, b);
+    colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color));
+    return g;
+  };
+  function poly(color, points) {
+    ctx.beginPath();
+    for (const [x,y] of points) ctx.lineTo(x,y);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+  function oval(color, x, y, w, h) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+  function glow(x,y,radius,color) {
+    const g = ctx.createRadialGradient(x,y,0,x,y,radius);
+    g.addColorStop(0, color);
+    g.addColorStop(1, color.slice(0,7) + '00');
+    fill(g,x-radius,y-radius,2*radius,2*radius);
+  }
+  function clouds(x, y, scale, opacity) {
+    // Low, flat bases with several sunlit lobes and cool undersides.
+    const s = 24 * scale;
+    const puffs = [];
+    for (let i = -5; i <= 5; i++) {
+      const h = (1.18 - Math.abs(i)/5) * s * r(.55,1.5);
+      puffs.push([x + i * s * .8, y - h * .53, s * r(.65,1.15), h]);
+    }
+    ctx.globalAlpha = opacity;
+    const g = wash(y-s*1.5, y+s*.38, colors[3], colors[3], colors[4]);
+    ctx.beginPath();
+    for (const [px, py, w, h] of puffs) {
+      ctx.moveTo(px + w, py);
+      ctx.ellipse(px,py,w,h,0,0,Math.PI*2);
+    }
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.globalAlpha = opacity*.72;
+    oval(colors[4], x-s*.3, y+s*.15, s*4.4, s*.2);
+    for (let i=0; i<5; i++) oval(colors[3], x + r(-6,6)*s, y+r(.2,.6)*s, s*r(.25,1.2), s*.042);
+    ctx.globalAlpha = 1;
+  }
+
+  fill(wash(0, 524, ...colors.slice(0,3)), 0,0,W,H);
+  if (id === 'night') {
+    for (let i = 0; i < 950; i++) {
+      const x = r(5,W-5), y = r(6,408), size = r(.25,1.55);
+      fill(size > 1.2 ? '#f6e0c9bd' : '#bfdeff98', x,y,size,size);
+    }
+    glow(2367,375,105,'#ffcaa981');
+    oval('#fff6d9', 2367,375,20,20);
+  } else {
+    const [x,y] = id === 'coast' ? [2545,465] : id === 'desert' ? [2790,362] : [3190,237];
+    glow(x,y,390,'#ffcf7890');
+    glow(x,y,113,'#fff3b1b0');
+    oval('#fff9d6',x,y,23,23);
+  }
+  for (let i = 0; i < 39; i++) {
+    const y = r(128,472);
+    const s = r(.28,1.65) * (1.4 - y/540);
+    clouds(r(260,W-260),y,s,r(.34,.78));
+  }
+  clouds(2475,307,1.17,.88);
+  clouds(2072,357,1.38,.82);
+  clouds(1550,345,.99,.78);
+  if (id!=='night') {
+    clouds(2275,337,1.13,.86);
+    clouds(2690,382,.72,.79);
+  }
+  if (id==='coast' || id==='forest') {
+    for (let i=0; i<6; i++) {
+      const x=2260+i*24, y=420-Math.abs(i-2)*8+r(-5,5), s=r(.43,.94);
+      poly('#514956',[[x-10*s,y-5*s],[x-4*s,y-4*s],[x,y-1],[x+6*s,y-4*s],[x+10*s,y-3*s],[x+5*s,y-2*s],[x,y+1],[x-5*s,y-3*s]]);
+    }
+  }
+
+  // A silhouette built from overlapping waves, coarser and more
+  // contrasty as the hills approach the valley floor.
+  function hills(y, height, offset, color, roughness=2) {
+    const line = x => y + height*(.55*Math.sin(.012*x+offset) + .26*Math.sin(.022*x-offset*2)
+      + .15*Math.sin(.061*x+offset) + .04*Math.sin(.123*x));
+    const points = [[0,H]];
+    for (let x=0;x<=W;x+=5) points.push([x, line(x) + r(-roughness,roughness)]);
+    points.push([W,H]);
+    poly(color,points);
+    return line;
+  }
+
+  function mountain(x, summit, left, right, night=false) {
+    // Radial folds share the same outer silhouette, but each fold
+    // carries its own snow line. Light comes across from the right.
+    const base = 559;
+    const fades = night ? ['#544e7c','#605583','#534d77','#635681'] :
+      ['#5482ab','#628eb4','#78a5c0','#81abc0','#6794b2','#81a9bc','#95bbca','#c1cfcc'];
+    const snow = night ? ['#957f99','#ab8c9f','#917c9d','#ecaaa3'] :
+      ['#a6cde5','#c6e2f2','#faf7e9','#fff7df'];
+    const n = night ? 11 : 13;
+    const height = base - summit;
+    const rings = 21;
+    let prior, priorCap;
+    // Solid underpaint stops hairline background seams between facets.
+    poly(fades[0],[[x,summit+23],[x-left*.8,base],[x+right*.8,base]]);
+    for (let i=0;i<=n;i++) {
+      const u = (i === 0 || i === n ? i : i + r(-.25,.25))/n;
+      const a = u * (left+right) - left;
+      const cap = Math.min(.54,Math.max(.08,(night ? .22 : (444 - summit)/height) + r(-.09,.15)));
+      const ridge = [];
+      const bend = r(-1,1)*.038*height;
+      for (let j=0;j<=rings;j++) {
+        const t = j/rings, k = Math.sin(Math.PI*t);
+        const reach = night ? .7*t+.3*t*t : t + k*.072*Math.cos(13*t + x*.23);
+        const dx = t === 0 ? 0 : r(-1,1) * (night ? 1.1 : 5.8);
+        ridge.push([x + a*reach + k*bend*(night ? .3 : 1) + dx, summit + t*height]);
+      }
+      if (prior) {
+        const light = i%2 === 1;
+        const tone = Math.min(fades.length-1,Math.floor(u*(fades.length-2)) + (light?1:0));
+        poly(fades[tone], prior.concat([...ridge].reverse()));
+        const endL = Math.round(priorCap*rings), endR = Math.round(cap*rings);
+        const p = prior[endL], q = ridge[endR];
+        const tongue = [p[0]*.55 + q[0]*.45, (p[1]+q[1])*.5 + r(1,.13*height)];
+        poly(snow[(u>.52?2:0)+(light?1:0)], prior.slice(0,endL+1).concat([tongue],ridge.slice(0,endR+1).reverse()));
+        // Narrow rock ribs split some of the gullies.
+        if (i%3 !== 0) {
+          const tooth = prior[Math.floor(endL*.5)];
+          poly(fades[tone], [tooth, p, [p[0]*.72 + q[0]*.28, p[1]+4]]);
+        }
+      }
+      prior = ridge;
+      priorCap = cap;
+    }
+  }
+
+  function village(x,y,count,scale) {
+    for (let i=0; i<count; i++) {
+      const a = x + r(-1,1)*count*4*scale, b = y-r(0,7)*scale;
+      const w = r(2,7)*scale, h=r(2,4)*scale;
+      fill(pick(['#f3e7d0','#cae0de','#ffe8b0']),a,b-h,w,h);
+      poly('#bb6441',[[a-1,b-h],[a+w*.46,b-h-2*scale],[a+w+1,b-h]]);
+    }
+  }
+
+  function sea(y, sunset) {
+    const sky = sunset?'#ffcf95':'#b8eddf';
+    const deep = sunset?'#244e6b':'#06638a';
+    fill(wash(y,y+290, ...(sunset ? ['#fcc286','#84acb1','#3e7b96',deep] : ['#8ed6d7','#43bdc1','#1793ab',deep])),0,y,W,H-y);
+    for (let i=0;i<850;i++) {
+      const a=r(0,W),b=r(0,1);
+      fill(pick([sky+'56','#f9f7d964',deep+'2b']),a,y+310*b*b,r(1,27),r(.5,1.65));
+    }
+    if (sunset) {
+      for (let i=0;i<310;i++) {
+        const b=r(0,1);
+        fill(pick(['#ffecab99','#fffcd69a','#ffd483a3']),2545+r(-1,1)*(23+185*b),y+275*b*b,r(2,33),r(.4,2.1));
+      }
+    }
+    for (const x of [1480, 1820, 2232, 2412, 2580, 2995]) {
+      const b = y + r(25,92);
+      const h = r(5,15);
+      poly('#fff9dd',[[x,b],[x,b-h],[x-h*.53,b]]);
+      poly('#ffe9bb',[[x+1,b],[x+1,b-h*.79],[x+h*.38,b]]);
+      fill('#2d6778',x-h*.55,b,h,1.6);
+      fill('#fcf4d7a8',x-h*1.23,b+2,h*1.4,.8);
+    }
+  }
+
+  function headland(x, y, w, h, dark, light, trees=false) {
+    const outline=[];
+    for (let i=0;i<=48;i++) {
+      const t=i/48;
+      const a=x+w*t;
+      const b=y - h*(.72+.15*Math.sin(t*14)+.13*Math.cos(t*24))*Math.pow(Math.sin(Math.PI*t),.66) + r(-1.4,1.4);
+      outline.push([a,b]);
+      if (trees && i>1 && i<47) poly(dark,[[a-3,b+3],[a,b-r(3,10)],[a+3,b+3]]);
+    }
+    poly(dark, outline);
+    poly(light, outline.slice(22).concat([[x+w*.36,y],[x+w*.59,y-h*.23],[x+w*.48,y-h*.30],[x+w*.53,y-h*.36]]));
+    fill('#ffedc4a5',x-4,y,w+7,1.3);
+    fill('#19476331',x+4,y+2,w-7,2);
+  }
+
+  if (id==='alpine') {
+    hills(425,53,1,'#93c6d8',6);
+    hills(465,37,6,'#78acc6',4);
+    for (const peak of [
+      [160,370,220,255],[625,410,240,270],[1106,365,295,260],
+      [1490,375,275,173],[1734,411,256,227],[2130,397,186,239],
+      [2665,414,238,253],[2850,342,257,173],[3230,396,235,293],
+      [3690,340,280,314],[4040,390,270,273],[1252,414,198,202],
+      [1915,387,156,222],[2307,369,239,162],[2413,408,134,178]
+    ]) mountain(...peak);
+    fill(wash(400,546,'#afd9e300','#afd9e3bd'),0,400,W,155);
+    hills(490,46,4,'#6795a3');
+    hills(524,36,6,'#498797');
+    hills(551,19,1,'#427c79',3);
+    sea(572,false);
+    headland(1550,598,570,146,'#316c70','#598b72',true);
+    headland(2620,601,482,121,'#2e656b','#58906f',true);
+    headland(1960,582,335,41,'#548685','#89a670',true);
+    headland(2453,585,168,37,'#498380','#78a379',true);
+    village(2203,582,15,1);
+    village(2563,585,12,.82);
+    village(2874,600,25,1.1);
+  } else if (id==='coast') {
+    sea(518,true);
+    headland(600,532,1053,107,'#8e8390','#b99489');
+    headland(1316,551,643,124,'#626e81','#a18176');
+    headland(1655,582,582,109,'#445e72','#926e60');
+    headland(1545,612,491,130,'#345469','#b28a60',true);
+    headland(2872,542,402,64,'#827e87','#ad8b7e');
+    headland(2360,588,67,41,'#526477','#ae8262');
+    headland(2332,586,26,15,'#516577','#987d68');
+    headland(2794,631,131,63,'#445c65','#98765c');
+  } else if (id==='forest') {
+    hills(416,48,1,'#bda297');
+    hills(455,33,5,'#a58580');
+    hills(480,56,6,'#98736e');
+    hills(521,40,2,'#975e48');
+    fill(wash(470,565,'#ffcf9600','#ffcf9687','#ffcf9600'),0,470,W,95);
+    hills(546,34,5,'#9c5536',3);
+    hills(578,28,3,'#c47d3b',4);
+    sea(586,false);
+    headland(1750,618,500,111,'#793e34','#b55729',true);
+    headland(2490,610,590,88,'#803d34','#c36931',true);
+    village(2120,616,19,1.15);
+    hills(667,58,7,'#633b30',5);
+    hills(730,82,5,'#3c4536',6);
+  } else if (id==='desert') {
+    hills(476,26,3,'#cf8c67');
+    function mesa(x, bottom, w, h, palette) {
+      const y=bottom-h;
+      const left=x-w*.45, right=x+w*.45;
+      poly(palette[0],[[left-h*.89,bottom],[left-h*.15,y+h*.66],[left,y+2],[x,y],[right,y+3],[right+h*.12,y+h*.6],[right+h,bottom]]);
+      const edge=x+w*.16;
+      poly(palette[1],[[edge,y+2],[right,y+3],[right+h*.12,y+h*.6],[right+h,bottom],[edge+.18*h,bottom],[edge-.06*h,y+h*.75]]);
+      for (let i=0;i<8;i++) {
+        const x1=r(left,right),dx=r(-1,1)*w*.07;
+        const low=r(.31,.74);
+        poly(palette[2],[[x1,y+3],[x1+r(1,7),y+4],[x1+dx,y+low*h]]);
+      }
+      for (const t of [.07,.15,.51,.65]) {
+        const k=h*t*.17;
+        fill(palette[3],left-k,y+h*t,w*.9+k*2,r(1,5));
+      }
+      fill(palette[1],left-3,y,w*.9+7,3);
+    }
+    const far=['#bc7462','#e49b6d','#c989696e','#f6ab7873'];
+    const near=['#994a39','#e7854a','#753638a9','#ffc07654'];
+    for(let x = 0; x<W; x+=r(85,240)) mesa(x,541,r(50,208),r(60,145),far);
+    fill(wash(413,554,'#ffc98300','#ffc98389'),0,413,W,138);
+    hills(536,25,7,'#cf7040');
+    for(const a of [[590,188,102],[1060,141,209],[1460,93,166],[1685,180,153],[1983,168,163],[2086,34,127],[2350,63,136],[2383,21,149],[2684,177,206],[3030,126,181],[3650,271,209]]) mesa(a[0],580,a[1],a[2],near);
+    hills(594,35,9,'#ac4d33');
+    hills(647,40,5,'#dc8042');
+    hills(677,70,1,'#984432');
+    hills(756,65,3,'#78392c');
+  } else {
+    hills(467,35,7,'#936583');
+    mountain(2210,363,324,356,true);
+    fill(wash(391,536,'#fa908000','#fa908059'),0,391,W,145);
+    hills(481,42,1,'#544675');
+    hills(537,48,5,'#393a62');
+    const town = hills(583,47,9,'#2a2a4c');
+    for (let i=0;i<2450;i++) {
+      const x=r(3,W-3),y=town(x)+r(5,104);
+      const color=pick(['#ffb17d','#ed8b6a','#f5c498','#9ed0de']);
+      if(i%11===0) glow(x,y,8,color+'53');
+      fill(color,x,y,r(.8,2.5),r(.65,1.7));
+    }
+    hills(655,78,6,'#1e2242',4);
+    hills(746,61,3,'#151934',5);
+  }
+  return cv;
+}
+
+export function vista(course) {
+  const geometry = new THREE.SphereGeometry(560,64,24);
+  const uv = geometry.getAttribute('uv');
+  // Three's default sphere starts on -X. Turn the equator to put
+  // the panorama centre on -Z and map the top of the image to +45°.
+  geometry.rotateY(Math.PI/2);
+  for (let i=0;i<uv.count;i++) uv.setXY(i, 1-uv.getX(i), Math.max(0,Math.min(1,uv.getY(i)*2-.5)));
+  const map = new THREE.CanvasTexture(panorama(course.id));
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.generateMipmaps = false;
+  map.minFilter = THREE.LinearFilter;
+  // Release the old backing store immediately when switching courses.
+  map.addEventListener('dispose', () => { map.image.width = map.image.height = 1; });
+  const sky = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    map, side:THREE.BackSide, fog:false, depthWrite:false
+  }));
+  sky.renderOrder = -100;
+  sky.frustumCulled = false;
+  const group = new THREE.Group();
+  group.add(sky);
+  return group;
+}

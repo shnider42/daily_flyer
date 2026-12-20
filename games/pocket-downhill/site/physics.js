@@ -1,0 +1,230 @@
+// Road space: s = metres along the centre line, x = metres right of centre.
+// Headings and banking are in radians, and a positive curve turns right.
+const G = 9.81;
+const RAD = Math.PI / 180;
+const H = 1 / 120;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const smooth = t => t * t * (3 - 2 * t);
+const sign = Math.sign;
+const abs = Math.abs;
+const follow = (a, b, rate) => a + (b - a) * (1 - Math.exp(-rate * H));
+
+// Survey each stretch by its end station, total heading change and exit
+// grade in %. Ease the curvature in and out, with a constant-radius apex.
+// Each easing ramp contributes exactly half its length to the integral.
+function course(id, name, region, level, width, initialGrade, survey) {
+  const sections = [];
+  let from = 0, g = initialGrade / 100, drop = 0;
+  for (const [to, angle, slope] of survey) {
+    const length = to - from;
+    const grade = slope / 100;
+    const ramp = Math.min(24, length * .21);
+    const curve = angle * RAD / (length - ramp);
+    sections.push({ from, to, curve, ramp, g, grade });
+    drop += length * (g + grade) * .5;
+    from = to;
+    g = grade;
+  }
+  return { id, name, region, level, width, length: from, drop: Math.round(drop), sections };
+}
+
+export const courses = [
+  course('alpine', 'Brienz Pass', 'Switzerland', 'Easy', 10.8, 10, [
+    [30, 0, 9], [145, 45, 8], [300, -82, 6], [425, 60, 9],
+    [507, 27, 10], [662, -92, 7], [752, 38, 6], [798, 0, 10],
+    [937, 53, 9], [1060, -59, 6], [1145, -29, 8], [1280, 51, 9], [1350, 0, 4]
+  ]),
+  course('coast', 'Pelican Bluff', 'California', 'Moderate', 10, 8, [
+    [48, 0, 10], [215, -64, 12], [330, 75, 7], [470, 45, 9],
+    [580, -39, 8], [700, -77, 5], [768, 0, 13], [937, 96, 11],
+    [1020, 16, 6], [1154, -109, 8], [1240, 49, 10], [1335, 55, 12],
+    [1428, -61, 10], [1500, 0, 6], [1605, 54, 9], [1705, -51, 8], [1780, 0, 4]
+  ]),
+  course('forest', 'Sugar Hollow', 'Vermont', 'Hard', 8.4, 11, [
+    [42, 0, 10], [135, 49, 9], [240, -99, 7], [337, 68, 8],
+    [434, -66, 11], [552, 84, 6], [628, 18, 7], [755, -118, 6],
+    [817, 0, 13], [904, 46, 11], [987, 54, 7], [1057, -45, 9],
+    [1144, -49, 8], [1215, 40, 12], [1284, -35, 9], [1408, 112, 7],
+    [1494, -49, 10], [1550, 0, 5]
+  ]),
+  course('desert', 'Red Mesa', 'Utah', 'Hard', 9.8, 13, [
+    [78, 0, 15], [253, 65, 12], [420, -117, 8], [568, 67, 12],
+    [708, 42, 14], [832, -75, 9], [918, -40, 8], [1044, 112, 10],
+    [1147, -26, 15], [1288, -79, 13], [1380, 21, 9], [1490, 83, 8],
+    [1556, 0, 16], [1727, -109, 10], [1818, 33, 7], [1943, 79, 11],
+    [2075, -88, 9], [2160, 0, 5]
+  ]),
+  course('night', 'Kiri Ridge', 'Japan', 'Expert', 8.7, 12, [
+    [60, 0, 15], [192, -74, 8], [310, 144, 6], [386, 0, 13],
+    [499, -146, 8], [610, 72, 11], [690, 64, 10], [800, -133, 6],
+    [910, 60, 14], [988, 72, 12], [1109, -136, 7], [1182, 0, 9],
+    [1285, 139, 8], [1386, -59, 12], [1503, -81, 11], [1610, 154, 7],
+    [1709, -76, 10], [1792, 51, 14], [1910, -114, 8], [1994, 0, 11],
+    [2104, 138, 7], [2180, -51, 9], [2260, 0, 4]
+  ])
+];
+
+export function road(course, s) {
+  const sections = course.sections;
+  let lo = 0, hi = sections.length - 1;
+  while (lo < hi) {
+    const i = (lo + hi) >> 1;
+    if (sections[i].to < s) lo = i + 1;
+    else hi = i;
+  }
+  const { from, to, curve: peak, ramp, g, grade: exit } = sections[lo];
+  const u = clamp((s - from) / (to - from), 0, 1);
+  const t = clamp(Math.min(s - from, to - s) / ramp, 0, 1);
+  const curve = peak * smooth(t);
+  return { curve, grade: g + (exit - g) * smooth(u), bank: clamp(4.35 * peak, -.1, .1) * smooth(t) };
+}
+
+// Static and kinetic tyre friction, rolling resistance, transition rates
+// (per second), and speed scrub while broadside.
+const compounds = {
+  grip:     { mu: .865, sliding: .55, roll: .014, breakaway: 5.4, hook: 9, scrub: 5.35 },
+  balanced: { mu: .765, sliding: .50, roll: .012, breakaway: 7.5, hook: 7, scrub: 4.65 },
+  slide:    { mu: .665, sliding: .44, roll: .011, breakaway: 10,  hook: 5, scrub: 3.95 }
+};
+
+export function start(course) {
+  return {
+    s: 0, x: 0, v: 4, vx: 0, heading: 0,
+    lean: 0, slide: 0, tuck: 0, brake: 0, push: 0,
+    time: 0, crashed: false, finished: false, crashes: 0,
+    slideMeters: 0, bestSlide: 0, currentSlide: 0, slideType: '',
+    topSpeed: 4, offroad: false, reason: '', grip: 0,
+    // Integrator, steering, weight transfer, skid and push cycle.
+    remainder: 0, steer: 0, lateral: 0, skid: 0, pushClock: 0, slideDir: 0
+  };
+}
+
+export function recover(r, course) {
+  if (!r.crashed || r.finished) return;
+  const { s, time, crashes, slideMeters, bestSlide, topSpeed } = r;
+  Object.assign(r, start(course), {
+    s: Math.max(0, s - 4), time, crashes, slideMeters, bestSlide, topSpeed
+  });
+}
+
+function crash(r, reason) {
+  r.crashed = true;
+  r.reason = reason;
+  r.crashes++;
+  // Keep the last actual velocity and pose for the ragdoll launch.
+}
+
+function ride(r, course, input, options) {
+  const { curve, grade, bank } = road(course, r.s);
+  const wheels = compounds[options.wheels] || compounds.balanced;
+  const trucks = clamp(options.trucks ?? .5, 0, 1);
+  const assist = clamp(options.assist ?? .7, 0, 1);
+  const regular = options.stance !== 'goofy';
+  const steer = clamp(input.steer || 0, -1, 1);
+  const edge = course.width / 2;
+  const onGravel = abs(r.x) > edge - .15;
+
+  // Slides pivot the deck independently of the rider's momentum. Ease off
+  // early to hook up. Steering across centre transfers onto the other rail.
+  const sliding = input.slide && r.v >= (r.slideDir ? 3.8 : 5);
+  if (sliding) {
+    r.slideDir = abs(steer) > .22 ? sign(steer) :
+      r.slideDir || sign(curve) || (regular ? -1 : 1);
+  } else r.slideDir = 0;
+  const yaw = r.slideDir * (.8 + .2 * abs(steer));
+  r.slide = follow(r.slide, yaw, sliding ? wheels.breakaway : wheels.hook);
+  if (!sliding && abs(r.slide) < .01) r.slide = 0;
+  const drift = abs(r.slide);
+  r.brake = follow(r.brake, input.brake && !sliding ? 1 : 0, 10);
+  const drive = input.tuck && !input.brake && !sliding;
+  r.tuck = follow(r.tuck, drive && r.v >= 7 && !r.pushClock ? 1 : 0, 6);
+  // One complete stride per kick. Drop the foot immediately for a brake.
+  if (drive && (r.pushClock || r.v < 7)) {
+    r.pushClock += H;
+    if (r.pushClock >= .72) r.pushClock = 0;
+  } else r.pushClock = 0;
+  r.push = Math.sin(Math.PI * r.pushClock / .72) ** 2;
+
+  const normal = G / Math.sqrt(1 + grade * grade);
+  const roll = normal * wheels.roll;
+  const air = (.0044 - .00255 * r.tuck) * r.v * r.v;
+  const shoulder = onGravel ? .10 + .065 * r.v + .008 * r.v * r.v : 0;
+  const downhill = grade * normal * Math.cos(r.heading);
+  const scrub = wheels.scrub * drift + .014 * abs(r.lateral) + 1.9 * r.skid;
+  const acceleration = downhill + 3.8 * r.push - roll - air - shoulder - 3.25 * r.brake - scrub;
+  r.v = Math.max(0, r.v + H * acceleration);
+
+  // Positive banking helps right-hand corners. In road coordinates the
+  // faster inner lane covers more centre-line metres per second.
+  const bankAccel = normal * Math.sin(bank) * Math.min(1, r.v * r.v / 16);
+  const offset = 1 - r.x * curve;
+  const corner = curve * r.v * r.v / offset;
+  const speed2 = r.v * r.v;
+  const response = 7 + 6 * trucks;
+  r.steer = follow(r.steer, steer, response);
+  const authority = Math.min(speed2 * .18, 6.8) * (.8 + .4 * trucks);
+  const carve = authority * r.steer * (.65 + .35 * abs(r.steer)) * (1 - .16 * r.tuck - .32 * drift);
+  // Partial feed-forward only. The player must hold a line and set
+  // entry speed. Damping makes a released touch settle without a snap.
+  const guide = assist * (.44 * (corner - bankAccel) - .04 * r.x);
+  const damp = (.25 + .55 * assist) * (1 - .58 * drift);
+  const demand = carve + guide - damp * r.vx;
+  const traction = normal * wheels.mu * (onGravel ? .55 : 1) * (1 - .1 * r.brake);
+  const overload = abs(demand) / traction;
+  r.grip = clamp(overload, 0, 1);
+  // Saturating the contact patch briefly is recoverable. A deliberate
+  // slide unloads it, trading longitudinal speed for room to turn.
+  const excess = drift > .12 ? 0 : Math.max(0, overload - 1);
+  r.skid = clamp(r.skid + H * (excess > 0 ? 3 * excess : -1.9), 0, 1);
+  const slip = Math.max(drift, r.skid);
+  const limit = traction * (1 - slip * (1 - wheels.sliding / wheels.mu));
+  const target = clamp(demand, -limit, limit);
+  r.lateral = follow(r.lateral, target, 13 - 8 * slip);
+  const turn = (r.lateral + bankAccel - corner) * Math.cos(r.heading) / Math.max(r.v, 1);
+  r.heading = clamp(r.heading + H * turn, -1.1, 1.1);
+  if (r.v < 1) r.heading *= r.v;
+  r.vx = r.v * Math.sin(r.heading);
+  r.lean = follow(r.lean, clamp(.55 * r.steer + .65 * r.lateral / normal, -1, 1), 9);
+
+  const ds = r.v * Math.cos(r.heading) * H / offset;
+  r.s += ds;
+  r.x += r.vx * H;
+  r.topSpeed = Math.max(r.topSpeed, r.v);
+  r.offroad = abs(r.x) > edge - .15;
+  if (drift > .3 && !r.offroad && r.v > 3) {
+    r.slideType = (r.slide < 0) === regular ? 'Heelside' : 'Toeside';
+    const distance = r.v * H;
+    r.slideMeters += distance;
+    r.currentSlide += distance;
+    r.bestSlide = Math.max(r.bestSlide, r.currentSlide);
+  } else {
+    r.currentSlide = 0;
+    r.slideType = '';
+  }
+
+  if (r.s >= course.length) {
+    r.time -= (r.s - course.length) * H / ds;
+    r.s = course.length;
+    r.finished = true;
+  } else if (abs(r.x) > edge + .6) {
+    if (r.v > 2.6) crash(r, 'Hit the rail');
+    else {
+      r.x = sign(r.x) * (edge + .55);
+      r.heading = r.vx = r.lateral = 0;
+    }
+  } else if (r.skid >= 1 && r.v > 8) {
+    crash(r, r.offroad ? 'Lost grip on gravel' : 'Lost traction');
+  }
+}
+
+// Accumulate small render deltas so steering and grip behave the same on
+// 30, 60 and 120 Hz displays. Call only while the clock should be running.
+export function step(r, course, input, options, dt) {
+  if (r.finished || !Number.isFinite(dt) || dt <= 0) return;
+  r.remainder += dt;
+  while (r.remainder >= H - 1e-10 && !r.finished) {
+    r.remainder -= H;
+    r.time += H;
+    if (!r.crashed) ride(r, course, input, options);
+  }
+}

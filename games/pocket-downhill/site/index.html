@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14232c">
+<title>Pocket Downhill · DFE</title>
+<meta name="description" content="Carve five downhill longboard routes. Tune your board, slide through switchbacks and beat your best time.">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="preload" href="assets/barlow-condensed-latin-900-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="game">
+<canvas id="world" aria-label="Downhill course"></canvas>
+<div id="loading"><img src="mark.svg" width="72" alt=""><b>POCKET DOWNHILL</b>Loading the pass…</div>
+<section id="home" hidden aria-label="Choose a descent">
+  <nav>
+    <button class="circle" id="sound" aria-label="Toggle sound"></button>
+    <button class="circle" id="help" aria-label="How to ride" data-icon="help"></button>
+    <button class="circle" id="setup" aria-label="Settings" data-icon="settings"></button>
+  </nav>
+  <header class="logo">
+    <h1><span><svg viewBox="0 0 92 52" role="img" aria-label="Peaks"><path fill="#ff572b" d="M1 50 39 1h18L19 50zm29 0L61 9l31 41H73L61 33 48 50Z"/></svg>Pocket</span>Downhill</h1>
+    <div class="brand"><i></i>Longboard series<i></i></div>
+  </header>
+  <div id="chooser">
+    <div class="place">
+      <button class="circle" id="prev" aria-label="Previous course" data-icon="left"></button>
+      <button id="route" aria-label="All courses"><span id="place"></span><b id="course"></b></button>
+      <button class="circle" id="next" aria-label="Next course" data-icon="right"></button>
+    </div>
+    <div id="stats"></div>
+    <div class="choices">
+      <button id="stance"></button>
+      <button id="mode"></button>
+    </div>
+    <button id="ride" class="hot">Drop in <span data-icon="go"></span></button>
+  </div>
+  <div id="desktopHint"></div>
+</section>
+<section id="hud" hidden aria-label="Ride">
+  <div id="speed"><strong id="digits"></strong><small id="units"></small><div class="meter"><i id="grip"></i></div></div>
+  <div id="navigation"><div id="turn"></div><div id="progress"><i></i></div><div id="distance"></div></div>
+  <div id="chrono"><div id="clock"></div><small id="delta"></small></div>
+  <button class="circle" id="pause" aria-label="Pause" data-icon="pause"></button>
+  <div id="notice"></div>
+  <div id="keys"></div>
+  <div id="touch">
+    <div id="pad"><div id="stick"><i data-icon="left"></i><i data-icon="right"></i><b></b></div>
+      <div id="arrows"><button aria-label="Left" data-icon="left" data-hold="left"></button><button aria-label="Right" data-icon="right" data-hold="right"></button></div>
+    </div>
+    <div id="actions">
+      <button data-hold="slide"><i data-icon="slide"></i>Slide</button>
+      <button data-hold="brake"><i data-icon="brake"></i>Brake</button>
+      <button data-hold="tuck"><i data-icon="speed"></i><span id="push">Push</span></button>
+    </div>
+  </div>
+  <div id="wreck" hidden><b id="reason"></b><button id="recover" class="hot">Get up</button></div>
+</section>
+<div id="shade" hidden><section role="dialog" aria-labelledby="title" aria-modal="true" id="panel">
+  <div class="bar"><h2 id="title"></h2><button id="close" class="circle" aria-label="Close" data-icon="close"></button></div>
+  <div id="tabs"></div>
+  <div id="content"></div>
+</section></div>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>

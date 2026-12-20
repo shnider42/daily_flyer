@@ -1,0 +1,14 @@
+{
+  "dependencies": {
+    "@fontsource/barlow": "https://registry.npmjs.org/@fontsource/barlow/-/barlow-5.3.1.tgz",
+    "@fontsource/barlow-condensed": "https://registry.npmjs.org/@fontsource/barlow-condensed/-/barlow-condensed-5.3.1.tgz",
+    "three": "https://registry.npmjs.org/three/-/three-0.180.0.tgz"
+  },
+  "name": "pocket-downhill",
+  "type": "module",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test/physics.mjs && node test/geometry.mjs"
+  }
+}
