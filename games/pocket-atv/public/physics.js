@@ -34,7 +34,7 @@ function grid(w,slot,gateIndex) {
     air:0, trick:'', pose:0, stunts:0, spin:0, startPitch:0, launched:false,
     crash:0, crashAge:0, hitYaw:0, impact:0, ragX:x, ragY:0, ragZ:z,
     ragSpin:0, ragRoll:0, flight:null, deck:null, offDeckUntil:0,
-    score:0, safety:0, contact:0, surface:w.surface(x,z),
+    score:0, brakeTime:0, braking:0, safety:0, contact:0, surface:w.surface(x,z),
     aiGate:-1, aiDistance:Infinity, aiStuck:0
   }
   slope(s,w)
@@ -252,7 +252,12 @@ function ejectionStep(s,w,dt,emit) {
 function ground(s,c,w,dt,emit) {
   const av=abs(s.speed)
   const [grip,drag,power]=surfaces[s.surface] || surfaces.sand
-  s.drifting=!!(c.gas && c.brake && av>5)
+  const throttle=clamp(Number(c.gas)||0,0,1), brake=clamp(Number(c.brake)||0,0,1)
+  s.drifting=!!((c.drift || (throttle && brake)) && av>5)
+  s.braking=s.drifting?1:brake
+  // A held trigger brakes to a stop first. Feathering the brake at a
+  // standstill should hold the quad without unexpectedly backing up.
+  s.brakeTime=c.analogBrake && brake>.1 && s.speed<.35 && !s.drifting?s.brakeTime+dt:0
   if(s.nitro>.21) s.empty=false
   if(c.boost && s.nitro>0 && !s.empty && !c.brake) {
     if(!s.boost) emit('boost','Nitro',0)
@@ -272,12 +277,14 @@ function ground(s,c,w,dt,emit) {
   if(s.drifting) {
     s.speed=toward(s.speed,0,dt*3.2)
   } else if(c.brake) {
-    s.speed=toward(s.speed,-9,dt*(s.speed>0?21:9))
+    const reverse=!c.analogBrake||s.brakeTime>=.55
+    s.speed=toward(s.speed,reverse?-9*brake:0,dt*(s.speed>0?21:9)*brake)
   } else if(c.gas || s.boost) {
     const thrust=power*15.9*(1-.28*clamp(s.speed/35,0,1))
-    s.speed+=(thrust+(s.boost?18:0))*dt
+    s.speed+=(thrust*(s.boost?1:throttle)+(s.boost?18:0))*dt
   }
-  if(av>1 || c.gas || c.brake) s.speed-=dt*13*clamp(s.grade,-1,1)
+  if(c.analogBrake&&s.brakeTime<.55&&av<.35&&brake>.1)s.speed=0
+  else if(av>1 || c.gas || c.brake) s.speed-=dt*13*clamp(s.grade,-1,1)
   s.speed=toward(s.speed,0,dt*(drag+.0081*s.speed*s.speed+(!c.gas&&!c.brake&&!s.boost?2.4:0)))
   s.speed=clamp(s.speed,-35,49)
   s.vx=s.speed*sin(s.yaw)+s.slip*cos(s.yaw)
@@ -292,8 +299,8 @@ function ground(s,c,w,dt,emit) {
   s.charge=c.action ? min(1,s.charge+dt*1.75) : 0
   s.compression=max(s.charge,toward(s.compression,0,dt*3.4))
   const up=max(s.vy-dt*GRAVITY,rise)
-  const wheelie=max(0,-s.lean)*clamp((av-3)/10,0,1)*(c.gas?.36:.1)
-  const load=s.boost?.095:c.brake&&s.speed>0?-.105:0
+  const wheelie=max(0,-s.lean)*clamp((av-3)/10,0,1)*(.1+.26*throttle)
+  const load=s.boost?.095:brake&&s.speed>0?-.105*brake:0
   s.pitch+=(atan(s.grade)+wheelie+load-.09*s.compression-s.pitch)*min(1,dt*16)
   s.roll+=(atan(s.bank)-s.turn*s.speed*.0036-s.roll)*min(1,dt*14)
   s.vy=up
@@ -454,6 +461,8 @@ export function bump(s,other,chaos=false,emit=quiet) {
 
 export function step(s,control,w,dt,emit=quiet) {
   impacts.delete(s)
+  if(s.crash||s.air||!control.analogBrake)s.brakeTime=0
+  if(s.crash||s.air)s.braking=0
   if(s.flight) return ejectionStep(s,w,dt,emit)
   if(s.crash) return tumble(s,w,dt)
   s.safety=max(0,s.safety-dt)

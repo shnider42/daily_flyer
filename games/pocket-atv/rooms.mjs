@@ -21,7 +21,12 @@ function roster(r) {
     })};
 }
 function rows(r) {
-  return r.players.map(p => [p.id,p.sample,p.pose,p.next,p.lap,p.rank,p.finish,p.score]);
+  return r.players.map(p => {
+    const row=[p.id,p.sample,p.pose,p.next,p.lap,p.rank,p.finish,p.score];
+    // Optional tail preserves the compact motion format and older clients.
+    if(p.state?.brake)row.push(p.state.brake);
+    return row;
+  });
 }
 function post(ws, data) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
@@ -234,6 +239,7 @@ export function attachRooms(server,{clock=Date.now}={}) {
         progress(r,p,s,now);
         if (now>=r.startAt) p.score=Math.max(p.score,s.score);
         p.pose=m.s;
+        s.brake=Number.isInteger(m.brake)&&m.brake>0&&m.brake<=100?m.brake:0;
         p.state=s;
         p.at=now;
         // Compensate for upstream delay only in the presentation timestamp.

@@ -1,3 +1,4 @@
+import {gravel} from './gravel.js';
 import * as T from 'three';
 import {randomStream} from './world.js';
 
@@ -49,6 +50,18 @@ function groundMaps(w, rand, shadows) {
   }
   for (let i=0;i<30;i++) stripe(rand()*18-9,.16+rand()*.3,
     i%2?'#fff2cf25':'#73312833',1.7,rand()*PI,.32);
+  // Pebble streaks sit along each rut. Broken, alternating patches keep
+  // them following the bends without reading like painted road markings.
+  for(let i=0;i<w.route.length;i++) {
+    const p=w.route[i];
+    for(let j=0;j<5;j++) {
+      const t=sin(p.s*.049+j*3.4)*1.35+(rand()-.5)*.8;
+      const d=(j-2)*3.65+t;
+      const x=p.x+cos(p.yaw)*d,z=p.z+sin(p.yaw)*d;
+      blotch(x,z,.16+rand()*.29,1+rand()*2.2,p.yaw,'#4e1f1933');
+      blotch(x+.42*cos(p.yaw),z+.42*sin(p.yaw),.17,1+rand()*1.7,p.yaw,'#fff1c14d');
+    }
+  }
   for (const p of w.route) {
     for(let j=0;j<7;j++) {
       const d = (9+rand()*3)*(j%2?-1:1);
@@ -127,25 +140,7 @@ function groundMaps(w, rand, shadows) {
   const map = new T.CanvasTexture(c.canvas);
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy=4;
-  const g = canvas(512);
-  g.fillStyle = '#f5f5f5'; g.fillRect(0,0,512,512);
-  for(let i=0;i<7500;i++){
-    g.fillStyle=i%3 ? '#45261338' : '#2e1a195f';
-    const x=rand()*512, y=rand()*512, size=i%13 ? .6+rand()*1.8 : 2+rand()*4;
-    if(size>3){
-      g.beginPath(); g.moveTo(x,y); g.lineTo(x+size*.8,y+size*.11);
-      g.lineTo(x+size,y+size*.65); g.lineTo(x+size*.13,y+size*.56); g.fill();
-    } else g.fillRect(x,y,size,size*.62);
-    if(size>2){ g.fillStyle='#fff9';g.fillRect(x,y+size*.62,size,.72); }
-  }
-  for(let i=0;i<120;i++){
-    const x=rand()*512, y=rand()*512;
-    g.fillStyle='#42231d18';
-    g.beginPath(); g.moveTo(x,y); g.lineTo(x+rand()*13+4,y+rand()*2);
-    g.lineTo(x+rand()*11+5,y+rand()*8+3); g.lineTo(x-3,y+rand()*7); g.fill();
-  }
-  const aoMap = new T.CanvasTexture(g.canvas);
-  aoMap.wrapS = aoMap.wrapT = T.RepeatWrapping;
+  const aoMap = gravel(rand);
   aoMap.repeat.set(85,85);
   aoMap.channel=0;
   return {map,aoMap};
@@ -185,8 +180,10 @@ function terrain(scene, w, rand, shadows) {
       const x=ix+60+position.getX(i),z=iz+60+position.getZ(i);
       const y=w.height(x,z);
       const delta=w.height(x+1.4,z+.8)-y;
-      const a=max(.53,min(1.13, .985-delta*.36+.055*sin(x*.23+z*.17)*sin(z*.14-x*.26)));
-      shade[i*3]=a; shade[i*3+1]=a; shade[i*3+2]=.12+.88*a;
+      const mottling=.067*sin(x*.23+z*.17)*sin(z*.14-x*.26);
+      const a=max(.44,min(1.26,1.04-delta*.46+mottling));
+
+      shade[i*3]=a; shade[i*3+1]=.05+.95*a; shade[i*3+2]=.33+.67*a;
       uv.setXY(i,x/960+.5,z/960+.5);
       position.setXYZ(i,x,y,z);
     }

@@ -1,6 +1,7 @@
 import {railAt,railLength,trainAt} from './rail.js'
 export const $=s=>document.querySelector(s)
 const glyphs={
+ pad:'M8 5h8q4 0 5 5l1 7q-1 5-6-1H8q-5 6-6 1l1-7q1-5 5-5M6 11h4M8 9v4m7-2h.1m2-2h.1',
  pin:'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0 M15 10a3 3 0 1 0-6 0 3 3 0 0 0 6 0',
  music:'M9 18V5l12-3v13M9 9l12-3M9 18a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0M21 15a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0',
  help:'M2 12a10 10 0 1 0 20 0 10 10 0 0 0-20 0M9 9a3 3 0 1 1 4 2.8q-1 .4-1 2.2m0 3v.1',

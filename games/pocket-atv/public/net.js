@@ -179,7 +179,7 @@ export class Network {
     }
   }
   _rows(rows) {
-    for (const [id,at,pose,next,lap,rank,finish,score] of rows) {
+    for (const [id,at,pose,next,lap,rank,finish,score,braking=0] of rows) {
       const rider = this.room.players.find(x => x.id === id);
       if (!rider) continue;
       Object.assign(rider,{next,lap,rank,finish,score});
@@ -190,6 +190,7 @@ export class Network {
       if (last && last.at >= at) continue;
       const s = readState(pose);
       if (!s) continue;
+      s.braking=braking/100;
       // Never interpolate across a reset or connection gap.
       if (last && (at - last.at > 500 || Math.hypot(last.s.x-s.x,last.s.z-s.z)>16)) buffer.length=0;
       buffer.push({at,s});
@@ -230,7 +231,7 @@ export class Network {
     const at = now();
     if (this.status !== 'online' || this.room.phase !== 'playing' || at-this._lastSend < 62 ||
       this._ws?.bufferedAmount > 4096) return;
-    if (this._post({type:'rider',sample:Math.round(this._time()),s:packState(s)})) this._lastSend = at;
+    if (this._post({type:'rider',sample:Math.round(this._time()),s:packState(s),brake:s.braking?Math.round(s.braking*100):undefined})) this._lastSend = at;
   }
   mine({x,y,z}) { return this._post({type:'mine',x,y,z}); }
   hit(id) {

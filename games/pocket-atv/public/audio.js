@@ -28,28 +28,48 @@ function source(ctx, dest, buffer, loop = false) {
   return node;
 }
 
-// Several unequal combustion cycles give the low exhaust note a lumpy idle.
-// Each cycle has an exhaust thump, valve chatter and a short reflected pulse.
+// A single-cylinder four-stroke fires once every two revolutions. Both
+// recordings below are generated at 4,800 rpm, with identical valve timing.
+// Keep short pressure returns in the pipe and the dry induction rasp separate
+// so opening the throttle changes the sound even at a fixed wheel speed.
 function exhaust(ctx) {
   const n = 800;
   const cycles = 36;
   const buf = ctx.createBuffer(1, n * cycles, n * 40);
+  const inlet = ctx.createBuffer(1, n * cycles, n * 40);
   const out = buf.getChannelData(0);
+  const intake = inlet.getChannelData(0);
+  const wave = new Float32Array(n), burst = new Float32Array(n);
+  const breath = new Float32Array(n), growl = new Float32Array(n), tick = new Float32Array(n);
+  // Build the resonances once. Only the noise and firing variation change
+  // each cycle. This runs on the first pointer or controller interaction.
+  for (let i = 0; i < n; ++i) {
+    const t = i / n, p = TAU * t;
+    const r = Math.max(0, t - .22);
+    burst[i] = Math.exp(-9 * t);
+    wave[i] = .31 * Math.sin(p) + .22 * Math.sin(2 * p) +
+      (1.87 * Math.sin(3.6 * p) + .66 * Math.sin(9.1 * p)) * burst[i]
+      - .68 * Math.sin(TAU * 5.4 * r) * Math.exp(-11 * r)
+      + .09 * Math.sin(5 * p);
+    const u = Math.max(0, t - .47);
+    breath[i] = Math.sin(6 * Math.min(.52, u)) ** 2;
+    growl[i] = .36 * Math.sin(13 * p) + .19 * Math.sin(8 * p);
+    tick[i] = .52 * Math.sin(TAU * 29 * u) * Math.exp(-32 * u);
+  }
+  let air = 0;
   for (let j = 0; j < cycles; ++j) {
-    const strength = .65 + .25 * Math.random() + .1 * Math.sin(j * Math.PI / 3);
-    const offset = .038 * Math.random();
+    const strength = .75 + .19 * Math.random() + .06 * Math.sin(j * Math.PI / 3);
+    const offset = Math.floor(12 * Math.random());
     for (let i = 0; i < n; ++i) {
-      const t = (i / n + offset) % 1;
-      const v = .29 * Math.sin(TAU * t) + .25 * Math.sin(TAU * t * 2)
-        + 1.4 * Math.sin(TAU * t * 4) * Math.exp(-9 * t)
-        + .77 * Math.sin(TAU * t * 13) * Math.exp(-18 * t)
-        + .32 * Math.sin(TAU * t * 29) * Math.exp(-20 * t)
-        + .11 * Math.sin(TAU * t * 7) + .065 * Math.sin(TAU * t * 10)
-        + (Math.random() - .5) * .45 * Math.exp(-13 * t);
-      out[j * n + i] = Math.tanh(v * 1.65) * strength;
+      const k = (j * n + i + offset) % out.length;
+      const grit = Math.random() * 2 - 1;
+      const v = wave[i] + .19 * grit * burst[i];
+      out[k] += Math.tanh(v * 1.73) * strength * Math.min(1, i / 5);
+      air += .44 * (grit - air);
+      intake[k] += (Math.tanh(air * 2 + growl[i]) * breath[i] + tick[i]) * strength;
     }
   }
-  return buf;
+  return {pipe:buf, inlet};
 }
 
 function motor(ctx, dest, sample, rear) {
@@ -58,10 +78,47 @@ function motor(ctx, dest, sample, rear) {
   const output = gain(ctx, pan || dest, 0);
   const level = output.gain;
   const tone = filter(ctx, output, 'lowpass', 1800);
-  const loop = source(ctx, tone, sample, true);
+  const loop = source(ctx, tone, sample.pipe, true);
   loop.start(0, rear ? .45 : 0);
   return { pan, level, tone: tone.frequency, rate: loop.playbackRate };
 }
+
+// The same tread pattern sounds different on each surface. A short filtered
+// burst models a stone striking plastic, with a longer clump under the tire.
+function tread(ctx, dest) {
+  const buf = ctx.createBuffer(1, RATE * 2, RATE);
+  const data = buf.getChannelData(0);
+  const pebble = new Float32Array(1300);
+  for (let j = 0; j < 10; ++j) {
+    const ring = 390 + j * 181;
+    for (let i = 0; i < pebble.length; ++i) {
+      const t = i / RATE;
+      pebble[i] = Math.min(1, i / 9) *
+        ((Math.random() * 2 - 1) * Math.exp(-83 * t)
+         + .52 * Math.sin(TAU * ring * t) * Math.exp(-236 * t)
+         + .69 * Math.sin(TAU * ring * .13 * t) * Math.exp(-81 * t));
+    }
+    for (let k = 0; k < 15; ++k) {
+      const start = Math.floor(Math.random() * data.length);
+      const force = (.1 + .82 * Math.random() ** 3) * (k % 2 ? 1 : -1);
+      for (let i = 0; i < pebble.length; ++i) data[(i + start) % data.length] += force * pebble[i];
+    }
+  }
+  const out = gain(ctx, dest, 0);
+  const tone = filter(ctx, out, 'lowpass', 2500, .9);
+  const loop = source(ctx, tone, buf, true);
+  loop.start();
+  return {level:out.gain, tone:tone.frequency, rate:loop.playbackRate};
+}
+// Rolling noise pitch, tread brightness, tread speed, strength, drag under load.
+const surfaces = {
+  dirt: [850, 3100, 1, .26, .04],
+  grass: [1450, 930, .71, .12, .12],
+  sand: [2450, 1750, 1.29, .15, .21],
+  mud: [370, 670, .52, .49, .34],
+  deck: [470, 4140, 1.75, .12, 0]
+};
+const gears = [11, 17, 24, 31, 40];
 
 // The freight train uses three looped mono voices regardless of its car count.
 // All partials on the horn and diesel complete whole cycles in one second.
@@ -342,6 +399,8 @@ export class AudioEngine {
     this.rpm = 1600;
     this.gear = 0;
     this.shift = 0;
+    this.onPower = false;
+    this.load = 0;
     this.last = {};
     this.stopped = true;
   }
@@ -372,15 +431,33 @@ export class AudioEngine {
     master.ratio.value = 7;
     master.attack.value = .003;
     master.release.value = .16;
-    master.connect(gain(ctx,ctx.destination,.93));
+    // Catch only the tips of overlapping transients (e.g. mine, wreck and
+    // horn). The central part of the transfer curve leaves music untouched.
+    const ceiling = ctx.createWaveShaper();
+    const curve = new Float32Array(1025);
+    for (let i = 0; i < curve.length; ++i) {
+      const x = (i / 512 - 1) * 2;
+      curve[i] = Math.abs(x) < .76 ? x :
+        Math.sign(x) * (.76 + .22 * Math.tanh((Math.abs(x) - .76) / .22));
+    }
+    ceiling.curve = curve;
+    ceiling.connect(ctx.destination);
+    master.connect(gain(ctx, ceiling, .465));
     this.effects = gain(ctx, master, this.sfx);
     this.soundtrack = gain(ctx, master, this.music);
     this.band = new Band(ctx, this.soundtrack);
     this.band.run(this.music > 0);
 
     const sample = exhaust(ctx);
-    this.engine = motor(ctx, this.effects, sample, false);
-    this.rival = motor(ctx, this.effects, sample, true);
+    const motors = filter(ctx, this.effects, 'highpass', 34);
+    this.engine = motor(ctx, motors, sample, false);
+    this.rival = motor(ctx, motors, sample, true);
+    const intake = gain(ctx, motors, 0);
+    const plenum = filter(ctx, intake, 'lowpass', 2410, 1.55);
+    const inlet = source(ctx, plenum, sample.inlet, true);
+    inlet.start();
+    this.intake = {rate:inlet.playbackRate, level:intake.gain, tone:plenum.frequency};
+    this.tread = tread(ctx, this.effects);
     this.noise = ctx.createBuffer(1, RATE * 2, RATE);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; ++i) data[i] = Math.random() * 2 - 1;
@@ -389,6 +466,7 @@ export class AudioEngine {
     const gravel = gain(ctx, this.effects, 0);
     this.gravel = gravel.gain;
     const windTone = filter(ctx, wind, 'lowpass', 750);
+    this.windTone = windTone.frequency;
     const trackTone = filter(ctx, gravel, 'bandpass', 1930, .8);
     this.road = trackTone.frequency;
     source(ctx, windTone, this.noise, true).start();
@@ -416,6 +494,49 @@ export class AudioEngine {
     this.band.run(this.music > 0 && !document.hidden);
   }
 
+  // The freewheel lets the engine rev up in a jump. Keep the current gear
+  // until the tires reconnect, so landing causes a real drop in revs.
+  drive(s, control, dt) {
+    const speed = Math.abs(s.speed || 0);
+    const reverse = s.speed < -.1;
+    const brake = clamp(control.brake);
+    const throttle = s.crash ? 0 : reverse ? brake : clamp(control.gas);
+    const old = this.gear;
+    this.shift = Math.max(0, this.shift - dt);
+    const surface = s.deck ? 'deck' : s.surface;
+    const road = surfaces[surface] || surfaces.dirt;
+    const boost = s.boost > 0 ? 1 : 0;
+    if (s.crash || reverse) this.gear = this.shift = 0;
+    else if (this.stopped) {
+      this.gear = 0;
+      while (this.gear < 4 && speed > gears[this.gear]) ++this.gear;
+    }
+    else if (!s.air && !this.shift) {
+      if (this.gear < 4 && speed > gears[this.gear]) ++this.gear;
+      if (this.gear && speed < gears[this.gear - 1] - 2.2) --this.gear;
+      if (this.gear !== old) {
+        this.shift = this.gear > old ? .094 : .07;
+        this.event(this.gear > old ? 'upshift' : 'downshift');
+      }
+    }
+    if (throttle > .54) this.onPower = true;
+    if (this.onPower && throttle < .23) {
+      if (this.rpm > 6600 && !s.air && !s.crash) this.event('overrun');
+      this.onPower = false;
+    }
+    const power = this.shift ? .09 : Math.max(throttle, boost);
+    const drive = clamp(speed / gears[this.gear]);
+    const drag = road[4] + (s.grade || 0) * (reverse ? -.63 : .63);
+    const load = s.crash ? 0 : clamp(power * (s.air ? .37 : .84 + drag - drive * .15));
+    this.load += (load - this.load) * (1 - Math.exp(-dt * (this.shift ? 29 : 14)));
+    const slip = s.drifting ? 810 : 0;
+    const revs = s.crash ? 1400 : s.air ? 1820 + power * 7640 :
+      1580 + drive * 5810 + power * (2040 - drive * 770) + boost * 930 + slip;
+    const ceiling = Math.min(9640, revs);
+    this.rpm += (ceiling - this.rpm) * (1 - Math.exp(-dt * (this.shift ? 22 : s.air ? 6 : 12)));
+    return road;
+  }
+
   frame(s, control = {}, opponents = [], dt = 1 / 60) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
@@ -423,36 +544,51 @@ export class AudioEngine {
     if (!s || !this.sfx || document.hidden) {
       this.train(null, null);
       if (!this.stopped) {
-        for (const v of [m.level, r.level, this.wind, this.gravel]) target(v, 0, t);
+        for (const v of [m.level, r.level, this.intake.level, this.wind, this.gravel, this.tread.level])
+          target(v, 0, t);
+        this.previous = this.surface = null;
+        this.onPower = false;
+        this.shift = 0;
         this.stopped = true;
       }
       return;
     }
-    this.stopped = false;
     const speed = Math.abs(s.speed || 0);
-    const throttle = s.crash ? 0 : clamp(control.gas);
     const boost = s.boost > 0 ? 1 : 0;
     const air = s.air > 0;
-    const gears = [11, 17, 24, 31, 40];
-    const old = this.gear;
-    if (this.gear < 4 && speed > gears[this.gear]) ++this.gear;
-    if (this.gear && speed < gears[this.gear - 1] - 2.2) --this.gear;
-    if (this.gear > old && throttle) this.shift = .095;
     const step = Math.max(.001, Math.min(.15, dt));
-    this.shift = Math.max(0, this.shift - step);
-    const power = this.shift ? .18 : throttle;
-    const drive = clamp(speed / gears[this.gear]);
-    const revs = s.crash ? 1400 : air ? 1900 + power * 7350 :
-      1500 + drive * 5680 + power * (2170 - drive * 790) + boost * 900;
-    this.rpm += (revs - this.rpm) * (1 - Math.exp(-step * (this.shift ? 21 : air ? 6 : 12)));
+    const [hiss, grit, rolls, volume] = this.drive(s, control, step);
+    this.stopped = false;
+    const power = this.load, rpm = this.rpm / 9600;
     const flutter = 1 + .009 * Math.sin(t * 27) + .005 * Math.sin(t * 38);
-    target(m.rate, this.rpm * flutter / 4800, t, .025);
-    target(m.tone, 590 + drive * 1020 + power * 2070 + boost * 1000, t);
-    target(m.level, .27 + power * .25 + drive * .11 + boost * .08, t);
-    target(this.wind, clamp(speed / 40) ** 2 * .46 + boost * .28, t);
-    const skid = clamp(Math.abs(s.slip || 0) / 8 + (control.brake && speed > 4 ? .62 : 0));
-    target(this.gravel, air ? 0 : clamp(speed / 7) * (.052 + .32 * skid), t);
-    target(this.road, 550 + 1900 * skid, t);
+    const limiter = this.rpm > 9280 ? .79 + .21 * Math.sin(t * 86) : 1;
+    const rate = this.rpm * flutter / 4800;
+    target(m.rate, rate, t, .025);
+    target(this.intake.rate, rate, t, .025);
+    target(this.intake.tone, 680 + 1710 * rpm + 1060 * power, t);
+    target(this.intake.level, (.038 + .34 * power + .065 * rpm) * limiter, t, .018);
+    target(m.tone, 530 + rpm * 1150 + power * 1820 + boost * 550, t);
+    target(m.level, s.crash ? .11 : (.25 + power * .27 + rpm * .12 + boost * .05) * limiter, t, .022);
+    const fall = clamp(-(s.vy || 0) / 35);
+    const wind = clamp(Math.hypot(speed, air ? s.vy || 0 : 0) / 44);
+    target(this.wind, wind ** 2 * .45 + boost * .21 + (air ? fall * .19 : 0), t);
+    target(this.windTone, 410 + wind * 660 + fall * 510, t);
+    const skid = clamp(Math.abs(s.slip || 0) / 8 + (s.speed > 4 ? .64 * clamp(control.brake) : 0));
+    const contact = air ? 0 : clamp(speed / 8);
+    target(this.gravel, contact * (.048 + .038 * wind + .25 * skid), t, .025);
+    target(this.road, hiss + 1270 * skid, t);
+    target(this.tread.tone, grit + skid * 530, t);
+    target(this.tread.rate, (.45 + 1.12 * wind) * rolls, t);
+    target(this.tread.level, contact * volume * (.69 + .56 * skid + .4 * power), t, .022);
+    if (!air && s.surface === 'mud' && this.surface !== 'mud' && speed > 4) this.event('splash');
+    this.surface = air ? null : s.surface;
+    // Both projectiles rebound independently. The initial boundary impact
+    // already has a dedicated crash event from the physics simulation.
+    const quad = s.flight?.quad.bounces || 0, rider = s.flight?.rider.bounces || 0;
+    if (quad > this.quadHits && (quad > 1 || !s.flight.boundary)) this.event('roll', s);
+    if (rider > this.riderHits) this.event('body', s);
+    this.quadHits = quad;
+    this.riderHits = rider;
 
     // One shared channel for the nearest rival, with distance loss and Doppler.
     let other, distance = 66;
@@ -552,10 +688,11 @@ export class AudioEngine {
     moveVoice(f.wheels, now, distance, side, rolling, .83, loco.speed / 23);
   }
 
-  event(type) {
+  event(type, s = {}, reason = '') {
     if (!this.ctx || !this.sfx || document.hidden) return;
     const ctx = this.ctx, now = ctx.currentTime;
-    if (now - (this.last[type] ?? -10) < .052) return;
+    const cooldown = type === 'splash' || type === 'overrun' ? .38 : .052;
+    if (now - (this.last[type] ?? -10) < cooldown) return;
     this.last[type] = now;
     const voice = (shape, from, to, volume, seconds, delay = 0) => {
       const at = now + delay;
@@ -585,6 +722,12 @@ export class AudioEngine {
       voice('triangle', 154, 44, level, .31, delay);
       voice('noise', 1820, 270, level * .94, .32, delay);
     };
+    const metal = (level, delay = 0) => {
+      const pitch = 1 + .13 * Math.random();
+      voice('noise', 4900, 1250, level, .129, delay);
+      voice('sine', 514 * pitch, 490 * pitch, level * .32, .27, delay);
+      voice('sine', 1366 * pitch, 1320 * pitch, level * .22, .14, delay);
+    };
     switch (type) {
       case 'count': voice('triangle', 741, 741, .33, .29); break;
       case 'go': voice('triangle', 1482, 1482, .38, .62); break;
@@ -595,23 +738,75 @@ export class AudioEngine {
         [294, 440, 587, 740, 880].forEach((hz, i) =>
           voice('triangle', hz * .99, hz, .38, .75, .1 * i));
         break;
-      case 'jump': voice('noise', 280, 3700, .27, .39); break;
+      case 'upshift':
+      case 'downshift':
+        voice('noise', 2350, 470, .31, .117);
+        voice('triangle', type === 'upshift' ? 219 : 316, 123, .15, .12, .012); break;
+      case 'overrun':
+        voice('noise', 1470, 240, .31, .18, .055);
+        voice('triangle', 132, 72, .21, .16, .055);
+        voice('noise', 1130, 185, .19, .12, .159); break;
+      case 'splash':
+        voice('noise', 760, 237, .67, .52);
+        voice('noise', 1340, 3200, .28, .43, .065);
+        voice('sine', 174, 356, .103, .089, .1); break;
+      case 'jump':
+        voice('noise', 280, 3700, .14 + .2 * clamp(s.vy / 12), .39);
+        voice('triangle', 258, 145, .14, .133); break;
       case 'boost':
-      case 'launch':
         voice('noise', 690, 5460, .8, 1.08);
         voice('sine', 115, 804, .34, .66); break;
+      case 'launch':
+        voice('sine', 180, 31, .75, .75);
+        voice('noise', 2490, 290, .89, .59);
+        voice('noise', 420, 4180, .72, 1.86, .05);
+        voice('sine', 440, 1820, .223, 1.32, .05);
+        metal(.37); break;
       case 'mine':
         voice('noise', 3200, 140, 1.28, 1.25);
         voice('sine', 157, 36, .88, .88);
         hit(.43, .16); break;
-      case 'crash':
-        hit(.82);
-        hit(.47, .19);
-        hit(.23, .39);
-        voice('noise', 4500, 580, .84, .94);
-        voice('triangle', 740, 170, .28, .43, .08); break;
-      case 'bump': hit(.48); break;
-      case 'land': hit(.39); break;
+      case 'crash': {
+        const force = .41 + .37 * clamp((s.impact ?? 32) / 40);
+        hit(force);
+        if (reason === 'Train strike') {
+          metal(.68);
+          voice('noise', 460, 92, .69, .87);
+          voice('triangle', 117, 85, .31, .82);
+        } else if (reason === 'Timber!') {
+          voice('noise', 1410, 394, .71, .21);
+          voice('triangle', 290, 119, .3, .32, .038);
+        } else {
+          metal(force * .69, .026);
+        }
+        if (!s.flight) {
+          hit(force * .52, .19);
+          hit(force * .27, .39);
+        }
+        voice('noise', 4400, 580, force, .94); break;
+      }
+      case 'roll':
+        metal(.47 / (s.flight?.quad.bounces || 1));
+        hit(.53 / (s.flight?.quad.bounces || 1)); break;
+      case 'body':
+        voice('sine', 129, 49, .49 / (s.flight?.rider.bounces || 1), .31);
+        voice('noise', 525, 242, .39, .32); break;
+      case 'bump':
+        hit(.3);
+        if (reason === 'Scrape') voice('noise', 3310, 1210, .22, .44);
+        else metal(.27); break;
+      case 'land': {
+        // Before the physics solver resets vertical velocity, resolve the
+        // speed into the normal of the actual landing slope.
+        const {grade = 0, bank = 0, vy = -7, speed = 0, slip = 0} = s;
+        const impact = (speed * grade - slip * bank - vy) / Math.hypot(1, grade, bank);
+        const force = .17 + clamp(impact / 24) * .53;
+        hit(force);
+        voice('noise', 416, 1970, force * .47, .37, .05);
+        if (impact > 13) metal(force * .34, .031);
+        break;
+      }
+      case 'deck': metal(.41); break;
       case 'click': voice('triangle', 680, 389, .26, .102); break;
     }
   }

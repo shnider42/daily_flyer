@@ -19,6 +19,28 @@ For Render use a single Node web service rooted at `games/pocket-atv`. Build wit
 - Basic keyboard inputs are WASD, Q/E for lean, Space for Pop and Trick, left Shift for nitro, M to drop, C for camera, R for reset and Escape for the menu.
 - The note icon opens an original synthesized instrumental and links to external listening services. Audio from those services is never fetched by the game. Playback and track versions depend on the service, territory and device.
 
+## Controller
+
+Connect by Bluetooth or USB, focus the game and tap a button. Open **Settings → Controller** to check the live steering and pedal bars, swap sticks, reassign buttons and adjust both dead zones, steering sensitivity, curve, speed damping and vibration. Tuning is local to Pocket ATV. Xbox, PlayStation and custom layouts have separate saved bindings. Reassigning an occupied button swaps the actions. Select a pedal and squeeze a trigger to teach it a spare full-range axis on a nonstandard pad.
+
+| Xbox | PlayStation | Ride |
+| --- | --- | --- |
+| Left stick | Left stick | Steer and lean, including in jumps |
+| Right stick | Right stick | Look around, pull down for rear view, push up to raise the camera |
+| RT / LT | R2 / L2 | Analog gas and brake. Hold brake at rest for about half a second to reverse |
+| LB / RB | L1 / R1 | Drift / change camera |
+| A | Cross | Hold to preload, release to pop, hold again in the air for a trick |
+| X | Square | Nitro |
+| Y | Triangle | Hold for 0.65 seconds to reset |
+| Right stick click | R3 | Drop a mine in Chaos |
+| View | Share | Open Train Yard map |
+| D-pad down | D-pad down | Music |
+| Menu | Options | Pause or resume |
+
+In menus use the D-pad to move or adjust a slider, A / Cross to select and B / Circle to go back. Select a name or room code for a controller keyboard. X / Square deletes and Menu / Options confirms. Menu controls stay fixed when remapping.
+
+The brake trigger wins over simultaneous throttle. Use the drift button to slide. Automatic throttle only applies to touch and keyboard. The touch overlay returns on touch input or disconnect. An active controller disconnect pauses solo rides and releases controls online. Return the sticks and triggers to neutral after switching away. Browser and device support determine whether vibration and proportional triggers are available. If the browser blocks game audio, tap once or press a keyboard key.
+
 ## Rooms
 
 Create a room under Multiplayer, then share its invitation link or five-character code with up to five friends. Start the ride as host. The online menu does not pause other players. Regroup everyone to change the terrain or mode without changing the code. The room can promote another rider when the host leaves. An interrupted connection can resume its seat for 90 seconds while the tab remains open.
@@ -28,3 +50,5 @@ The local physics simulation steps at 60 Hz. The server coordinates time, progre
 ## Graphics
 
 See the [DFE 3D performance guide](../../docs/3d-game-performance.md). Auto adapts the WebGL buffer independently of the CSS layout and input coordinates. Economy and High fix the pixel budget. Settings shows the graphics backend, internal size and recent sample timing during play. For iPhone checks test simultaneous steering, throttle, app switching, device rotation, music playback and a full room on real hardware.
+
+See the [controller and graphics test notes](PERFORMANCE.md) for the software rendering checks.

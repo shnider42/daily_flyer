@@ -1,3 +1,5 @@
+import {controller} from './controller.js'
+import {combine} from './gamepad.js'
 import {trainAt,meetTrain} from './rail.js'
 import {yardStep} from './yard-ride.js'
 import {tracks,createWorld,makeRings,throughRing,rideMode,isRace} from './world.js'
@@ -32,6 +34,16 @@ const courses=tracks.map((_,i)=>createWorld(i))
 let view,world,hero,game=null,dialog='',timer,noticeUntil=0,previous=0,acc=0
 let invite=new URLSearchParams(location.search).get('room')?.toUpperCase().replace(/[^A-Z2-9]/g,'').slice(0,5)||''
 const net=new Network(onNetwork)
+let audioHint=false
+function wake(){
+  if(prefs.mute)return
+  audio.unlock()
+  if(!audioHint&&audio.ctx?.state==='suspended'&&pad.active){
+    audioHint=true
+    setTimeout(()=>{if(audio.ctx?.state==='suspended'&&!prefs.mute)toast('Tap the game or press a key to enable audio')},400)
+  }
+}
+const pad=controller({dialog:()=>dialog,game:()=>game,action,panel,toast,wake})
 function menu(){
   world=courses[prefs.track];view.load(world);view.reset();view.setRings([])
   hero={id:'home',name:'',slot:0,color:prefs.color,s:createRider(world)}
@@ -41,6 +53,7 @@ function menu(){
   $('#where').textContent=tracks[prefs.track].name;$('#what').textContent=modes[prefs.mode][0]
 }
 function frame(t){
+  pad.poll(t)
   const ms=t-previous;previous=t
   const dt=Math.max(0,Math.min(.18,ms/1000))
   if(!game){
@@ -77,6 +90,7 @@ function toast(text){
 }
 function panel(key,title,html,back='back'){
   release();dialog=key
+  if($('#toast').textContent.includes(' controller · '))$('#toast').hidden=true
   if(!game?.online)audio.frame(null)
   const el=$('#panel');el.dataset.dialog=key
   el.innerHTML='<header><h2 id="title">'+title+'</h2><button class="close" aria-label="Close" data-act="'+back+'" data-icon="close"></button></header>'+html
@@ -86,6 +100,8 @@ function close(){
   $('#overlay').hidden=true;dialog='';$('#panel').innerHTML='';previous=performance.now();acc=0;release()
 }
 function back(){
+  if(dialog==='padText')return multiplayer()
+  if(dialog==='controller')return settings()
   if(dialog==='results'||dialog==='lobby')return home()
   if(dialog==='connecting')net.leave()
   if(dialog==='pause'||dialog==='overview'||!game)close()
@@ -110,12 +126,14 @@ function slider(id,label,min=0){
 }
 function settings(){
   panel('settings','Settings',(!game?'<h3>ATV paint</h3>'+swatches():'')+
+    '<button class="row padOpen" data-act="controller"><i data-icon="pad"></i><b>Controller</b><small id="padStatus"></small><i data-icon="go"></i></button>'+
     '<div class="row"><b>Graphics</b><select id="quality" aria-label="Graphics">'+['auto','eco','high'].map((k,i)=>'<option value="'+k+'" '+(prefs.quality===k?'selected':'')+'>'+['Auto','Economy','High'][i]+'</option>').join('')+'</select></div>'+
-    '<div class="row"><span><b>Automatic throttle</b><small>Free your right thumb for tricks.</small></span><button class="link" id="auto" data-act="auto">'+(prefs.auto?'On':'Off')+'</button></div>'+
+    '<div class="row"><span><b>Automatic throttle</b><small>Touch and keyboard only.</small></span><button class="link" id="auto" data-act="auto">'+(prefs.auto?'On':'Off')+'</button></div>'+
     slider('opacity','Controls',25)+slider('sfx','Engine & effects')+slider('music','Music')+
     '<div class="row"><b>Mute all audio</b><button class="link" id="mute" data-act="mute">'+(prefs.mute?'On':'Off')+'</button></div>'+
     '<div class="row"><b>Graphics & network</b><button class="link" data-act="report">Details</button></div>'+
     '<p id="report" hidden></p>'+cta('back','Done',true))
+  pad.status()
   $('#quality').onchange=e=>{prefs.quality=e.target.value;save();view.resize()}
 }
 function music(){
@@ -131,6 +149,9 @@ function help(){
     <h3>Steer & slide</h3><p>Hold <strong>Gas</strong> and drag the left stick sideways to steer. Pull down for a wheelie. Hold <strong>Brake</strong> to reverse. Press both pedals to drift.</p>
     <h3>Jumps & tricks</h3><p>Hold <strong>Pop</strong> to compress the suspension. Release at the lip. In the air, hold <strong>Trick</strong> for no hands, add left or right for a nac, or pull down for a Superman.</p>
     <p>For a flip, move the stick up or down in the air without holding Trick. <strong>Release before touchdown</strong> to level out. Land tricks to refill nitro.</p>
+    <h3>Controller</h3><p>Connect a controller and press a button to wake it. Open <strong>Settings → Controller</strong> to test the sticks, tune steering or change buttons.</p>
+    <p>Steer and lean with the left stick. Look with the right stick, or pull it down for rear view. RT / R2 accelerates. LT / L2 brakes and reverses after a short hold. LB / L1 drifts. RB / R1 changes the camera.</p>
+    <p>A / × controls Pop and Trick. X / □ fires nitro. Click the right stick to drop a mine in Chaos. Hold Y / △ to reset. View / Share opens the Train Yard map. D-pad down opens Music. Menu / Options pauses.</p>
     <h3>Train Yard</h3><p>Follow the yellow engine on the map. Run straight ahead to beat it or use the ramps on either side. Pause and select <strong>Meet the train</strong> to move near its next pass. Tap the minimap to see the whole yard.</p><p>To ride a flatbed, match its speed at about 51 mph and release a charged <strong>Pop</strong> alongside it. Aim slightly toward the train.</p>
     <h3>Find your line</h3><p>On Red Mesa and Timberline in Free Ride or Freestyle, fly through the cyan rings for 500 points and a full nitro tank. Find all eight in one ride.</p><p>In a race, hit each gold gate in order. The arrow points to the next one. In Chaos, tap <strong>Drop</strong> to leave an explosive mine. Your own mines are safe.</p>
     <p>Use the camera icon for a closer or wider view. Cross the outer boundary to send your ATV and rider flying back separately. Pause to reset your position or turn on automatic throttle.</p>
@@ -203,6 +224,7 @@ function action(k,b){
       for(const el of document.querySelectorAll('.swatches button'))el.classList.toggle('selected',el===b)
       break
     case 'settings':settings();break
+    case 'controller':pad.panelOpen();break
     case 'music':music();break
     case 'mute':case 'auto':
       prefs[k]=!prefs[k];save();b.textContent=prefs[k]?'On':'Off'
@@ -325,7 +347,8 @@ function message(label,sec=1){
   $('#notice').textContent=label;noticeUntil=performance.now()+sec*1000
 }
 function emit(type,label,pts=0){
-  audio.event(type)
+  audio.event(type,game.players[0].s,label)
+  pad.feedback(type,game.players[0].s)
   view.event(type,game.players[0].s)
   if(type==='crash')message('Wipeout · '+label,1.8)
   if(type==='launch')message('Out of bounds!',1.1)
@@ -489,15 +512,16 @@ function runFrame(dt,ms){
   if(g.online&&net.status!=='online')return
   if(g.online){g.elapsed=net.elapsed;syncRiders()}
   const p=g.players[0],s=p.s
-  const input={...control,gas:control.gas||(!dialog&&prefs.auto&&!control.brake)}
+  const input=combine(control,dialog?null:pad.sample,!dialog&&prefs.auto&&pad.allowAuto)
   acc=Math.min(.2,acc+dt)
   while(acc>=tick){simulate(g,input);acc-=tick}
   if(g.online&&p.finish==null)net.send(s)
   if(p.finish!=null||(!g.online&&g.mode==='style'&&g.elapsed>=120)){finish();return}
   if(!document.hidden&&!dialog)view.adapt(ms)
   if(world.open)g.cars=trainAt(g.elapsed)
-  view.draw(g.players.filter(q=>q.finish==null),s,g.mines,g.race?p.next:-1,dt,false,g.elapsed)
+  view.draw(g.players.filter(q=>q.finish==null),s,g.mines,g.race?p.next:-1,dt,false,g.elapsed,input.look)
   updateHud(g,p,s,performance.now())
+  pad.hud(s,g,input)
   audio.frame(s,input,g.players.slice(1).map(p=>p.s),dt)
   if(world.open)audio.train(g.cars,s)
 }

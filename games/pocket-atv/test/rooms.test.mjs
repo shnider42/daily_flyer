@@ -255,3 +255,17 @@ test('Train Yard room shares a start with late riders and sends split launch pos
   assert.equal(late.room.track,2)
   assert.equal(late.me.finish,null)
 })
+
+test('Braking lights travel to other riders and clear on the next ordinary snapshot',async t=>{
+  const {host,make,code,world,advance}=await setup(t,'free',2)
+  const guest=await make().enter(code)
+  host.start()
+  await until(()=>guest.room.phase==='playing')
+  // Pose snapshots also run during countdown. Keep the client and fake server clocks aligned.
+  host.send({...createRider(world),braking:.74})
+  await until(()=>guest.remote(host.id)?.braking===.74)
+  await sleep(75)
+  advance(100)
+  host.send(createRider(world))
+  await until(()=>guest.remote(host.id)?.braking===0)
+})

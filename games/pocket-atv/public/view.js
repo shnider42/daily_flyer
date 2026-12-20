@@ -20,52 +20,89 @@ function dispose(group) {
   for(const asset of assets)asset.dispose()
   group.removeFromParent()
 }
-function makeSky(alpine) {
+function makeSky(world) {
+  const alpine=world.index===1
   const mat=new T.ShaderMaterial({
-    uniforms:{haze:{value:alpine?new T.Vector3(.804,.875,.957):new T.Vector3(1,.871,.706)}},
+    uniforms:{
+      haze:{value:alpine?new T.Vector3(.804,.875,.957):new T.Vector3(1,.871,.706)},
+      sky:{value:alpine?new T.Vector3(.27,.69,.94):world.open?new T.Vector3(.35,.69,.84):new T.Vector3(.18,.71,.91)},
+      sunDir:{value:new T.Vector3(-.49,world.open?.215:.265,.79).normalize()}
+    },
     side:T.BackSide,depthWrite:false,
     vertexShader:'varying vec3 dir; void main(){ dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:`varying vec3 dir;
-    uniform vec3 haze;
+    uniform vec3 haze,sky,sunDir;
     void main(){
       vec3 d=normalize(dir);
       float h=max(0.,d.y);
-      float sun=distance(d,normalize(vec3(-.49,.29,.79)));
-      vec3 c=mix(haze,vec3(.34,.76,.91),smoothstep(-.035,.33,h));
-      c=mix(c,vec3(.05,.36,.68),smoothstep(.27,.8,h));
-      c+=vec3(.35,.21,.07)*max(0.,1.-sun*1.32)*.9;
-      c=mix(c,vec3(1.,.97,.81),1.-smoothstep(.048,.053,sun));
+      float sun=distance(d,sunDir);
+      vec3 c=mix(haze,sky,smoothstep(.045,.29,h));
+      c=mix(c,vec3(.045,.245,.57),smoothstep(.25,.72,h));
+      float glow=max(0.,1.-sun*1.32);
+      c+=vec3(.44,.29,.08)*glow*glow+vec3(.14,.13,.12)*max(0.,1.-sun*6.);
+      c=mix(c,vec3(1.,1.,.88),1.-smoothstep(.045,.048,sun));
       gl_FragColor=vec4(c,1.);
     }`
   })
   const sky=new T.Mesh(new T.SphereGeometry(830,32,16),mat)
-  sky.renderOrder=-10
-  // Angular wind streaks against the sky.
-  const pts=[]
-  for(let j=0;j<54;j++){
-    const a=j*2.39996,b=(j*31%17)/17,y=95+360*b,w=55+110*(j%7)/7
-    const p=(x,h)=>[sin(a)*590+cos(a)*x,y+h,cos(a)*590-sin(a)*x]
-    for(const [x,t,sz] of [[0,0,1],[-w*.6,7,.28],[w*.93,-13,.37]]) {
-      const left=p(x-w*sz,t),right=p(x+w*sz,t),peak=p(x-w*.19*sz,t+(16+j%12)*sz)
-      pts.push(...left,...peak,...right,...peak,...right,...p(x+w*.39*sz,t+15*sz))
+  // Draw sky after opaque terrain. Occluded pixels can skip the sky shader.
+  sky.renderOrder=10
+  const pts=[],colors=[]
+  const cool=new T.Color(alpine?0xb0daef:0xf4c099)
+  const warm=new T.Color(alpine?0xfbffff:0xfff5df)
+  function face(a,b,c,ca,cb,cc){
+    pts.push(...a,...b,...c)
+    for(const k of [ca,cb,cc])colors.push(k.r,k.g,k.b)
+  }
+  // Layer tapering wind streaks and broad, sunlit tops in a single mesh.
+  for(let j=0;j<35;j++){
+    const a=j*2.39996,b=(j*31%17)/17,y=121+290*b,w=58+110*(j%7)/7
+    const p=(x,h)=>[sin(a)*590+cos(a)*x*w,y+h*w,cos(a)*590-sin(a)*x*w]
+    const high=j%3===0?.15:.35
+    const ridge=[[-1,0],[-.58,.22],[-.37,.21],[-.16,.74],[.10,1],[.34,.57],[.66,.46],[1.04,0]]
+    for(let i=1;i<ridge.length;i++){
+      const [x,h]=ridge[i-1],[u,v]=ridge[i]
+      const low=p(x,-.06*(1-abs(x))),next=p(u,-.06*(1-abs(u)))
+      const l=p(x,high*h),r=p(u,high*v)
+      face(low,l,r,cool,warm,warm)
+      face(low,r,next,cool,warm,cool)
     }
+    face(p(.42,-.076),p(.69,-.03),p(1.43,-.069),warm,warm,warm)
+    face(p(-1.35,-.034),p(-.84,.035),p(-.47,-.03),warm,warm,cool)
   }
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(pts,3))
-  const clouds=new T.Mesh(g,new T.MeshBasicMaterial({color:0xfff6df,transparent:true,opacity:.59,side:T.DoubleSide,depthWrite:false,fog:false}))
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  const clouds=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.78,side:T.DoubleSide,depthWrite:false,fog:false,forceSinglePass:true}))
   clouds.renderOrder=-9;sky.add(clouds)
   return sky
 }
-function shadow(){
+function shadow(contact=true){
   const c=document.createElement('canvas');c.width=c.height=128
   const ctx=c.getContext('2d'),rad=ctx.createRadialGradient(64,64,12,64,64,64)
   for(const [k,a] of [[0,.78],[.55,.64],[.85,.29],[1,0]])rad.addColorStop(k,'rgba(28,13,26,'+a+')')
   ctx.fillStyle=rad;ctx.fillRect(0,0,128,128)
+  if(contact){
+    // Darken just the four wheel footprints inside the broader body shadow.
+    for(const x of [37,91])for(const z of [40,88]){
+      const patch=ctx.createRadialGradient(x,z,4,x,z,17)
+      patch.addColorStop(0,'rgba(18,8,19,.87)');patch.addColorStop(1,'rgba(14,10,11,0)')
+      ctx.fillStyle=patch;ctx.fillRect(x-17,z-17,34,34)
+    }
+  }
   const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace
   return new T.Mesh(new T.PlaneGeometry(2.7,3.6).rotateX(-PI/2),new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-1}))
 }
 
-// One GPU draw for dust clouds, blue exhaust flicker and dirt thrown from the tires.
+// Per-surface roost colors in display space. Close riders share a bounded
+// point pool so filling a room doesn't add any particle draw calls.
+const debris={
+  sand:[[1,.86,.62],[.75,.41,.19],.75,.35],
+  dirt:[[.98,.74,.49],[.47,.24,.14],.57,.29],
+  grass:[[.82,.81,.45],[.32,.41,.13],.46,.21],
+  mud:[[.57,.38,.24],[.26,.15,.12],.39,.34]
+}
+const flame=[1,.29,.03],spark=[1,.85,.15],blue=[.46,.91,1]
 class Particles {
   constructor(scene){
     const g=new T.BufferGeometry(),n=420
@@ -84,17 +121,27 @@ class Particles {
     const mesh=new T.Points(g,m);mesh.frustumCulled=false;mesh.renderOrder=2
     scene.add(mesh);this.mesh=mesh;this.n=0;this.pool=Array.from({length:n},()=>({life:0}))
   }
-  add(s,kind){
+  add(s,kind,impact=false,surface=s.surface){
     const smoke=kind===0,blast=kind===2,jet=kind===3
-    const angle=s.yaw||0,side=(random()<.5?-1:1)*.59,d=blast?0:1.05
-    const v=blast?13:smoke?2:jet?1:5
-    Object.assign(this.pool[this.n++%this.pool.length],{
-      x:s.x-d*sin(angle)+side*cos(angle),y:s.y+(blast?.3:jet?.6:.17),z:s.z+d*cos(angle)+side*sin(angle),
-      dx:v*(random()-.5)-sin(angle)*d*3,dy:(.45+random())*v*.64,dz:v*(random()-.5)+cos(angle)*d*3,
-      col:blast?(random()<.6?[1,.29,.03]:[1,.85,.15]):jet?[.46,.91,1]:!smoke?[.36,.2,.15]:s.surface==='mud'?[.49,.33,.25]:[1,.79,.53],
-      life:1,time:(smoke?1.12:blast?.77:jet?.19:.42)*(.7+random()*.6),
-      gravity:smoke?0:blast?13:10,r:smoke?.56:blast?.51:jet?.19:.084,alpha:smoke?.28:.97
-    })
+    const angle=s.yaw||0,ax=sin(angle),az=-cos(angle)
+    const side=(random()<.5?-1:1)*.57,d=blast?0:jet?1.05:impact?(random()<.5?-.64:.64):.86
+    const loose=debris[surface]||debris.dirt
+    const drive=s.speed<0?-1:1
+    const skid=clamp((s.slip||0)*.31,-4,4)
+    const v=blast?13:smoke?1.7:jet?1:5
+    const spread=side*(impact?7:smoke?.94:2.6)-skid
+    const spray=drive*(jet?4:smoke?1.8:2+random()*4)
+    const back=blast?0:impact?d*4:spray
+    const p=this.pool[this.n++%this.pool.length]
+    p.x=s.x-d*ax-side*az;p.y=s.y+(blast?.3:jet?.6:.17);p.z=s.z-d*az+side*ax
+    p.dx=v*(random()-.5)-ax*back-az*spread
+    p.dy=(.45+random())*v*.64
+    p.dz=v*(random()-.5)-az*back+ax*spread
+    p.col=blast?(random()<.6?flame:spark):jet?blue:loose[smoke?0:1]
+    p.life=1;p.time=(smoke?1.04:blast?.77:jet?.19:.49)*(.7+random()*.6)
+    p.gravity=smoke?0:blast?13:15
+    p.r=smoke?loose[2]*(impact?1.36:1):blast?.51:jet?.19:surface==='mud'?.147:.088
+    p.alpha=smoke?loose[3]:.97
   }
   frame(dt,h){
     const g=this.mesh.geometry,{position,tint,scale}=g.attributes;let i=0
@@ -112,29 +159,45 @@ class Tracks {
   constructor(scene){
     const geo=new T.BufferGeometry()
     this.pos=new T.BufferAttribute(new Float32Array(12*640),3).setUsage(T.DynamicDrawUsage)
+    this.uv=new T.BufferAttribute(new Float32Array(8*640),2).setUsage(T.DynamicDrawUsage)
     geo.setAttribute('position',this.pos)
+    geo.setAttribute('uv',this.uv)
     const idx=[]
     for(let i=0;i<this.pos.count;i+=4)idx.push(i,i+1,i+2,i+2,i+1,i+3)
     geo.setIndex(idx);this.head=0
-    const obj=new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide,transparent:true,color:0x5a3622,opacity:.4,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}))
+    // One repeating tread. Advance by travelled distance so spacing stays
+    // consistent through frame-rate changes and each vehicle draws its own run.
+    const el=document.createElement('canvas');el.width=el.height=64
+    const c=el.getContext('2d')
+    c.fillStyle='#fff5';c.fillRect(2,0,60,64)
+    c.strokeStyle='#ffffffe0';c.lineWidth=14
+    for(const y of [-8,24,56]){
+      c.beginPath();c.moveTo(0,y+14);c.lineTo(32,y);c.lineTo(64,y+14);c.stroke()
+    }
+    const map=new T.CanvasTexture(el);map.wrapT=T.RepeatWrapping
+    const obj=new T.Mesh(geo,new T.MeshBasicMaterial({map,side:T.DoubleSide,forceSinglePass:true,
+      transparent:true,color:0x522e1e,opacity:.56,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}))
     obj.frustumCulled=false;scene.add(obj)
   }
   add(r,s,w){
     if(s.air||s.crash||abs(s.speed)<4){r.prev=null;return}
     const a=r.prev
-    if(a&&Math.hypot(s.x-a.x,s.z-a.z)<.48)return
-    r.prev={x:s.x,z:s.z,yaw:s.yaw}
-    if(!a||Math.hypot(a.x-s.x,a.z-s.z)>5)return
+    const length=a?Math.hypot(s.x-a.x,s.z-a.z):0
+    if(a&&length<.48)return
+    const start=a?a.tread%1:0,end=start+length/.42
+    r.prev={x:s.x,z:s.z,yaw:s.yaw,tread:end}
+    if(!a||length>5)return
     for(const sign of [-1,1]){
       for(const p of [a,s]){
-        for(const b of [-.11,.11]){
+        for(const b of [-.152,.152]){
           const d=sign*.57+b,x=p.x+cos(p.yaw)*d-sin(p.yaw)*.74,z=p.z+sin(p.yaw)*d+cos(p.yaw)*.74
+          this.uv.setXY(this.head,b<0?0:1,p===a?start:end)
           this.pos.setXYZ(this.head++,x,w.height(x,z)+.052,z)
         }
       }
       this.head%=this.pos.count
     }
-    this.pos.needsUpdate=true
+    this.pos.needsUpdate=this.uv.needsUpdate=true
   }
 }
 export class View{
@@ -158,7 +221,7 @@ export class View{
     this.bad=this.good=0
   }
   adapt(ms){
-    if(ms<2||ms>325)return
+    if(ms<2||ms>700)return
     this.samples.push(ms)
     if(this.samples.length>180)this.samples.shift()
     if(this.prefs.quality!=='auto')return
@@ -184,9 +247,9 @@ export class View{
     this.world=world
     const sc=this.scene=new T.Scene()
     sc.fog=new T.Fog(world.open?0xffdfb6:world.index?0xcddff4:0xffdeb4,45,world.open?530:560)
-    this.sky=makeSky(world.index===1)
-    const sun=new T.DirectionalLight(0xfff3d6,2);sun.position.set(70,100,40)
-    sc.add(this.sky,new T.HemisphereLight(0xffffff,0xffe0c6,1.75),sun)
+    this.sky=makeSky(world)
+    const sun=new T.DirectionalLight(world.index===1?0xfff7e2:0xffefcc,2.4);sun.position.set(70,100,40)
+    sc.add(this.sky,new T.HemisphereLight(0xe9f5ff,world.index===1?0x96ac9b:0xf1b58c,1.68),sun)
     this.scenery=world.open?buildYard(sc,world):buildScenery(sc,world)
     this.train=world.open?buildTrain(sc):null
     this.rigs=new Map()
@@ -221,7 +284,8 @@ export class View{
   event(type,s){
     if(type==='launch'||type==='land'||type==='crash'||type==='bump'||type==='mine'){
       this.shake=type==='land'?.085:type==='bump'?.13:.27
-      for(let i=0;i<(type==='mine'?58:16);i++)this.particles.add(s,type==='mine'?2:i%2)
+      const count=type==='mine'?58:type==='land'?25:16
+      for(let i=0;i<count;i++)this.particles.add(s,type==='mine'?2:i%2,true)
     }
   }
   setCamera(x,y,z,tx,ty,tz,fov,u=.5,v=.5){
@@ -268,12 +332,23 @@ export class View{
     this.cy=cy;this.fov=fov;this.snap=false;this.split=true;this.shake=0
     this.setCamera(cx,cy,cz,x,y,z,fov,.5,.5)
   }
-  follow(s,dt,grid){
+  follow(s,dt,grid,look){
     if(s.launched&&s.crash)return this.splitCamera(s,dt)
     if(this.split){this.split=false;this.snap=true}
-    const prev=this.yaw, w=this.world,view=this.prefs.cam
+    const w=this.world,view=this.prefs.cam
     const f=this.snap?1:1-Math.exp(-dt*8.7)
-    const a=this.yaw=prev+angle(s.yaw-prev)*f
+    // Keep steering follow independent of the orbit. At the rear, wrap through
+    // the angle seam so a tiny lateral wobble never spins the camera around.
+    const xLook=clamp(look?.x||0,-1,1),yLook=clamp(look?.y||0,-1,1)
+    if(this.snap){this.heading=s.yaw;this.orbit=0;this.lift=0}
+    const rear=max(0,yLook),weight=min(1,Math.hypot(xLook,rear*1.55)*1.09)
+    const side=rear&&abs(xLook)<.07?(this.orbit<0?-0:0):xLook
+    const aim=weight?Math.atan2(side,-rear)*weight:0
+    this.heading+=angle(s.yaw-this.heading)*f
+    const rate=1-Math.exp(-dt*(weight?11:13))
+    this.orbit=angle(this.orbit+angle(aim-this.orbit)*rate)
+    this.lift=mix(this.lift,max(0,-yLook),rate)
+    const a=this.yaw=this.heading+this.orbit
     const air=s.air>.12,crash=!!s.crash
     const distance=(view===1?9.7:view===2?4.3:6.55)+(this.wide?0:1.65)+min(1,abs(s.speed)/33)*.64
     // Pull back at low speed on narrow screens to show the riders in adjacent lanes.
@@ -281,7 +356,7 @@ export class View{
     const far=distance+groupOffset+(crash?min(4,s.crashAge*6):0)
     const ground=w.height(s.x,s.z),x=s.x-sin(a)*far,z=s.z+cos(a)*far
     const floor=w.height(x,z)
-    let h=max(floor+1.5,s.y+groupOffset*.32+(view===1?4.9:view===2?2.1:3.17)+min(2.2,max(0,s.y-ground)*.23)+clamp((floor-ground)*.68,-1.9,2.8))
+    let h=max(floor+1.5,s.y+this.lift*far*.38+groupOffset*.32+(view===1?4.9:view===2?2.1:3.17)+min(2.2,max(0,s.y-ground)*.23)+clamp((floor-ground)*.68,-1.9,2.8))
     for(let i=1;i<5;i++){
       const k=i/5,hy=w.height(mix(s.x,x,k),mix(s.z,z,k))
       h=max(h,s.y+1+(hy+.44-s.y-1)/k)
@@ -294,9 +369,9 @@ export class View{
     this.setCamera(x+roll,this.cy+roll,z,s.x,s.y+.86,s.z,this.fov,.5,v)
     this.snap=false
   }
-  draw(players,local,mines,next,dt,inMenu=false,seconds=0){
+  draw(players,local,mines,next,dt,inMenu=false,seconds=0,look=null){
     this.t+=dt
-    if(inMenu)this.hero(local,dt);else this.follow(local,dt,players.length>1)
+    if(inMenu)this.hero(local,dt);else this.follow(local,dt,players.length>1,look)
     const w=this.world
     for(const ring of this.rings.children)ring.visible=!ring.userData.goal.found
     this.scenery.update(local.x,local.z,next,this.camera.position)
@@ -328,7 +403,7 @@ export class View{
       if(!visible){r.prev=null;continue}
       if(s.launched&&s.crash){
         if(!r.ragShadow){
-          r.ragShadow=shadow()
+          r.ragShadow=shadow(false)
           r.ragShadow.scale.set(.53,1,.61)
           this.scene.add(r.ragShadow)
         }
@@ -340,14 +415,17 @@ export class View{
       if(lite)r.lite.update(s)
       else r.obj.update(s,dt)
       const y=s.deck?.height??w.height(s.x,s.z)
-      r.sha.position.set(s.x-.1,y+.057,s.z-.07)
+      r.sha.position.set(s.x-.042,y+.043,s.z-.027)
       r.sha.rotation.set(Math.atan((w.height(s.x,s.z-1)-w.height(s.x,s.z+1))*.5),0,Math.atan((w.height(s.x+1,s.z)-w.height(s.x-1,s.z))*.5),'ZXY')
       r.sha.rotateY(-s.yaw)
       r.sha.material.opacity=clamp(1-(s.y-y)*.08,.25,1)
       if(!inMenu&&dist<35&&!s.deck){
         this.tracks.add(r,s,w)
         if(!s.air&&!s.crash&&abs(s.speed)>3){
-          for(let i=0;i<min(5,Math.floor(dt*abs(s.speed)*2.7+random()));i++)this.particles.add(s,random()<.65?0:1)
+          const surface=s.surface||w.surface(s.x,s.z)
+          const rate=s.drifting?4.2:2.5
+          const count=min(5,Math.floor(dt*abs(s.speed)*rate+random()))
+          for(let i=0;i<count;i++)this.particles.add(s,random()<(surface==='mud'?.24:.63)?0:1,false,surface)
         }
         if(s.boost)this.particles.add(s,3)
       }

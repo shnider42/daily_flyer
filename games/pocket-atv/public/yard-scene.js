@@ -1,3 +1,4 @@
+import {gravel} from './gravel.js';
 import * as T from 'three';
 import {seedStream} from './yard.js';
 import {railDistance} from './rail.js';
@@ -151,19 +152,6 @@ function freight(b,o,y,rand,rotors,mat){
   }
 }
 
-function gravel(){
-  const el=document.createElement('canvas');el.width=el.height=256;
-  const c=el.getContext('2d'),rand=seedStream(679);
-  c.fillStyle='#f7f3eb';c.fillRect(0,0,256,256);
-  for(let i=0;i<3500;i++){
-    c.fillStyle=i%3?'#614a3631':'#806b5049';
-    c.fillRect(rand()*256,rand()*256,1+rand()*3,rand()*2);
-  }
-  const map=new T.CanvasTexture(el);
-  map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=2;
-  return map;
-}
-
 function hillRim(scene){
   const b=new GeometryBatch(),rand=seedStream(2913);
   for(let j=0;j<2;j++){
@@ -243,7 +231,7 @@ function terrainTile(w,x,z,mat,shadows) {
     else if(patch<-.45)color.set('#8f9b49');
     else if(patch>.6)color.set('#c3a74f');
     else color.set('#a5a656');
-    const light=max(.49,min(1.23,.97-.18*(w.height(a+2.8,c+1.6)-y)+patch*.066));
+    const light=max(.43,min(1.33,1.04-.25*(w.height(a+2.8,c+1.6)-y)+patch*.092));
     let shade=1;
     for(const p of shadows) {
       const dx=a-p.x,dz=c-p.z;
@@ -254,7 +242,9 @@ function terrainTile(w,x,z,mat,shadows) {
         shade=min(shade,.61+.3*side/(width+2));
       }
     }
-    color.multiplyScalar(light*shade).toArray(colors,i*3);
+    const v=light*shade;
+    color.r*=v;color.g*=.06+.94*v;color.b*=.34+.66*v;
+    color.toArray(colors,i*3);
   }
   geom.setAttribute('color',new T.BufferAttribute(colors,3));
   return new T.Mesh(geom,mat);
@@ -278,7 +268,7 @@ function mask(mat,range){
 
 export function buildYard(scene,w) {
   const range={value:0}, rim=hillRim(scene);
-  const terrainMat=new T.MeshBasicMaterial({map:gravel(),vertexColors:true});
+  const terrainMat=new T.MeshBasicMaterial({map:gravel(seedStream(679)),vertexColors:true});
   const steelMat=mask(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),range);
   const plainMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   const batches=new Map(),rotors=[];

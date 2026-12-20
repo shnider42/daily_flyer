@@ -22,7 +22,7 @@ function batch() {
   }
   // Join a sequence of matching cross-sections.
   function skin(c, rings, cap=true) {
-    if(cap) face(c,...rings[0]);
+    if(cap && cap!=='outer') face(c,...rings[0]);
     for(let i=1;i<rings.length;i++) {
       const a = rings[i-1], b = rings[i];
       for(let j=0;j<a.length;j++) {
@@ -56,12 +56,29 @@ function batch() {
     })));
   }
   // Bevelled body panels from nose to tail.
-  function hood(c, sections) {
-    skin(c,sections.map(([z,w,l,h,x=0])=>{
+  function hood(c, sections,gloss=false) {
+    const rings=sections.map(([z,w,l,h,x=0])=>{
       const b=(h-l)*.28;
       return [[-.74*w,l],[-w,l+b],[-w,h-b],[-.68*w,h],[.68*w,h],[w,h-b],[w,l+b],[.74*w,l]].map(([i,j])=>[x+i,j,z]);
-    }));
+    });
+    if(!gloss)return skin(c,rings);
+    // Bake the cooler undercuts and the bright rolled edges into the panel.
+    // Paint detail costs no reflections pass or extra materials.
+    const base=new T.Color(c);
+    const low=base.clone().multiplyScalar(.45),mid=base.clone().multiplyScalar(.82);
+    const high=base.clone().lerp(new T.Color(0xffeadb),.115);
+    const tones=[low,mid,high,c,high,mid,low,low];
+    face(mid,...rings[0]);
+    for(let i=1;i<rings.length;i++){
+      const a=rings[i-1],d=rings[i];
+      for(let j=0;j<8;j++){
+        const k=(j+1)%8;
+        face(tones[j],a[j],a[k],d[k],d[j]);
+      }
+    }
+    face(mid,...rings.at(-1));
   }
+  const count=()=>rgb.length/3;
   function mesh(parent,material=paint) {
     const geo = new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
@@ -72,7 +89,7 @@ function batch() {
     parent.add(obj);
     return obj;
   }
-  return {face,skin,box,rod,stack,hood,mesh};
+  return {face,skin,box,rod,stack,hood,mesh,count};
 }
 
 // Slanted racing numbers, polygonal so the plates stay crisp at any distance.
@@ -82,7 +99,7 @@ function digits(b,number,y,z,size,c=bone,side=1) {
   const mask=[63,6,91,79,102,109,125,7,127,111];
   for(let i=0;i<2;i++) lines.forEach(([a,d,e,f],j)=>{
     if(!(mask[+str[i]]&(1<<j)))return;
-    const start=.73*i-.60, dx=e===a?.079:.038, dy=e===a?.04:.073;
+    const start=.73*i-.60, dx=e===a?.093:.052, dy=e===a?.05:.086;
     const p=(u,v)=>[side*size*(start+u+.145*(v-.5)),y+size*(v-.5),z];
     b.face(c,p(a-dx,Math.min(d,f)-dy),p(e+dx,Math.min(d,f)-dy),p(e+dx,Math.max(d,f)+dy),p(a-dx,Math.max(d,f)+dy));
   });
@@ -97,22 +114,23 @@ function wheel(parent,color,rear) {
   for(let i=0;i<14;i++){
     const a=pi*i/7;
     for(const s of sides) {
-      b.skin(i%2===0?grip:0x292e3b, [0,1].map(k=>[
+      // Block bases sit inside the tire. Skip these hidden triangles.
+      b.skin(i%2===0?0x373b45:0x292e3b, [0,1].map(k=>[
         tread(s*.04,a,.312+.04*k),tread(s*.04,a+.19,.312+.04*k),
         tread(s*.89,a+.014,.296+.04*k),tread(s*.99,a-.19,.285+.04*k)
-      ]));
+      ]),'outer');
       b.skin(grip,[0,1].map(k=>[
         tread(s*.73,a+.10,.29+.043*k),tread(s*.7,a+.25,.29+.043*k),
         tread(s*(1+.04*k),a+.24,.258+.022*k),tread(s*(1+.04*k),a+.09,.265+.022*k)
-      ]));
+      ]),'outer');
     }
   }
   b.rod(ink,[-w,0,0],[w,0,0],.192,.192,16);
-  b.rod(metal,[w,0,0],[w+.014,0,0],.177,.17,16);
+  b.rod(color,[w,0,0],[w+.014,0,0],.177,.17,16);
   b.rod(ink,[w+.015,0,0],[w+.017,0,0],.147,.148,16);
   for(let i=0;i<6;i++){
     const a=i*pi/3;
-    b.box(dark,w+.024,.108*cos(a),.108*sin(a),.021,.111,.037,a+.25);
+    b.box(metal,w+.024,.108*cos(a),.108*sin(a),.021,.111,.037,a+.25);
     b.box(silver,w+.04,.159*cos(a),.159*sin(a),.014,.016,.016,a);
   }
   b.rod(color,[w+.015,0,0],[w+.04,0,0],.072,.066,8);
@@ -160,22 +178,22 @@ function frame(parent,C,num) {
         :[[.235,.09,.554,.684,.307],[.414,.241,.713,.825,.424],[.69,.28,.771,.899,.454],[.966,.178,.739,.838,.455]];
       const sections=shape.map(([z,w,l,h,x])=>[z,w,l,h,s*x]);
       hood(ink,sections.map(([z,w,l,h,x])=>[z,w+.013,l-.037,h-.069,x]));
-      hood(C,sections);
+      hood(C,sections,true);
       for(let k=1;k<sections.length;k++){
         const a=sections[k-1], d=sections[k];
         const top=([z,w,l,h,x],u)=>[x+s*u*w,h+.004,z];
-        face(blue,top(a,.1),top(a,.543),top(d,.56),top(d,.1));
+        face(blue,top(a,.1),top(a,.56),top(d,.56),top(d,.1));
         face(bone,top(a,-.18),top(a,-.012),top(d,-.012),top(d,-.18));
         const edge=([z,w,l,h,x],u)=>[x+s*(w+.003),mix(l,h,u),z];
         face(ink,edge(a,.31),edge(a,.63),edge(d,.44),edge(d,.31));
       }
       if(j===1) {
         face(blue,[s*.334,.764,.968],[s*.582,.766,.968],[s*.534,.834,.968],[s*.373,.834,.968]);
-        for(let k=0;k<3;k++)box(bone,s*(.392+k*.065),.799,.971,.024,.043,.006,0,0,-.43*s);
+        for(let k=0;k<3;k++)face(bone, ...[[0,0],[.023,0],[.046,.046],[.023,.046]].map(([x,y])=>[s*(.374+k*.061+x),.775+y,.971]));
       }
     }
     // Side tanks and cut-out vents.
-    hood(C,[[-.805,.148,.661,.852,.215*s],[-.491,.148,.57,.909,.237*s],[-.247,.092,.487,.811,.218*s],[.08,.058,.686,.773,.16*s]]);
+    hood(C,[[-.805,.148,.661,.852,.215*s],[-.491,.148,.57,.909,.237*s],[-.247,.092,.487,.811,.218*s],[.08,.058,.686,.773,.16*s]],true);
     for(let k=0;k<3;k++) box(ink,s*(.321+k*.018),.695,-.282-.054*k,.017,.134,.03,.38,-s*.28);
     for(const j of sides) {
       rod(metal,[s*.119,.422,j*.789],[s*.241,.485,j*1.048],.027);
@@ -200,7 +218,7 @@ function frame(parent,C,num) {
   rod(ink,[.263,.644,1.018],[.263,.646,1.024],.052,.052,10);
   // Tank, seat and beak.
   hood(ink,[[-.924,.308,.482,.774],[-.616,.316,.511,.889],[.685,.26,.561,.827],[.951,.252,.61,.804]]);
-  hood(C,[[-1.04,.169,.665,.812],[-.665,.356,.676,.938],[-.407,.307,.72,.943],[-.081,.177,.689,.828],[.478,.254,.682,.836],[.97,.235,.711,.846]]);
+  hood(C,[[-1.04,.169,.665,.812],[-.665,.356,.676,.938],[-.407,.307,.72,.943],[-.081,.177,.689,.828],[.478,.254,.682,.836],[.97,.235,.711,.846]],true);
   hood(ink,[[-.434,.102,.869,.968],[-.11,.148,.783,.889],[.231,.155,.771,.903],[.658,.167,.792,.945],[.831,.145,.819,.918]]);
   for(let k=0;k<5;k++)box(dark,0,.913+.008*k,.326+.071*k,.268,.018,.024);
   hood(blue,[[-1.046,.101,.758,.828],[-.67,.177,.886,.952],[-.486,.102,.917,.967]]);
@@ -208,6 +226,10 @@ function frame(parent,C,num) {
     face(bone,[s*.072,.834,-1.045],[s*.101,.834,-1.045],[s*.176,.957,-.67],[s*.151,.957,-.67]);
     box(ink,s*.224,.706,-.977,.244,.137,.101,.17,-.28*s,-.19*s);
     box(dark,s*.224,.706,-.989,.203,.107,.102,.17,-.28*s,-.19*s);
+    // Black intake slots and a white blade following each tank shoulder.
+    face(ink,[s*.171,.946,-.599],[s*.231,.946,-.594],[s*.196,.949,-.475],[s*.131,.949,-.484]);
+    face(bone,[s*.181,.953,-.589],[s*.194,.953,-.589],[s*.159,.954,-.497]);
+    face(ink,[s*.356,.76,-1.008],[s*.528,.76,-1.008],[s*.496,.794,-1.008],[s*.388,.794,-1.008]);
   }
   box(ink,0,.694,.981,.319,.206,.048,-.08);
   box(blue,0,.662,1.01,.294,.143,.020);
@@ -221,9 +243,32 @@ function frame(parent,C,num) {
     lights.box(0xffeeae,s*.224,.703,-1.001,.178,.07,.105,.17,-.28*s,-.19*s);
     lights.box(0xfffff6,s*.215,.706,-1.012,.111,.043,.105,.17,-.28*s,-.19*s);
   }
-  lights.box(0xff2222,0,.784,1.014,.237,.059,.011);
-  lights.box(0xff9f68,0,.787,1.021,.17,.011,.008);
-  lights.mesh(parent,light);
+  // Brake lights occupy two ranges in the existing unlit batch. Change
+  // their colours only with pedal pressure, independently on each quad.
+  const lens=lights.count();
+  lights.box(0xca192c,0,.783,1.014,.283,.068,.011);
+  for(const s of sides){
+    lights.face(0xca192c,[s*.15,.749,1.016],[s*.235,.775,.988],[s*.235,.822,.988],[s*.15,.817,1.016]);
+    lights.face(0xca192c,[s*.342,.846,.966],[s*.564,.846,.966],[s*.535,.859,.91],[s*.372,.859,.91]);
+  }
+  const core=lights.count();
+  lights.box(0xff5344,0,.788,1.021,.225,.024,.008);
+  for(const s of sides){
+    lights.face(0xff5344,[s*.151,.779,1.02],[s*.214,.793,1.0],[s*.214,.806,1.0],[s*.151,.8,1.02]);
+    lights.face(0xff5344,[s*.368,.851,.954],[s*.538,.851,.954],[s*.518,.857,.93],[s*.388,.857,.93]);
+  }
+  const colors=lights.mesh(parent,light).geometry.attributes.color;
+  colors.setUsage(T.DynamicDrawUsage);
+  let lastBrake=-1;
+  function brake(force){
+    const pressure=Math.round(15*clamp(force,0,1));
+    if(lastBrake===pressure)return;
+    lastBrake=pressure;
+    const k=pressure?(8+pressure)/23:0;
+    for(let i=lens;i<core;i++)colors.setXYZ(i,.46+.54*k,.008+.024*k,.015+.018*k);
+    for(let i=core;i<colors.count;i++)colors.setXYZ(i,1,.037+.77*k,.03+.39*k);
+    colors.needsUpdate=true;
+  }
   const bar=batch();
   for(const s of sides) {
     bar.rod(metal,[0,0,0],[s*.221,.104,.023],.022);
@@ -231,6 +276,7 @@ function frame(parent,C,num) {
     bar.rod(ink,[s*.296,.111,.054],[s*.447,.116,.088],.034);
     bar.box(C,s*.382,.128,-.009,.178,.093,.044,-.16,-s*.18);
     bar.box(ink,s*.383,.118,-.035,.13,.026,.008,0,-s*.18);
+    bar.face(bone,[s*.339,.154,-.058],[s*.454,.154,-.038],[s*.433,.136,-.04],[s*.388,.136,-.048]);
   }
   bar.rod(ink,[-.146,.072,0],[.146,.072,0],.053);
   bar.box(C,0,.084,.053,.143,.038,.009);
@@ -242,7 +288,7 @@ function frame(parent,C,num) {
   flame.rod(0xfffcdb,[0,0,.029],[0,0,.159],.089,.009,5);
   const jet=flame.mesh(parent,light);
   jet.position.set(.263,.646,1.025);
-  return {bars,jet};
+  return {bars,jet,brake};
 }
 
 function gear(parent,C,num) {
@@ -260,10 +306,17 @@ function gear(parent,C,num) {
     face(blue,[s*.152,.357,-.119],[0,.277,-.158],[0,.216,-.147],[s*.115,.288,-.127]);
   }
   stack(C,[[.493,.111,.093],[.521,.102,.1]]);
-  box(blue,0,.303,.119,.27,.275,.053);
-  box(ink,0,.298,.148,.257,.253,.009);
-  box(C,0,.414,.154,.203,.017,.007);
-  digits(b,num,.291,.157,.16);
+  // Race bib with a chamfered hem and the three-slash collar mark.
+  for(const s of sides){
+    face(blue,[s*.105,.44,.142],[s*.179,.407,.118],[s*.151,.231,.104],[s*.117,.163,.135]);
+    face(bone,[s*.156,.39,.135],[s*.164,.378,.131],[s*.15,.304,.13]);
+  }
+  box(ink,0,.302,.119,.288,.282,.053);
+  const bib=(c,w,h,z)=>face(c,[-w,.302+h,z],[w,.302+h,z],[w,.338-h,z],[w-.03,.302-h,z],[-w+.03,.302-h,z],[-w,.338-h,z]);
+  bib(bone,.151,.141,.148);
+  bib(ink,.139,.13,.151);
+  for(let j=-1;j<=1;j++)face(C,[j*.038-.02,.405,.155],[j*.038,.405,.155],[j*.038+.02,.433,.155],[j*.038,.433,.155]);
+  digits(b,num,.288,.157,.165);
   box(C,0,.099,.124,.124,.028,.009);
   const torso=b.mesh(parent);
   const h=batch();
@@ -275,9 +328,16 @@ function gear(parent,C,num) {
   h.stack(C,[[-.139,.101,.12,-.071],[-.126,.147,.173,-.066],[-.073,.156,.171,-.059],[-.048,.053,.097,-.122]],10);
   h.box(ink,0,-.098,-.23,.112,.05,.017,-.25);
   h.box(grip,0,-.09,-.243,.075,.008,.007,-.25);
-  h.box(bone,0,.002,.182,.098,.034,.006);
+  h.box(bone,0,.002,.182,.111,.042,.006);
+  for(let j=-1;j<=1;j++)
+    h.face(ink,[j*.027-.014,-.012,.186],[j*.027+.001,-.012,.186],[j*.027+.014,.016,.186],[j*.027-.001,.016,.186]);
   for(const s of sides){
     h.box(C,s*.175,.007,.01,.01,.032,.156);
+    h.face(bone,[s*.18,.022,-.032],[s*.181,.024,-.003],[s*.18,-.01,.022],[s*.18,-.012,-.007]);
+    h.face(ink,[s*.03,.19,.068],[s*.053,.19,.068],[s*.065,.191,-.067],[s*.025,.191,-.067]);
+    h.face(ink,[s*.065,.191,-.067],[s*.025,.191,-.067],[s*.022,.135,-.155],[s*.079,.135,-.14]);
+    h.face(bone,[s*.164,.128,-.028],[s*.161,.12,.048],[s*.168,.086,.06],[s*.176,.079,-.013]);
+    h.face(blue,[s*.175,.071,-.031],[s*.166,.117,-.033],[s*.143,.154,-.028],[s*.172,.097,.012]);
     h.rod(ink,[s*.151,.026,-.056],[s*.18,.026,-.056],.038,.035);
     h.rod(silver,[s*.179,.026,-.056],[s*.183,.026,-.056],.016,.014);
     h.face(bone,[s*.128,.085,.121],[s*.071,.105,.161],[s*.064,.158,.132]);
@@ -286,9 +346,11 @@ function gear(parent,C,num) {
     h.face(ink,[s*.028,.174,.122],[s*.059,.174,.121],[s*.052,.193,.078],[s*.033,.193,.08]);
     h.face(C,[s*.043,-.081,.161],[s*.116,-.096,.108],[s*.136,-.058,.117],[s*.1,-.062,.146]);
     const lens=(x,y,d)=>[s*x,y,-.216+x*.436+d];
-    h.face(0xff6225,lens(.001,.047,0),lens(.145,.043,0),lens(.126,-.043,0),lens(.043,-.044,0),lens(.001,-.009,0));
+    h.face(0xf05b2a,lens(.001,.047,0),lens(.145,.043,0),lens(.126,-.043,0),lens(.043,-.044,0),lens(.001,-.009,0));
     h.face(gold,lens(.001,.047,-.002),lens(.145,.043,-.002),lens(.136,.002,-.002),lens(.001,-.011,-.002));
     h.face(0xfff7aa,lens(.016,.032,-.004),lens(.085,.034,-.004),lens(.033,.009,-.004));
+    h.face(0xffecae,lens(.101,.043,-.005),lens(.126,.043,-.005),lens(.079,-.032,-.005));
+    h.face(ink,[s*.119,-.073,-.172],[s*.063,-.079,-.228],[s*.063,-.113,-.217]);
     h.face(blue,[s*.176,.047,-.051],[s*.135,.091,-.268],[0,.114,-.304],[0,.12,-.093]);
     h.face(C,[s*.175,.052,-.051],[s*.138,.102,-.271],[0,.125,-.31],[0,.127,-.093]);
     h.face(bone,[s*.174,.053,-.051],[s*.139,.104,-.271],[s*.139,.088,-.271]);
@@ -352,7 +414,7 @@ export function makeATV(color='#ff5b24',number=27) {
     body=new T.Group(), rider=new T.Group();
   root.add(pivot,rider); pivot.add(axle); axle.add(body);
   axle.position.y=-.53;
-  const {bars,jet}=frame(body,color,number), {torso,head}=gear(rider,color,number);
+  const {bars,jet,brake}=frame(body,color,number), {torso,head}=gear(rider,color,number);
   const arms=sides.map(s=>limbs(rider,color,s));
   const wheels=[];
   for(const rear of [false,true]){
@@ -373,12 +435,16 @@ export function makeATV(color='#ff5b24',number=27) {
     if(dy>0)v.addScaledVector(floorNormal,dy);
   }
   const anim={nac:0,superman:0,nohands:0};
-  let spin=0,clock=0,lean=0,travel=0;
+  let spin=0,clock=0,lean=0,travel=0,brace=0;
   function update(s,dt=0) {
     const {x=0,y=0,z=0,yaw=0,pitch=0,roll=0,speed=0,steer=0,air=0,compression=0,
       hitYaw=yaw,impact=17}=s;
     const fall=s.crash>0, t=fall?(s.crashAge||0):0;
+    brake(fall?0:(s.braking||0));
     const blend=1-Math.exp(-15*dt);
+    const load=clamp(Math.abs(speed)*.045,0,1);
+    // Under hard braking the rider shifts back to unload the front wheels.
+    brace+=((!fall&&!air&&speed>0?(s.braking||0)*load:0)-brace)*blend;
     clock+=dt;
     spin=(spin-speed*dt/.35)%(pi*2);
     lean+=(steer-lean)*blend;
@@ -417,7 +483,6 @@ export function makeATV(color='#ff5b24',number=27) {
     jet.visible=s.boost>0&&!fall;
     jet.scale.z=.81+.19*sin(clock*47);
     const bob=.005*sin(clock*4)+.003*cos(clock*21)*Math.min(1,Math.abs(speed)*.05);
-    const load=clamp(Math.abs(speed)*.045,0,1);
     const crouch=clamp(air*4,0,1);
     const split=fall&&!!s.launched
     const resting=split?clamp((.95-s.crash)/.6,0,1):clamp((t-.81)/.8,0,1);
@@ -455,10 +520,10 @@ export function makeATV(color='#ff5b24',number=27) {
       rider.position.set(0,0,0);
       rider.quaternion.copy(pivot.quaternion);
       rider.position.copy(seat.set(0,body.position.y-.53,0).applyQuaternion(pivot.quaternion)).add(pivot.position);
-      torso.position.set(lean*.058,1.005+.056*load+bob+.073*crouch-.032*travel,.14-.034*load);
+      torso.position.set(lean*.058,1.005+.056*load+bob+.073*crouch-.032*travel,.14-.034*load+.069*brace);
       torso.position.lerp(target.set(.014,1.255,.542),fly);
       torso.position.y+=.18*nac+.046*free;
-      torso.rotation.set(-.38-.13*load-.105*travel-1.085*fly+.25*free,
+      torso.rotation.set(-.38-.13*load-.105*travel-1.085*fly+.25*free+.105*brace,
         -.31*lean+.48*nac,-lean*(.11+.235*load)-.19*nac,'YXZ');
     }
     const local=(v,x,y,z)=>v.set(x,y,z).applyQuaternion(torso.quaternion).add(torso.position);
