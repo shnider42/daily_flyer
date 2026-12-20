@@ -127,7 +127,7 @@ test('formula and stock AI have no access to the Chaos loadout or police',()=>{
 })
 test('side activities never take a moving driver off the grid, and pursuit stays in Chaos',()=>{
   const {Stunts,Roles,Fleet,Foot}=sim
-  const decisions=['football','invade','chute','marshal','pitCrew','roleUse','towTruck','safetyCar',
+  const decisions=['football','snap','receiver','invade','chute','marshal','pitCrew','roleUse','towTruck','safetyCar',
     'ambulance','fireEngine','cruiser','helicopter','bicycle','fleetUse']
   const spectator=['five','commentator','rolePrev','roleNext','offDuty']
   assert.deepEqual([...sim.Football.actions,...Stunts.actions,...Fleet.actions,...Roles.actions].sort(),
@@ -147,7 +147,7 @@ test('side activities never take a moving driver off the grid, and pursuit stays
     assert.equal(b.kart?.fleet,series==='chaos'?'cruiser':undefined)
     if(series!=='chaos'){
       send('invade')
-      send('football');send('five')
+      send('football');send('five');send('snap');send('receiver')
       assert.ok(!b.walk.invasion&&!sim.Football.state(cars))
     }
   }

@@ -290,6 +290,11 @@ const Controller=(()=>{
       else if(!me.kart?.comet&&hit('engine'))requestAction('use')
       return
     }
+    if(me.walk&&typeof footballMatch==='function'&&footballMatch()){
+      // LB remains a football control on defense and during dead balls.
+      if(pressed.includes(funButton)){playBall();return}
+      if(hit('pit')){requestAction('receiver');return}
+    }
     if(me.walk&&pressed.includes(funButton)){
       const pass=typeof Football!=='undefined'&&mixedSeries&&!$('footballPass').hidden
       requestAction(pass?'football':'fun');return

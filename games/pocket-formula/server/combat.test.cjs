@@ -26,7 +26,7 @@ for(const series of ['formula','stock','chaos']){
       host.send({...input,...invalid,seq:2})
       assert.match((await host.read('error')).message,/Invalid/)
     }
-    if(!combat)for(const action of ['football','five']){
+    if(!combat)for(const action of ['football','five','snap','receiver']){
       guest.send({...input,action,actionSeq:1})
       assert.match((await guest.read('error')).message,/Invalid/)
     }
@@ -134,7 +134,7 @@ test('new room inputs require a decision about AI use and mode boundaries',()=>{
   const {actions,weapons}=require('./server.cjs')
   const source=require('node:fs').readFileSync(require.resolve('../public/combat.js'),'utf8')
   const Combat=new Function(source+';return Combat')()
-  const shared=['football','enter','exit','jump','return','dash','flag','use','ride','throw','pickup',
+  const shared=['football','snap','receiver','enter','exit','jump','return','dash','flag','use','ride','throw','pickup',
     'photo','scoot','fun','kart','comet','flip','eject','spray','rescue','medic','rocket',
     'guitar','drums','lead1','lead2','lead3','lead4','invade','chute',
     'marshal','pitCrew','roleUse','towTruck','safetyCar','ambulance','fireEngine',

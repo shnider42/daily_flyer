@@ -101,10 +101,19 @@ Choose **Multiplayer** and share the private link. Two to four players can pick 
 Start [on foot](https://dfe-pocket-formula.onrender.com/?series=chaos&mode=foot) or stop and step out. Leave your hands free. Choose **Actions → Activities → Football** to throw a pass, or choose **Start 5v5**. Both choices also appear in **Actions → Trackside**.
 
 - **Play catch** with another runner anywhere on the live circuit. Face them and throw. The pass leads moving receivers. Stand under the landing ring for an automatic catch, or run over a loose ball. An available driver on foot can throw it back after a short reaction delay. Someone giving aid or carrying supplies will keep working. If nobody is in range, a practice partner joins in.
-- **Start 5v5** near the middle of a clear stretch. The field follows the bends. Cyan attacks up the track, Orange down. You get four downs to reach the end zone, one pass per play and 14 seconds per down. Run or throw to the teammate marked in lime. Ask for a pass when a teammate has the ball. A tag stops the play. Interceptions can be run back. The first team to two touchdowns wins.
-- **Join 5v5** near the field. Friends take spots on alternating teams. Up to four human racers can play together, with the remaining places filled by football NPCs. In a players-only room the racing grid stays players-only. Starting a match is a human choice. AI players run routes, look for space, answer calls, cover receivers, rush the passer, intercept and chase fumbles. Racing drivers keep their cars and try to avoid runners. No football score affects lap timing or standings.
-- **Leave 5v5** or get back in your car. A substitute takes your spot while others keep playing. The last player out closes the field. Serious injuries can still require a rescue after the game ends.
-- On a keyboard, **B** throws or calls for a pass on foot. **X** starts, joins or leaves the match. On a controller use the wheel, then use the button shown on Throw or Call for pass. The other ball, helmet and Comet activities keep their own controls.
+- **Start or join 5v5** near the middle of a clear stretch. Cyan attacks up the track and Orange attacks down. Friends fill alternating teams. Up to four human racers can play together. Football players fill the remaining spots even in a players-only race. Only a person can start a match.
+- **Line up.** Look for **YOU** and the numbered receiver in lime. The teams line up automatically and wait for the quarterback. When you have the ball, take your time and press **Snap** once. A computer quarterback counts down for two to three seconds. Cars keep racing the entire time.
+- **Run or throw.** Pick a receiver before or after the snap. Moving doesn't change your target. Press **Throw** to pass to the highlighted player. If that player goes down, select another. As a receiver, get open and press **Call** to request the ball. The quarterback decides whether to throw. On defense, tag the runner or intercept and run it back.
+- **Regroup.** A tag, incomplete pass, out-of-bounds run or expired clock ends the down. The scoreboard shows the result and who has the next snap. You have four downs to reach the end zone, with 14 seconds and one pass per play. A touchdown adds one point. First to two wins. The final score stays up for six seconds. Football has its own score and leaves racing times and standings alone.
+- **Leave 5v5** from Actions or get back in your car. A substitute takes your spot. The last player out closes the field. Serious injuries can still require a rescue after the game ends.
+
+| Action | Keyboard | Xbox | PlayStation | Touch |
+|---|---|---|---|---|
+| Start, join or leave | X | Actions | Actions | Actions |
+| Snap, then throw on a separate press, or call as a receiver | B | LB | L1 | Snap, Throw or Call |
+| Cycle eligible receivers | V | X | Square | Next WR |
+
+The table uses default controls. Controller remaps follow the activity and pit buttons. AI players wait for the snap and react at different times. The AI quarterback checks for separation, shows a target before releasing, and can run if everyone is covered. A call gives an open teammate priority. Defenders cover routes, rush, intercept or chase a fumble. Racing drivers keep their cars and try to avoid runners.
 
 ### Stretcher calls
 

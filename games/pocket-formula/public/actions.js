@@ -29,14 +29,15 @@ const ActionWheel=(()=>{
     const ball=free&&typeof Football!=='undefined'&&mixedSeries
     const match=ball&&Football.state(cars)?.match
     const joined=match&&match.players.includes(me.id)
+    const five=ball&&{id:'five',title:joined?'Leave 5v5':match?'Join 5v5':'Start 5v5',key:'X',
+      disabled:!Football.ready(me),run:()=>requestAction('five')}
     if(more)return [
       item('throwHelmet',read('throwText'),'H'), item('waveFlag','Wave flag','Q'),
       item('goScoot',read('scootText'),'G'),item('takePhoto',read('photoText'),'V'),
       ride,item('goFun',read('funText'),'T'),
-      ball?{id:'footballPass',title:match?read('footballText'):'Football',key:'B',
-        disabled:!Football.ready(me)||!!match&&$('footballPass').hidden,run:()=>requestAction('football')}:police||sound,
-      ball?{id:'five',title:joined?'Leave 5v5':match?'Join 5v5':'Start 5v5',key:'X',
-        disabled:!Football.ready(me),run:()=>requestAction('five')}:gear
+      ball?{id:'footballPass',title:match&&Football.command(me,cars)?read('footballText'):'Football',key:'B',
+        disabled:!Football.ready(me)||!Football.command(me,cars),run:()=>playBall()}:police||sound,
+      five||gear
     ]
     // Clockwise, starting at twelve. Keep the top arc identical whether
     // riding, running, spectating or using the stunt park.
@@ -79,6 +80,7 @@ const ActionWheel=(()=>{
         bottomLeft=desk
       }
     }
+    if(joined)left=five
     return [view,inc,right,bottomRight,ball&&police||controls,bottomLeft,left,dec]
   }
   // Share the same symbols across devices, with keycaps on desktop.

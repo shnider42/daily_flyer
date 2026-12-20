@@ -818,3 +818,24 @@ for(const mono of [false,true])test('helicopter rotor and flyby channels in '+(m
   audio.silence()
   assert.equal(pilot.level.value,0)
 })
+
+test('5v5 plays one nearby snap per down, followed by a distinct whistle',()=>{
+  const {me,s,tick}=session({kind:'formula'})
+  const match={phase:'set',s:0,t:0,note:'Set'}
+  me.football={match,ball:{owner:me.id,s:0,t:0}}
+  tick()
+  assert.ok(!s.footballCue)
+  match.phase='live'
+  tick();tick();tick()
+  const cue=s.footballCue
+  assert.equal(attacks(cue.level).length,1)
+  const snap=cue.pitch.events[0].value
+  match.phase='break';match.note='Tagged'
+  tick();tick()
+  assert.equal(attacks(cue.level).length,2)
+  assert.ok(cue.pitch.events[2].value>snap)
+  me.football.ball.s=110
+  match.phase='set';tick()
+  match.phase='live';tick()
+  assert.equal(attacks(cue.level).length,2)
+})

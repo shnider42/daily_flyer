@@ -1115,6 +1115,7 @@ function crewHud(w,key,locked,steal){
 }
 function trackside(){
   const w=me.walk
+  if(!w)$('hud').classList.toggle('fiveOn',false)
   $('hud').classList.toggle('karting',!!w?.kart)
   $('hud').classList.toggle('passenger',w?.ride!=null)
   $('hud').classList.toggle('shooting',!!w?.camera)
@@ -1206,49 +1207,76 @@ function trackside(){
   }
 }
 function footballHud(w,key,locked){
-  const pass=$('footballPass'),info=$('crewInfo')
-  pass.hidden=true
-  const f=Football.state(cars)
-  info.classList.toggle('gridiron',!!f?.match?.players.includes(me.id)&&!locked)
-  if(!f||locked||!Football.ready(me))return
-  const canHelp=Recovery.inReach(me,cars)
-  const {match:m,ball:b}=f,side=Football.team(m,me.id),own=b?.owner===me.id
+  const pass=$('footballPass'),next=$('footballTarget'),score=$('fiveScore')
+  const f=Football.state(cars),m=f?.match,b=f?.ball
+  const side=Football.team(m,me.id),joined=side>=0,own=b?.owner===me.id
+  const ready=!locked&&Football.ready(me),onField=joined&&ready
   const binding=key('fun')||(touch?'':'B')
-  if(m&&side<0){
+  const tip=(button,text)=>[button,text].filter(Boolean).join(' · ')
+  pass.hidden=next.hidden=true
+  score.hidden=!onField
+  $('hud').classList.toggle('fiveOn',onField)
+  if(joined&&!onField)return
+  if(joined){
+    const live=m.phase==='live',set=m.phase==='set',final=m.phase==='final'
+    const offense=m.possession===side,caller=live&&m.call>0&&m.ask===me.id
+    const action=Football.command(me,cars),qb=own&&m.qb===me.id&&!m.passed
+    const target=qb&&Football.target(cars,me),to=target?'#'+target.number:''
+    const down=['Return','1st down','2nd down','3rd down','4th down'][m.down]
+    const seconds=Math.max(0,Math.ceil(14-m.age))
+    const team=Football.names[m.possession],dir=m.possession?' ↓':' ↑'
+    const carrier=Football.actor(cars,b?.owner)
+    const result=carrier&&m.note!=='Snap!'?m.note+' · #'+carrier.number:m.note
+    const hint=final?m.note:m.phase==='break'?m.note+' · '+team+dir+' next':
+      set?own?tip(binding,'Snap when ready'):m.cadence?
+        'Snap in '+Math.max(1,Math.ceil(m.cadence-m.age)):'Waiting for snap':
+      m.flash>0?result:b?.flight?m.note:b?.owner==null?'Recover the loose ball':
+      !offense?'Tag the ball carrier':own?m.passed?'Run to the end zone':m.call>0?
+        '#'+Football.actor(cars,m.ask)?.number+' calls for a pass':target?'Run or throw to '+to:'Choose a receiver':
+      caller?'Calling for the ball':m.passed?'Follow the runner':'Get open for a pass'
+    textAt('fiveHome',String(m.score[0]))
+    textAt('fiveAway',String(m.score[1]))
+    textAt('fiveCyan',side===0?'Cyan · You':'Cyan')
+    textAt('fiveOrange',side===1?'You · Orange':'Orange')
+    textAt('fiveDown',final?'Final':down)
+    textAt('fiveClock',live?seconds+'s left':final?'5 on 5':set?'First to 2':'Regroup')
+    textAt('fiveStatus',(final||m.phase==='break'?'':team+dir+'  ·  ')+hint)
+    score.classList.toggle('orangeBall',m.possession===1)
+    score.classList.toggle('whistle',final||m.phase==='break')
+    score.classList.toggle('urgent',live&&seconds<=4)
+    if(!live){$('dashFoot').disabled=true;textAt('dashTip',final?'Final':'After snap')}
+    if(qb&&(set||live)){
+      next.hidden=false
+      textAt('targetTip',tip(key('pit')||(touch?'':'V'),to||'Choose'))
+    }
+    if(action){
+      pass.hidden=false
+      pass.disabled=action==='football'&&(own?!target:m.call>0)
+      textAt('footballText',set?'Snap':own?'Throw':caller?'Called':'Call')
+      textAt('footballTip',tip(binding,set?'Start play':own?to||'Pick WR':'For pass'))
+    }else textAt('footballText','Football')
+    return
+  }
+  if(!f||!ready)return
+  const canHelp=Recovery.inReach(me,cars)
+  if(m){
     if(!canHelp&&TrackCrew.distance(w,m)<25&&!w.ttl){
       textAt('crewTask','5v5 · Cyan '+m.score[0]+' – '+m.score[1]+' Orange')
       textAt('crewHint',touch?'Actions → Activities → Join 5v5':'Join 5v5 · X')
     }
     return
   }
-  if(!m&&(!b||TrackCrew.distance(b,w)>36))return
-  const offense=m?.possession===side,canPass=own&&!m?.passed
-  const call=m&&offense&&b?.owner!=null&&!own&&!m.passed
-  pass.hidden=!(canPass||call)
-  const receiver=canPass&&Football.target(cars,me)
-  if(!pass.hidden){
-    textAt('footballText',canPass?'Throw':'Call for pass')
-    textAt('footballTip',[binding,receiver?'#'+receiver.number:call?'Get open':'Aim to lob'].filter(Boolean).join(' · '))
-    pass.disabled=!!(call&&m.call>0)
+  if(!b||TrackCrew.distance(b,w)>36)return
+  if(own){
+    const receiver=Football.target(cars,me)
+    pass.hidden=pass.disabled=false
+    textAt('footballText','Throw')
+    textAt('footballTip',tip(binding,receiver?'#'+receiver.number:'Aim to lob'))
   }
   if(canHelp)return
-  if(!m){
-    textAt('crewTask',own?'Football · Your ball':b.flight?'Pass in the air':b.owner==null?'Loose ball':'Football · #'+Football.actor(cars,b.owner).number)
-    textAt('crewHint',own?'Face a runner and throw':b.owner==null&&!b.flight?'Run over it to pick up':'Move under the ball to catch')
-    $('crewBar').hidden=true
-    return
-  }
-  info.style.setProperty('--team',Football.colors[side])
-  const name=Football.names[side]
-  const label=m.phase==='final'?'Final':m.down===0?'Return':['1st','2nd','3rd','4th'][Math.max(0,m.down-1)]+' down'
-  textAt('crewTask','Cyan '+m.score[0]+' – '+m.score[1]+' Orange · '+label)
-  const note=m.phase==='break'&&offense?m.note+' · Get to the line':
-    m.phase!=='live'||m.flash>0?m.note:b.flight?'Catch or intercept':b.owner==null?'Fumble · Grab it':
-    !offense?'Tag the runner':own?m.passed?'Run for the end zone':'Run or aim and throw':
-      m.call>0&&m.ask===me.id?'Calling for the ball':m.passed?'Follow the runner':'Get open'
-  textAt('crewHint',name+(side?' ↓':' ↑')+' · '+note)
-  $('crewBar').hidden=m.phase==='final'
-  $('crewBar').firstElementChild.style.transform='scaleX('+Math.max(0,1-m.age/(m.phase==='break'?2.5:14))+')'
+  textAt('crewTask',own?'Football · Your ball':b.flight?'Pass in the air':b.owner==null?'Loose ball':'Football · #'+Football.actor(cars,b.owner).number)
+  textAt('crewHint',own?'Face a runner and throw':b.owner==null&&!b.flight?'Run over it to pick up':'Move under the ball to catch')
+  $('crewBar').hidden=true
 }
 function machineHud(){
   const active=(me.kind==='chariot'||me.kind==='pod'||me.kind==='bike')&&!me.walk&&!me.d.out

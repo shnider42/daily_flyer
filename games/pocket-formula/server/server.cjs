@@ -87,7 +87,7 @@ function incompatible(m,track,series) {
 
 const STUNTS = ['flip','eject','park','invade','chute']
 const TRACKSIDE=['towTruck','safetyCar','ambulance','fireEngine','cruiser','helicopter','bicycle','fleetUse','marshal','pitCrew','commentator','rolePrev','roleNext','roleUse','offDuty']
-const FOOTBALL=['football','five']
+const FOOTBALL=['football','five','snap','receiver']
 const EXTRAS = [...FOOTBALL,...STUNTS,...TRACKSIDE,'lead1','lead2','lead3','lead4','spray','rescue','medic','rocket','guitar','drums','comet']
 const ACTIONS = new Set(['exit','jump','enter','throw','pickup','dash','use','flag','return','scoot','photo','ride','fun','kart',...EXTRAS])
 const WEAPONS = new Set(['pistol','machine','oil','spikes','mine'])

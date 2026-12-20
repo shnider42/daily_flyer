@@ -4,7 +4,7 @@
 // compact room updates. All actor IDs are stable even after a vehicle swap.
 const Football=(()=>{
   const {abs,max,min,hypot,cos,sin,atan2,round,PI}=Math
-  const actions=['football','five']
+  const actions=['football','five','snap','receiver']
   const colors=['#39dafa','#ff9047'],names=['Cyan','Orange']
   const state=cars=>cars?.[0]?.football
   const patients=cars=>state(cars)?.bots||[]
@@ -36,38 +36,56 @@ const Football=(()=>{
   function fumble(b){
     b.owner=null;b.flight=null;b.z=.16;b.loose=0
   }
+  // Cycle in roster order. Facing and running are independent of whom
+  // the quarterback picked. Never redirect a throw if that player falls.
+  function eligible(m,c,p){
+    if(!p||p===c||!ready(p)||team(m,p.id)!==m.possession||!onField(m,p.walk))return false
+    const d=hypot(roadGap(p.walk,c.walk),p.walk.t-c.walk.t)
+    return d>=.65&&d<=34
+  }
+  function cycle(cars,m,c){
+    const start=m.players.indexOf(m.receiver)
+    for(let j=1;j<=10;j++){
+      const p=actor(cars,m.players[(start+j)%10])
+      if(eligible(m,c,p)){m.receiver=p.id;return}
+    }
+    m.receiver=null
+  }
+  function space(cars,m,p){
+    let open=6
+    for(const id of m.players)if(team(m,id)!==m.possession){
+      const d=actor(cars,id)
+      if(ready(d))open=min(open,gap(p.walk,d.walk))
+    }
+    return open
+  }
   function target(cars,c){
     const f=state(cars),m=f?.match,w=c.walk
     if(!w||f?.ball?.owner!==c.id)return null
-    const side=team(m,c.id)
+    if(m){
+      const p=actor(cars,m.receiver)
+      return !m.passed&&eligible(m,c,p)?p:null
+    }
     let best=null,value=-Infinity
     function consider(p){
       if(p===c||!ready(p))return
       if(!p.human&&!p.footballPlayer&&(p.outing?.patient!=null||p.outing?.service))return
-      if(m&&(team(m,p.id)!==side||!onField(m,p.walk)))return
       const pos=p.walk,x=roadGap(pos,w),y=pos.t-w.t,d=hypot(x,y)
       if(d<.65||d>34)return
       const heading=(x*cos(w.yaw)+y*sin(w.yaw))/d
-      // Lead an aimed throw. A runner without a clear heading can still
-      // find the closest teammate, even when facing the wrong rail.
-      let score=heading*3-d*.048
-      if(m&&c.footballPlayer){
-        let space=5
-        for(const id of m.players)if(team(m,id)!==side){
-          const defender=actor(cars,id)
-          if(ready(defender))space=min(space,gap(pos,defender.walk))
-        }
-        score=space*1.4+x*sign(side)*.21+(p.human?2:0)+(m.ask===p.id&&m.call>0?10:0)
-      }else if(!m&&p.human)score+=1
+      const score=heading*3-d*.048+(p.human?1:0)
       if(score>value){value=score;best=p}
     }
-    if(m){for(const id of m.players)consider(actor(cars,id))}
-    else for(const p of [...cars,...f.bots])consider(p)
+    for(const p of [...cars,...f.bots])consider(p)
     return best
   }
   function pass(c,cars,f){
     const b=f.ball,w=c.walk,p=target(cars,c),m=f.match
     if(m&&(m.phase!=='live'||m.passed))return
+    if(m&&!p){
+      if(c.human)TrackCrew.tell(w,'Choose an open receiver')
+      return
+    }
     const end=p?.walk,d=end?gap(w,end):14
     const duration=clamp(.19+d/24,.32,1.4),lead=end?min(4,end.speed*duration*.78):d
     const yaw=end?.yaw??w.yaw
@@ -78,7 +96,7 @@ const Football=(()=>{
     w.yaw=atan2(t-w.t,s-w.s);hands(b,c)
     b.owner=null
     b.flight={from:c.id,to:p?.id??null,age:0,duration,s,t,x:b.s,y:b.t}
-    if(m){m.passed=true;m.call=0}
+    if(m){m.passed=true;m.call=m.flash=0;m.note='Pass to #'+p.number}
   }
   function advance(f,cars,dt){
     const b=f.ball,m=f.match
@@ -102,6 +120,9 @@ const Football=(()=>{
     let catchBy=null,reach=a?1.6:1.14
     function tryCatch(c){
       if(!ready(c)||a?.from===c.id||!m&&!c.human&&(c.outing?.patient!=null||c.outing?.service))return
+      // A crossing teammate must not take the selected receiver's pass.
+      // Defenders can intercept. On a fumble the ball is live for everyone.
+      if(a&&m&&team(m,c.id)===m.possession&&c.id!==a.to)return
       const d=gap(b,c.walk)
       if(d<reach){reach=d;catchBy=c}
     }
@@ -113,8 +134,8 @@ const Football=(()=>{
         const side=team(m,catchBy.id)
         if(side!==m.possession){
           m.possession=side;m.down=0;m.passed=true;m.note=a?'Interception!':'Turnover!'
-        }else m.note=a?'Complete!':'Recovered!'
-        m.grace=.23;m.flash=.86
+        }else {m.passed=true;m.note=a?'Complete!':'Recovered!'}
+        m.grace=.58;m.flash=.86
       }else if(catchBy.human)TrackCrew.tell(catchBy.walk,'Caught it! · Aim and throw',1.6)
     }else if(a&&a.age>=a.duration){
       if(m)return whistle(f,'Incomplete',m.line)
@@ -157,7 +178,7 @@ const Football=(()=>{
   }
   function formation(m,i){
     const side=+(i>=5),n=i%5,dir=sign(m.possession)
-    const depth=side===m.possession?[0,1,1,-1,-1][n]:[5,7,7,11,11][n]
+    const depth=side===m.possession?[0,-.9,-.9,-2.7,-2.7][n]:[4,6,6,9,9][n]
     return {s:clamp(m.line+dir*depth,m.s-m.half+1,m.s+m.half-1),
       t:m.t+m.width*[0,-.77,.77,-.35,.35][n]}
   }
@@ -167,7 +188,9 @@ const Football=(()=>{
       return TrackCrew.tell(w,'Let the medics clear the field')
     // Leave a lane on each side for traffic where possible. Fit the field
     // to the tightest point of the chosen stretch, including hairpins.
-    const s=w.s+9,half=19
+    // Give the formation room in front of the parked starting grid.
+    const line=w.s+(gap(c,w)<5?5:0)
+    const s=line+9,half=19
     let left=Infinity,right=Infinity
     for(let x=-22;x<=22;x++){
       left=min(left,Foot.wall(s+x,-1)-1);right=min(right,Foot.wall(s+x,1)-1)
@@ -176,14 +199,14 @@ const Football=(()=>{
     const t=clamp(w.t*.55,width-left,right-width)
     if(abs(w.t-t)>width+.2||width<3.8)return TrackCrew.tell(w,'Move towards the track centre')
     end(f)
-    const m=f.match={s,t,half,width,score:[0,0],possession:0,phase:'live',down:1,line:w.s,
-      players:[c.id],age:0,grace:2.15,call:0,passed:false,note:'Run or pass'}
+    const m=f.match={s,t,half,width,score:[0,0],possession:0,phase:'set',down:1,line,
+      players:[c.id],age:0,grace:0,call:0,passed:false,note:'Set',play:1,qb:c.id,receiver:null}
     for(let i=1;i<10;i++){
       const p=recruit(f,cars,formation(m,i),+(i>=5),i%5)
       if(!p){end(f);return TrackCrew.tell(w,'Too crowded · Find a clear stretch')}
       m.players.push(p.id)
     }
-    give(f,c)
+    setBall(f,cars,c)
   }
   function substitute(f,cars,i){
     const m=f.match,id=m.players[i]
@@ -191,12 +214,14 @@ const Football=(()=>{
     if(!p)return false
     // A driver who leaves while carrying cannot take the ball back
     // into the race. Their replacement has to reach the loose ball.
-    if(f.ball?.owner===id){
+    if(f.ball?.owner===id&&m.phase==='live'){
       fumble(f.ball)
       m.note='Fumble!'
     }
     if(m.ask===id)m.call=0
     m.players[i]=p.id
+    if(m.receiver===id)m.receiver=null
+    if(m.qb===id&&m.phase==='set')setBall(f,cars,p)
     retire(f,id)
     return true
   }
@@ -215,15 +240,26 @@ const Football=(()=>{
     const side=+(balance>0)
     for(let j=side*5+4;j>=side*5;j--){
       const bot=actor(cars,m.players[j])
-      if(!bot?.footballPlayer||f.ball?.owner===bot.id||bot.walk.hit)continue
+      if(!bot?.footballPlayer||f.ball?.owner===bot.id||f.ball?.flight?.to===bot.id||bot.walk.hit)continue
       retire(f,bot.id)
       m.players[j]=c.id
+      if(m.receiver===bot.id)m.receiver=null
       return TrackCrew.tell(w,'Joined '+names[side])
     }
     TrackCrew.tell(w,'Wait for the next down')
   }
+  // Decide on the input edge. A snap cannot turn into a pass when the
+  // server processes it, and an unavailable play never starts free catch.
+  function command(c,cars){
+    const f=state(cars),m=f?.match
+    if(!m)return 'football'
+    if(!ready(c)||!f.ball||m.passed||team(m,c.id)!==m.possession)return
+    if(m.phase==='set')return m.qb===c.id?'snap':undefined
+    if(m.phase==='live'&&f.ball.owner!=null)return 'football'
+  }
   function act(c,action,cars){
     if(!mixedSeries||!raceActivities||!ready(c)||!actions.includes(action))return
+    if((action==='snap'||action==='receiver')&&!state(cars)?.match)return
     const f=cars[0].football??={bots:[],match:null,ball:null}
     const w=c.walk,m=f.match,b=f.ball
     if(action==='five'){
@@ -236,9 +272,27 @@ const Football=(()=>{
     if(m){
       const side=team(m,c.id)
       if(side===-1)return TrackCrew.tell(w,'Join 5v5 first')
-      if(m.phase!=='live'||m.possession!==side||m.passed)return
+      if(m.possession!==side||m.passed||!b)return
+      if(action==='snap'){
+        if(m.phase==='set'&&m.qb===c.id&&b.owner===c.id&&(!c.footballPlayer||m.age>=m.cadence)){
+          m.phase='live';m.age=0;m.grace=c.human?2.45:1.7;m.note='Snap!'
+          m.flash=.46;b.held=0
+          for(const p of f.bots)if(p.brain){
+            p.brain.think=0
+            p.brain.delay=p.id===c.id?0:.06+.035*((p.id+m.play)%6)
+          }
+        }
+        return
+      }
+      if(action==='receiver'){
+        if(b.owner!==c.id||m.qb!==c.id)return
+        if(c.human)cycle(cars,m,c)
+        else if(m.phase==='live')pickOpen(c,cars,m,b)
+        return
+      }
+      if(m.phase!=='live')return
       if(b.owner!==c.id){
-        if(c.human&&m.call<=0){m.ask=c.id;m.call=1.8}
+        if(b.owner!=null&&c.human&&m.call<=0){m.ask=c.id;m.call=1.8}
         return
       }
     }
@@ -260,7 +314,9 @@ const Football=(()=>{
 
   function whistle(f,reason,line){
     const m=f.match
-    m.phase='break';m.age=0;m.note=reason
+    m.phase='break';m.age=0;m.note=m.down===0&&reason==='Tagged'?'Return stopped':reason;m.qb=m.receiver=null
+    m.call=m.flash=0;m.ask=null;m.passed=false
+    m.play++
     f.ball=null
     if(reason==='Touchdown'){
       if(++m.score[m.possession]===2){
@@ -274,31 +330,65 @@ const Football=(()=>{
       m.possession=1-m.possession;m.down=1;m.note='Turnover on downs'
     }
     m.line=clamp(line,m.s-m.half+2,m.s+m.half-2)
-    m.call=m.flash=0
+    // Put a human in the QB slot for the regroup if one is on offense.
+    const first=5*m.possession
+    const idx=m.players.findIndex((id,i)=>i>=first&&i<first+5&&id<40)
+    if(idx>first)[m.players[first],m.players[idx]]=[m.players[idx],m.players[first]]
   }
-  function snap(f,cars){
+  function setBall(f,cars,c){
     const m=f.match
-    let next,dist=Infinity
-    for(const id of m.players){
-      const c=actor(cars,id)
-      if(!ready(c)||team(m,id)!==m.possession||!onField(m,c.walk))continue
-      const offset=roadGap(c.walk,{s:m.line})
-      if(abs(offset)>3.2&&m.age<4)continue
-      const d=abs(offset)+(c.human?-3:0)
-      if(d<dist){next=c;dist=d}
+    m.phase='set';m.age=0;m.qb=c.id;m.note='Set';m.receiver=null
+    m.cadence=c.human?0:2.2+.18*((c.id+m.play)%5)
+    give(f,c)
+    if(c.human)cycle(cars,m,c)
+  }
+  function huddle(f,cars){
+    const m=f.match,first=5*m.possession
+    let pick=-1
+    for(let i=first;i<first+5;i++){
+      const c=actor(cars,m.players[i])
+      if(!ready(c)||!onField(m,c.walk))continue
+      if(pick<0)pick=i
+      if(c.human){pick=i;break}
     }
-    if(!next){
-      if(m.age>7)whistle(f,'Delay of game',m.line)
-      return
-    }
-    m.phase='live';m.age=0;m.grace=next.human?1.9:1.32;m.passed=false;m.note='Run or pass'
-    give(f,next)
+    if(pick<0)return
+    if(first!==pick)[m.players[first],m.players[pick]]=[m.players[pick],m.players[first]]
+    setBall(f,cars,actor(cars,m.players[first]))
+  }
+  // Regroup through the ordinary on-foot solver. Traffic can still hit
+  // a player and parked cars still block the spot. No warping between downs.
+  function lineup(c,cars,dt){
+    const m=state(cars)?.match
+    if(!m||!['set','break'].includes(m.phase)||!ready(c))return
+    const i=m.players.indexOf(c.id)
+    if(i<0)return
+    const spot=formation(m,i),w=c.walk,d=gap(w,spot)
+    if(d<.35){w.yaw=i<5?0:PI;return {}}
+    const a=c.footballPlayer?c.brain:(w.huddle??={turn:c.id%2?1:-1})
+    return Temper.steer(w,a,atan2(spot.t-w.t,roadGap(spot,w)),min(1,d*1.5),cars,dt)
   }
   function play(f,cars,dt){
     const m=f.match
     m.age+=dt
-    if(m.phase==='final'){if(m.age>=4)end(f);return}
-    if(m.phase==='break'){if(m.age>2.5)snap(f,cars);return}
+    if(m.phase==='final'){if(m.age>=6)end(f);return}
+    if(m.phase==='break'){
+      if(m.age>=2.3&&(m.age>=4.5||m.players.every((id,i)=>{
+        const c=actor(cars,id)
+        return !ready(c)||gap(c.walk,formation(m,i))<1.2
+      })))huddle(f,cars)
+      return
+    }
+    if(m.phase==='set'){
+      const qb=actor(cars,m.qb)
+      if(!ready(qb)){
+        f.ball=null;m.qb=m.receiver=null
+        huddle(f,cars)
+        return
+      }
+      hands(f.ball,qb)
+      if(qb.footballPlayer&&m.age>=m.cadence)act(qb,'snap',cars)
+      return
+    }
     m.grace=max(0,m.grace-dt);m.call=max(0,m.call-dt)
     if(m.flash)m.flash=max(0,m.flash-dt)
     advance(f,cars,dt)
@@ -336,7 +426,7 @@ const Football=(()=>{
       if(b?.flight?.to===c.id||b&&!b.flight&&b.owner==null)return b.flight||b
       return
     }
-    if(m.phase!=='live')return formation(m,i)
+    if(m.phase!=='live')return
     const side=+(i>=5),dir=sign(side),n=i%5
     if(b.flight&&b.flight.to===c.id)return b.flight
     if(!b.flight&&b.owner==null)return b
@@ -345,6 +435,7 @@ const Football=(()=>{
       // The quarterback checks the open side. Receivers run a mix of
       // seams, slants and short curls before crossing the goal line.
       if(c.id===b.owner){
+        if(!m.passed&&m.age<1.4)return
         const cut=sin(1.7*m.age+c.id)*m.width*.5
         return {s:m.s+dir*(m.half+1),t:m.t+cut}
       }
@@ -356,7 +447,7 @@ const Football=(()=>{
     // One rusher, a safety and three defenders shading their receivers.
     // Break coverage on a handoff, a scramble or a ball in the air.
     const aim=b.flight||b,d=gap(c.walk,aim),attack=-dir
-    if(n===0&&m.age>.42||d<3.5||m.passed||m.age>2.8||attack*roadGap(aim,{s:m.line})>4){
+    if(n===0&&m.age>1.2||d<2.2||m.passed||m.age>3.2||attack*roadGap(aim,{s:m.line})>4){
       return {s:aim.s+attack*min(1.4,d*.14),t:aim.t}
     }
     const marked=actor(cars,m.players[5*m.possession+n])
@@ -364,10 +455,42 @@ const Football=(()=>{
     return {s:m.s+attack*min(m.half-.7,attack*roadGap(marked.walk,m)+3.5+n*.57),
       t:marked.walk.t*.86+.14*m.t}
   }
+  function pickOpen(c,cars,m,b){
+    const a=c.brain
+    let chosen=null,best=-Infinity
+    for(const id of m.players){
+      const p=actor(cars,id)
+      if(!eligible(m,c,p))continue
+      const open=space(cars,m,p),called=m.call>0&&m.ask===id
+      if(open<(called?1:1.65))continue
+      const value=open+sign(m.possession)*roadGap(p.walk,c.walk)*.16+(called?12:p.human?1.6:0)
+      if(value>best){best=value;chosen=id}
+    }
+    if(m.receiver!==chosen||a.looking!==m.play){
+      a.looking=m.play;a.looked=b.held;m.receiver=chosen
+    }
+  }
+  // Look for a window. Show the intended target before releasing so
+  // receivers and defenders can react, and run if nobody separates.
+  function readDefense(c,f,cars){
+    const m=f.match,b=f.ball,a=c.brain
+    if(m.phase!=='live'||m.passed||b.owner!==c.id||m.qb!==c.id||b.held<.55)return
+    if(a.readAt==null||b.held>=a.readAt||m.call>0&&m.ask!==m.receiver){
+      a.readAt=b.held+.38
+      act(c,'receiver',cars)
+    }
+    const p=target(cars,c)
+    if(!p||b.held-(a.looked??b.held)<.35)return
+    const called=m.call>0&&m.ask===p.id
+    if(b.held>=(called?1:1.34+.13*(c.id%4))&&space(cars,m,p)>(called?.9:1.3))act(c,'football',cars)
+  }
   function runBot(c,i,f,cars,dt){
     const a=c.brain,w=c.walk,b=f.ball,m=f.match
     let input={}
-    if((a.delay-=dt)<=0){
+    if(m&&(m.phase==='set'||m.phase==='break')){
+      input=lineup(c,cars,dt)||{}
+      a.readAt=null
+    }else if((a.delay-=dt)<=0){
       const goal=route(c,i,f,cars),d=goal?gap(w,goal):0
       if(d>.38){
         const yaw=atan2(goal.t-w.t,roadGap(goal,w))
@@ -377,10 +500,8 @@ const Football=(()=>{
         else if(carrying)pace=m&&!m.passed&&m.age<1?.44:.95
         input=Temper.steer(w,a,yaw,min(pace,d*1.25),cars,dt)
       }
-      if(m&&b?.owner===c.id&&!m.passed&&b.held>.52&&
-        (m.call>0||b.held>.68+.13*(c.id%5))&&target(cars,c)){
-        act(c,'football',cars)
-      }else if(!m&&returnPass(c,cars)?.action)act(c,'football',cars)
+      if(m&&b)readDefense(c,f,cars)
+      else if(!m&&returnPass(c,cars)?.action)act(c,'football',cars)
     }
     if(Foot.step(c,dt,input,cars)==='hit')c.d.out='Driver hit'
   }
@@ -441,5 +562,5 @@ const Football=(()=>{
     })
     return {ball:f.ball,match:f.match,bots}
   }
-  return {actions,act,ready,step,snapshot,unpack,team,actor,state,patients,target,returnPass,names,colors}
+  return {actions,act,command,ready,lineup,step,snapshot,unpack,team,actor,state,patients,target,returnPass,names,colors}
 })()

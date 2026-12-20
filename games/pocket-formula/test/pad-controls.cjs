@@ -398,3 +398,32 @@ test('Comet keeps jet, assisted jump, pitch and dodge aim separate from the trig
   jet.onpointercancel({pointerId:5})
   assert.ok(!api.controls().jet&&!api.controls().pitchAxis)
 })
+
+test('5v5 keeps LB on football through a snap, throw, dead ball and defense',()=>{
+  const {env,tick,tap,press}=desktop()
+  tick();tap(0)
+  env.mixedSeries=true
+  env.me.walk={post:{}}
+  env.me.id=1
+  const match={players:[1],qb:1,play:1}
+  let action='snap'
+  env.Football={state:()=>({match}),command:()=>action}
+  const sent=[]
+  env.simulate=(dt,x,y,net,cmd)=>{if(cmd.action)sent.push(cmd.action)}
+  tap(2)
+  press(4,1)
+  action='football'
+  tick()
+  press(4,0)
+  tap(4)
+  action=undefined
+  tap(4)
+  match.qb=3
+  tap(4)
+  assert.deepEqual(sent,['receiver','snap','football'])
+  match.qb=1
+  action='football'
+  for(const code of ['KeyV','KeyB'])env.onkeydown({code,preventDefault(){}})
+  tick();tick()
+  assert.deepEqual(sent.slice(3),['receiver','football'])
+})

@@ -1,0 +1,76 @@
+/* Keep team scores independent of crew points and the optional race stats. */
+#fiveScore{
+  --team:#39dafa;position:absolute;top:var(--top);left:50%;transform:translateX(-50%);
+  width:clamp(324px,29vw,444px);display:grid;grid-template-columns:1fr .86fr 1fr;
+  box-shadow:0 3px 10px #03091245;border-radius:6px;overflow:hidden;
+  font:700 clamp(13px,1.14vw,18px)/1.15 Arial,sans-serif;font-variant-numeric:tabular-nums;color:#fff;
+  text-align:center;background:#08131cef;pointer-events:none
+}
+#fiveScore.orangeBall{--team:#ff9047}
+.fiveTeam,.fiveDown{display:flex;align-items:center;justify-content:space-between;padding:.32em .52em}
+.fiveTeam.cyan{background:#39dafa;color:#002739}
+.fiveTeam.orange{background:#ff9047;color:#331305}
+.fiveTeam span{font-size:.89em;max-width:5em;text-transform:uppercase;font-weight:900}
+.fiveTeam b{font:italic 900 1.9em/1 Arial,sans-serif}
+.fiveDown{flex-direction:column;justify-content:center;gap:2px;padding-inline:1px}
+.fiveDown strong{font-size:1.04em}
+.fiveDown span{color:#b9cedb;font-size:.84em}
+#fiveScore.urgent #fiveClock{color:#ffad62}
+#fiveStatus{
+  grid-column:1/-1;padding:.44em .24em;font-weight:700;color:white;
+  box-shadow:inset 0 -3px var(--team);background:#07141e
+}
+#fiveScore.whistle #fiveStatus{background:var(--lime);color:#112014;box-shadow:none}
+#gameRoot #hud.fiveOn :is(#crewInfo,#footStatus){display:none}
+#gameRoot #hud.fiveOn:not(.gearOpen) #footButtons>:not(#dashFoot,#footballPass,#footballTarget,#reportInjury,#openGear),
+#gameRoot #hud.fiveOn:not(.gearOpen) #footButtons #footExtras{display:none}
+#gameRoot #hud.fiveOn:not(.gearOpen) #footButtons #footballTarget{
+  color:#e3ff7d;border:1px solid #cde763;background:#0b201df5
+}
+#gameRoot #hud.fiveOn:not(.gearOpen) #footButtons #footballTarget small{color:#f1ffc1}
+#gameRoot #hud.fiveOn:not(.gearOpen) #footButtons #footballPass:enabled{
+  color:#0d1b23;background:#e2ff5b;border-color:#f4ffcc
+}
+/* The lower row never moves when a throw, wall, medic or vehicle is nearby. */
+#gameRoot #hud.fiveOn.touch:not(.gearOpen) #footButtons{
+  display:grid;grid-template-rows:repeat(2,var(--aux-h));grid-template-columns:repeat(2,minmax(0,1fr))
+}
+#gameRoot #hud.fiveOn.touch:not(.gearOpen) #footButtons #openGear{display:none}
+#gameRoot #hud.fiveOn.touch:not(.gearOpen) #footButtons #footballPass{grid-area:2/2}
+#gameRoot #hud.fiveOn.touch:not(.gearOpen) #footButtons #footballTarget{grid-area:1/2}
+#gameRoot #hud.fiveOn.touch:not(.gearOpen) #footButtons #dashFoot{grid-area:2/1}
+#gameRoot #hud.fiveOn.touch:not(.gearOpen) #footButtons #reportInjury{grid-area:1/1}
+#gameRoot #hud.fiveOn.touch:not(.gearOpen) #footButtons button{min-width:0;line-height:1.08}
+#gameRoot #hud.fiveOn.touch:not(.gearOpen) #footButtons small{display:block;font-size:11px;line-height:1.1}
+#gameRoot #hud.fiveOn.walking:not(.gearOpen,.touch,.struck) #footButtons{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:var(--tool-height)
+}
+#gameRoot #hud.fiveOn:not(.touch,.gearOpen) #footButtons #dashFoot{grid-area:1/1}
+#gameRoot #hud.fiveOn:not(.touch,.gearOpen) #footButtons #footballTarget{grid-area:1/2}
+#gameRoot #hud.fiveOn:not(.touch,.gearOpen) #footButtons #footballPass{grid-area:1/3}
+#gameRoot #hud.fiveOn:not(.touch,.gearOpen) #footButtons #reportInjury{
+  position:absolute;bottom:calc(100% + 6px);left:0;width:calc(33% - 4px)
+}
+#hud.touch #fiveScore{width:min(296px,46vw);font-size:12px}
+#hud.touch #fiveScore .fiveTeam{padding:.32em .42em}
+@media(orientation:portrait),(max-width:740px){
+  #hud.touch #fiveScore{
+    left:var(--edge-l);transform:none;width:min(310px,100vw - var(--edge-l) - var(--right) - max(106px,var(--map-w) + 6px));
+    font-size:clamp(11px,3.3vw,14px)
+  }
+  #hud.touch #fiveScore .fiveTeam span{font-size:.82em}
+  #hud.touch #fiveScore .fiveTeam b{font-size:1.55em}
+  #hud.touch #fiveScore .fiveTeam{padding:.24em .32em;gap:2px}
+  #hud.touch #fiveScore .fiveDown strong{font-size:.93em}
+  #hud.touch #fiveStatus{font-size:1em;line-height:1.2;padding:.4em .2em .5em}
+  #hud.touch.fiveOn #tools #raceCode{right:0;top:calc(48px + var(--map-w)*1.154 + 4px)}
+}
+@media(orientation:landscape) and (max-height:550px){
+  #hud.touch #fiveScore{width:min(282px,43vw);font-size:12px}
+  #hud.touch #fiveScore .fiveTeam b{font-size:1.5em}
+  #hud.touch #fiveStatus{padding:.35em .15em .46em}
+  #hud.touch.fiveOn #tools #raceCode{top:48px;right:calc(var(--map-w) + 6px)}
+  [data-layout=mirror] #hud.touch.fiveOn.walking:not(.karting) #chaosActions{
+    left:auto;right:calc(var(--edge-r) + var(--map-w) + 6px);bottom:calc(var(--act-bottom) + var(--aux-h) + 6px)
+  }
+}

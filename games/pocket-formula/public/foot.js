@@ -425,6 +425,13 @@ const Foot=(()=>{
       return TrackCrew.leave(c)
     }
     TrackCrew.tick(c,dt,cars)
+    if(c.human&&mixedSeries&&typeof Football!=='undefined'&&Football.state(cars)?.match){
+      const spot=Football.lineup(c,cars,dt)
+      if(spot){
+        input={...input,walkX:spot.walkX||0,walkY:spot.walkY||0}
+        if(action==='dash')action=undefined
+      }
+    }
     const launch=action==='jump'&&canJump(c)
     if(launch){
       TrackCrew.cancel(w)

@@ -193,6 +193,22 @@ function requestDuty(action){
   if(Online.active)Online.action(action)
   else footAction={action,actionSeq:(me.actionSeq||0)+1}
 }
+function footballMatch(){
+  if(!mixedSeries||typeof Football==='undefined'||!me.walk||me.walk.kart)return
+  const match=Football.state(cars)?.match
+  if(match?.players.includes(me.id))return match
+}
+function playBall(){
+  const action=Football.command(me,cars)
+  if(!action)return
+  // Keep a same-frame target change ahead of Snap or Throw in solo play.
+  if(!Online.active&&footAction?.action==='receiver'){
+    const m=footballMatch()
+    if(m?.qb===me.id)footAction.follow={action,play:m.play}
+    return
+  }
+  requestAction(action)
+}
 function requestAction(action,aim=null){
   if(action==='use'&&me.walk?.kart&&me.kart?.fleet)return requestDuty('fleetUse')
   if(typeof raceActivities!=='undefined'&&!raceActivities)return
@@ -285,11 +301,12 @@ function bindTrackButton(id,act,musical=false){
 for(const [id,action] of Object.entries({
   leaveCar:'exit',enterCar:'enter',jumpWall:'jump',dashFoot:'dash',useKit:'use',
   waveFlag:'flag',returnFoot:'return',goScoot:'scoot',takePhoto:'photo',getRide:'ride',giveRide:'ride',
-  footballPass:'football',getKart:'kart',goFun:'fun',getComet:'comet',startDrill:'drill',sprayFire:'spray',
+  footballTarget:'receiver',getKart:'kart',goFun:'fun',getComet:'comet',startDrill:'drill',sprayFire:'spray',
   ejectComet:'eject',stuntPark:'park',
   reportInjury:'medic',callMedic:'medic',fireRocket:'rocket',dragDriver:'rescue',guitar:'guitar',drums:'drums',playFill:'use',serveBall:'fun',
   lead1:'lead1',lead2:'lead2',lead3:'lead3',lead4:'lead4'
 }))bindTrackButton(id,()=>requestAction(action),action==='use'||action.startsWith('lead'))
+bindTrackButton('footballPass',playBall)
 bindTrackButton('openGear',toggleGear)
 // Buffer a single press across the 35 ms network send interval. Calls
 // remain available after a hit, independently of the medic and gear.
@@ -641,7 +658,13 @@ onkeydown=e=>{
       e.preventDefault();requestAction('medic');return
     }
     if(mixedSeries&&!me.walk.kart&&(e.code==='KeyB'||e.code==='KeyX')){
-      e.preventDefault();requestAction(e.code==='KeyX'?'five':'football');return
+      e.preventDefault()
+      if(e.code==='KeyX')requestAction('five')
+      else playBall()
+      return
+    }
+    if(e.code==='KeyV'&&footballMatch()){
+      e.preventDefault();requestAction('receiver');return
     }
     if(e.code==='KeyZ'){e.preventDefault();toggleGear();return}
     if(me.walk.instrument&&(e.code==='KeyE'||musicKeys.includes(e.code))){
@@ -746,7 +769,10 @@ function frame(now){
         if(typeof Ghosts!=='undefined'&&timed)Ghosts.input(input)
         const finish=simulate(1/90,input.turn,input.throttle,null,footAction?{...input,...footAction}:input)
         if(typeof Ghosts!=='undefined'&&timed)Ghosts.step()
+        const follow=footAction?.follow
         footAction=null
+        if(follow&&footballMatch()?.play===follow.play&&Football.command(me,cars)===follow.action)
+          requestAction(follow.action)
         carry-=1/90
         if(typeof Timing!=='undefined'&&timed?.result)Timing.score()
         if(finish)showMenu(finish)

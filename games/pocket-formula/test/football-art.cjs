@@ -20,16 +20,19 @@ function world(){
     id:40+i,number:String((i<4?11:46)+i),footballPlayer:true,accent:i<4?'#e4fdff':'#ffefbe',color:Football.colors[+(i>=4)],
     walk:{s:i+1,t:1,yaw:0,z:0,speed:0,stride:0}
   }))
-  me.football={match:{s:0,t:0,half:19,width:7,score:[0,0],age:1,grace:0,call:0,possession:0,players:[0,...bots.map(c=>c.id)],line:0},
+  me.football={match:{s:0,t:0,half:19,width:7,score:[0,0],age:1,grace:0,call:0,possession:0,
+    phase:'live',qb:0,receiver:43,players:[0,...bots.map(c=>c.id)],line:0},
     ball:{owner:0,s:.34,t:.28,z:1.08,yaw:0},bots}
   return [me]
 }
 function paint(cars,layer,cam,me=cars[0]){
-  const commands=[],colors=[],labels=[]
-  let depth=0
+  const commands=[],colors=[],labels=[],tags=[]
+  let depth=0,tx,ty
   const draw=(...args)=>{assert.ok(args.every(Number.isFinite));commands.push(args)}
-  const g={beginPath(){},closePath(){},fill(){},stroke(){},fillText:s=>labels.push(s),
-    save(){depth++},restore(){assert.ok(--depth>=0)},setTransform:draw,rotate:draw,
+  const g={beginPath(){},closePath(){},fill(){},stroke(){},
+    fillText(s){labels.push(s);if(/^(YOU|QB|BALL|#\d+)$/.test(s))tags.push({label:s,x:tx/2,y:ty/2})},
+    save(){depth++},restore(){assert.ok(--depth>=0)},
+    setTransform(...args){draw(...args);tx=args[4];ty=args[5]},rotate:draw,
     moveTo:draw,lineTo:draw,quadraticCurveTo:draw,ellipse:draw,arc:draw,
     translate:draw,scale:draw,fillRect:draw,
     set strokeStyle(s){colors.push(s)},set fillStyle(s){colors.push(s)}}
@@ -38,7 +41,7 @@ function paint(cars,layer,cam,me=cars[0]){
   else FootballArt[layer](g,cars,me,.2,cam)
   assert.equal(depth,0)
   assert.equal(JSON.stringify(cars),before)
-  return {commands,colors,labels}
+  return {commands,colors,labels,tags}
 }
 
 test('field, runner and pass marks survive a room snapshot and stay off the other deck',()=>{
@@ -56,6 +59,41 @@ test('field, runner and pass marks survive a room snapshot and stay off the othe
     f.match.passed=false
     for(const layer of ['field','draw'])assert.equal(paint(cars,layer,{...camera,hide:true}).commands.length,0)
   }
+})
+test('set and live show the chosen number and passing direction only to the quarterback',()=>{
+  const cars=world(),f=cars[0].football,m=f.match
+  Object.assign(f.bots[3].walk,{s:8,t:-4})
+  const teammate=f.bots[1]
+  for(const phase of ['set','live']){
+    m.phase=phase
+    assert.deepEqual(paint(cars,'draw',cam).tags.map(t=>t.label),['YOU','#14'])
+    assert.ok(paint(cars,'field',cam).colors.includes('#dcff39cf'))
+    assert.deepEqual(paint(cars,'draw',cam,teammate).tags.map(t=>t.label),['YOU','QB'])
+    assert.ok(!paint(cars,'field',cam,teammate).colors.includes('#dcff39cf'))
+    assert.equal(paint(cars,'draw',cam,{id:8,walk:{}}).tags.length,0)
+  }
+  m.receiver=40
+  Object.assign(f.bots[0].walk,{s:-6,t:0})
+  const [self,target]=paint(cars,'draw',cam).tags
+  assert.equal(target.label,'#11')
+  assert.ok(Math.abs(target.y-self.y)>17,'labels stay apart when the receiver crosses behind the QB')
+  for(const phase of ['break','final']){
+    m.phase=phase;f.ball=null
+    assert.deepEqual(paint(cars,'draw',cam).tags.map(t=>t.label),['YOU'])
+    assert.ok(!paint(cars,'field',cam).colors.includes('#dcff39cf'))
+  }
+})
+test('the AI signals a live read and the carrier marker changes after a catch',()=>{
+  const cars=world(),f=cars[0].football,m=f.match
+  m.phase='set';m.qb=f.ball.owner=40
+  Object.assign(f.bots[3].walk,{s:10,t:0})
+  assert.ok(!paint(cars,'field',cam).colors.includes('#dcff39cf'))
+  m.phase='live'
+  assert.ok(paint(cars,'field',cam).colors.includes('#dcff39cf'))
+  assert.deepEqual(paint(cars,'draw',cam).tags.map(t=>t.label),['YOU','QB'])
+  m.passed=true;f.ball.owner=m.receiver
+  assert.ok(!paint(cars,'field',cam).colors.includes('#dcff39cf'))
+  assert.deepEqual(paint(cars,'draw',cam).tags.map(t=>t.label),['YOU','BALL'])
 })
 test('carry, throw, flight and stretcher handles use separate poses',()=>{
   const cars=world(),me=cars[0],f=me.football

@@ -4,7 +4,7 @@
 // its runners, but only someone playing sees the pass and possession marks.
 const FootballArt=(()=>{
   const {sin,cos,atan2,hypot,min,max,PI}=Math
-  const colors=Football.colors,ink='#071727',white='#fffdf0',lime='#dcff39'
+  const colors=Football.colors,ink='#071727',white='#fffdf0',lime='#dcff39',gold='#ffdf51'
   const hidden=(cam,s)=>typeof CircuitArt!=='undefined'&&CircuitArt.otherDeck(cam,s)
   const onFoot=c=>c?.walk&&!c.walk.hit&&!c.walk.kart&&c.walk.ride==null
   function stroke(g,color,width){
@@ -57,7 +57,8 @@ const FootballArt=(()=>{
         }
         g.lineTo(b.x,b.y)
         const goal=i===-20||i===20
-        stroke(g,goal||!i?white:'#fffde58a',max(.8,scale*(goal?.15:!i?.092:.055)))
+        const scoring=playing&&i===(m.possession?-20:20)&&m.phase!=='final'
+        stroke(g,scoring?gold:goal||!i?white:'#fffde58a',scoring?max(2,scale*.2):max(.8,scale*(goal?.15:!i?.092:.055)))
       }
       if(scale<detail)continue
       if(i===-22||i===22||i===-10||!i||i===10)labels.push({i,s})
@@ -76,7 +77,9 @@ const FootballArt=(()=>{
         const p=point(s,m.t)
         if(!project(cam,p,p.a+PI/2))continue
         const team=Number(i>0)
-        if(i<0)g.rotate(PI)
+        // The camera looks up the circuit for both teams. Keep the names
+        // readable at both ends, including after a change of possession.
+        if(cos(p.a+PI/2+cam.rot)<0)g.rotate(PI)
         for(const side of [-1,1])for(let n=0;n<3;n++){
           const x=side*(w-.45-n*.44)
           g.beginPath();g.moveTo(x,-.65);g.lineTo(x-side*.31,0);g.lineTo(x,.65)
@@ -90,17 +93,18 @@ const FootballArt=(()=>{
         }
       }
     }
-    if(!playing||!Number.isFinite(m.line))return
+    if(!playing||!Number.isFinite(m.line)||m.phase==='final')return
     // A pair of arrows at the line of scrimmage shows the attacking direction.
     const p=point(m.line,m.t)
     if(!project(cam,p,p.a+PI/2))return
     if(m.possession===1)g.rotate(PI)
-    g.fillStyle=ink;g.fillRect(-w,-.104,2*w,.208)
-    g.fillStyle=colors[m.possession];g.fillRect(-w,-.056,2*w,.112)
+    const thick=m.phase==='live'?.07:.13
+    g.fillStyle=ink;g.fillRect(-w,-thick-.083,2*w,2*(thick+.083))
+    g.fillStyle=colors[m.possession];g.fillRect(-w,-thick,2*w,2*thick)
     for(const side of [-1,1]){
-      const x=side*(w-.6)
-      g.beginPath();g.moveTo(x-.33,-.35);g.lineTo(x,-.86);g.lineTo(x+.33,-.35)
-      stroke(g,ink,.29);stroke(g,colors[m.possession],.16)
+      const x=side*(w-.62)
+      g.beginPath();g.moveTo(x-.49,-.46);g.lineTo(x,-1.26);g.lineTo(x+.49,-.46)
+      stroke(g,ink,.41);stroke(g,colors[m.possession],.22)
     }
   }
   function ring(g,cam,w,r,color,weight){
@@ -110,6 +114,24 @@ const FootballArt=(()=>{
     g.beginPath();g.arc(0,0,r,0,PI*2)
     stroke(g,ink,weight+.085);stroke(g,color,weight)
   }
+  // Keep the aim ticks on the turf, beneath both passing cars and players.
+  function aim(g,cam,w,to){
+    if(hidden(cam,w.s)||hidden(cam,to.s))return
+    const a=ground(cam,point(w.s,w.t)),b=ground(cam,point(to.s,to.t))
+    if(!a||!b)return
+    const x=b.x-a.x,y=b.y-a.y,d=hypot(x,y)
+    const start=max(12,a.k*1.05),end=d-max(12,b.k*1.15)
+    if(end-start<10)return
+    g.setTransform(D,0,0,D,D*a.x,D*a.y)
+    g.rotate(atan2(y,x))
+    g.beginPath()
+    for(let u=start;u<min(end-8,start+60);u+=10){
+      g.moveTo(u,0);g.lineTo(u+5,0)
+    }
+    const tip=min(end,start+65)
+    g.moveTo(tip-4,-3);g.lineTo(tip,0);g.lineTo(tip-4,3)
+    stroke(g,'#07172799',3.8);stroke(g,'#dcff39cf',1.7)
+  }
   function field(g,cars,me,time,cam){
     const game=Football.state(cars)
     if(!game)return
@@ -118,6 +140,18 @@ const FootballArt=(()=>{
     g.lineCap=g.lineJoin='round'
     if(m)pitch(g,cam,m,playing)
     g.globalAlpha=1
+    if(playing&&ball?.owner!=null&&!m.passed&&(m.phase==='set'||m.phase==='live')){
+      const qb=Football.actor(cars,ball.owner)
+      // The AI telegraphs its read after the snap. Another human's
+      // receiver selection is private, even on the same team.
+      if(qb===me||qb?.footballPlayer&&m.phase==='live'){
+        const target=Football.target(cars,qb)
+        if(onFoot(target)){
+          aim(g,cam,qb.walk,target.walk)
+          if(qb!==me)ring(g,cam,target.walk,.94,lime,.13)
+        }
+      }
+    }
     if(playing)for(let i=0;i<m.players.length;i++){
       const c=Football.actor(cars,m.players[i])
       if(!onFoot(c))continue
@@ -186,6 +220,32 @@ const FootballArt=(()=>{
     g.beginPath();g.moveTo(-6,-5);g.lineTo(0,0);g.lineTo(6,-5)
     stroke(g,ink,6);stroke(g,color,3.4)
   }
+  // Just two tags at a time. Keep YOU underfoot and the receiver above
+  // the helmet. If the two cross, move the receiver tag underfoot too.
+  function tag(g,cam,w,label,color,below,self){
+    if(hidden(cam,w.s))return
+    const p=ground(cam,point(w.s,w.t))
+    if(!p||p.x<0||p.x>W||p.y<0||p.y>H)return
+    const scale=min(1.28,max(1,p.k/24))
+    const span=(5+label.length*3.77)*scale,h=8*scale
+    const q=elevated(cam,p,2)
+    let dx=q.x,dy=q.y-.35*q.k*cam.cr-3,y=dy-h-5
+    if(below||y<h+1||self&&Math.abs(y-self.y)<h+self.h+3&&Math.abs(dx-self.x)<span+self.span+3){
+      below=true;dx=p.x;dy=p.y+.91*p.k*cam.cr+2;y=dy+h+5
+    }
+    if(y>H-h-1)return
+    const x=min(W-span-2,max(span+2,dx))
+    g.setTransform(D,0,0,D,D*x,D*y)
+    const tip=below?-h:h
+    g.beginPath();g.moveTo(-5,tip);g.lineTo(dx-x,dy-y);g.lineTo(5,tip)
+    g.closePath();stroke(g,ink,3);g.fillStyle=color;g.fill()
+    g.fillStyle=ink;g.fillRect(-span-1,-h-1,2*span+2,2*h+2)
+    g.fillStyle=color;g.fillRect(-span,-h,2*span,2*h)
+    g.fillStyle=ink;g.textAlign='center';g.textBaseline='middle'
+    g.font='900 '+Math.round(12*scale)+'px Arial, sans-serif'
+    g.fillText(label,0,.8,2*span-4)
+    return {x,y,h,span}
+  }
   // A pass can go behind the camera or beyond the short edge of the phone.
   // Keep the hint close to the player, clear of the two thumb zones.
   function guide(g,cam,w,to,color){
@@ -209,17 +269,22 @@ const FootballArt=(()=>{
     }
     const active=onFoot(me)&&(!m||m.players.includes(me.id))
     g.save();g.lineCap=g.lineJoin='round'
-    if(active&&m)pointer(g,cam,me.walk,white,0)
+    const self=active&&m&&tag(g,cam,me.walk,'YOU',white,true)
     if(active&&ball){
       const holder=ball.owner!=null&&Football.actor(cars,ball.owner)
-      const target=ball.owner===me.id&&!m?.passed?Football.target(cars,me):null
+      const passable=!m||!m.passed&&(m.phase==='set'||m.phase==='live')
+      const target=ball.owner===me.id&&passable?Football.target(cars,me):null
+      if(m&&holder===me)pointer(g,cam,me.walk,gold,0)
       if(onFoot(target)){
-        ring(g,cam,target.walk,.88+.055*sin(time*7),lime,.11)
-        pointer(g,cam,target.walk,lime,2+2*sin(time*7))
+        ring(g,cam,target.walk,.91,lime,.15)
+        tag(g,cam,target.walk,'#'+target.number,lime,false,self)
         guide(g,cam,me.walk,target.walk,lime)
-      }else if(onFoot(holder)&&holder!==me)pointer(g,cam,holder.walk,'#ffdf51',1)
+      }else if(onFoot(holder)&&holder!==me){
+        if(m)tag(g,cam,holder.walk,holder.id===m.qb&&!m.passed?'QB':'BALL',gold,false,self)
+        else pointer(g,cam,holder.walk,gold,1)
+      }
       if((m||ball.flight?.to===me.id)&&ball.owner!==me.id)
-        guide(g,cam,me.walk,ball.flight||ball,'#ffdf51')
+        guide(g,cam,me.walk,ball.flight||ball,gold)
       if(m?.call>0&&!m.passed&&m.ask!==target?.id){
         const caller=Football.actor(cars,m.ask)
         if(onFoot(caller))ring(g,cam,caller.walk,.89+.14*sin(11*time),white,.092)

@@ -269,6 +269,14 @@ const Online=(()=>{
     if(!started||!latest||final||state!=='run'||Garage.sheet||count>0||
       me.finished||me.walk?.gust||me.walk?.hit&&name!=='medic'&&!['commentator','offDuty','rolePrev','roleNext','roleUse'].includes(name)||socket?.readyState!==1)return
     if(pending){
+      // A quick Next → Throw must use the acknowledged receiver, never a
+      // different player or a different down. Ignore duplicate snap taps.
+      if(pending.action==='receiver'&&(name==='football'||name==='snap')){
+        const m=latest.cars[0].football?.match
+        if(m?.qb===me.id&&m.phase===(name==='snap'?'set':'live'))
+          queuedAction={name,play:m.play,at:performance.now()}
+        return
+      }
       // A service action can still be in flight when Exit is pressed.
       // Reuse the expiring, vehicle-bound slot. Never repeat a hook or
       // let a second tap board the truck again after dismount.
@@ -410,7 +418,11 @@ const Online=(()=>{
       const queued=queuedAction
       pending=queuedAction=null
       if(queued&&!packet.ended&&now-queued.at<400){
-        const valid=queued.serial!=null?
+        const field=latest.cars[0].football
+        const valid=queued.play!=null?
+          field?.match?.play===queued.play&&field.match.qb===me.id&&field.ball?.owner===me.id&&
+          field.match.phase===(queued.name==='snap'?'set':'live')&&!field.match.passed:
+          queued.serial!=null?
           self.walk?.kart&&self.kart?.serial===queued.serial&&(self.kart.occupied||queued.name==='chute'&&self.kart.pilot):
           self.walk?.instrument===queued.instrument
         if(valid)action(queued.name,queued.aim)

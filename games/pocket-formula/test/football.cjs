@@ -88,6 +88,10 @@ test('a touch spots the next down and a fourth stop changes sides without hurtin
   act('five')
   const m=game().match
   for(let n=1;n<=4;n++){
+    assert.equal(m.phase,'set')
+    assert.equal(m.qb,c.id)
+    act('snap')
+    assert.equal(m.phase,'live')
     const b=F.actor(cars,game().ball.owner)
     const defender=F.actor(cars,m.players[5])
     Object.assign(defender.walk,{s:b.walk.s,t:b.walk.t+.5})
@@ -97,10 +101,15 @@ test('a touch spots the next down and a fourth stop changes sides without hurtin
     assert.ok(!b.walk.hit&&!b.recovery)
     assert.equal(m.possession,n===4?1:0)
     assert.equal(m.down,n===4?1:n+1)
-    until(()=>m.phase==='live')
+    until(()=>m.phase==='set')
   }
   assert.equal(m.possession,1)
   assert.ok(game().ball.owner!==c.id)
+  assert.ok(m.cadence>=2)
+  tick(150)
+  assert.equal(m.phase,'set')
+  until(()=>m.phase==='live')
+  assert.ok(!m.passed)
   until(()=>m.passed)
   assert.ok(game().ball.flight||game().ball.owner!=null)
 })
@@ -109,6 +118,7 @@ test('passes can be picked off or fall incomplete and only one pass is allowed o
     const {c,act,game,F,cars,tick,until}=setup()
     act('five')
     const m=game().match
+    act('snap')
     for(const p of game().bots){
       p.brain.delay=10
       Object.assign(p.walk,{s:m.s-4,t:4})
@@ -138,18 +148,20 @@ test('the winning touchdown shows the final score and releases the field while r
   const {sim,c,act,game,tick}=setup()
   act('five')
   const m=game().match
+  act('snap')
   m.score[0]=1
   c.walk.s=m.s+m.half+.1
   tick()
   assert.equal(m.phase,'final')
   assert.deepEqual(m.score,[2,0])
   const clock=sim.clock
-  tick(365)
+  tick(550)
   assert.ok(!game()&&sim.clock>clock+4&&!c.finished&&!c.completed)
 })
 test('a moving car can cause a real fumble, and the carrier can request one stretcher',()=>{
   const {c,other,game,tick,act,cars,Recovery}=setup()
   act('five')
+  act('snap')
   // A moving car on the same stretch reaches the quarterback.
   other.walk=null
   Object.assign(other,{s:c.walk.s-2,t:c.walk.t,v:44,u:0,yaw:0,engineOff:false})
@@ -203,9 +215,115 @@ test('a departing quarterback leaves the ball in play for the remaining team',()
   act('five')
   Object.assign(other.walk,{s:c.walk.s+7,t:2})
   F.act(other,'five',cars)
+  act('snap')
   F.act(c,'five',cars)
   assert.ok(!game().match.players.includes(c.id))
   assert.equal(game().ball.owner,null)
   tick()
   assert.notEqual(game().ball.owner,c.id)
+})
+
+test('a human can wait indefinitely, then snap and throw as separate inputs to a locked receiver',()=>{
+  const {c,cars,tick,act,game,F}=setup()
+  act('five')
+  const m=game().match
+  tick(180)
+  const spots=m.players.map(id=>F.actor(cars,id).walk.s)
+  tick(1350,{...idle,walkY:1})
+  assert.equal(m.phase,'set')
+  assert.ok(m.players.every((id,i)=>Math.abs(spots[i]-F.actor(cars,id).walk.s)<.4))
+  assert.equal(F.command(c,cars),'snap')
+  const first=m.receiver
+  act('receiver')
+  const chosen=m.receiver
+  assert.notEqual(chosen,first)
+  act('football')
+  F.act(F.actor(cars,first),'snap',cars)
+  assert.equal(m.phase,'set')
+  act('snap')
+  tick(45)
+  assert.equal(game().ball.owner,c.id)
+  assert.equal(F.command(c,cars),'football')
+  c.walk.yaw=-Math.PI/2
+  assert.equal(F.target(cars,c).id,chosen)
+  act('football')
+  assert.equal(game().ball.flight.to,chosen)
+  assert.equal(F.command(c,cars),undefined)
+})
+test('a fallen target cannot redirect a pass to a different receiver',()=>{
+  const {c,cars,act,game,F,Foot}=setup()
+  act('five')
+  act('snap')
+  const lost=F.target(cars,c)
+  Foot.knock(lost,cars,{s:lost.walk.s-2,t:lost.walk.t})
+  assert.equal(F.target(cars,c),null)
+  act('football')
+  assert.equal(game().ball.owner,c.id)
+  assert.equal(game().match.passed,false)
+  act('receiver')
+  const to=F.target(cars,c)
+  assert.notEqual(to.id,lost.id)
+  act('football')
+  assert.equal(game().ball.flight.to,to.id)
+})
+test('a pre-snap injury starts a fresh cadence for the substitute, without fumbling',()=>{
+  const {c,cars,act,game,F,Foot,tick,until}=setup()
+  act('five')
+  tick(320)
+  Foot.knock(c,cars,{s:c.walk.s-2,t:c.walk.t})
+  tick()
+  const m=game().match
+  assert.equal(m.phase,'set')
+  const qb=F.actor(cars,m.qb)
+  assert.ok(qb.footballPlayer)
+  F.act(qb,'snap',cars)
+  tick(160)
+  assert.equal(m.phase,'set')
+  assert.equal(game().ball.owner,qb.id)
+  until(()=>m.phase==='live')
+  tick(75)
+  assert.equal(game().ball.owner,qb.id)
+})
+
+test('a crossing teammate cannot take the selected receiver’s pass',()=>{
+  const {c,cars,game,F,act,until}=setup()
+  act('five')
+  act('snap')
+  const m=game().match
+  for(const p of game().bots){
+    p.brain.delay=10
+    Object.assign(p.walk,{s:m.s-4,t:4})
+  }
+  const to=F.target(cars,c),crossing=F.actor(cars,m.players[2])
+  Object.assign(to.walk,{s:c.walk.s+14,t:0})
+  Object.assign(crossing.walk,{s:c.walk.s+12.5,t:0})
+  act('football')
+  until(()=>!game().ball?.flight)
+  assert.equal(game().ball?.owner,to.id)
+})
+
+test('the AI waits on a covered route and signals an open receiver before throwing',()=>{
+  const {c,cars,game,F,Foot,act,tick,until}=setup()
+  act('five')
+  Foot.knock(c,cars,{s:c.walk.s-2,t:c.walk.t})
+  until(()=>game().match.phase==='live')
+  const m=game().match,qb=F.actor(cars,m.qb)
+  const offense=game().bots.filter(p=>F.team(m,p.id)===0&&p!==qb)
+  const defense=game().bots.filter(p=>F.team(m,p.id)===1)
+  for(const p of [...offense,...defense])p.brain.delay=10
+  for(const [i,p] of offense.entries()){
+    const spot={s:m.line+13,t:4*(i-1)}
+    for(const runner of [p,defense[i]])Object.assign(runner.walk,spot)
+  }
+  for(const p of defense.slice(offense.length))p.walk.s=m.line+21
+  tick(165)
+  assert.equal(m.receiver,null)
+  assert.equal(game().ball.owner,qb.id)
+  defense[0].walk.s=m.line+21
+  until(()=>m.receiver!=null)
+  assert.equal(m.receiver,offense[0].id)
+  tick(22)
+  assert.equal(game().ball.owner,qb.id)
+  until(()=>m.passed)
+  assert.equal(game().ball.flight.to,offense[0].id)
 })

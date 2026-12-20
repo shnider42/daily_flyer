@@ -1204,16 +1204,18 @@ const RaceAudio=(()=>{
   // repeated snapshots and distant listeners never replay an old whistle.
   function footballSounds(s,f,ear){
     const ball=f?.ball,m=f?.match,t=s.ctx.currentTime
+    const snap=m?.phase==='live'&&s.playPhase==='set'
     const ended=m&&m.phase!=='live'&&s.playPhase==='live'
     const caught=ball?.owner!=null&&s.passInAir
     s.passInAir=!!ball?.flight
     s.playPhase=m?.phase
-    if(ear.park||!ended&&!caught)return
-    const gain=clip(1-distanceTo(ear,ended?m:ball)/(ended?54:28))
+    if(ear.park||!snap&&!ended&&!caught)return
+    const gain=clip(1-distanceTo(ear,ended?m:ball||m)/(ended?54:snap?40:28))
     if(!gain)return
     const cue=s.footballCue??=s.chime()
     cue.level.cancelScheduledValues(t);cue.pitch.cancelScheduledValues(t)
-    if(caught&&!ended)note(cue,t,195,.19*gain,.038,66)
+    if(snap)note(cue,t,490,.17*gain,.042,96)
+    else if(caught&&!ended)note(cue,t,195,.19*gain,.038,66)
     else{
       note(cue,t,1830,.053*gain,.06,2050)
       if(m.phase==='final'||m.note.includes('touchdown')){
