@@ -1,13 +1,16 @@
 'use strict'
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {simulationSource}=require('../server/server.cjs')
-const create=new Function('module','CircusRace',simulationSource()+`
+const {readFileSync}=require('node:fs')
+const read=n=>readFileSync(require.resolve('../public/'+n),'utf8')
+const index=read('index.html').split('<!-- Shared race simulation -->')[1].split('<!-- End shared race simulation -->')[0]
+const source=Array.from(index.matchAll(/src="([^"?]+)\?v=/g),m=>read(m[1])).join('\n;\n')
+const create=new Function('module',source+`
   return {reset,simulate,Football,Foot,Recovery,TrackCrew,onlineRace,
     get cars(){return cars},get L(){return L},get clock(){return clock}}`)
 const dt=1/90,idle={turn:0,throttle:0}
 function setup(options={}){
-  const sim=create(undefined,require('../public/chariot/race.js'))
+  const sim=create()
   const {Football:F,Foot,Recovery}=sim
   const opts={series:'chaos',level:'medium',track:'indy',noAI:true,footStart:true,players:2,drivers:options.solo?[0]:[0,1],gridSize:6,...options}
   const room=options.solo?sim.reset(opts.level,()=>.5,opts):sim.onlineRace(opts)
