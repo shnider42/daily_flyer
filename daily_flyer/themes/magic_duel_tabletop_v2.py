@@ -28,6 +28,16 @@ BACKGROUNDS: list[dict] = []
 
 
 TABLETOP_COLOR_CSS = r"""
+/* DFE page gestures v1. Keep each game's drag and scrolling rules. */
+html:root { touch-action: manipulation !important }
+:where(body,button,button *,[role="button"],a,summary,canvas) { touch-action: manipulation }
+html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: manipulation !important }
+@supports (-webkit-touch-callout: none) {
+  @media (any-pointer: coarse) {
+    input:not([type]),input:is([type=text],[type=email],[type=password],[type=search],[type=tel],[type=url],[type=number]),textarea,select { font-size: max(16px, 1em) !important }
+  }
+}
+
 /* Apply actual rules-engine color information to the existing tabletop material system. */
 .md-card.md-color-W, .md-card.md-produces-W { --card-accent: #d8cfaa; --card-accent-soft: #827757; }
 .md-card.md-color-U, .md-card.md-produces-U { --card-accent: #5d91b5; --card-accent-soft: #29465d; }
@@ -117,6 +127,31 @@ TABLETOP_COLOR_CSS = r"""
 
 
 TABLETOP_COLOR_JS = r"""
+// DFE page gestures v1. Only pointer-driven controls consume native touches.
+(() => {
+  const doc = document, root = doc.documentElement, viewport = window.visualViewport;
+  const controls = '';
+  const enlarged = () => !!viewport && viewport.scale > 1.01;
+  function syncScale() {
+    root.toggleAttribute('data-dfe-enlarged', enlarged());
+  }
+  syncScale();
+  if (viewport) viewport.addEventListener('resize', syncScale);
+  window.addEventListener('pageshow', syncScale);
+  if (!('ontouchstart' in window) && !navigator.maxTouchPoints) return;
+  const native = 'input,textarea,select,option,label,a,[contenteditable]';
+  const capture = {capture:true, passive:false};
+  let lastTouch = -Infinity;
+  doc.addEventListener('touchstart', event => {
+    lastTouch = performance.now();
+    if (!controls || enlarged() || !event.cancelable || event.target.closest(native)) return;
+    if (event.target.closest(controls)) event.preventDefault();
+  }, capture);
+  doc.addEventListener('dblclick', event => {
+    if (event.cancelable && performance.now() - lastTouch < 600 && !event.target.closest(native)) event.preventDefault();
+  }, capture);
+})();
+
 (function () {
     const root = document.getElementById("magic-duel-root");
     if (!root) return;
