@@ -1,3 +1,4 @@
+import {moves,stunt,stuntBits} from './stunts.js'
 // The quad is a sprung contact patch with independent longitudinal and lateral
 // grip. In flight its heading and momentum are independent. Units: m, s, rad.
 const {sin, cos, atan2, atan, hypot, abs, sign, round, min, max, PI} = Math
@@ -31,6 +32,7 @@ function grid(w,slot,gateIndex) {
     x, y:w.height(x,z), z, yaw, slot, pitch:0, roll:0, speed:0, steer:0, lean:0,
     vx:0, vy:0, vz:0, slip:0, turn:0, grade:0, bank:0, rate:0,
     boost:0, nitro:1, empty:false, compression:0, charge:0, drifting:false,
+    preload:0, flickTime:0, spring:0, kick:0, crossUp:0, clutch:0,
     air:0, trick:'', pose:0, stunts:0, spin:0, startPitch:0, launched:false,
     crash:0, crashAge:0, hitYaw:0, impact:0, ragX:x, ragY:0, ragZ:z,
     ragSpin:0, ragRoll:0, flight:null, deck:null, offDeckUntil:0,
@@ -249,17 +251,46 @@ function ejectionStep(s,w,dt,emit) {
   if(f.still>=.62) remount(s,w)
 }
 
+// Load the suspension with a backward pull. Neutral is allowed briefly
+// during the sweep. Measure the command before smoothing the rider's pose.
+function spring(s,c,dt) {
+  const lean=c.lean||0
+  if(s.spring>0)return
+  if(lean<-.48&&!s.air){
+    s.preload=min(1,s.preload+dt*2.65*abs(lean))
+    s.flickTime=.24
+  }else if(s.flickTime>0){
+    s.flickTime=max(0,s.flickTime-dt)
+    if((lean>.48||c.flick)&&s.preload>=.14){
+      s.spring=.28
+      s.flickTime=0
+    }else if(!s.flickTime)s.preload=0
+  }
+}
+function releaseSpring(s,speed,up,emit) {
+  const load=s.preload
+  const timing=clamp(.52+s.spring*3.5,.52,1)
+  const lip=clamp(up/10,0,1)
+  const lift=(3+5.7*load+lip*2.8)*timing*(s.deck?1:clamp(speed/12,.30,1))
+  s.spring=s.flickTime=s.preload=0
+  s.kick=lift
+  emit('preload',lip>.35&&load>.75&&timing>.94?'Perfect preload':'Preload',lift)
+  return lift
+}
 function ground(s,c,w,dt,emit) {
   const av=abs(s.speed)
   const [grip,drag,power]=surfaces[s.surface] || surfaces.sand
+  spring(s,c,dt)
   const throttle=clamp(Number(c.gas)||0,0,1), brake=clamp(Number(c.brake)||0,0,1)
-  s.drifting=!!((c.drift || (throttle && brake)) && av>5)
+  const clutchKick=!c.clutch&&s.clutch>.11&&throttle&&!brake?min(1,s.clutch*2):0
+  s.clutch=c.clutch?min(.65,s.clutch+dt*throttle):0
+  s.drifting=!!((c.drift || (c.clutch&&abs(s.steer)>.25) || (!c.classic&&throttle&&brake)) && av>5)
   s.braking=s.drifting?1:brake
   // A held trigger brakes to a stop first. Feathering the brake at a
   // standstill should hold the quad without unexpectedly backing up.
   s.brakeTime=c.analogBrake && brake>.1 && s.speed<.35 && !s.drifting?s.brakeTime+dt:0
   if(s.nitro>.21) s.empty=false
-  if(c.boost && s.nitro>0 && !s.empty && !c.brake) {
+  if(c.boost && !c.clutch && s.nitro>0 && !s.empty && !c.brake) {
     if(!s.boost) emit('boost','Nitro',0)
     s.boost=.15
     s.nitro=max(0,s.nitro-dt*.46)
@@ -277,13 +308,14 @@ function ground(s,c,w,dt,emit) {
   if(s.drifting) {
     s.speed=toward(s.speed,0,dt*3.2)
   } else if(c.brake) {
-    const reverse=!c.analogBrake||s.brakeTime>=.55
+    const reverse=c.classic?c.reverse:!c.analogBrake||s.brakeTime>=.55
     s.speed=toward(s.speed,reverse?-9*brake:0,dt*(s.speed>0?21:9)*brake)
-  } else if(c.gas || s.boost) {
+  } else if(!c.clutch && (c.gas || s.boost)) {
+    if(clutchKick)s.speed+=clutchKick*clamp((29-s.speed)*.11,0,3.4)
     const thrust=power*15.9*(1-.28*clamp(s.speed/35,0,1))
     s.speed+=(thrust*(s.boost?1:throttle)+(s.boost?18:0))*dt
   }
-  if(c.analogBrake&&s.brakeTime<.55&&av<.35&&brake>.1)s.speed=0
+  if(((c.classic&&!c.reverse)||(c.analogBrake&&s.brakeTime<.55))&&av<.35&&brake>.1)s.speed=0
   else if(av>1 || c.gas || c.brake) s.speed-=dt*13*clamp(s.grade,-1,1)
   s.speed=toward(s.speed,0,dt*(drag+.0081*s.speed*s.speed+(!c.gas&&!c.brake&&!s.boost?2.4:0)))
   s.speed=clamp(s.speed,-35,49)
@@ -295,19 +327,27 @@ function ground(s,c,w,dt,emit) {
   // Store upward momentum over convex crests, but ignore the small discontinuities
   // that would otherwise make a spring chatter on short ripples.
   // A stationary suspension bounce cannot yield the same lift as a moving quad.
-  const pop=!c.action && s.charge>=.14 ? (3.7+5*s.charge)*clamp(av/12,.3,1) : 0
+  let pop=!c.action && s.charge>=.14 ? (3.7+5*s.charge)*clamp(av/12,.3,1) : 0
   s.charge=c.action ? min(1,s.charge+dt*1.75) : 0
-  s.compression=max(s.charge,toward(s.compression,0,dt*3.4))
+  s.compression=max(s.preload,s.charge,toward(s.compression,0,dt*3.4))
   const up=max(s.vy-dt*GRAVITY,rise)
+  const crest=av>3&&up>rise+.75
+  if(s.spring>0){
+    // Keep the impulse loaded on an upslope until the lip. Flick too
+    // early and only a fraction of the extra lift survives.
+    if(crest||rise<.6||s.spring<=dt)pop=max(pop,releaseSpring(s,av,up,emit))
+    else s.spring-=dt
+  }
   const wheelie=max(0,-s.lean)*clamp((av-3)/10,0,1)*(.1+.26*throttle)
   const load=s.boost?.095:brake&&s.speed>0?-.105*brake:0
   s.pitch+=(atan(s.grade)+wheelie+load-.09*s.compression-s.pitch)*min(1,dt*16)
   s.roll+=(atan(s.bank)-s.turn*s.speed*.0036-s.roll)*min(1,dt*14)
   s.vy=up
   s.y=h
-  if(pop || (av>3 && up>rise+.75)) {
+  if(pop || crest) {
     s.vy=clamp(up+pop,-30,40)
-    if(pop) s.pitch+=.13
+    if(pop) s.pitch+=s.kick?.045:.13
+    s.clutch=0
     s.y+=max(0,s.vy-rise)*dt
     s.air=dt; s.startPitch=s.pitch; s.spin=0; s.stunts=0; s.pose=0
     s.rate=0; s.trick=''; s.charge=s.compression=0; s.drifting=false
@@ -324,7 +364,7 @@ function land(s,w,emit) {
     if(miss>1.03) return wipeout(s,wrap(s.pitch-pitch)>0?'Over backwards':'Nose dive',emit)
     if(abs(wrap(s.roll-roll))>1.06 || (abs(s.slip)>12 && abs(s.slip)>.98*abs(s.speed)))
       return wipeout(s,'Caught an edge',emit)
-    if(hard>29) return wipeout(s,'Hard landing',emit,7)
+    if(hard>29+min(8,s.kick*.76)) return wipeout(s,'Hard landing',emit,7)
     if(s.trick && s.pose>.16) return wipeout(s,'Held too long',emit)
   }
   const flips=round((s.pitch-s.startPitch)/TAU)
@@ -332,11 +372,11 @@ function land(s,w,emit) {
   const tricks=[]
   if(flips) tricks.push((abs(flips)>1?abs(flips)+'× ':'')+(flips>0?'Backflip':'Frontflip'))
   if(spins) tricks.push((spins*180)+'°')
-  if(s.stunts&1) tricks.push('No hands')
-  if(s.stunts&2) tricks.push('Nac')
-  if(s.stunts&4) tricks.push('Superman')
+  let pts=abs(flips)*500+spins*200
+  for(const [id,title,points] of moves){
+    if(s.stunts&stuntBits[id]){tricks.push(title);pts+=points}
+  }
   const n=tricks.length
-  let pts=abs(flips)*500+spins*200+((s.stunts&1)?120:0)+((s.stunts&2)?175:0)+((s.stunts&4)?240:0)
   if(s.air>.7) pts+=round(60*s.air)
   if(pts && s.air>.22 && hypot(s.vx,s.vz)>6) {
     pts=5*round(pts*(1+.24*max(0,n-1))/5)
@@ -352,20 +392,28 @@ function land(s,w,emit) {
   s.compression=clamp(hard/21,0,1)
   s.vy=s.speed*s.grade-s.slip*s.bank
   s.air=s.turn=s.pose=s.rate=s.spin=s.stunts=0; s.trick=''
+  s.crossUp=s.kick=s.spring=s.preload=s.flickTime=0
 }
 
 function airborne(s,c,w,dt,emit) {
   s.air+=dt
-  const trick=c.action && !s.launched ? s.lean<-.5 ? 'superman' : abs(s.steer)>.46 ? 'nac' : 'nohands' : ''
+  // A few frames of tolerance after losing contact keep a captured
+  // flick useful on phones. No fresh charging once the wheels lift.
+  if(s.air<=.11&&!s.kick&&s.preload){
+    spring(s,c,dt)
+    if(s.spring)s.vy=min(40,s.vy+releaseSpring(s,hypot(s.vx,s.vz),s.vy,emit))
+  }else if(s.air>.11)s.preload=s.flickTime=s.spring=0
+  const trick=stunt(c)||(c.action&& !s.launched ? s.lean<-.5 ? 'superman' : abs(s.steer)>.46 ? 'nac' : 'nohands' : '')
+  s.crossUp=trick?0:s.steer
   if(trick!==s.trick) s.pose=0
   s.trick=trick
   if(trick) {
     s.pose+=dt
-    if(s.pose>.16) s.stunts|=trick==='superman'?4:trick==='nac'?2:1
+    if(s.pose>.16) s.stunts|=stuntBits[trick]
   }
   // A loose stick recenters toward the nearest upright orientation. A held
   // stick carries the rotation through; the rider has to time the release.
-  const lean=trick ? 0 : sign(s.lean)*max(0,abs(s.lean)-.32)/.68
+  const lean=trick || (s.kick&&s.air<.28) ? 0 : sign(s.lean)*max(0,abs(s.lean)-.32)/.68
   const neutral=atan2(s.vy,22+hypot(s.vx,s.vz))*.75
   const desired=lean ? -lean*6.3 : clamp(wrap(neutral-s.pitch)*4.6,-4,4)
   s.rate=toward(s.rate,desired,dt*(lean?26:32))
@@ -463,6 +511,7 @@ export function step(s,control,w,dt,emit=quiet) {
   impacts.delete(s)
   if(s.crash||s.air||!control.analogBrake)s.brakeTime=0
   if(s.crash||s.air)s.braking=0
+  if(s.crash)s.crossUp=s.kick=s.preload=s.flickTime=s.spring=s.clutch=0
   if(s.flight) return ejectionStep(s,w,dt,emit)
   if(s.crash) return tumble(s,w,dt)
   s.safety=max(0,s.safety-dt)

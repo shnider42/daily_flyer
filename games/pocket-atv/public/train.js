@@ -1,7 +1,7 @@
 // Everything moving uses the same rail coordinates and clock as the contact
 // solver. The locomotive, each wagon and each stretch of track are one batch.
 import * as T from 'three'
-import {railAt,railLength,trainAt} from './rail.js'
+import {railAt,railLength,trainAt,wedge} from './rail.js'
 
 const ink=0x25232c, black=0x141725, steel=0x595866, silver=0xacb7bd,
   cream=0xfff2d2, gold=0xffae15, red=0xd83b23, white=0xffffff, sides=[-1,1]
@@ -164,14 +164,41 @@ function engine(b){
   }
 }
 
+// Baked into the same mesh as the wagon, with the collision slope and lip
+// taken straight from the dimensions used by the ride solver.
+function loadingRamp({face}){
+  const {base,start,lip,end,rise}=wedge
+  const p=(x,t,h=0)=>[x,base+.036+rise*t+h,-start-(lip-start)*t]
+  const q=(x,h=0)=>[x,base+.036+rise+h,-end]
+  const width=1.58
+  face(steel,p(-width,0),p(width,0),p(width,1),p(-width,1))
+  face(ink,p(-width,1),p(width,1),q(width),q(-width))
+  face(steel,q(-width),q(width),q(width,-rise),q(-width,-rise))
+  for(const s of sides){
+    const x=s*width
+    face(ink,p(x,0),p(x,1),q(x),q(x,-rise))
+    face(gold,p(x,0,.012),p(x*.86,0,.012),p(x*.86,1,.012),p(x,1,.012))
+    face(gold,p(x,1),q(x),q(x,-.16),p(x,1,-.16))
+    for(const t of [.08,.38,.68]){
+      face(gold,p(0,t+.27,.012),p(s,t+.09,.012),p(s,t,.012),p(0,t+.18,.012))
+    }
+    for(let k=1;k<=4;k++){
+      const a=k/4
+      face(steel,p(x*1.002,a),p(x*1.002,a-.036),
+        p(x*1.002,a-.036,-rise*(a-.036)),p(x*1.002,a,-rise*a))
+    }
+  }
+}
+
 function wagon(b,i){
   const {box,face,cyl,label}=b
   if(i===3||i===6){
+    loadingRamp(b)
     box(steel,0,1.244,0,3.2,.112,16.73)
     for(let j=0;j<30;j++)box(j%3===0?0x825844:0x9c6846,0,1.289,-8.061+.555*j,3.064,.038,.524)
     for(const s of sides){
       box(gold,1.41*s,1.323,0,.139,.011,16.64)
-      for(let k=-2;k<3;k++){
+      for(let k=0;k<3;k++){
         const z=k*3.22
         face(cream,[0,1.332,z-.937],[s*.826,1.332,z+.135],[s*.826,1.332,z+.651],[0,1.332,z-.422])
       }

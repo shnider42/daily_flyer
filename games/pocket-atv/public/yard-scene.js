@@ -1,3 +1,4 @@
+import {buildKeep,keepShadows} from './fort.js';
 import {gravel} from './gravel.js';
 import * as T from 'three';
 import {seedStream} from './yard.js';
@@ -179,14 +180,16 @@ function jumpDeck(b,w,r){
   const d=r.width;
   for(let k=0;k<18;k++){
     const v=r.run*(k/18-1),q=r.run*((k+1)/18-1);
-    b.quad(p(-d,v),p(d,v),p(d,q),p(-d,q),k%2?'#617077':'#586566');
+    const flick=r.preload&&k>=14;
+    b.quad(p(-d,v),p(d,v),p(d,q),p(-d,q),flick?'#009fb9':k%2?'#617077':'#586566');
     for(const s of [-1,1]){
-      b.quad(p(s*(d-1.4),v,.118),p(s*d,v,.118),p(s*d,q,.118),p(s*(d-1.4),q,.118),k%2?ink:gold);
+      b.quad(p(s*(d-1.4),v,.118),p(s*d,v,.118),p(s*d,q,.118),p(s*(d-1.4),q,.118),k%2?ink:flick?'#49f2ff':gold);
     }
   }
   for(let i=0;i<3;i++){
-    const v=-r.run*(.22+.19*i);
-    for(const s of [-1,1]) b.quad(p(0,v,.18),p(s*d*.55,v-2.7,.18),p(s*d*.55,v-4.6,.18),p(0,v-1.9,.18),gold);
+    const cue=r.preload&&!i;
+    const v=cue?-1:-r.run*(.22+.19*i);
+    for(const s of [-1,1]) b.quad(p(0,v,.18),p(s*d*.55,v-2.7,.18),p(s*d*.55,v-4.6,.18),p(0,v-1.9,.18),cue?'#ffffff':gold);
   }
 }
 
@@ -227,6 +230,7 @@ function terrainTile(w,x,z,mat,shadows) {
     if(surface==='mud')color.set('#774334');
     else if(d<9)color.set('#988476');
     else if(pit<239)color.set(y< -20?'#ac6844':'#c67e43');
+    else if(abs(a)<=72&&c>=496&&c<=696)color.set('#dc9c66');
     else if(surface==='dirt')color.set(abs(a)<12&&c< -995?'#eead69':'#c6864c');
     else if(patch<-.45)color.set('#8f9b49');
     else if(patch>.6)color.set('#c3a74f');
@@ -296,6 +300,8 @@ export function buildYard(scene,w) {
     if(!batches.has(key))batches.set(key,{x:(ix+.5)*size,z:(iz+.5)*size,props:[],jumps:[]});
     return batches.get(key);
   }
+  group(0,608).keep=true;
+  const shadows=w.structures.concat(keepShadows);
   for(const o of w.structures) group(o.x,o.z).props.push(o);
   for(const r of w.ramps) if(r.steel)group(r.x,r.z).jumps.push(r);
   const tiles=[];
@@ -303,6 +309,7 @@ export function buildYard(scene,w) {
   function build(tile) {
     const {x,z}=tile;
     const b=new GeometryBatch(),rand=seedStream((x*83+z*997)*123);
+    if(tile.keep)buildKeep(b);
     for(const o of tile.props)freight(b,o,w.height(o.x,o.z),rand,rotors,plainMat);
     if(tile.jumps.length) {
       const ramps=new GeometryBatch();
@@ -323,7 +330,7 @@ export function buildYard(scene,w) {
       tile.propsMesh=b.mesh(steelMat);
       scene.add(tile.propsMesh);
     }
-    tile.ground=terrainTile(w,x,z,terrainMat,w.structures.filter(o=>abs(o.x-x)<130&&abs(o.z-z)<120));
+    tile.ground=terrainTile(w,x,z,terrainMat,shadows.filter(o=>abs(o.x-x)<130&&abs(o.z-z)<120));
     scene.add(tile.ground);
     for(const m of rotors)if(!m.parent)scene.add(m);
   }

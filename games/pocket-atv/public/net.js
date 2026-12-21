@@ -1,3 +1,4 @@
+import {moves} from './stunts.js'
 // Wire format shared with the room server. Position updates stay small even
 // during a six-way pileup. Only send the extra ragdoll pose while tumbling.
 const core = ['x','y','z','yaw','pitch','roll','speed','steer','air','crash',
@@ -7,6 +8,7 @@ const rag = ['ragX','ragY','ragZ','hitYaw','impact'];
 const split = ['ragSpin','ragRoll','launched'];
 const keys = core.concat(rag,split);
 const tricks = ['', 'nac', 'superman', 'nohands'];
+for (const [id] of moves) if(!tricks.includes(id))tricks.push(id);
 const angles = new Set(['yaw','pitch','roll','hitYaw']);
 const lerpKeys = keys.filter(k => k !== 'score' && k !== 'launched');
 
@@ -30,6 +32,7 @@ export function readState(data) {
     || !data.every(Number.isFinite) || !Number.isInteger(data[0]) || tricks[data[0]] === undefined) return null;
   const state = {trick:tricks[data[0]]};
   for (let i = 1; i < data.length; i++) state[keys[i-1]] = data[i];
+  state.crossUp = state.air && !state.trick ? state.steer : 0;
   return state;
 }
 

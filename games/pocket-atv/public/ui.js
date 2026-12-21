@@ -30,22 +30,32 @@ export function icons(root=document) {
     el.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+glyphs[k]+'" fill="'+(k==='arrow'||k==='bolt'?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(k==='pause'?4:2.2)+'" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   }
 }
-export const control={steer:0,lean:0,gas:false,brake:false,action:false,boost:false}
+export const control={steer:0,lean:0,gas:false,brake:false,action:false,boost:false,flick:false,look:null,clutch:false,trick1:false,trick2:false}
 const held=new Map(), keys=new Set()
-let activeId=null
+let activeId=null,orbit=null
+function lean(value){
+  if(value>.48&&control.lean<=.48)control.flick=true
+  control.lean=value
+}
 function center(){
   activeId=null;control.steer=control.lean=0
   $('#stick i').style.transform='';$('#stick').classList.remove('held')
 }
 function buttons(){
+  const touched=new Set(held.values())
+  if(touched.has('reverse')){touched.add('brake');touched.add('gas')}
+  if(touched.has('rev')){touched.add('clutch');touched.add('gas')}
   for(const button of document.querySelectorAll('[data-key]')){
     const k=button.dataset.key
-    control[k]=keys.has(k)||[...held.values()].includes(k)
+    control[k]=keys.has(k)||touched.has(k)
     button.classList.toggle('held',control[k])
   }
 }
-export function release(){keys.clear();held.clear();center();buttons()}
-export function controls(action) {
+export function release(){
+  orbit=null;control.flick=false;control.look=null
+  keys.clear();held.clear();center();buttons()
+}
+export function controls(action,classic) {
   const zone=$('#steerZone'),stick=$('#stick')
   let x,y,r
   function move(e){
@@ -53,7 +63,7 @@ export function controls(action) {
     const dx=e.clientX-x,dy=e.clientY-y,len=Math.max(r,Math.hypot(dx,dy))
     const curve=n=>Math.sign(n)*Math.min(1,Math.pow(Math.max(0,Math.abs(n)-.075)/.85,1.23))
     control.steer=curve(dx/len)
-    control.lean=curve(-dy/len)
+    lean(curve(-dy/len))
     $('#stick i').style.transform='translate('+dx*r/len+'px,'+dy*r/len+'px)'
   }
   zone.onpointerdown=e=>{
@@ -67,22 +77,52 @@ export function controls(action) {
   zone.onpointermove=move
   for(const b of document.querySelectorAll('[data-key]')){
     b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held.set(e.pointerId,b.dataset.key);buttons()}
+    // Slide between face buttons without lifting the throttle thumb.
+    b.onpointermove=e=>{
+      if(!classic()||!held.has(e.pointerId))return
+      const k=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-key]:enabled')?.dataset.key
+      if(!k||k===held.get(e.pointerId))return
+      const origin=b.dataset.key
+      held.set(e.pointerId,origin==='brake'&&k==='gas'?'reverse':origin==='clutch'&&k==='gas'?'rev':k)
+      buttons()
+    }
+  }
+  const play=$('#play')
+  play.onpointerdown=e=>{
+    if(e.target!==play||orbit||!classic())return
+    play.setPointerCapture(e.pointerId)
+    orbit={id:e.pointerId,x:e.clientX,y:e.clientY,zoom:e.clientX>innerWidth*.82}
+    control.look={thrill:!orbit.zoom}
+  }
+  play.onpointermove=e=>{
+    if(orbit?.id!==e.pointerId)return
+    const x=(e.clientX-orbit.x)/76,y=(e.clientY-orbit.y)/76
+    control.look=control.clutch?{dolly:y}:orbit.zoom?{zoom:y}:Math.hypot(x,y)<.1?{thrill:true}:{x,y}
   }
   const end=e=>{
+    if(e.pointerId===orbit?.id){orbit=null;control.look=null}
+    if(e.type==='pointercancel'&&e.pointerId===activeId)control.flick=false
     if(e.pointerId===activeId)center()
     if(held.delete(e.pointerId))buttons()
   }
   for(const n of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(n,end,true)
+  const classicKeys={ArrowUp:'forward',ArrowDown:'back',Space:'boost',ShiftLeft:'clutch',ShiftRight:'clutch',
+    KeyZ:'trick1',KeyX:'trick2',KeyV:'rear',KeyF:'thrill',KeyI:'lookUp',KeyK:'lookDown',KeyJ:'lookLeft',KeyL:'lookRight',KeyU:'zoom'}
   const key=e=>{
     if(e.key==='Escape'&&e.type==='keydown'){action($('#overlay').hidden?'pause':'back');return}
     if(!$('#overlay').hidden||$('#play').hidden)return
-    const k=({KeyW:'gas',ArrowUp:'gas',KeyS:'brake',ArrowDown:'brake',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',Space:'action',ShiftLeft:'boost',KeyE:'forward',KeyQ:'back',KeyC:'camera',KeyM:'mine',KeyR:'reset'})[e.code]
+    const k=(classic()&&classicKeys[e.code])||({KeyW:'gas',ArrowUp:'gas',KeyS:'brake',ArrowDown:'brake',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',Space:'action',ShiftLeft:'boost',KeyE:'forward',KeyQ:'back',KeyC:'camera',KeyM:'mine',KeyR:'reset'})[e.code]
     if(!k)return
     e.preventDefault()
     if(e.type==='keydown'){keys.add(k);if(!e.repeat&&['mine','camera','reset'].includes(k))action(k)}
     else keys.delete(k)
-    if(activeId===null){control.steer=+keys.has('right')-keys.has('left');control.lean=+keys.has('forward')-keys.has('back')}
+    if(activeId===null){control.steer=+keys.has('right')-keys.has('left');lean(+keys.has('forward')-keys.has('back'))}
     buttons()
+    if(classic()&&!orbit){
+      const x=+keys.has('lookRight')-keys.has('lookLeft'),y=+keys.has('lookDown')-keys.has('lookUp')
+      const rear=keys.has('rear'),thrill=keys.has('thrill'),zoom=keys.has('zoom')
+      control.look=x||y||rear||thrill?{x,y:control.clutch||zoom?0:y,zoom:zoom?y:0,dolly:control.clutch?y:0,rear,thrill}:null
+    }
   }
   window.addEventListener('keydown',key);window.addEventListener('keyup',key)
   window.addEventListener('blur',release);window.addEventListener('resize',release)

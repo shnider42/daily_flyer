@@ -1,3 +1,4 @@
+import {backcountry} from './backcountry.js'
 import {createYard} from './yard.js'
 // Shared by simulation, minimap, server and renderer. All lengths in metres.
 export const tracks = [
@@ -78,6 +79,7 @@ export function isRace(index,mode){
 export function createWorld(index = 0) {
   if(index===2)return Object.assign(createYard(),{open:true})
   index = index === 1 ? 1 : 0;
+  const spot=backcountry(index);
   const {length, route} = spline(controls[index]);
   const limit = 440, random = randomStream(index ? 43207 : 8809);
   function at(s) {
@@ -141,7 +143,7 @@ export function createWorld(index = 0) {
       const profile = along < 0 ? (1+along/p.run)**2 : 1-ease(along/19);
       y += p.h * profile * (1-ease((side-p.width)/10));
     }
-    return y;
+    return spot.terrain(x,z,y);
   }
   const mud = (index ? [3,9,12,18,22,26] : [8,19,25]).map((g,i) => ({
     ...at(length*g/34+17), r: 5+i%3, half: 12+i%2*5, shift:i%2 ? -4.7 : 5.1
@@ -190,7 +192,7 @@ export function createWorld(index = 0) {
       add(x,z,h*.042,'fir',h);
     }
   }
-  return {index, height, surface, obstacles, gates, limit, length, route, ramps, mud, at, roadDistance};
+  return {index, height, surface, spots:[spot], obstacles:spot.clear(obstacles), gates, limit, length, route, ramps, mud, at, roadDistance};
 }
 
 // The eight optional goals sit on the natural arc of jumps off the circuit.

@@ -13,6 +13,73 @@ function canvas(size) {
   return el.getContext('2d');
 }
 
+// Paint the deck, the exposed framing and the riverbed onto the terrain atlas.
+// The actual rideable surface is the same height field as the rest of the map.
+function paintClearing(c,w) {
+  const {x,z,d}=w.spots[0];
+  c.save(); c.translate(x,z); c.scale(d,d);
+  if(w.index) {
+    for(const [start,end] of [[32,96],[126,156],[168,216],[246,278]]){
+      c.fillStyle='#604232';c.fillRect(start,-6,end-start,12);
+      for(let u=start;u<end;u+=2) {
+        c.fillStyle=['#b07548','#b98253','#c58c55','#d5a270'][u/2%4];
+        c.fillRect(u,-6,1.65,12);
+      }
+      for(const side of [-1,1]){
+        c.fillStyle='#66442f';c.fillRect(start,side*5-.4,end-start,.8);
+        if(start>=246)continue;
+        c.save();c.scale(1,side);
+        c.fillStyle='#412d2b';c.fillRect(start,6,end-start,6);
+        c.lineWidth=1;c.strokeStyle='#996440';
+        for(let u=start;u<end;u+=6) {
+          c.strokeRect(u,6,6,6);
+          c.beginPath();c.moveTo(u,6);c.lineTo(u+6,12);c.moveTo(u,12);c.lineTo(u+6,6);c.stroke();
+        }
+        c.restore();
+      }
+    }
+  } else {
+    for(let j=0;j<14;j++){
+      const width=21-j*1.33;
+      c.beginPath();
+      for(let u=0;u<=304;u+=4)c.lineTo(u,2*sin(u*.06+j*.15)+.6*sin(u*.3));
+      c.lineWidth=width*2;
+      c.strokeStyle=['#9e4737a8','#da703fc4','#e68c49ba','#ffd28d91'][j%4];
+      c.stroke();
+    }
+    for(let u=152;u<162;u+=2){
+      c.fillStyle=u%4?'#b35239':'#954333';c.fillRect(u,-10,2,20);
+    }
+  }
+  // Two orange chevrons for compression, lime at the release point.
+  for(const u of w.index?[72,76,92,152,212]:[72,76,92]){
+    const facing=u<90?-1:1;
+    c.beginPath(); c.moveTo(u-facing,-3.5); c.lineTo(u+facing,0); c.lineTo(u-facing,3.5);
+    c.strokeStyle=ink;c.lineWidth=2.8;c.stroke();
+    c.strokeStyle=u<90?orange:lime;c.lineWidth=1.6;c.stroke();
+  }
+  c.restore();
+}
+
+function clearingFlags(b,w) {
+  const {point,d}=w.spots[0];
+  for(const u of w.index?[72,94,154,214]:[72,94,162,236]){
+    for(const side of [-1,1]){
+      const {x,z}=point(u,(w.index?6:8)*side);
+      const y=w.height(x,z), offset=d*side*1.8;
+      const p=(v,h)=>[x,y+h,z+offset*v];
+      const mark=(v,h)=>[x-d*.08, y+(u<90?6.7-h:h), z+offset*v];
+      b.tube(x,y-1,z,.11,6,ink,5);
+      b.quad(p(0,5),p(1,4.7),p(1,1.7),p(0,2),ink);
+      for(const h of [2.3,3.5]){
+        const color=u<90?orange:lime;
+        b.quad(mark(.1,h),mark(.5,h+.4),mark(.5,h+1),mark(.1,h+.6),color);
+        b.quad(mark(.9,h),mark(.5,h+.4),mark(.5,h+1),mark(.9,h+.6),color);
+      }
+    }
+  }
+}
+
 // One broad painted albedo map and a small, repeating, high-frequency gravel map.
 function groundMaps(w, rand, shadows) {
   const alpine=w.index, c = canvas(2048), scale=2048/960;
@@ -101,6 +168,7 @@ function groundMaps(w, rand, shadows) {
         rand()*6,p.yaw,j%2?'#59313a66':'#f0b16a5f');
     }
   }
+  paintClearing(c,w);
   for (const p of w.obstacles) {
     const r = p.type==='fir'?2:p.r;
     blotch(p.x,p.z,r*1.4,r*1.24,.2,'#56273c38');
@@ -464,7 +532,7 @@ export function buildScenery(scene,w) {
   batches.clear()
   for(let i=0;i<1900;i++) {
     const x=rand()*906-453,z=rand()*906-453;
-    if(w.roadDistance(x,z)<14 || w.ramps.some(p=>{
+    if(w.spots[0].contains(x,z) || w.roadDistance(x,z)<14 || w.ramps.some(p=>{
       const dx=x-p.x,dz=z-p.z,offset=dx*p.sin-dz*p.cos;
       return offset>-p.run-10 && offset<19 && Math.abs(dx*p.cos+dz*p.sin)<p.width+1;
     })) continue;
@@ -501,6 +569,7 @@ export function buildScenery(scene,w) {
     }
   }
   for(let i=0;i<w.gates.length;i++) flags(badges,w,w.gates[i],i===0);
+  clearingFlags(badges,w);
   startLine(badges,w,scene);
   perimeter(badges,w);
   const range={value:0};

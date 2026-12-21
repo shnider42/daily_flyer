@@ -511,7 +511,7 @@ export class AudioEngine {
       this.gear = 0;
       while (this.gear < 4 && speed > gears[this.gear]) ++this.gear;
     }
-    else if (!s.air && !this.shift) {
+    else if (!s.air && !control.clutch && !this.shift) {
       if (this.gear < 4 && speed > gears[this.gear]) ++this.gear;
       if (this.gear && speed < gears[this.gear - 1] - 2.2) --this.gear;
       if (this.gear !== old) {
@@ -527,10 +527,10 @@ export class AudioEngine {
     const power = this.shift ? .09 : Math.max(throttle, boost);
     const drive = clamp(speed / gears[this.gear]);
     const drag = road[4] + (s.grade || 0) * (reverse ? -.63 : .63);
-    const load = s.crash ? 0 : clamp(power * (s.air ? .37 : .84 + drag - drive * .15));
+    const load = s.crash ? 0 : clamp(power * (s.air || control.clutch ? .37 : .84 + drag - drive * .15));
     this.load += (load - this.load) * (1 - Math.exp(-dt * (this.shift ? 29 : 14)));
     const slip = s.drifting ? 810 : 0;
-    const revs = s.crash ? 1400 : s.air ? 1820 + power * 7640 :
+    const revs = s.crash ? 1400 : s.air || control.clutch ? 1820 + power * 7640 :
       1580 + drive * 5810 + power * (2040 - drive * 770) + boost * 930 + slip;
     const ceiling = Math.min(9640, revs);
     this.rpm += (ceiling - this.rpm) * (1 - Math.exp(-dt * (this.shift ? 22 : s.air ? 6 : 12)));
@@ -750,6 +750,10 @@ export class AudioEngine {
         voice('noise', 760, 237, .67, .52);
         voice('noise', 1340, 3200, .28, .43, .065);
         voice('sine', 174, 356, .103, .089, .1); break;
+      case 'preload':
+        voice('noise', 490, 3800, .21, .22);
+        voice('triangle', 92, 230, .135, .14);
+        break;
       case 'jump':
         voice('noise', 280, 3700, .14 + .2 * clamp(s.vy / 12), .39);
         voice('triangle', 258, 145, .14, .133); break;

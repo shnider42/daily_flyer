@@ -409,6 +409,47 @@ function bend(a,b,dx,dy,dz,l1,l2,upper,lower,ground) {
   segment(lower,joint,b);
 }
 
+// Stunt targets in the quad frame (metres). Hip includes pitch/yaw/roll,
+// boot includes toe pitch. Mirror X unless a specific limb overrides it.
+// Unspecified gloves hold the bars and unspecified boots stay on the pegs.
+const stunts={
+  heel:{hip:[0,1.155,-.065,.095,0,0],gaze:[-.16,0,0],
+    boot:[.074,1.427,-.404,1.15],knee:[1,.08,0]},
+  barhop:{hip:[0,1.235,-.373,1.08,0,0],gaze:[.08,0,0],
+    boot:[.176,1.652,-1.033,1.13],knee:[.25,1,0]},
+  split:{hip:[0,1.29,.08,-.91,0,0],gaze:[-.34,0,0],
+    boot:[.886,1.465,.04,.36],knee:[.25,.54,-1]},
+  seat:{hip:[0,1.47,.76,-1.425,0,0],gaze:[-.53,0,0],
+    glove:[.135,.967,.47],boot:[.36,1.99,1.31,-2.29],knee:[.54,-1,0]},
+  lazy:{hip:[0,1.15,.16,1.32,0,0],gaze:[1.22,0,0],
+    glove:[.208,1.24,.81],boot:[.29,1.245,-.36,.59],knee:[.18,1,0]},
+  scissors:{hip:[0,1.415,.32,-1.24,0,0],gaze:[-.31,0,0],
+    boot:[.43,1.65,.79,-1.58],knee:[.32,-1,0]},
+  nac:{hip:[.06,1.239,.17,-.67,.42,-.16],gaze:[-.16,.5,-.19],
+    leftBoot:[.346,1.25,.888,-1.1],rightBoot:[.38,.605,.12,-.21]},
+  kneel:{hip:[0,1.457,-.119,-1.05,0,0],gaze:[-.21,0,0],
+    boot:[.25,1.2,.026,-1.22],knee:[.41,-.65,-1]},
+  heart:{hip:[0,1.97,.49,-2.96,0,0],gaze:[-2.32,0,0],
+    glove:[.16,.966,.32],boot:[.28,2.72,.682,-2.98],knee:[.4,0,-1]},
+  cordova:{hip:[0,1.529,.16,1.81,0,0],gaze:[2.23,0,0],
+    glove:[.68,1.69,.79],boot:[.235,1.24,-.376,.38],knee:[.2,1,0]},
+  airwalk:{hip:[.579,1.31,.042,-1.07,.76,0],gaze:[-.32,.7,-.13],
+    leftGlove:[.372,1.13,-.344],rightGlove:[.945,1.7,-.14],
+    boot:[.12,.909,.13,-.55],knee:[.27,0,-1]},
+  wrap:{hip:[0,1.219,-.03,-.48,-.31,.16],gaze:[-.18,-.55,.14],
+    rightGlove:[.76,1.58,-.086],rightBoot:[.45,1.48,-.446,.5],knee:[.8,.22,-1]},
+  tail:{hip:[0,1.025,.227,-.02,1.21,0],gaze:[-.12,1.55,0],
+    leftGlove:[-.146,.936,.697]},
+  superman:{hip:[.014,1.255,.542,-1.55,0,0],gaze:[-.47,0,0],
+    leftBoot:[-.192,1.259,1.298,-1.26],rightBoot:[.192,1.383,1.298,-1.26]},
+  cancan:{hip:[.13,1.26,.03,-.75,.49,0],gaze:[-.29,-.29,-.22],
+    leftBoot:[.74,1.46,.269,.45],rightBoot:[.923,1.565,-.084,.62],knee:[.2,1,-.55]},
+  cliff:{hip:[0,1.956,-.258,.16,0,0],gaze:[.33,0,0],
+    glove:[.48,2.875,-.098],boot:[.283,1.245,-.381,.06]},
+  nohands:{hip:[0,1.181,.106,-.21,0,0],gaze:[-.08,0,0],
+    glove:[.718,1.805,-.06]}
+};
+
 export function makeATV(color='#ff5b24',number=27) {
   const root=new T.Group(), pivot=new T.Group(), axle=new T.Group(),
     body=new T.Group(), rider=new T.Group();
@@ -434,7 +475,9 @@ export function makeATV(color='#ff5b24',number=27) {
     const dy=r-gap-floorNormal.dot(v);
     if(dy>0)v.addScaledVector(floorNormal,dy);
   }
-  const anim={nac:0,superman:0,nohands:0};
+  const anim=Object.entries(stunts).map(([name,pose])=>({name,pose,goal:0,w:0,phase:0}));
+  const hold=new V(), knee=new V();
+  let cross=0,clutch=0;
   let spin=0,clock=0,lean=0,travel=0,brace=0;
   function update(s,dt=0) {
     const {x=0,y=0,z=0,yaw=0,pitch=0,roll=0,speed=0,steer=0,air=0,compression=0,
@@ -449,8 +492,23 @@ export function makeATV(color='#ff5b24',number=27) {
     spin=(spin-speed*dt/.35)%(pi*2);
     lean+=(steer-lean)*blend;
     travel+=((air?-.4:compression)-travel)*blend;
-    for(const key in anim)anim[key]+=((!fall&&air&&s.trick===key?1:0)-anim[key])*blend;
-    const {nac,superman:fly,nohands:free}=anim;
+    // Retain outgoing weights through a trick change. Keep the steering
+    // neutral while the stick selects a pose, except for explicit cross-ups.
+    const trick=!fall&&air?s.trick:null;
+    clutch+=((!fall&&!air?clamp((s.clutch||0)*4,0,1):0)-clutch)*blend;
+    // Two-stage easing gives the first frames of a quick combo a wind-up.
+    const ease=1-Math.exp(-24*dt);
+    let amount=0;
+    for(const a of anim){
+      if(!a.w&&trick!==a.name)continue;
+      a.goal+=((trick===a.name?1:0)-a.goal)*ease;
+      a.w+=(a.goal-a.w)*ease;
+      if(a.w<.0001)a.w=a.goal=a.phase=0;
+      else a.phase+=dt;
+      amount+=a.w;
+    }
+    cross+=((!fall&&air?clamp(s.crossUp||0,-1,1):0)-cross)*blend;
+    const turn=(-.44*lean*(1-Math.abs(cross))-.87*cross)*(1-amount);
     root.position.set(x,y,z);
     pivot.rotation.set(pitch,-yaw,-roll,'YXZ');
     pivot.position.y=.53;
@@ -477,9 +535,9 @@ export function makeATV(color='#ff5b24',number=27) {
     }
     for(const {rear,tire} of wheels) {
       if(!grounded)tire.position.y=.349;
-      tire.rotation.set(spin,rear?0:-.44*lean,0,'YXZ');
+      tire.rotation.set(spin,rear?0:turn,0,'YXZ');
     }
-    bars.rotation.y=-.44*lean;
+    bars.rotation.y=turn;
     jet.visible=s.boost>0&&!fall;
     jet.scale.z=.81+.19*sin(clock*47);
     const bob=.005*sin(clock*4)+.003*cos(clock*21)*Math.min(1,Math.abs(speed)*.05);
@@ -520,11 +578,24 @@ export function makeATV(color='#ff5b24',number=27) {
       rider.position.set(0,0,0);
       rider.quaternion.copy(pivot.quaternion);
       rider.position.copy(seat.set(0,body.position.y-.53,0).applyQuaternion(pivot.quaternion)).add(pivot.position);
-      torso.position.set(lean*.058,1.005+.056*load+bob+.073*crouch-.032*travel,.14-.034*load+.069*brace);
-      torso.position.lerp(target.set(.014,1.255,.542),fly);
-      torso.position.y+=.18*nac+.046*free;
-      torso.rotation.set(-.38-.13*load-.105*travel-1.085*fly+.25*free+.105*brace,
-        -.31*lean+.48*nac,-lean*(.11+.235*load)-.19*nac,'YXZ');
+      const twist=Math.abs(cross);
+      // On a cross-up the outside shoulder follows the far grip forward.
+      // Squeezing the clutch tucks the left wrist and loads the front.
+      torso.position.set(lean*.058-.11*cross,1.005+.056*load+bob+.073*crouch-.032*travel-.045*twist-.028*clutch,
+        .14-.034*load+.069*brace-.082*twist-.028*clutch);
+      torso.position.multiplyScalar(1-amount);
+      let rx=(-.38-.13*load-.105*travel+.105*brace-.15*twist-.103*clutch)*(1-amount),
+        ry=(-.31*lean-.25*cross)*(1-amount),
+        rz=(-lean*(.11+.235*load)+.60*cross)*(1-amount);
+      let hx=(-.105-.052*load-.081*travel)*(1-amount),hy=-.52*lean*(1-amount),hz=-.21*lean*(1-amount);
+      if(amount)for(const {pose,w} of anim)if(w){
+        const {hip,gaze}=pose;
+        torso.position.addScaledVector(target.fromArray(hip),w);
+        rx+=hip[3]*w;ry+=hip[4]*w;rz+=hip[5]*w;
+        hx+=gaze[0]*w;hy+=gaze[1]*w;hz+=gaze[2]*w;
+      }
+      torso.rotation.set(rx,ry,rz,'YXZ');
+      head.rotation.set(hx,hy,hz,'YXZ');
     }
     const local=(v,x,y,z)=>v.set(x,y,z).applyQuaternion(torso.quaternion).add(torso.position);
     local(head.position,0,.675,-.017);
@@ -532,12 +603,26 @@ export function makeATV(color='#ff5b24',number=27) {
       floor(head.position,.187);
       head.rotation.set(.02+.21*kick,.61+.19*kick+.86*resting,.15*kick);
     }
-    else head.rotation.set(-.105-.052*load-.32*fly-.081*travel,-.52*lean,-.21*lean-.19*nac,'YXZ');
     for(const limb of arms){
       const {s:i,upper,lower,glove,thigh,shin,boot}=limb;
       local(start,i*.204,.424,0);
       end.set(i*.372,.115,.073).applyQuaternion(bars.quaternion).add(bars.position);
-      end.lerp(target.set(i*.712,.629+.024*i,-.08).applyQuaternion(torso.quaternion).add(torso.position),free);
+      let release=0;
+      if(amount&&!fall){
+        hold.copy(end);
+        for(const {pose,w} of anim)if(w){
+          const hand=(i<0?pose.leftGlove:pose.rightGlove)||pose.glove;
+          if(!hand)continue;
+          target.fromArray(hand);
+          if(hand===pose.glove)target.x*=i;
+          end.addScaledVector(target.sub(hold),w);
+          release+=w;
+        }
+      }
+      // Opposing poses can carry the shoulders away from both hand
+      // targets mid-transition. Let go briefly instead of stretching.
+      if(!fall&&amount&&end.distanceToSquared(start)>.595**2)
+        end.sub(start).setLength(.595).add(start);
       if(fall) {
         end.set(i*(.548+.138*kick),.41+i*.24+.19*kick,.097+.16*kick-.176*resting);
         if(split)end.add(target.set(.09*sin(i+8*t),.28*cos(i+t*6),.29*sin(i+t*7)).multiplyScalar(1-resting))
@@ -545,19 +630,55 @@ export function makeATV(color='#ff5b24',number=27) {
       }
       bend(start,end,.85*i,(fall?.51:.36),fall?.07:.92,.294,.301,upper,lower,fall&&floor);
       glove.position.copy(end);
-      glove.rotation.set(fall?kick:.1,-lean*.45,-i*free*1.2);
+      glove.rotation.set(fall?kick:.1-(i<0?.39*clutch:0),turn,-i*release*1.2);
       local(start,i*.102,0,0);
       end.set(i*.309,.451,.134);
-      end.lerp(target.set(i*.192,1.321+.062*i,1.298),fly);
-      end.lerp(target.set(i<0?.388:.377,i<0?1.242:.621,i<0?.975:.116),nac);
+      let toe=.067;
+      knee.set(i*.53,0,fall?-.32:-1);
+      if(amount&&!fall){
+        hold.copy(end);
+        let lift=0;
+        for(const {pose,w,phase} of anim)if(w){
+          const foot=(i<0?pose.leftBoot:pose.rightBoot)||pose.boot;
+          if(!foot)continue;
+          target.fromArray(foot);
+          if(foot===pose.boot)target.x*=i;
+          // Cycle the stride, crossing and wrap for as long as the pose is held.
+          if(pose===stunts.airwalk){
+            target.x+=.64;
+            target.z+=i*.459*sin(phase*10);
+            target.y+=.134*i*cos(phase*10);
+          }else if(pose===stunts.heel){
+            // Swing wide of the elbows before the heels meet.
+            target.x+=i*.32*(1-w);
+          }else if(pose===stunts.scissors){
+            target.x*=cos(phase*8);
+            target.y+=.34*i*sin(phase*8);
+          }else if(pose===stunts.wrap){
+            target.x=.14+.55*cos(phase*6);
+            target.y+=.17*sin(phase*6);
+          }
+          end.addScaledVector(target.sub(hold),w);
+          toe+=(foot[3]-.067)*w;
+          lift+=w;
+          if(pose.knee){
+            knee.addScaledVector(target.set(i*(pose.knee[0]-.53),pose.knee[1],pose.knee[2]+1),w);
+          }
+        }
+        // Sweep the boots around the bodywork on the way off the pegs.
+        const sweep=lift*(1-lift);
+        end.x+=i*.76*sweep;
+        end.y+=.54*sweep;
+        if(end.distanceToSquared(start)>.809**2)end.sub(start).setLength(.809).add(start);
+      }
       if(fall) {
         end.set(i*(.307+.091*kick),-.663+.113*i*kick,.105-.163*kick-.09*resting);
         if(split)end.add(target.set(.13*sin(7*t+i),.14*cos(i+7*t),.37*sin(i+t*6)).multiplyScalar(1-resting))
         floor(end,.152);
       }
-      bend(start,end,i*.53,0,fall?-.32:-1,.402,.407,thigh,shin,fall&&floor);
+      bend(start,end,knee.x,knee.y,knee.z,.402,.407,thigh,shin,fall&&floor);
       boot.position.copy(end);
-      boot.rotation.set(fall?-.85-kick*.3:.067-1.33*fly-.84*nac,-.135*i,fall?.81*i:0);
+      boot.rotation.set(fall?-.85-kick*.3:toe,-.135*i,fall?.81*i:0);
     }
   }
   update({},0);

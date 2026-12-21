@@ -4,6 +4,15 @@ const radius=260, straight=930, edge=straight+radius
 const quarter=straight*2+Math.PI*radius/2
 export const railLength=4*quarter
 export const trainSpeed=23
+export const wagonSpacing=17.5
+// The low loaders carry a steel launch wedge. Distances increase toward
+// the locomotive, from the centre of the wagon. The short top is level.
+export const wedge={base:1.3,start:3,lip:6.5,rise:2.4,end:8.38}
+export function deckHeight(car,x,z){
+  if(car.height!==wedge.base)return car.height
+  const along=(x-car.x)*Math.sin(car.yaw)-(z-car.z)*Math.cos(car.yaw)
+  return wedge.base+wedge.rise*Math.max(0,Math.min(1,(along-wedge.start)/(wedge.lip-wedge.start)))
+}
 export function railAt(s){
   const u=((s+straight)%railLength+railLength)%railLength
   const turn=Math.floor(u/quarter),d=u-turn*quarter
@@ -24,8 +33,8 @@ export function trainAt(seconds){
   const lead=(seconds-6)*trainSpeed
   const cars=[]
   for(let i=0;i<9;i++){
-    const car=railAt(lead-17.5*i)
-    car.speed=trainSpeed;car.height=(i===3||i===6)?1.3:4.6
+    const car=railAt(lead-wagonSpacing*i)
+    car.speed=trainSpeed;car.height=(i===3||i===6)?wedge.base:4.6
     car.index=i;cars.push(car)
   }
   return cars
@@ -37,4 +46,16 @@ export function meetTrain(seconds,slot){
   const p=railAt(seconds*trainSpeed+(slot%3-1)*6)
   const inset=19+Math.floor(slot/3)*4
   return {x:p.x+inset*Math.cos(p.yaw),z:p.z+inset*Math.sin(p.yaw),yaw:p.yaw-Math.PI/2}
+}
+
+// A flying start alongside a flatbed, aiming along a chord through the
+// bend. From here all steering, suspension and contact are up to the rider.
+export function chaseTrain(seconds,slot=0){
+  const car=slot%2===0?3:6
+  const distance=(seconds-6)*trainSpeed-car*wagonSpacing-(slot<4?3.1:6.8)
+  const p=railAt(distance),target=railAt(distance+trainSpeed*1.58)
+  const side=(slot%4<2?1:-1)*5.0
+  const x=p.x+side*Math.cos(p.yaw),z=p.z+side*Math.sin(p.yaw)
+  const yaw=Math.atan2(target.x-x,z-target.z)
+  return {x,z,yaw,speed:trainSpeed,vx:trainSpeed*Math.sin(yaw),vz:-trainSpeed*Math.cos(yaw),safety:0}
 }

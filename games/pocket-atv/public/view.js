@@ -3,11 +3,62 @@ import {makeATV,makeDistantATV} from './atv.js'
 import {buildScenery} from './scenery.js'
 import {buildYard} from './yard-scene.js'
 import {buildTrain} from './train.js'
+import {railDistance,trainAt,deckHeight,wedge} from './rail.js'
 
 const {cos,sin,abs,min,max,PI,random}=Math
 const mix=(a,b,f)=>a+(b-a)*f
 const clamp=(n,a,b)=>max(a,min(n,b))
 const angle=n=>Math.atan2(sin(n),cos(n))
+// Pad cells by the longest possible chase arm. A turn then needs only one
+// lookup, even in the forest or between the towers.
+function buildCameraGrid(w){
+  const cells=new Map()
+  for(const o of w.obstacles){
+    const r=o.r+28
+    for(let i=Math.floor((o.x-r)/32);i<=Math.floor((o.x+r)/32);i++)
+      for(let j=Math.floor((o.z-r)/32);j<=Math.floor((o.z+r)/32);j++){
+        const key=i+128*j
+        if(!cells.has(key))cells.set(key,[])
+        cells.get(key).push(o)
+      }
+  }
+  return cells
+}
+function cameraClearance(w,cells,s,dx,dz,length,seconds){
+  const near=cells.get(Math.floor(s.x/32)+128*Math.floor(s.z/32))
+  if(near)for(const o of near){
+    const x=o.x-s.x,z=o.z-s.z,r=o.r+.35
+    const along=x*dx+z*dz,side=x*dz-z*dx
+    if(along<=0||along-r>=length||abs(side)>=r)continue
+    const hit=along-Math.sqrt(r*r-side*side)
+    if(hit<length&&s.y+.6<w.height(o.x,o.z)+o.h)length=max(.25,hit)
+  }
+  // Clip the ray to oriented car bodies, allowing a rider on a roof to
+  // look along the whole train. Cars only need testing beside the railway.
+  if(w.open&&s.y<4.6&&abs(railDistance(s.x,s.z))<length+3){
+    for(const car of trainAt(seconds)){
+      if(s.y+.5>car.height+(car.height===wedge.base?wedge.rise:0))continue
+      const x=car.x-s.x,z=car.z-s.z
+      if(x*x+z*z>(length+10)**2)continue
+      const sn=sin(car.yaw),cs=cos(car.yaw)
+      const u=x*cs+z*sn,v=x*sn-z*cs
+      const du=dx*cs+dz*sn||1e-8,dv=dx*sn-dz*cs||1e-8
+      const l=(u-1.95)/du,r=(u+1.95)/du,b=(v-8.6)/dv,f=(v+8.6)/dv
+      const entry=max(min(l,r),min(b,f)),exit=min(length,max(l,r),max(b,f))
+      if(entry>=exit||exit<=0)continue
+      if(car.height===wedge.base){
+        // Test the raised part separately so a low loader can be crossed
+        // without the camera jumping up to the height of a boxcar.
+        const front=(v+wedge.start)/dv
+        const highEntry=dv>0?max(entry,front):entry
+        const highExit=dv>0?exit:min(exit,front)
+        if(highEntry>0&&highEntry<highExit&&s.y+.5<wedge.base+wedge.rise)length=highEntry
+      }
+      if(entry>0&&s.y+.5<car.height)length=entry
+    }
+  }
+  return length
+}
 function dispose(group) {
   const assets=new Set()
   group.traverse(o=>{
@@ -245,6 +296,7 @@ export class View{
     if(this.world===world)return
     if(this.scene)dispose(this.scene)
     this.world=world
+    this.cameraCells=buildCameraGrid(world)
     const sc=this.scene=new T.Scene()
     sc.fog=new T.Fog(world.open?0xffdfb6:world.index?0xcddff4:0xffdeb4,45,world.open?530:560)
     this.sky=makeSky(world)
@@ -277,6 +329,7 @@ export class View{
   }
   reset(){
     this.snap=true;this.split=false;this.menuTime=0
+    this.viewMode=null
     this.tracks.pos.array.fill(0);this.tracks.pos.needsUpdate=true
     for(const p of this.particles.pool)p.life=0
     for(const rig of this.rigs.values())rig.prev=null
@@ -332,46 +385,74 @@ export class View{
     this.cy=cy;this.fov=fov;this.snap=false;this.split=true;this.shake=0
     this.setCamera(cx,cy,cz,x,y,z,fov,.5,.5)
   }
-  follow(s,dt,grid,look){
+  follow(s,dt,grid,look,seconds=0){
+    const w=this.world,view=this.prefs.cam
+    if(this.viewMode!==view){
+      this.viewMode=view
+      this.zoomOffset=this.dollyOffset=0
+    }
     if(s.launched&&s.crash)return this.splitCamera(s,dt)
     if(this.split){this.split=false;this.snap=true}
-    const w=this.world,view=this.prefs.cam
+    // Optical zoom and moving the camera are independent, latched controls.
+    this.zoomOffset=clamp(this.zoomOffset+clamp(look?.zoom||0,-1,1)*dt*24,-19,16)
+    this.dollyOffset=clamp(this.dollyOffset+clamp(look?.dolly||0,-1,1)*dt*.65,-.42,.62)
     const f=this.snap?1:1-Math.exp(-dt*8.7)
     // Keep steering follow independent of the orbit. At the rear, wrap through
     // the angle seam so a tiny lateral wobble never spins the camera around.
-    const xLook=clamp(look?.x||0,-1,1),yLook=clamp(look?.y||0,-1,1)
-    if(this.snap){this.heading=s.yaw;this.orbit=0;this.lift=0}
+    const xLook=look?.rear?0:clamp(look?.x||0,-1,1),yLook=look?.rear?1:clamp(look?.y||0,-1,1)
+    if(this.snap){this.heading=s.yaw;this.orbit=this.lift=this.thrill=0}
     const rear=max(0,yLook),weight=min(1,Math.hypot(xLook,rear*1.55)*1.09)
     const side=rear&&abs(xLook)<.07?(this.orbit<0?-0:0):xLook
-    const aim=weight?Math.atan2(side,-rear)*weight:0
-    this.heading+=angle(s.yaw-this.heading)*f
-    const rate=1-Math.exp(-dt*(weight?11:13))
+    const air=s.air>.12,crash=!!s.crash,ground=w.height(s.x,s.z)
+    // Follow the flight path through a spin. Choose a shoulder once, then
+    // sweep past the side of the quad and ease out as the landing approaches.
+    const stunt=look?.thrill&&air&&!crash&&!weight&&yLook>=0
+    if(stunt&&this.thrill<.01)this.shoulder=Math.sign(s.crossUp||s.steer||this.orbit)||1
+    const blend=stunt?(s.vy<0?clamp((s.y-ground)/max(2,-s.vy*.32),0,1):1):0
+    this.thrill=mix(this.thrill,blend,1-Math.exp(-dt*(stunt?7:12)))
+    if(!stunt&&this.thrill<.001)this.thrill=0
+    const flight=this.thrill&&s.vx*s.vx+s.vz*s.vz>9?Math.atan2(s.vx,-s.vz):s.yaw
+    const aim=weight?Math.atan2(side,-rear)*weight:stunt?this.shoulder*(.96+min(.92,s.air*.52))*blend:0
+    this.heading+=angle(s.yaw+angle(flight-s.yaw)*this.thrill-this.heading)*f
+    const rate=1-Math.exp(-dt*(stunt?6:weight?11:13))
     this.orbit=angle(this.orbit+angle(aim-this.orbit)*rate)
     this.lift=mix(this.lift,max(0,-yLook),rate)
     const a=this.yaw=this.heading+this.orbit
-    const air=s.air>.12,crash=!!s.crash
     const distance=(view===1?9.7:view===2?4.3:6.55)+(this.wide?0:1.65)+min(1,abs(s.speed)/33)*.64
     // Pull back at low speed on narrow screens to show the riders in adjacent lanes.
     const groupOffset=(!this.wide&&grid&&view!==2)?clamp(1-abs(s.speed)/18,0,1)*4.9:0
-    const far=distance+groupOffset+(crash?min(4,s.crashAge*6):0)
-    const ground=w.height(s.x,s.z),x=s.x-sin(a)*far,z=s.z+cos(a)*far
+    const fov=(this.wide?56:67)+min(6,abs(s.speed)*.15)+(s.boost?5:0)+this.zoomOffset
+    this.fov=mix(this.fov||57,mix(fov,this.wide?48:58,this.thrill),f)
+    // Keep the entire bike inside the tighter viewport dimension at maximum
+    // zoom. If a wall shortens the arm, the missing distance becomes lift.
+    const half=this.fov*PI/360
+    const fit=max(1.76/sin(half),1.48/(this.camera.aspect*Math.tan(half)))
+    const desired=max(fit*.86,mix(distance*(1+this.dollyOffset)+groupOffset+(crash?min(4,s.crashAge*6):0),this.wide?5.3:7.6,this.thrill))
+    const dx=-sin(a),dz=cos(a)
+    const clear=cameraClearance(w,this.cameraCells,s,dx,dz,desired,seconds)
+    // Retract immediately at walls, ease back to the chosen distance after.
+    this.blocked=this.snap?desired-clear:max(desired-clear,this.blocked*Math.exp(-dt*9))
+    const far=max(.25,desired-this.blocked)
+    const x=s.x+dx*far,z=s.z+dz*far
     const floor=w.height(x,z)
-    let h=max(floor+1.5,s.y+this.lift*far*.38+groupOffset*.32+(view===1?4.9:view===2?2.1:3.17)+min(2.2,max(0,s.y-ground)*.23)+clamp((floor-ground)*.68,-1.9,2.8))
+    const chase=this.lift*far*.38+groupOffset*.32+(view===1?4.9:view===2?2.1:3.17)+min(2.2,max(0,s.y-ground)*.23)+clamp((floor-ground)*.68,-1.9,2.8)
+    const h=max(floor+1.5,s.y+mix(chase,1.75+min(1.5,s.air*.75),this.thrill))
+    let low=max(floor+1.15,s.y+.86+Math.sqrt(max(0,fit*fit-far*far)))
     for(let i=1;i<5;i++){
       const k=i/5,hy=w.height(mix(s.x,x,k),mix(s.z,z,k))
-      h=max(h,s.y+1+(hy+.44-s.y-1)/k)
+      low=max(low,s.y+.86+(hy+.32-s.y-.86)/k)
     }
-    this.cy=this.snap?h:max(floor+1.15,mix(this.cy,h,1-Math.exp(-dt*(air?11:16))))
-    const v=this.wide?(this.h<490?.63:.665):.576
+    this.cy=max(low,this.snap?h:mix(this.cy,h,1-Math.exp(-dt*(air?11:16))))
+    const close=clamp((1.18-far/fit)*3.4,0,1)
+    const v=mix(this.wide?(this.h<490?.63:.665):.576,.504,max(this.thrill,close))
     const roll=(random()-.5)*this.shake
     this.shake*=Math.exp(-dt*8)
-    this.fov=mix(this.fov||57, (this.wide?56:67)+min(6,abs(s.speed)*.15)+(s.boost?5:0),f)
     this.setCamera(x+roll,this.cy+roll,z,s.x,s.y+.86,s.z,this.fov,.5,v)
     this.snap=false
   }
   draw(players,local,mines,next,dt,inMenu=false,seconds=0,look=null){
     this.t+=dt
-    if(inMenu)this.hero(local,dt);else this.follow(local,dt,players.length>1,look)
+    if(inMenu)this.hero(local,dt);else this.follow(local,dt,players.length>1,look,seconds)
     const w=this.world
     for(const ring of this.rings.children)ring.visible=!ring.userData.goal.found
     this.scenery.update(local.x,local.z,next,this.camera.position)
@@ -414,9 +495,10 @@ export class View{
       }
       if(lite)r.lite.update(s)
       else r.obj.update(s,dt)
-      const y=s.deck?.height??w.height(s.x,s.z)
+      const surfaceHeight=s.deck?(x,z)=>deckHeight(s.deck,x,z):w.height
+      const y=surfaceHeight(s.x,s.z)
       r.sha.position.set(s.x-.042,y+.043,s.z-.027)
-      r.sha.rotation.set(Math.atan((w.height(s.x,s.z-1)-w.height(s.x,s.z+1))*.5),0,Math.atan((w.height(s.x+1,s.z)-w.height(s.x-1,s.z))*.5),'ZXY')
+      r.sha.rotation.set(Math.atan((surfaceHeight(s.x,s.z-1)-surfaceHeight(s.x,s.z+1))*.5),0,Math.atan((surfaceHeight(s.x+1,s.z)-surfaceHeight(s.x-1,s.z))*.5),'ZXY')
       r.sha.rotateY(-s.yaw)
       r.sha.material.opacity=clamp(1-(s.y-y)*.08,.25,1)
       if(!inMenu&&dist<35&&!s.deck){

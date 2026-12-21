@@ -36,12 +36,13 @@
 </div>
 <section id="play" hidden>
   <div id="hud">
-    <div id="telemetry"><div><b id="padReverse"></b><b id="speed">0</b><span>MPH</span></div><div class="fuel"><i id="nitro"></i></div><div id="padPedals"><i id="padBrake"></i><i id="padGas"></i></div></div>
+    <div id="telemetry"><div><b id="padReverse"></b><b id="speed">0</b><span>MPH</span></div><div class="fuel"><i id="nitro"></i></div><div id="loadBar" hidden><i></i></div><div id="padPedals"><i id="padBrake"></i><i id="padGas"></i></div></div>
     <div id="info"><div id="stat"></div><div id="clock"></div></div>
     <div id="tools"><button data-act="camera" data-icon="camera" aria-label="Camera"></button><button data-act="pause" data-icon="pause" aria-label="Pause"></button></div>
     <canvas id="map" data-act="overview" aria-label="Minimap" width="256" height="256"></canvas>
     <div id="gate" hidden><i data-icon="arrow"></i><span></span></div>
     <div id="notice"></div><div id="count"></div><div id="float"></div><div id="link"></div>
+    <div id="preloadTip" hidden>↓ Load &nbsp; ↑ Snap</div>
     <div id="riders"></div><div id="padHints"></div>
   </div>
   <div id="controls">
@@ -53,6 +54,9 @@
       <button id="pop" data-key="action"><i data-icon="pop"></i><span>Pop</span></button>
       <button id="boost" data-key="boost"><i data-icon="bolt"></i><span>Nitro</span></button>
       <button id="brake" data-key="brake"><i data-icon="brake"></i><span>Brake</span></button>
+      <button id="stunt1" data-key="trick1"><b>△</b><span>Stunt 1</span></button>
+      <button id="stunt2" data-key="trick2"><b class="round"></b><span>Stunt 2</span></button>
+      <button id="clutch" data-key="clutch"><span>Clutch</span></button>
       <button id="gas" data-key="gas"><i data-icon="gas"></i><span>Gas</span></button>
     </div>
   </div>

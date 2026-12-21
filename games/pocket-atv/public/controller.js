@@ -1,4 +1,4 @@
-import {actions,limits,profile,layout,assign,family,sony,label,read,value,axis} from './gamepad.js'
+import {actions,classicActions,limits,profile,layout,assign,family,sony,label,read,value,axis} from './gamepad.js'
 
 const $=s=>document.querySelector(s)
 const tuning={dead:'Stick dead zone',trigger:'Trigger dead zone',sensitivity:'Sensitivity',
@@ -71,9 +71,11 @@ function navigate(dialog,dir,select,enterText){
   focus(target.matches(menuItems)?target:target.querySelector('.selected')||target.querySelector(menuItems))
 }
 
-export function controller({game,dialog,action,panel,toast,wake}){
+export function controller({classic,game,dialog,action,panel,toast,wake}){
   let pad=null,previous=null,active=false,sample=null,blocked=false,failed=!navigator.getGamepads
-  let map=layout(load('xbox')),tune=profile(load('tuning')),binding=null
+  const storage=()=>(classic()?'classic.':'')+family(pad)
+  const getMap=()=>layout(load(storage()),classic())
+  let map=getMap(),tune=profile(load('tuning')),binding=null
   let menuHold=null
   let nextRepeat=0,resetAt=0,lastDirection=0,lastScreen='',rumbling=0,autoLock=false
   const name=k=>label(pad,map[k])
@@ -122,7 +124,7 @@ export function controller({game,dialog,action,panel,toast,wake}){
     if(!setup())return
     set($('#device'),pad?(pad.id||mode()).split(' (STANDARD GAMEPAD')[0]:failed?'Gamepad access unavailable':'Waiting for a controller')
     $('#device').classList.toggle('online',!!pad)
-    set($('#padHelp'),pad?'D-pad to move, '+label(pad,0)+' to select, '+label(pad,1)+' to go back. Pull the look stick down for rear view.':
+    set($('#padHelp'),pad?'D-pad to move, '+label(pad,0)+' to select, '+label(pad,1)+' to go back. '+(classic()?'Hold throttle and brake to reverse. Press both shoulder buttons to reset.':'Pull the look stick down for rear view.'):
       failed?'Open the game in a browser with controller access.':'Connect by USB or Bluetooth and press a button while the game is in focus.')
     for(const k in tuning){
       const el=$('#tune-'+k)
@@ -159,6 +161,7 @@ export function controller({game,dialog,action,panel,toast,wake}){
   function feedback(type,s){
     if(type==='launch'||type==='crash')vibrate(320,.94,.8)
     else if(type==='land')vibrate(105,Math.min(.75,Math.abs(s.vy)/32+.09),.2)
+    else if(type==='preload')vibrate(85,.28,.63)
     else if(type==='boost')vibrate(160,.26,.53)
     else if(type==='bump'||type==='deck')vibrate(90,.36,.23)
   }
@@ -169,13 +172,13 @@ export function controller({game,dialog,action,panel,toast,wake}){
       '<h3>Handling</h3>'+Object.entries(tuning).map(([k,text])=>'<label class="padSlider">'+text+
         '<input type="range" id="tune-'+k+'" data-tune="'+k+'" min="'+limits[k][0]+'" max="'+limits[k][1]+'" step="'+(k==='rumble'||k==='sensitivity'?5:1)+'"><output></output></label>').join('')+
       '<div class="line"><button class="link" id="padBuzz"></button><button class="link" id="padDefault">Reset tuning</button></div>'+
-      '<h3>Button layout</h3><p id="bindHint"></p><div id="bindings">'+Object.entries({swap:'Steer / look',...actions}).map(([k,text])=>'<button data-bind="'+k+'">'+text+'<kbd></kbd></button>').join('')+'</div>'+
-      '<div class="line"><span>D-pad down · Music</span><button id="padLayout" class="link">Reset layout</button></div>'+
+      '<h3>Button layout</h3><p id="bindHint"></p><div id="bindings">'+Object.entries({swap:'Steer / look',...(classic()?classicActions:actions)}).map(([k,text])=>'<button data-bind="'+k+'">'+text+'<kbd></kbd></button>').join('')+'</div>'+
+      '<div class="line"><span>'+(classic()?'D-pad · Steer & lean':'D-pad down · Music')+'</span><button id="padLayout" class="link">Reset layout</button></div>'+
       '<button class="cta gold" data-act="back">Done</button>')
     binding=null
     $('#padBuzz').onclick=()=>vibrate(250,.72,.9,true)
     $('#padDefault').onclick=()=>{tune=profile();save('tuning',tune);status()}
-    $('#padLayout').onclick=()=>{binding=null;map=layout();save(family(pad),map);status()}
+    $('#padLayout').onclick=()=>{binding=null;map=layout(null,classic());save(storage(),map);status()}
     for(const el of document.querySelectorAll('[data-tune]'))el.oninput=()=>{
       tune[el.dataset.tune]=+el.value;save('tuning',tune)
       if(!tune.rumble)stop()
@@ -183,7 +186,7 @@ export function controller({game,dialog,action,panel,toast,wake}){
     }
     for(const b of document.querySelectorAll('[data-bind]'))b.onclick=()=>{
       const k=b.dataset.bind
-      if(k==='swap'){map.swap=!map.swap;save(family(pad),map);binding=null}
+      if(k==='swap'){map.swap=!map.swap;save(storage(),map);binding=null}
       else if(!pad){toast('Connect a controller to assign buttons');return}
       else binding=binding?.k===k?null:{k,axes:Array.from(pad.axes||[]),until:performance.now()+10000}
       status()
@@ -209,7 +212,7 @@ export function controller({game,dialog,action,panel,toast,wake}){
       }
     }
     if(key==null)return
-    assign(map,binding.k,key);save(family(pad),map)
+    assign(map,binding.k,key);save(storage(),map)
     focus($('[data-bind="'+binding.k+'"]'))
     binding=null;blocked=true;status()
   }
@@ -226,7 +229,7 @@ export function controller({game,dialog,action,panel,toast,wake}){
   function disconnect(){
     if(!pad)return
     const wasRiding=active&&driving()
-    release();using(false);pad=null;map=layout(load('xbox'));status();meters()
+    release();using(false);pad=null;map=getMap();status();meters()
     if(wasRiding){
       autoLock=true
       if(!game().online)action('pause')
@@ -254,7 +257,7 @@ export function controller({game,dialog,action,panel,toast,wake}){
     const fresh=!pad
     pad=current
     if(fresh){
-      map=layout(load(family(pad)));status()
+      map=getMap();status()
       if(!dialog())toast(mode()+' controller · '+label(pad,0)+' select · '+label(pad,1)+' back')
     }
     const s=game()?.players[0]?.s,raw=read(pad,map,tune,s?.speed,s?.drifting)
@@ -280,9 +283,9 @@ export function controller({game,dialog,action,panel,toast,wake}){
     if(!driving()){
       resetAt=0
       // A held Select or Back must not also preload a jump or fire nitro.
-      menuHold=held.find(k=>k===0||k===1||k===9)
+      menuHold=held.filter(k=>k===0||k===1||k===9||classic()&&k===3)
       const screen=dialog()||'home'
-      if(pressed.includes(1)&&dialog()){action('back');return}
+      if((pressed.includes(1)||classic()&&pressed.includes(3))&&dialog()){action('back');return}
       if(screen!=='padText'&&(pressed.includes(9)||dialog()==='pause'&&hit('pause'))){
         if(dialog()==='pause')action('resume')
         else if(!dialog()&&!game())action('solo')
@@ -301,31 +304,36 @@ export function controller({game,dialog,action,panel,toast,wake}){
     }
     lastScreen='';lastDirection=0
     if(hit('pause')){action('pause');return}
-    if(pressed.includes(13)){lastDirection=13;nextRepeat=now+350;action('music');return}
+    if(classic()&&held.includes(map.clutch)&&held.includes(map.zoom)){
+      if(hit('clutch')||hit('zoom')){action('reset');vibrate(100,.4,.3)}
+      return
+    }
+    if(!classic()&&pressed.includes(13)){lastDirection=13;nextRepeat=now+350;action('music');return}
     if(hit('map')&&game().track===2){action('overview');return}
     if(hit('reset'))resetAt=now+650
     if(!held.includes(map.reset))resetAt=0
     if(resetAt&&now>=resetAt){resetAt=0;action('reset');vibrate(100,.4,.3);return}
     if(hit('camera'))action('camera')
     if(hit('mine'))action('mine')
-    if(menuHold!=null){
-      if(!held.includes(menuHold))menuHold=null
-      else for(const k of ['gas','brake','action','boost','drift'])if(map[k]===menuHold)raw[k]=0
+    if(menuHold?.length){
+      menuHold=menuHold.filter(k=>held.includes(k))
+      for(const k of ['gas','brake','action','boost','drift','clutch','trick1','trick2'])if(menuHold.includes(map[k]))raw[k]=0
+      if(menuHold.includes(map.rear))raw.look.rear=false
+      if(menuHold.includes(map.thrill))raw.look.thrill=false
     }
     if(active)sample=raw
   }
   function hud(s,g,input){
     if(!active)return
     const hints=$('#padHints')
-    const entries=[['action',s.air?'Trick':s.charge?'Release':'Pop'],['boost','Nitro'],['drift','Drift']]
+    const entries=classic()?[['gas','Gas'],['brake','Brake'],['clutch','Clutch'],['trick1','Stunt 1'],['trick2','Stunt 2']]:[['action',s.air?'Trick':s.charge?'Release':'Pop'],['boost','Nitro'],['drift','Drift']]
     if(g.mode==='chaos')entries.push(['mine',$('#bomb span').textContent||'Drop'])
-    if(g.track===2)entries.push(['map','Map'])
+    if(!classic()&&g.track===2)entries.push(['map','Map'])
     if(resetAt)entries.splice(0,entries.length,['reset','Hold to reset'])
     const html=entries.map(([k,v])=>'<span class="'+(input[k]?'lit':'')+'"><kbd>'+name(k)+'</kbd>'+v+'</span>').join('')
     if(hints.last!==html){hints.innerHTML=html;hints.last=html}
     $('#padBrake').style.transform='scaleX('+input.brake+')'
     $('#padGas').style.transform='scaleX('+input.gas+')'
-    set($('#padReverse'),s.speed<-.5?'R':'')
   }
   function pointer(){
     focus(null);autoLock=false
@@ -340,7 +348,7 @@ export function controller({game,dialog,action,panel,toast,wake}){
   window.addEventListener('pagehide',release)
   window.addEventListener('gamepaddisconnected',e=>{if(e.gamepad.index===pad?.index)disconnect()})
   document.addEventListener('visibilitychange',()=>{if(document.hidden)release()})
-  return {poll,hud,panelOpen,feedback,status,
+  return {poll,hud,panelOpen,feedback,status,reload(){map=getMap();clear();binding=null;status()},
     get sample(){return sample},
     get active(){return active},
     get allowAuto(){return !autoLock&&!active}}

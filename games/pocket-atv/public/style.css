@@ -230,3 +230,46 @@ kbd{display:inline-flex;justify-content:center;align-items:center;font:800 16px/
  #typed{margin:3px auto}
  #padKeys button{padding:3px 0;font-size:18px}
 }
+/* Four face buttons in a diamond. Secondary controls sit above the thumb arc. */
+body:not(.classic) #pedals :is(#clutch,#stunt1,#stunt2),.classic #pedals #pop{display:none}
+.classic #pedals{--d:clamp(54px,min(17.6vw,17.5vh),93px);width:calc(2.7*var(--d));height:calc(2.77*var(--d))}
+.classic #pedals button{width:var(--d);height:var(--d);font-size:calc(var(--d)*.2)}
+.classic #pedals button b{font:800 calc(var(--d)*.38)/1 sans-serif;margin-bottom:.08em}
+.classic #pedals #gas{bottom:0;right:29.5%;height:auto;width:41%;aspect-ratio:1}
+.classic #pedals #brake{bottom:31%;left:0}
+.classic #pedals #stunt1{top:1%;left:31.5%;color:#97ffdb;border-color:currentColor}
+.classic #pedals #stunt2{bottom:31%;right:0;color:#ffb39d;border-color:currentColor}
+.classic #pedals :is(#boost,#clutch,#bomb){width:30%;height:auto;aspect-ratio:1;font-size:max(11px,calc(var(--d)*.17))}
+.classic #pedals #clutch{top:0;left:0}
+.classic #pedals #boost{top:0;right:0}
+.classic #pedals #bomb{top:-32%;right:0}
+#loadBar{height:5px;margin-top:3px;background:#ffffff45}
+#loadBar i{height:100%;background:var(--gold);transform-origin:left}
+#loadBar.full i{background:#baff74;box-shadow:0 0 7px #baff74}
+#panel table{width:100%;text-align:left;border-collapse:collapse}
+#panel td,#panel th{padding:6px 1px;border-bottom:1px solid #ffffff21;font-size:clamp(13px,3.5vw,16px)}
+#panel td:first-child,#panel th{color:var(--gold)}
+#panel .destinations{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;margin-top:12px}
+#panel .destinations .cta{margin:0;padding:0 3px;font-size:clamp(18px,4.5vw,24px);min-height:49px}
+#panel .destinations .cta:only-child{grid-column:1/-1}
+#panel[data-dialog=overview] #atlas{grid-row:2/span 2}
+@media(max-height:540px) and (orientation:landscape){
+  #panel[data-dialog=pause] .destinations{margin-top:6px}
+  #panel[data-dialog=overview] .destinations{align-self:start}
+  #panel[data-dialog=overview] p{align-self:end}
+  .classic #float{top:45%}
+}
+@media(max-width:370px){.classic #play{--wheel:115px}.classic #padHints span{font-size:12px}}
+
+.classic #pedals b.round{width:31%;aspect-ratio:1;border:2px solid;border-radius:50%;margin-bottom:.15em}
+#preloadTip{position:absolute;bottom:calc(var(--bottom) + var(--wheel) + 2vh);left:calc(var(--left) + 2vw + var(--wheel)*.5);transform:translateX(-50%);white-space:nowrap;font:800 clamp(14px,2.1vh,20px)/1 narrow,sans-serif;color:var(--gold);background:#071822c9;padding:6px 9px;border-radius:6px}
+.padActive #preloadTip{bottom:calc(var(--sb) + 95px);left:50%}
+#notice.long{font-size:clamp(18px,min(6.6vw,4.2vh),35px)}
+@media(orientation:landscape) and (max-height:540px){
+  #panel[data-dialog=pause] .destinations{grid-column:2;grid-row:2/span 2}
+  #panel .destinations .cta{font-size:clamp(16px,2.48vw,21px)}
+  .padActive #preloadTip{left:var(--left);bottom:var(--bottom);transform:none}
+}
+@media(orientation:landscape) and (max-height:370px){
+  #preloadTip{bottom:calc(var(--bottom) + var(--wheel) + 1vh);font-size:13px}
+}

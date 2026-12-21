@@ -1,4 +1,5 @@
 // Unstructured open country served by a single freight line.
+import {addKeep,keepHeight,keepGround} from './fort.js';
 import {railDistance} from './rail.js';
 
 export function seedStream(seed) {
@@ -29,6 +30,7 @@ export function createYard(){
       if(!rampTiles.has(id)) rampTiles.set(id,[]);
       rampTiles.get(id).push(ramp);
     }
+    return ramp;
   }
   // The takeoffs stop 24m short of the rail bed, so every crossing remains clear.
   for(let i=0;i<4;i++) {
@@ -69,6 +71,7 @@ export function createYard(){
         17*smooth((distance-183)/62);
       y=terraces+y*smooth((distance-202)/98);
     }
+    y=keepHeight(x,z,y);
     for(const r of near(x,z)){
       const dx=x-r.x,dz=z-r.z,d=dx*r.sin-dz*r.cos;
       if(d < -r.run || d>10)continue;
@@ -86,7 +89,7 @@ export function createYard(){
   }
   mud.push({x:-750,z:-672,r:49});
   function surface(x,z){
-    if(abs(railDistance(x,z))<12 || (abs(x)<182&&z< -995) || pit(x,z)<232 ||
+    if(keepGround(x,z)||abs(railDistance(x,z))<12 || (abs(x)<182&&z< -995) || pit(x,z)<232 ||
        (abs(x+106)<230&&abs(z+268)<202)) return 'dirt';
     for(const p of mud)if((x-p.x)**2+(z-p.z)**2<p.r*p.r)return 'mud';
     for(const p of near(x,z))if((x-p.x)**2+(z-p.z)**2<40**2)return 'dirt';
@@ -94,7 +97,9 @@ export function createYard(){
   }
   function obstruction(x,z,r,h,type) {obstacles.push({x,z,h,r,type});}
   function prop(type,x,z,h,r,rot=0){
-    if(abs(railDistance(x,z))<52+r || near(x,z).some(p=>hypot(x-p.x,z-p.z)<r+29))return;
+    if((abs(x)<110+r && z>380-r && z<824+r) ||
+       (abs(z-644)<32+r && x<0 && x>-180-r) ||
+       abs(railDistance(x,z))<52+r || near(x,z).some(p=>hypot(x-p.x,z-p.z)<r+29))return;
     structures.push({type,x,z,h,r,rot});
     if(type==='crane'){
       for(const d of [-1,1]) obstruction(x+18*d,z,1.65,h,type);
@@ -148,6 +153,7 @@ export function createYard(){
     const a=i*2.4,d=230+rand()*47;
     prop('rock',-750+d*sin(a),-672+d*cos(a)*.87,7+rand()*17,4+rand()*10);
   }
+  addKeep(jump,obstruction,landmarks,height);
   return {index:2,limit,height,surface,obstacles,structures,landmarks,ramps,mud,
     gates:[{x:0,z:-1060,yaw:0}],route:[],length:0};
 }
