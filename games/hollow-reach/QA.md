@@ -154,3 +154,7 @@ WebAudio initialization ran without a reported game error. The implementation al
 - Cloud mouse capture was unavailable; only the fallback was exercised there.
 - Audio was not heard in the cloud browser.
 - Frame-rate observations apply only to the stated scene, browser, backend, buffer, and device-pixel ratio.
+
+## Mobile tap handling · 2026-12-20
+
+Tested the page markup, styles and gesture handler in Chromium touch emulation at 390 × 844 with gameplay scripts isolated. Two quick taps on a menu button delivered two clicks. The pointer controls matched the gesture handler, and form controls retained their browser defaults. At a forced scale of 1.7, the page allowed pinch gestures over controls. The recovery state cleared at 1×. This check does not cover physical iPhone Safari or a full game session.
