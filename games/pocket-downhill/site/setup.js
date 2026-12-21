@@ -2,10 +2,10 @@ import {opening} from './physics.js';
 import {$,icon} from './icons.js';
 export const defaults={
   courseId:'plunge',mode:'race',rivals:4,skill:'sport',stance:'regular',suit:'#ed512d',deck:'#20444e',wheels:'balanced',trucks:.5,assist:.7,
-  steering:'floating',touch:'auto',lefty:false,buttons:1,opacity:.82,lift:0,travel:54,dead:.06,curve:1.28,sensitivity:1,
+  steering:'floating',touch:'auto',lefty:false,buttons:1,opacity:.5,lift:0,travel:54,dead:.06,curve:1.28,sensitivity:1,
   camera:'chase',zoom:1,quality:'auto',renderer:'auto',motion:matchMedia('(prefers-reduced-motion: reduce)').matches?0:.6,
   wind:.54,wheelsVolume:.66,effects:.69,muted:false,vibrate:true,
-  hints:true,units:'mi',autoRecover:true,nav:true,hud:true,traffic:false
+  hints:true,units:'mi',autoRecover:false,nav:true,hud:true,traffic:true
 };
 export const modes={
  race:['Pack race','flag','Draft behind AI riders and beat them to the line.'],
@@ -19,7 +19,14 @@ const saved=read('options',{});
 // The opening challenge comes first once. From here on, remember a course
 // by name rather than shifting the selection whenever a new map is added.
 delete saved.route;
-export const settings={...defaults,...saved,unitsVersion:2,raceVersion:1};
+// Older saves copied every default, even when a player only changed hills.
+// Migrate those values once. Subsequent saves keep all player overrides.
+if(!saved.bailVersion){
+  if(saved.autoRecover===true)delete saved.autoRecover;
+  if(saved.traffic===false)delete saved.traffic;
+  if(saved.opacity===.82)delete saved.opacity;
+}
+export const settings={...defaults,...saved,unitsVersion:2,raceVersion:1,bailVersion:1};
 // Introduce racing once for riders on the previous default. Keep solo modes
 // selectable and remember the next choice, including time trial.
 if(!saved.raceVersion&&saved.mode==='time')settings.mode='race';
@@ -126,8 +133,8 @@ export function preferences(tab,changed,backend,done){
 }
 export function instructions(){
   return '<h3>Pack race</h3><p>Tap the ride style by your stance or press M on the keyboard or Y on a controller before you start. Pick two, four or six AI rivals, or ride solo. Follow close behind a rider for less drag. Pull out of their wake to pass. A hard hit can take both riders down.</p>'+
-  '<h3>Uphill traffic</h3><p>Tap the car on the main menu or use Setup under Rider while paused. Cars approach at different speeds. Stay right on straights and watch for cars moving to the blue side of a fork. The green shortcut stays clear of cars.</p>'+
-  '<h3>Crashes</h3><p>The speed and angle of a hit affect what comes loose. A hard hit can send you over the rail. Turn off Auto recovery in Setup to watch the entire fall. Get up when you are ready.</p>'+
+  '<h3>Uphill traffic</h3><p>Traffic starts on. To switch it off, tap the car on the main menu or use Setup under Rider while paused. Cars approach at different speeds. Stay right on straights and watch for cars moving to the blue side of a fork. The green shortcut stays clear of cars.</p>'+
+  '<h3>Bail</h3><p>Tap <b>Bail</b> or press <b>B</b> on a keyboard or controller to jump off at any speed. Each jump can throw you and your board in different directions. A bail counts as a fall. Speed and angle affect what comes loose and whether you go over the rail.</p>'+
   '<h3>New descents</h3><p>Tap the course name, press C or use D-pad up on the menu. Choose <b>New 5</b> to see the gold goals. Move left and right to change tabs. Complete the goal and finish without falling in any ride style to earn gold.</p>'+
   '<p>On <b>Storm Chaser</b>, windsocks and arrows show which way the wind blows. Lean into the wind or tuck to reduce drift. Release Tuck before braking for the hairpins.</p>'+
   '<h3>Split routes</h3><p>Tap the course name, then <b>Splits</b>. Steer into the green shortcut or the wider blue lane before the divider. Both rejoin farther down. Watch for rivals at the merge.</p>'+
@@ -140,8 +147,8 @@ export function instructions(){
   '<p>Above <b>'+speed(5)+' '+unit()+'</b>, steer and tap <b>Slide</b> to drift through a bend. Release before the gold ring fills to carry speed. Hold longer and the board turns farther sideways to slow you down. Let the wheels grip again between slides.</p>'+
   '<p>Regular puts your left foot forward, goofy puts your right foot forward. Switching stance swaps heelside and toeside.</p>'+
   '<h3>Read the bend</h3><p>The arrow shows the bend ahead. Orange warns of a fast approach. The bar under your speed shows grip in use. If the board runs wide, ease off Tuck and slow down before you reach the rail.</p>'+
-  '<p>After a fall, tap <b>Get up</b> or wait for auto recovery. The timer keeps running until you pause. Recovery puts you back in the center, '+length(4)+' uphill.</p>'+
-  '<h3>Other controls</h3><p><b>Keyboard</b> · A/D or arrows to steer, E to push, W to tuck, S to brake, Space to slide, C for camera, R to recover, Esc to pause.</p>'+
-  '<p><b>Controller</b> · Left stick to steer, X to push, RT to tuck, LT to brake, A to slide or recover, Y for camera, Menu to pause.</p>'+
+  '<p>After a fall, tap <b>Get up</b>, press R or use A on a controller. Auto recovery starts off. Enable it in Setup under Rider. The timer keeps running until you pause. Recovery puts you back in the center, '+length(4)+' uphill.</p>'+
+  '<h3>Other controls</h3><p><b>Keyboard</b> · A/D or arrows to steer, E to push, W to tuck, S to brake, Space to slide, B to bail, C for camera, R to recover, Esc to pause.</p>'+
+  '<p><b>Controller</b> · Left stick to steer, X to push, RT to tuck, LT to brake, A to slide or recover, B to bail, Y for camera, Menu to pause.</p>'+
   '<p>Use '+icon('settings').replace('<svg','<svg style="display:inline-block;vertical-align:middle"')+' for gear, controls, camera and audio. Personal bests stay in this browser.</p>';
 }

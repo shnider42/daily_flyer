@@ -102,7 +102,7 @@ export function impactCamera(view,c,dt,motion,fall){
   const {w,h}=view;
   if(view.impact!==fall){
     view.impact=fall;
-    view.pulse=fall.heat;
+    view.pulse=fall.heat*(fall.kind==='bail'&&!fall.events.blast?.28:1);
     view.sparks=[];
   }
   const power=view.pulse=max(view.pulse*Math.exp(-dt*10),fall.strike*.77);
@@ -120,7 +120,7 @@ export function debris(view,c,dt,body,scale,fall,anchor){
   const left=anchor?.x??w*.5,ground=anchor?.y??view.flight?.baseY??view.feet,opacity=c.globalAlpha;
   const sp=view.flight?.sp??.531,cp=view.flight?.cp??.847;
   const pulse=fall.strike,side=fall.side;
-  const first=sparks.length===0&&fall.age<.12;
+  const first=sparks.length===0&&fall.age<.12&&fall.kind!=='bail';
   const scrape=fall.scrape>.23;
   const spark=first||fall.strikeKind==='rail'||fall.strikeKind==='board';
   const contact=fall.strikePoint;

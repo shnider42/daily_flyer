@@ -12,7 +12,7 @@ const h=1/120;
 // A glancing blow carries the rider along the rail. A square hit redirects
 // more momentum across the road. Rider-to-rider contact has more give.
 export function launch(state,course) {
-  const impact=state.impact||{};
+  const impact=state.impact||{},jump=impact.jump;
   const events=impact.events||{},terrain=terrainFor(course);
   const {x=0,s=0,lane=0,heading=0,v=0,vx=0,tuck=0,slide=0}=state;
   const speed=max(0,impact.speed??v);
@@ -25,7 +25,7 @@ export function launch(state,course) {
   const roadSpeed=speed*Math.cos(heading);
   const toEdge=max(0,edge+(center-x)*side);
   const over=max(5.6+heat, min(10.6,4+normal*.47),toEdge*1.7);
-  return {
+  const takeoff={
     speed,normal,kind,heat,side,heading,tuck,slide,events,terrain,
     vx:events.eject?side*over:-side*min(car?8.5:6.5,.25+heat*1.65+normal*(soft?.23:.40))+(soft?vx*.21:0),
     vy:(events.eject?3.4+heat*1.42:car?1.8+heat*3.5:min(4.56,.18+heat*(2.83+1.27*tuck)+normal*.095))+(events.blast?.95:0),
@@ -33,6 +33,13 @@ export function launch(state,course) {
     left:center-x-edge,right:center-x+edge,
     surface:course.sections?distance=>road(course,s+distance):null
   };
+  if(jump){
+    takeoff.jump=jump;
+    takeoff.vx=events.eject?side*max(abs(jump.across),over):jump.across;
+    takeoff.vy=jump.lift+(events.blast?.95:0);
+    takeoff.vz=-roadSpeed*.94;
+  }
+  return takeoff;
 }
 
 // Wheel contacts, tips and rounded edges describe a single rigid deck.
@@ -50,7 +57,7 @@ const wheelKeys={a:'wheelFL',b:'wheelFR',c:'wheelRL',d:'wheelRR'};
 export function breakaway(rider,opts={}){
   const {vx=0,vy=1,vz=-9,side=-sign(vx)||1,speed=Math.hypot(vx,vz),
     heat=clamp(speed/30),normal=abs(vx),slide=0,tuck=0,kind='rail',
-    left=-Infinity,right=Infinity,surface,heading=0,events={},terrain='slope'}=opts;
+    left=-Infinity,right=Infinity,surface,heading=0,events={},terrain='slope',jump}=opts;
   const points=rider.points, particles=[], links=[],board=[],release=[];
   const add=(name,p,r,v,inverseMass=1,hard=false)=>{
     points[name]=p;
@@ -84,6 +91,8 @@ export function breakaway(rider,opts={}){
   const impulse=V(vx,min(6,vy),vz);
   const spin=V(-1.16-heat*(6.27+1.2*tuck)+abs(slide)*1.4,
     side*(.65+heat*2.3)+slide*1.55,side*(.6+heat*2.7+min(1.9,normal*.12)));
+  if(jump)spin.set(jump.spin*jump.pitch,side*(.8+heat*2.4)+slide*2,
+    -side*jump.spin*Math.sqrt(1-jump.pitch**2));
   for(const [name,p] of Object.entries(points)){
     const head=name==='head',core=name==='hip'||name==='shoulder';
     const arm=name.startsWith('hand'),toe=name.startsWith('toe');
@@ -133,7 +142,9 @@ export function breakaway(rider,opts={}){
 
   const base=rider.bones.board,angle=base.quaternion;
   const toss=V(-side*(2.6+4.2*heat)-slide*1.5,.74+2.2*heat,vz*(kind==='divider'?.57:.92));
-  if(events.eject)toss.set(vx*.91,vy*.88,vz*.94);
+  // A kick sends the deck skipping away under the airborne rider.
+  if(jump)toss.set(events.eject?vx*.52:-side*(2.2+heat*2.8),.4+.65*heat,vz*1.055);
+  else if(events.eject)toss.set(vx*.91,vy*.88,vz*.94);
   const angular=V(1.5+heat*6,-side*(2.8+heat*5),side*(3+heat*11));
   for(const [name,x,y,z,r] of deck) {
     const p=V(x,y,z).applyQuaternion(angle).applyAxisAngle(up,-heading);
@@ -154,7 +165,7 @@ export function breakaway(rider,opts={}){
       q.p.y+=lift;q.prev.y+=lift;
     }
   }
-  const fall={points,particles,links,release,board,side,speed,heat,left,right,surface,age:0,counter:0,
+  const fall={points,particles,links,release,board,kind,side,speed,heat,left,right,surface,age:0,counter:0,
     terrain,events,gear:{},blastOrigin:base.position.clone(),splashAt:null,splashPoint:null,
     edge:side===1?right:left,normal:V(),scratch:V(),rotation:new Quaternion(),
     center:V(),axisX:V(),axisY:V(),axisZ:V(),delta:V(),strikePoint:V(),strikeKind:'',

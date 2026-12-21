@@ -159,6 +159,7 @@ export class Fragments{
     const f=rider.fall,side=state.impact?.side||1;
     if(!f||!amount)return;
     if(enter){
+      if(state.impact?.kind==='bail')return;
       const metal=state.impact?.kind!=='rider';
       const spot=surface.base.clone().addScaledVector(up,metal?.53:.15);
       if(metal&&state.impact?.kind!=='car'){

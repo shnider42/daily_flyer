@@ -1,5 +1,5 @@
 import {$,put,icon} from './icons.js';
-import {courses,opening,start,recover,road,CARRY} from './physics.js';
+import {courses,opening,start,recover,bail,road,CARRY} from './physics.js';
 import {goals,earnedGold} from './challenges.js';
 import {grid,raceStep} from './race.js';
 import {approachImpact,damageReport,openLab,testRider} from './lab.js';
@@ -118,6 +118,7 @@ function setMode(value){
   $('recover').textContent=state.test?'Replay':'Get up';
   $('editTest').hidden=!state.test;
   $('slow').hidden=!state.test;
+  $('bail').hidden=!!state.test||state.crashed;
   input.set(value,state.crashed);last=0;dirty=true;
 }
 function dismiss(){
@@ -178,7 +179,7 @@ function resume(){
   audio.unlock(mix());dismiss();setMode('play');refresh();
 }
 function openingFall(){
-  return !state.test&&state.crashed&&course.id==='plunge'&&!records.plunge?.attempted;
+  return !state.test&&state.crashed&&state.impact?.kind!=='bail'&&course.id==='plunge'&&!records.plunge?.attempted;
 }
 function headToBrienz(){
   choose(courses.findIndex(c=>c.id==='alpine'));
@@ -204,7 +205,8 @@ function firstFall(){
 function getUp(){
   if(mode!=='play'||!state.crashed||fallTime<.58||openingFall())return;
   if(state.test)return runTest();
-  recover(state,course);
+  recover(state,course);fallTime=0;
+  $('bail').hidden=false;
   audio.cue('recover');$('wreck').hidden=true;input.set('play');message('Back on board',.9);
 }
 function finish(){
@@ -348,6 +350,12 @@ function command(id){
       else back();
       break;
     case 'camera':p.camera={wide:'chase',chase:'low',low:'wide'}[p.camera];changed();message(p.camera+' camera');break;
+    case 'bail':
+      if(mode==='play'&&!screen&&!state.test&&bail(state,course)){
+        $('bail').hidden=true;
+        fallTime=0;
+      }
+      break;
     case 'recover':getUp();break;
   }
 }
@@ -442,11 +450,12 @@ function advance(dt,ctrl){
       const force=events.blast?1:Math.min(1,.25+.016*state.v+.042*state.impact.normal);
       audio.cue('crash',force,state.impact.kind,events);input.rumble(force,150+170*force);input.set('play',true);
       lastHit=state.time;
-      $('wreck').hidden=false;$('recover').hidden=openingFall();
+      $('bail').hidden=true;$('wreck').hidden=false;$('recover').hidden=openingFall();
       const away={space:'Lost in orbit',water:'Overboard',slope:'Over the edge'};
       put('reason',events.eject?away[terrainFor(course)]:state.reason);
       put('losses',damageReport(events));
-      put('impactSpeed',speed(state.impact.speed)+' '+unit()+' at impact');
+      const takeoff=state.impact.kind==='bail';
+      put('impactSpeed',speed(state.impact.speed)+' '+unit()+(takeoff?' at takeoff':' at impact'));
     }
     fallTime+=Math.min(dt,.1);$('recover').disabled=fallTime<.58;
     if(fallTime>=(events.eject?5.6:2.8)&&openingFall())return firstFall();
@@ -496,7 +505,15 @@ function tick(now){
   }
   requestAnimationFrame(tick);
 }
-for(const id of ['prev','next','route','mode','stance','setup','help','sound','ride','pause','recover','lab','editTest','traffic'])$(id).onclick=()=>command(id);
+for(const id of ['prev','next','route','mode','stance','setup','help','sound','ride','pause','bail','recover','lab','editTest','traffic'])$(id).onclick=()=>command(id);
+// Non-primary touches may never generate a click. Trigger on contact so
+// the rider can still bail while holding a steer or tuck with another thumb.
+$('bail').onpointerdown=e=>{
+  if(e.pointerType==='touch'){
+    e.preventDefault();
+    command('bail');
+  }
+};
 $('close').onclick=back;
 $('slow').onclick=()=>{halfSpeed=!halfSpeed;$('slow').setAttribute('aria-pressed',String(halfSpeed))};
 $('shade').onclick=e=>{if(e.target===$('shade'))back()};

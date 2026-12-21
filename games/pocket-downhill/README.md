@@ -28,15 +28,21 @@ Follow a rival closely to draft, then pull out to pass. A brush can knock you of
 
 ## Uphill traffic
 
-Tap the car icon on the main menu, press T or use X on a controller before dropping in. The car button turns gold when traffic is on. Traffic starts off and works on every course in both pack races and solo runs. Change it during a run under **Pause → Setup → Rider → Uphill traffic**. The choice is saved with the rest of your ride settings.
+Tap the car icon on the main menu, press T or use X on a controller before dropping in. The car button turns gold when traffic is on. Traffic starts on and works on every course in both pack races and solo runs. Change it during a run under **Pause → Setup → Rider → Uphill traffic**. The choice is saved with the rest of your ride settings.
 
 Hatchbacks, sedans and pickups climb at different speeds. They slow on tight curves and queue behind slower cars. Keep right on open roads and look out for drivers heading into the wider blue branch near forks. The green shortcuts stay clear of traffic. With turn cues on, a car symbol and closing distance temporarily replace distance to the finish. Watch for rivals steering around traffic.
 
-## Crashes and practice
+## Bail, crashes and practice
+
+Tap **Bail** above the touch controls or press **B** on a keyboard or standard controller. You can jump at any speed, including while carving or tucking. The deck skips away on its own. Jump height, spin and direction vary, and speed and distance to the rail affect the chance of going over. A bail counts as a fall, so it ends a clean or gold attempt. It leaves The Plunge’s first accidental crash tutorial available.
+
+Automatic recovery starts off. Watch the tumble for as long as you like, then tap **Get up**, press R or use A on a controller. The clock, rivals and traffic keep moving until you pause. To get back up automatically, use **Setup → Rider → Auto recovery**. The touch controls start at 50% opacity. Adjust this under **Setup → Touch → Opacity**.
+
+The first time this build reads older saved settings, it updates values matching the previous defaults. Those saves did not distinguish untouched defaults from settings a player explicitly returned to the same value. Other custom values and course records are preserved. New choices persist across visits.
 
 Each crash rolls separately for four wheels, a helmet, each shoe, going over the edge and a board explosion. Speed, the direction of travel and the force across the contact affect those chances. Head-on traffic impacts use closing speed. A deck explosion has at most a 1 in 10,000 chance per crash. These are gameplay odds. The game never uses a second roll to cancel a selected effect.
 
-On a launch over the rail the camera follows the rider down the hillside, into the water on Tidebreak, Pelican Bluff, Spillway 9 and Deep Signal or into space on Prism Skyway. The Wilhelm scream fades as the rider falls. Disable auto recovery in Setup to watch the tumble settle. Recovering restores your equipment.
+On a launch over the rail the camera follows the rider down the hillside, into the water on Tidebreak, Pelican Bluff, Spillway 9 and Deep Signal or into space on Prism Skyway. The Wilhelm scream fades as the rider falls. Recovering restores your equipment.
 
 To rehearse a crash, choose a course, tap the small flask on the main menu or press L or the controller View button. Enter the three-digit test code and press the arrow. The code is a local menu shortcut in a public static game. Choose a rail or car, the speed and side, then select the exact effects you want. **None** clears all nine switches and **All** enables them together. Use **Run test**, **½×**, **Replay** or **Edit test**. Tests never write race results, trigger the first-fall tutorial or alter normal odds. Reloading the page locks the lab again.
 
@@ -83,6 +89,7 @@ The game starts on The Plunge once for new and returning players and remembers s
 | Tuck with low-speed kick-off | Hold Tuck | W, up | RT |
 | Footbrake | Brake | S, down | LT |
 | Slide | Tap or hold Slide while steering | Space or left Shift | A |
+| Bail | Bail | B | B |
 | Get up | Get up | R | A |
 | Camera | Pause, Setup, View | C | Y |
 | Pause | Pause icon | Esc or P | Menu |

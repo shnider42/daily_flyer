@@ -291,14 +291,39 @@ export function recover(r, course) {
   });
 }
 
-export function crash(r, reason, kind='rail', side=sign(r.x), normal=abs(r.vx)) {
-  if(r.crashed||r.finished)return;
-  r.impact={speed:r.v,side:side||1,kind,normal:abs(normal)};
-  r.impact.events=rollWreck(r,r.wreckOverride);
+function startFall(r,reason,impact,rng){
+  r.impact=impact;
+  r.impact.events=rollWreck(r,r.wreckOverride,rng);
   r.crashed = true;
   r.reason = reason;
   r.crashes++;
   // Keep the last actual velocity and pose for the ragdoll launch.
+}
+
+export function crash(r, reason, kind='rail', side=sign(r.x), normal=abs(r.vx)) {
+  if(r.crashed||r.finished)return;
+  startFall(r,reason,{speed:r.v,side:side||1,kind,normal:abs(normal)});
+}
+
+// Commit the whole jump once. Switching cameras or rebuilding the rider
+// during a fall must preserve the takeoff, rotation and detached gear.
+export function bail(r,course,rng=Math.random){
+  if(r.crashed||r.finished||r.test)return false;
+  const {center,width}=laneAt(course,r.s,r.lane);
+  const push=rng()<.5+.34*r.lean?1:-1;
+  const across=clamp(r.vx+push*(1.4+3.1*rng()),-13,13);
+  const side=sign(across)||push;
+  const lift=3.25+1.75*rng()+.4*r.tuck;
+  // A roll, a forward spill and a backwards somersault use different
+  // rotation axes. Air time and the rail gap govern the risk of going over.
+  const pitch=rng()*2-1;
+  const spin=4+3.5*rng()+Math.min(2,r.v/18);
+  const gap=width/2+.74+(center-r.x)*side;
+  const reach=abs(across)*(.25+.18*lift)+.14*r.v-gap;
+  const jump={across,lift,pitch,spin,reach};
+  const normal=Math.hypot(across,1.65*lift);
+  startFall(r,'Bailed out',{speed:r.v,kind:'bail',side,normal,jump},rng);
+  return true;
 }
 
 function ride(r, course, input, options) {

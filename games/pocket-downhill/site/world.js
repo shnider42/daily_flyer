@@ -258,14 +258,15 @@ export class World{
         {...settings,...state,speed:state.v});
       if(!menu)this.marks.draw(state,layout.point);
       this.kick=0;
-    }else if(!this.crashed){
+    }else if(this.crashed!==state.impact){
+      if(this.crashed){rider.reset();this.runout.clear();this.marks.clear()}
       rider.group.position.copy(pos);
       rider.group.quaternion.copy(surface.orient);
       // Use the actual riding pose even when restoring a renderer mid-fall.
       rider.update(0,{...settings,...state,speed:state.v});
       beginFall(rider,state,course);
-      this.crashed=true;
-      this.kick=rider.fall.heat;
+      this.crashed=state.impact;
+      this.kick=rider.fall.heat*(state.impact.kind==='bail'&&!state.impact.events.blast?.28:1);
       enter=true;
     }
     const set=(dx,dy,dz)=>pos.clone().addScaledVector(right,dx).addScaledVector(forward,dz).addScaledVector(up,dy-grade*dz);
@@ -313,7 +314,7 @@ export class World{
         station=body.s;
         if(active){
           this.field.fragments.collision(state,rider,body,enter,motion);
-          if(enter||rider.fall.bodyStrike>.27)this.scrub.burst(body,motion*(enter?heat:rider.fall.bodyStrike));
+          if(enter&&state.impact.kind!=='bail'||rider.fall.bodyStrike>.27)this.scrub.burst(body,motion*(enter?heat:rider.fall.bodyStrike));
         }
         // Keep the rider central and widen the shot as the deck escapes.
         // Reframe in the local road direction even after a hairpin.

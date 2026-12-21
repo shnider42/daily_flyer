@@ -126,3 +126,20 @@ Chromium 158.0.8127.0 ran headless on a Linux host with an Intel Xeon Platinum 8
 Approaches count new oncoming warnings. Falls count rider wipeouts. Both counts include warm-up. The software renderer targets a 60 Hz display and caps physics catch-up after long stalls. These results do not measure a physical phone or desktop GPU. All five new maps were also checked visually on Canvas 2D and WebGL 2.
 
 Both simulated phone layouts averaged above the 30 FPS compatibility target. Both desktop sizes fell short of 60 FPS. At 1440p, the game clock reached 25.42 seconds in 34 seconds of elapsed time. The longest frame took 533 ms. The last changes to the course browser and the timing of passing scenery sounds were made after the measurements.
+
+## Pocket Downhill 1.0.0 with manual bails
+
+Each foreground run on Storm Chaser used a four-second warm-up followed by a 30-second measurement. Six Sport rivals used seed 732, with uphill traffic, the chase camera, audio, live HUD and adaptive resolution enabled. The rider held Tuck without steering, pressed B to bail at six seconds on the race clock, and used R to get up about four game seconds after each fall. The rider tucked again after each recovery. Impact results varied with the normal random rolls. Automatic recovery was off.
+
+Headless Chromium 158.0.8127.0 ran on Linux with an AMD EPYC 9V74 80-Core Processor. Auto detected a software GPU and used Canvas 2D. Phone sizes used touch and mobile viewport emulation. Buffer sizes show the start and end of measurement. Approaches count new oncoming warnings and falls include the deliberate bail. Both counts include warm-up.
+
+| Course | CSS viewport | DPR | Drawing buffer | Average FPS | Frame p50 / p95 (ms) | Three longest frames (ms) | Approaches / falls |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Storm Chaser | 2560×1440 | 1 | 1264×711 → 730×410 | 29.0 | 16.7 / 116.7 | 500.0, 499.9, 483.3 | 5 / 3 |
+| Storm Chaser | 430×932 | 3 | 644×1396 → 743×1611 | 54.3 | 16.7 / 33.3 | 116.7, 100.1, 99.9 | 5 / 4 |
+| Storm Chaser | 932×430 | 3 | 1396×644 → 1612×744 | 54.0 | 16.7 / 33.3 | 100.1, 99.9, 83.3 | 6 / 4 |
+| Storm Chaser | 1280×720 | 1 | 1264×711 → 1280×720 | 47.4 | 16.7 / 33.4 | 200.1, 183.3, 183.3 | 5 / 4 |
+
+The browser used a 60 Hz frame clock. The simulation limits catch-up after long stalls. Over about 34 seconds of elapsed time, the game clock reached 24.99 seconds at 1440p and 33.91 seconds at 720p. These software-rendering checks do not measure a physical phone or a desktop GPU.
+
+Both emulated phone layouts cleared the 30 FPS compatibility target. Both desktop layouts fell short of the 60 FPS target. The 1440p case showed significant stalls. Keyboard input drove the timed run. Separate play tests cover touch and controller bindings.

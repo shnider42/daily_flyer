@@ -13,7 +13,7 @@ function ramp(x,a,b){
 }
 
 export function wreckOdds(r){
-  const {speed=r.v||0,normal=Math.abs(r.vx||0),kind='rail',side=1}=r.impact||{};
+  const {speed=r.v||0,normal=Math.abs(r.vx||0),kind='rail',side=1,jump}=r.impact||{};
   const car=kind==='car',soft=kind==='rider';
   // A rider clipping a rail at a shallow angle still carries considerable
   // energy. A car contributes closing speed even if the board hardly moves.
@@ -33,7 +33,8 @@ export function wreckOdds(r){
     wheelRL:wheel(true,false),wheelRR:wheel(false,false),
     helmet:ramp(load,12,36)*(.44+.136*slam),
     shoeL:shoe(true),shoeR:shoe(false),
-    eject:ramp(load,9,31)*angle*outward*(car?.63:soft?.32:.73)
+    eject:jump?ramp(load,10,33)*ramp(jump.reach,-1.5,5.5)*.78:
+      ramp(load,9,31)*angle*outward*(car?.63:soft?.32:.73)
   };
 }
 

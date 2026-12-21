@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {Rider,launch} from '../site/rider.js';
-import {courses,start,crash,recover} from '../site/physics.js';
+import {courses,start,crash,recover,bail,laneAt} from '../site/physics.js';
 import {wreckKeys,rollWreck,wreckOdds,terrainFor} from '../site/wreck.js';
 
 const all=Object.fromEntries(wreckKeys.map(key=>[key,true]));
@@ -15,6 +15,37 @@ assert.equal(wreckOdds({...fast,vx:-12}).eject,0);
 assert.equal(wreckOdds({v:37,vx:.7}).eject,0);
 assert.ok(wreckOdds({impact:{kind:'car',speed:10,normal:36}}).helmet>.3);
 assert.ok(Object.values(wreckOdds({v:4,vx:1})).every(x=>!x));
+
+// Bailing cannot reroll an active fall, interfere with the lab, or alter
+// a finished time. It counts as one fall and keeps the launch speed.
+{
+  const c=courses.find(c=>c.id==='glow');
+  const {from,to,cut}=c.forks[0],s=(from+to)*.5;
+  const {center,width}=laneAt(c,s,cut);
+  const state={...start(c),lane:cut,x:center,s,time:41,v:42,topSpeed:46};
+  const noRoll=()=>assert.fail('unexpected roll');
+  assert.equal(bail({...state,test:true},c,noRoll),false);
+  assert.equal(bail({...state,finished:true},c,noRoll),false);
+  let calls=0;
+  // The five jump samples precede a separate decision per loose part.
+  const rolls=[.75,.94,.8,.2,.9,...wreckKeys.map(k=>all[k]&&k!=='helmet'?0:1)];
+  assert.ok(bail(state,c,()=>rolls[calls++]));
+  assert.equal(calls,rolls.length);
+  assert.equal(state.impact.kind,'bail');
+  assert.equal(state.impact.speed,42);
+  assert.equal(state.impact.events.helmet,false);
+  for(const k of wreckKeys)if(k!=='helmet')assert.ok(state.impact.events[k]);
+  const opts=launch(state,c);
+  assert.equal(opts.terrain,'water');
+  assert.ok(Math.abs(opts.right-opts.left-width-1.48)<1e-6);
+  assert.equal(bail(state,c,noRoll),false);
+  assert.ok(state.crashed&&state.crashes===1&&state.time===41);
+  recover(state,c);
+  assert.ok(!state.crashed&&!state.impact&&state.crashes===1&&state.topSpeed===46);
+  assert.ok(bail(state,c,()=>.99));
+  assert.equal(state.crashes,2);
+  assert.ok(!Object.values(state.impact.events).some(Boolean));
+}
 
 // Every subset of the nine outcomes is possible at the same speed and angle.
 // Crossing only one threshold must never change another part's result.

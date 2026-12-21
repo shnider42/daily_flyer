@@ -378,6 +378,15 @@ export class RideSound {
         break;
       case 'crash':
         if(!fx)return;
+        if(kind==='bail'){
+          // A shoe scuffs the deck on takeoff. The solver supplies the
+          // body thump on landing and all subsequent gear bounces.
+          this.hit(this.fx,this.grit,0,.12,.33,1.44,.81);
+          this.knock(.013,fx*(.44+.46*force),1.54);
+          this.hit(this.fx,this.hiss,.028,.54,.26+.34*force,.44,1.2,.07);
+          this.wreck(this.at(),events,true);
+          break;
+        }
         this.hit(this.fx,this.hiss,0,.38,.52*force,1.4,.19,.007);
         this.hit(this.fx,this.body,.014,.51,1.27*force,1.25,.36);
         this.hit(this.fx,null,.017,.39,.26*force,128,34);

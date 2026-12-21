@@ -144,7 +144,7 @@ input[type=checkbox]{width:23px;height:23px;accent-color:var(--hot)}
 /* Composite changing readouts separately from the moving road and controls.
    This keeps a clock update from repainting the full high-DPI viewport. */
 #world,#hud,#speed,#chrono,#navigation,#notice{will-change:transform}
-#hud{background:linear-gradient(#07182177,transparent 23%);pointer-events:none;--d:clamp(68px,min(21vw,19vh),105px);--lift:0px;font-variant-numeric:tabular-nums}
+#hud{background:linear-gradient(#07182177,transparent 23%);pointer-events:none;--d:min(var(--diameter,80px),max(44px,calc((var(--viewH,100vh) - var(--safeT) - var(--safeB) - 124px)/2.62)));--lift:0px;font-variant-numeric:tabular-nums}
 #speed,#chrono,#navigation,#notice,#keys,#wreck{position:absolute;text-shadow:0 2px 4px #081a26b3,0 1px 5px #081a2699}
 #speed,#chrono,#navigation,#pause{top:var(--safeT)}
 #speed{left:var(--safeL);line-height:1}
@@ -166,7 +166,7 @@ input[type=checkbox]{width:23px;height:23px;accent-color:var(--hot)}
 #notice{top:calc(var(--safeT) + 92px);font-size:clamp(20px,4vh,34px);width:max-content;max-width:80vw;color:var(--sun)}
 #keys{bottom:var(--safeB);width:100%;letter-spacing:.045em;font-size:18px}
 #touch,#stick,#pad,#actions,#arrows,#actions button{position:absolute}
-#touch{inset:0;touch-action:none;opacity:var(--opacity,.8)}
+#touch{inset:0;touch-action:none;opacity:var(--opacity,.5)}
 #pad,#actions,#stick,#arrows{pointer-events:auto;touch-action:none}
 #pad{left:0;bottom:0;width:49%;height:min(65%,calc(var(--d)*3.8 + var(--lift)))}
 #stick,#arrows{left:max(var(--safeL),5.4vw);bottom:calc(var(--safeB) + var(--d)*.34 + var(--lift));display:flex;align-items:center;justify-content:space-between}
@@ -177,7 +177,14 @@ input[type=checkbox]{width:23px;height:23px;accent-color:var(--hot)}
 #arrows{gap:7px}
 #arrows button,#actions button{width:var(--d);height:var(--d);border-radius:50%;background:#102737aa;border:2px solid #fff8dfde;box-shadow:inset 0 0 0 3px #09192751,0 3px 3px #13273775}
 #arrows button{width:calc(var(--d)*.88);height:calc(var(--d)*.96);font-size:22px}
-#actions{width:calc(var(--d)*2.12);height:calc(var(--d)*2.08);bottom:calc(var(--safeB) + var(--lift));right:max(var(--safeR),4.1vw);pointer-events:none}
+/* Reserve space for a distinct one-tap bail target above the drive cluster,
+   including the tallest controls on a short landscape screen. */
+#hud{
+ --bailH:clamp(44px,calc(var(--d)*.54),56px);
+ --bailGap:clamp(14px,3vh,22px);
+ --driveY:clamp(var(--safeB),calc(var(--safeB) + var(--lift)),calc(100% - var(--safeT) - 96px - var(--bailH) - var(--bailGap) - var(--d)*2.08))
+}
+#actions{width:calc(var(--d)*2.12);height:calc(var(--d)*2.08);bottom:var(--driveY);right:max(var(--safeR),4.1vw);pointer-events:none}
 #actions button{display:flex;flex-direction:column;gap:2px;font:700 calc(var(--d)*.204)/1 Cond,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#fff;pointer-events:auto}
 #actions button i{font-size:calc(var(--d)*.28)}
 #actions [data-hold=brake]{bottom:0;left:0}
@@ -191,6 +198,11 @@ input[type=checkbox]{width:23px;height:23px;accent-color:var(--hot)}
 .mirror #actions{left:max(var(--safeL),4.1vw);right:auto}
 .mirror #pad{right:0;left:auto}
 .mirror #stick,.mirror #arrows{left:auto;right:max(var(--safeR),5.4vw)}
+#bail{position:absolute;pointer-events:auto;right:var(--safeR);bottom:calc(var(--safeB) + 60px);min-width:79px;height:44px;gap:6px;padding:0 12px;border:2px solid #ff895d;border-radius:12px;color:#fff6de;background:#421f1cf2;box-shadow:0 3px 3px #09131f55;font:italic 900 20px/1 Race,Impact,sans-serif;text-transform:uppercase;letter-spacing:.045em}
+#bail i{color:#ffae7b;font-size:17px}
+#bail:active{background:#be3414}
+#touch:not([hidden])+#bail{opacity:var(--opacity,.5);top:auto;bottom:calc(var(--driveY) + var(--d)*2.08 + var(--bailGap));right:max(var(--safeR),4.1vw);height:var(--bailH)}
+#touch.mirror:not([hidden])+#bail{left:max(var(--safeL),4.1vw);right:auto}
 #wreck{bottom:calc(var(--safeB) + 3%);width:min(300px,75vw);pointer-events:auto}
 #reason{font-size:clamp(25px,4vh,36px)}
 #wreck button{height:53px;min-height:46px;font-size:26px;margin-top:10px}

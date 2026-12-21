@@ -15,8 +15,9 @@ export function controls(prefs,command){
     const w=innerWidth,h=innerHeight;
     const d=Math.max(44,Math.min(clamp(Math.min(w*.19,h*.20),65,105)*buttons,(w*.5-Math.max(22,.05*w))/2.12,(h*.6-12)/2));
     const vars=$('hud').style;
-    vars.setProperty('--d',d+'px');vars.setProperty('--opacity',opacity);vars.setProperty('--lift',Math.max(0,Math.min(h*.15*lift,h*.69-2.08*d-24))+'px');
-    $('keys').textContent=gamepad?'Left stick carve   ·   X push   ·   RT tuck   ·   LT brake   ·   A slide   ·   Y camera':'A / D carve   ·   E push   ·   W tuck   ·   S brake   ·   Space slide   ·   C camera';
+    vars.setProperty('--viewH',h+'px');vars.setProperty('--diameter',d+'px');
+    vars.setProperty('--opacity',opacity);vars.setProperty('--lift',Math.max(0,Math.min(h*.15*lift,h*.69-2.08*d-24))+'px');
+    $('keys').textContent=gamepad?'Left stick carve   ·   X push   ·   RT tuck   ·   LT brake   ·   A slide   ·   B bail   ·   Y camera':'A / D carve   ·   E push   ·   W tuck   ·   S brake   ·   Space slide   ·   B bail   ·   C camera';
     $('desktopHint').textContent=gamepad?'D-pad ↑   Courses   /   Y   Mode   /   A   Drop in':!touch?'C   Courses   /   M   Mode   /   Enter   Drop in':'';
   };
   function source(kind){
@@ -104,6 +105,11 @@ export function controls(prefs,command){
       if(e.repeat&&['Space','Enter'].includes(e.code))e.preventDefault();
       return;
     }
+    if(mode==='play'&&e.code==='KeyB'){
+      e.preventDefault();
+      if(!crashed&&!e.repeat)command('bail');
+      return;
+    }
     if(mode==='menu'&&document.activeElement?.matches('button')&&['Enter','Space'].includes(e.code))return;
     const action=mode==='menu'?{ArrowLeft:'prev',ArrowRight:'next',Enter:'ride',Space:'ride',KeyM:'mode',KeyH:'help',KeyO:'setup',KeyT:'traffic',KeyL:'lab',KeyC:'route'}:
       {Escape:'pause',KeyP:'pause',KeyC:'camera',KeyR:'recover',Enter:'recover'};
@@ -137,6 +143,7 @@ export function controls(prefs,command){
       }
       else if(mode==='menu'){if(edge(12))command('route');if(edge(0))command('ride');if(edge(14))command('prev');if(edge(15))command('next');if(edge(3))command('mode');if(edge(2))command('traffic');if(edge(8))command('lab')}
       else if(crashed&&edge(0))command('recover');
+      else if(mode==='play'&&!crashed&&edge(1))command('bail');
       else if(edge(3))command('camera');
       if(locked){buttons=[];axis=0}
     }else if(gamepad){prev=[];gamepad=false;layout()}

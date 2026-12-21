@@ -45,7 +45,16 @@ listeners.keydown({code:'ArrowRight',preventDefault(){}});
 listeners.keydown({code:'ArrowLeft',preventDefault(){}});
 assert.deepEqual(sent.splice(0),['route','route','filterNext','filterPrev','filterNext','filterPrev']);
 element('shade').hidden=true;
+press(1);
+assert.deepEqual(sent.splice(0),[]);
+input.set('play');
+press(1,15);
+listeners.keydown({code:'KeyB',preventDefault(){}});
+listeners.keydown({code:'KeyB',repeat:true,preventDefault(){}});
+assert.deepEqual(sent.splice(0),['bail','bail']);
 input.set('play',true);
+press(1);
+listeners.keydown({code:'KeyB',preventDefault(){}});
 press(0);
 assert.deepEqual(sent.splice(0),['recover']);
 input.set('paused');
@@ -85,3 +94,26 @@ assert.equal(input.sample(1/30).slide,true);
 buttons[0].pressed=false;
 assert.equal(input.sample(1/30).slide,false);
 console.log('Verified short slide taps, input reset and controller slide release.');
+
+
+// Older builds saved the complete options object when a rider changed
+// course. Only the old defaults should move, and only once per save.
+assert.equal(defaults.traffic,true);
+assert.equal(defaults.autoRecover,false);
+assert.equal(defaults.opacity,.5);
+const old={autoRecover:true,traffic:false,opacity:.82,courseId:'glow',wheels:'grip',assist:.3};
+let data=old;
+globalThis.localStorage={getItem:key=>key==='downhill.v1.options'?JSON.stringify(data):null};
+const {settings:migrated}=await import('../site/setup.js?old');
+assert.equal(migrated.autoRecover,false);
+assert.equal(migrated.traffic,true);
+assert.equal(migrated.opacity,.5);
+assert.equal(migrated.wheels,'grip');
+assert.equal(migrated.assist,.3);
+assert.equal(migrated.courseId,'glow');
+data={...old,opacity:.65};
+assert.equal((await import('../site/setup.js?custom')).settings.opacity,.65);
+data={...migrated,autoRecover:true,traffic:false,opacity:.8};
+const {settings:reopened}=await import('../site/setup.js?reopened');
+assert.deepEqual(reopened,data);
+console.log('Verified Bail bindings, new ride defaults and saved preferences.');

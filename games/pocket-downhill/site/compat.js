@@ -830,9 +830,11 @@ export class Compat{
       if(menu)this.pan+=dt*motion;
       rider.update(dt,menu?{...settings,time:this.pan,speed:10,lean:.22+.03*sin(this.pan*1.8),tuck:.225+.032*cos(this.pan*1.5)}:{...settings,...state,speed:r.v});
     }else{
-      if(!this.falling){
+      if(this.falling!==r.impact){
+        if(this.falling)rider.reset();
+        rider.update(0,{...settings,...r,speed:r.v});
         rider.crash(launch(r,this.course));
-        this.falling=true;
+        this.falling=r.impact;
       }
       focus=rider.tumble(frame);
       impactCamera(this,c,frame,motion,rider.fall);

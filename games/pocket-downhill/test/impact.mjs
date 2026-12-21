@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {courses,start,laneAt} from '../site/physics.js';
+import {courses,start,laneAt,bail} from '../site/physics.js';
 import {Rider,launch} from '../site/rider.js';
 
 const c=courses[0], r=new Rider();
@@ -70,4 +70,22 @@ assert.ok(!r.fall.strike&&!r.fall.scrape);
 r.reset();r.update(1/60,{});
 assert.equal(r.fall,null);
 assert.ok(r.bones.board.position.y<.09);
+
+// A voluntary jump separates from the deck even at a standstill. Bounds,
+// rotation and gear are properties of the takeoff and survive a redraw.
+for(const v of [0,35]){
+  const rider={...start(c),v,wreckOverride:{}};
+  assert.ok(bail(rider,c,()=>.78));
+  const initial=launch(rider,c);
+  const {pose,height,inverted,strike}=spill(rider,c,24,3,'goofy');
+  assert.equal(r.fall.kind,'bail');
+  assert.ok(initial.vy>3&&initial.vz<=0&&height>1.5&&inverted>.2&&strike>.35);
+  assert.deepEqual(spill(rider,c,120,3,'goofy').pose,pose);
+  const other={...start(c),v,wreckOverride:{}};
+  bail(other,c,()=>.1);
+  const alternative=launch(other,c);
+  assert.ok(initial.vx*alternative.vx<0&&initial.jump.pitch*alternative.jump.pitch<0);
+  assert.ok(initial.vy>alternative.vy);
+}
+console.log('Verified bail takeoff, varied rotations and repeatable landings at rest and at speed.');
 console.log('Verified launch, wheel and body impacts, rail bounds, fixed-time tumbling and settling.');
