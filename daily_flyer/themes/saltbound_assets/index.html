@@ -1,4 +1,42 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#092f39"><meta name="description" content="SALTBOUND. A DailyFlyer pirate extraction game. Sail, raid, plunder, and make it home. Solo or four-player co-op."><title>SALTBOUND · DailyFlyer Games</title><link rel="icon" href="./icon.svg"><link rel="stylesheet" href="./style.css"></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style id="dfe-page-gestures">
+/* DFE page gestures v1. Keep each game's drag and scrolling rules. */
+html:root { touch-action: manipulation !important }
+:where(body,button,button *,[role="button"],a,summary,canvas) { touch-action: manipulation }
+html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: manipulation !important }
+@supports (-webkit-touch-callout: none) {
+  @media (any-pointer: coarse) {
+    input:not([type]),input:is([type=text],[type=email],[type=password],[type=search],[type=tel],[type=url],[type=number]),textarea,select { font-size: max(16px, 1em) !important }
+  }
+}
+</style>
+<script>
+// DFE page gestures v1. Only pointer-driven controls consume native touches.
+(() => {
+  const doc = document, root = doc.documentElement, viewport = window.visualViewport;
+  const controls = '#movePad,#aimPad';
+  const enlarged = () => !!viewport && viewport.scale > 1.01;
+  function syncScale() {
+    root.toggleAttribute('data-dfe-enlarged', enlarged());
+  }
+  syncScale();
+  if (viewport) viewport.addEventListener('resize', syncScale);
+  window.addEventListener('pageshow', syncScale);
+  if (!('ontouchstart' in window) && !navigator.maxTouchPoints) return;
+  const native = 'input,textarea,select,option,label,a,[contenteditable]';
+  const capture = {capture:true, passive:false};
+  let lastTouch = -Infinity;
+  doc.addEventListener('touchstart', event => {
+    lastTouch = performance.now();
+    if (!controls || enlarged() || !event.cancelable || event.target.closest(native)) return;
+    if (event.target.closest(controls)) event.preventDefault();
+  }, capture);
+  doc.addEventListener('dblclick', event => {
+    if (event.cancelable && performance.now() - lastTouch < 600 && !event.target.closest(native)) event.preventDefault();
+  }, capture);
+})();
+</script>
+<meta name="theme-color" content="#092f39"><meta name="description" content="SALTBOUND. A DailyFlyer pirate extraction game. Sail, raid, plunder, and make it home. Solo or four-player co-op."><title>SALTBOUND · DailyFlyer Games</title><link rel="icon" href="./icon.svg"><link rel="stylesheet" href="./style.css"></head><body>
 <canvas id="sea" aria-label="Caribbean pirate extraction game"></canvas>
 <main id="port" class="screen port">
  <header class="masthead"><span class="brandmark">DF / GAMES</span><span>THE SALTBOUND ARCHIPELAGO</span><span class="edition">VOL. I · 0.2.0</span></header>
@@ -24,4 +62,4 @@
  <div id="desktopHint">WASD move · Mouse aim / fire · F interact · Q / E broadsides · R repair · M chart</div>
 </section>
 <dialog id="modal"><button id="closeModal" class="close" aria-label="Close panel">×</button><div id="modalBody"></div></dialog>
-<script type="module" src="./game.mjs"></script></body></html>
+<script type="module" src="./game.mjs?v=2"></script></body></html>
