@@ -117,6 +117,12 @@ input[type=checkbox]{width:23px;height:23px;accent-color:var(--hot)}
 .peak .hero{font-size:clamp(34px,12.5vw,56px);white-space:nowrap}
 #stats.steep{gap:.7em;letter-spacing:.035em;white-space:nowrap;font-size:min(.82em,calc(var(--rail)*.044))}
 #route.mountain #course{font-size:min(calc(var(--rail)*.095),7.7vh)}
+.goalsIntro{display:flex;align-items:center;gap:.7em;color:#e4edf1;font-size:14px;padding:7px 0 11px;border-bottom:1px solid #ffffff22}
+.goalsIntro b{color:var(--sun);white-space:nowrap}
+.mapRow .gold,.mapRow .goal{color:var(--sun)}
+.mapRow .goal{font-size:14px}
+.mapRow svg{flex:none}
+#panel[data-screen=route] #tabs button{font-size:clamp(14px,4.1vw,17px)}
 .mapRow .terrain{color:var(--paper)}
 .mapRow .cutOrder{display:flex;flex-wrap:wrap;gap:2px 10px;color:#74efb4;font-weight:700}
 .cutOrder span{white-space:nowrap}

@@ -17,7 +17,7 @@ export function controls(prefs,command){
     const vars=$('hud').style;
     vars.setProperty('--d',d+'px');vars.setProperty('--opacity',opacity);vars.setProperty('--lift',Math.max(0,Math.min(h*.15*lift,h*.69-2.08*d-24))+'px');
     $('keys').textContent=gamepad?'Left stick carve   ·   X push   ·   RT tuck   ·   LT brake   ·   A slide   ·   Y camera':'A / D carve   ·   E push   ·   W tuck   ·   S brake   ·   Space slide   ·   C camera';
-    $('desktopHint').textContent=gamepad?'D-pad   Course   /   Y   Mode   /   A   Drop in':!touch?'←  →   Course   /   M   Mode   /   Enter   Drop in':'';
+    $('desktopHint').textContent=gamepad?'D-pad ↑   Courses   /   Y   Mode   /   A   Drop in':!touch?'C   Courses   /   M   Mode   /   Enter   Drop in':'';
   };
   function source(kind){
     if(kind==='pad'&&!gamepad){gamepad=true;layout()}
@@ -80,6 +80,11 @@ export function controls(prefs,command){
   window.addEventListener('pointermove',move);
   for(const event of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(event,release);
   window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')source('touch')},true);
+  function moveFilter(direction){
+    if($('panel').dataset.screen!=='route')return false;
+    command(direction>0?'filterNext':'filterPrev');
+    return true;
+  }
   function moveSelection(direction){
     const panel=$('panel');
     if(!['fall','finish','route','options','pause','lab','pin'].includes(panel.dataset.screen))return false;
@@ -94,12 +99,13 @@ export function controls(prefs,command){
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     if(!$('shade').hidden){
       if(e.code==='Escape'&&!e.repeat)command('back');
+      if(e.code==='ArrowLeft'&&moveFilter(-1)||e.code==='ArrowRight'&&moveFilter(1))e.preventDefault();
       if(e.code==='ArrowUp'&&moveSelection(-1)||e.code==='ArrowDown'&&moveSelection(1))e.preventDefault();
       if(e.repeat&&['Space','Enter'].includes(e.code))e.preventDefault();
       return;
     }
     if(mode==='menu'&&document.activeElement?.matches('button')&&['Enter','Space'].includes(e.code))return;
-    const action=mode==='menu'?{ArrowLeft:'prev',ArrowRight:'next',Enter:'ride',Space:'ride',KeyM:'mode',KeyH:'help',KeyO:'setup',KeyT:'traffic',KeyL:'lab'}:
+    const action=mode==='menu'?{ArrowLeft:'prev',ArrowRight:'next',Enter:'ride',Space:'ride',KeyM:'mode',KeyH:'help',KeyO:'setup',KeyT:'traffic',KeyL:'lab',KeyC:'route'}:
       {Escape:'pause',KeyP:'pause',KeyC:'camera',KeyR:'recover',Enter:'recover'};
     if(action[e.code]){
       e.preventDefault();if(!e.repeat)command(action[e.code]);return;
@@ -126,10 +132,10 @@ export function controls(prefs,command){
       else if(!$('shade').hidden){
         if(edge(1))command('back');
         else if(edge(0))command('confirm');
-        else if(edge(12)||edge(14))moveSelection(-1);
-        else if(edge(13)||edge(15))moveSelection(1);
+        else if(edge(12)||edge(14)&&!moveFilter(-1))moveSelection(-1);
+        else if(edge(13)||edge(15)&&!moveFilter(1))moveSelection(1);
       }
-      else if(mode==='menu'){if(edge(0))command('ride');if(edge(14))command('prev');if(edge(15))command('next');if(edge(3))command('mode');if(edge(2))command('traffic');if(edge(8))command('lab')}
+      else if(mode==='menu'){if(edge(12))command('route');if(edge(0))command('ride');if(edge(14))command('prev');if(edge(15))command('next');if(edge(3))command('mode');if(edge(2))command('traffic');if(edge(8))command('lab')}
       else if(crashed&&edge(0))command('recover');
       else if(edge(3))command('camera');
       if(locked){buttons=[];axis=0}

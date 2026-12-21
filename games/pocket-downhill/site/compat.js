@@ -4,6 +4,7 @@
 import {brakeStrip,mountainMarker,opening,road,laneAt,lanes} from './physics.js';
 import {rideLens} from './pass.js';
 import {Rider,launch} from './rider.js';
+import {weather} from './canvas-beyond.js';
 import {routeColors,skyline,routeStrip} from './canvas-trails.js';
 import {drawCar,traffic} from './canvas-cars.js';
 import {looseParts,blast,flightView,terrain,splash,ocean} from './canvas-wreck.js';
@@ -406,6 +407,7 @@ function survey(course){
     const sample={s,x,y,a,...f};
     if(course.forks){
       sample.paths=lanes(course,s);
+      if(course.gusts)sample.wind=course.gusts.find(g=>s>=g.from&&s<g.to)?.force||0;
       sample.fork=course.forks.find(q=>q.from-s===12||q.from-s===32);
     }
     samples.push(sample);
@@ -418,6 +420,7 @@ function landscape(c,view,r,menu,pack){
   const {course:{id,width,length},samples,w,h,sea,flight}=view;
   const fjord=id==='plunge', mountain=themes[id].mountain||themes[id].ribbon, steep=fjord||mountain;
   const t=themes[id], half=width/2, s=r.s, index=floor(s/2)+12, pivot=samples[index];
+  view.wind=pivot.wind||0;
   const offset=s-pivot.s, heading=pivot.a+pivot.curve*offset;
   const start=pivot.x+offset*(pivot.a+offset*pivot.curve*.5);
   const grade=steep?pivot.grade+(samples[index+1].grade-pivot.grade)*offset*.5:pivot.grade;
@@ -459,7 +462,7 @@ function landscape(c,view,r,menu,pack){
     // end of a ramp can project above the skyline or through the next crest.
     const relief=k*drop;
     const y=rolloff+(mountain?vanishing+k*eye+relief/(1+abs(relief)/(.12*sea)):fjord?max(sea-rise*.88,sea+k*(eye+drop)):sea+k*(eye+drop));
-    const near={x,y,k,bank,s:n.s,paths:n.paths,curve:n.curve};
+    const near={x,y,k,bank,s:n.s,paths:n.paths,curve:n.curve,wind:n.wind};
     if(!far){far=near;continue}
     const {x:fx,y:fy,k:fk,bank:fb}=far;
     const fade=mountain?clamp((230-z)/88,0,1):1;
@@ -487,7 +490,7 @@ function landscape(c,view,r,menu,pack){
       for(const lane of n.paths){
         const next=far.paths.length===n.paths.length?far.paths[lane.side===1?1:0]:
           lane.side?laneAt(view.course,far.s,lane.side):lane;
-        routeStrip(c,id,lane,next,near,far,z,i,marker,n.fork,w,flight?.eject?flight.fall.side:0);
+        routeStrip(c,id,lane,next,near,far,z,i,marker,n.fork,w,flight?.eject?flight.fall.side:0,view.clock);
       }
     }else{
       if(!(flight?.eject&&flight.fall.side<0)&&id!=='olympus'&&z<=120&&((i%3===0)||z>65)&&abs(n.s-30)>8&&abs(n.s%164)>4){
@@ -806,6 +809,7 @@ export class Compat{
     const r=menu?{s:3,x:0,heading:0}:state;
     const low=settings.camera==='low',wide=settings.camera==='wide';
     const motion=settings.motion??1;
+    this.clock=motion?(menu?this.pan:state.time||0):0;
     const lens=rideLens(menu?0:r.v,motion);
     this.focal=lens.focal;
     this.zoom=menu?1:settings.zoom||1;
@@ -843,6 +847,7 @@ export class Compat{
     const origin=focus?fallingPosition(r,focus,this.course):r;
     const pack=competitors(this,r.pack,origin,frame,Sprite);
     landscape(c,this,origin,menu,traffic(pack,r.cars,origin));
+    if(this.course.series==='beyond'&&motion)weather(c,this);
     if(!menu&&!this.falling&&abs(r.slide)>.2){
       for(const k of [-1,1]){
         const a=X+size*k*.34*r.slide,b=a-h*r.heading*.57;

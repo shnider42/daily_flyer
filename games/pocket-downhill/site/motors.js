@@ -8,7 +8,7 @@ const tire=0x191822, dark=0x252934, chrome=0xccdeeb, led=0xfffadb;
 function makeCar(car,course){
   const pickup=car.type==='pickup',hatch=car.type==='hatch';
   const width=car.width*.5,length=car.length*.5,H=car.height;
-  const space=course.id==='prism',night=space||course.id==='night';
+  const space=course.id==='prism',night=space||['night','storm','bazaar','glow'].includes(course.id);
   const stripe=space?0x40f8ea:night?0xffbf47:0xece6d3;
   const positions=[],colors=[],indices=[],rotors=[];
   const paint=new T.Color(car.color);

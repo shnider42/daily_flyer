@@ -3,7 +3,7 @@
 export const wreckKeys=['blast','wheelFL','wheelFR','wheelRL','wheelRR','helmet','shoeL','shoeR','eject'];
 export function terrainFor(course){
   if(course.id==='prism')return 'space';
-  if(course.id==='tide'||course.id==='coast')return 'water';
+  if(['tide','coast','dam','glow'].includes(course.id))return 'water';
   return 'slope';
 }
 

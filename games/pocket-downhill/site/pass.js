@@ -2,6 +2,7 @@ import * as T from './three.module.min.js';
 import {brakeStrip,mountainMarker,opening,road} from './physics.js';
 import {scenery} from './scenery.js';
 import {ribbons} from './ribbon.js';
+import {surfaces,paint} from './surfaces.js';
 const V=T.Vector3, sin=Math.sin,cos=Math.cos,abs=Math.abs;
 
 // Open the lens and bring the follow camera down closer to the road.
@@ -75,15 +76,17 @@ class Batch{
   }
 }
 
-export function roadMaterials(){
+export function roadMaterials(course){
   const map=document.createElement('canvas');map.width=map.height=512;
+  const finish=surfaces[course?.id];
+  const [r,g,b]=finish?.base??[94,99,104];
   let ctx=map.getContext('2d'),data=ctx.createImageData(512,512);
   let n=98;
   const rng=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);
   for(let j=0;j<512;j++)for(let i=0;i<512;i++){
-    const tone=99+(rng()+rng()+rng()-1.5)*16+Math.sin(i*.049)*2+Math.cos(i*.098)*1.5+3*sin(j*.01227)*sin(i*.03682)+Math.max(0,22-Math.min(i,511-i))*.7;
+    const tone=(rng()+rng()+rng()-1.5)*16+Math.sin(i*.049)*2+Math.cos(i*.098)*1.5+3*sin(j*.01227)*sin(i*.03682)+Math.max(0,22-Math.min(i,511-i))*.7;
     const k=(j*512+i)*4;
-    data.data[k]=tone-5; data.data[k+1]=tone;data.data[k+2]=tone+5;data.data[k+3]=255;
+    data.data[k]=tone+r;data.data[k+1]=tone+g;data.data[k+2]=tone+b;data.data[k+3]=255;
   }
   ctx.putImageData(data,0,0);
   // Coarser aggregate stays visible between the wheels and the bottom
@@ -98,6 +101,7 @@ export function roadMaterials(){
     for(let j=0;j<20;j++){x+=rng()*10-3;y+=rng()*8-5;ctx.lineTo(x,y)}
     ctx.stroke();
   }
+  if(finish)paint(course.id,ctx,rng);
   const tex=new T.CanvasTexture(map);tex.colorSpace=T.SRGBColorSpace;
   tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;
   const p={side:T.DoubleSide,vertexColors:true};

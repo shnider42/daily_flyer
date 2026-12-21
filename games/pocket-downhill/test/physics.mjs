@@ -1,6 +1,7 @@
 // Run with npm test. No browser or renderer needed.
 import assert from 'node:assert/strict';
-import { courses, brakeStrip, mountainMarker, laneAt, lanes, road, start, step, recover } from '../site/physics.js';
+import {goals,earnedGold} from '../site/challenges.js';
+import { courses, crosswind, brakeStrip, mountainMarker, laneAt, lanes, road, start, step, recover } from '../site/physics.js';
 
 const [plunge, alpine] = courses;
 assert.equal(plunge.id, 'plunge');
@@ -8,7 +9,7 @@ assert.equal(alpine.id, 'alpine');
 const close = (a, b, tolerance = 1e-6) =>
   assert.ok(Math.abs(a - b) < tolerance, `${a} differs from ${b}`);
 
-assert.equal(new Set(courses.map(c => c.id)).size, 12);
+assert.equal(new Set(courses.map(c => c.id)).size, 17);
 for (const c of courses) {
   let descent = 0, bearing = 0;
   assert.equal(road(c, -10).curve, 0);
@@ -194,6 +195,7 @@ close(crash.time, before.time + 2);
 // before the apex if an upcoming bend would need >6 m/s² lateral grip.
 function descend(c, options, slowdown) {
   const r = start(c);
+  r.cuts=new Set();
   let input = { tuck: true };
   for (let i = 0; i < 1400 && !r.finished && !r.crashed; i++) {
     const { s, x, v, vx } = r;
@@ -201,6 +203,7 @@ function descend(c, options, slowdown) {
     const fork=c.forks?.find(f=>s>=f.from-65 && s<f.to);
     let target=0;
     if(fork) {
+      if(r.lane===fork.cut)r.cuts.add(fork.from);
       const side=r.lane || fork.cut*(options.outside?-1:1);
       target=s<fork.from?side*c.width*.25:laneAt(c,s,side).center;
     }
@@ -220,7 +223,7 @@ function descend(c, options, slowdown) {
 }
 
 const mountains=courses.filter(c=>c.level==='Extreme');
-assert.deepEqual(mountains.map(c=>c.id),['everest','vesuvius','olympus']);
+assert.deepEqual(mountains.map(c=>c.id),['everest','vesuvius','olympus','dam','storm']);
 for(const c of mountains){
   assert.ok(c.width<plunge.width && c.peakGrade>=65 && c.drop>plunge.drop*1.9);
   assert.equal(road(c,0).grade,c.peakGrade/100);
@@ -243,6 +246,12 @@ for(const c of mountains){
 }
 for (const c of courses) {
   const r = descend(c, { stance: 'goofy' }, 'slide');
+  if(c.series==='beyond'){
+    assert.ok(earnedGold(c,r),c.name+' clean gold line');
+    assert.ok(!earnedGold(c,{...r,crashes:1}));
+    assert.ok(!earnedGold(c,{...r,test:true}));
+    assert.ok(!earnedGold(c,{...r,finished:false}));
+  }
   if(c.level==='Extreme')assert.ok(r.topSpeed>32);
   const manual = descend(c, { assist: 0, outside:true }, 'brake');
   for (const run of [r, manual]) {
@@ -264,8 +273,8 @@ assert.ok(descend(night, {}, 'slide').slideMeters > 100);
 
 // Check all split entrances, transitions and exits, including the two
 // recovery cases at either end and the actual length around the bend.
-const forks=courses.filter(c=>c.forks);
-assert.deepEqual(forks.map(c=>c.id),['prism','cable','tide']);
+const forks=courses.filter(c=>c.forks?.length);
+assert.deepEqual(forks.map(c=>c.id),['prism','cable','tide','glow','orchard']);
 for(const c of forks){
   for(const f of c.forks){
     const {from,to,cut}=f;
@@ -309,3 +318,25 @@ for(const c of forks){
   assert.ok(inside.finished&&wide.finished&&inside.time<wide.time);
   console.log(c.name+' — shortcuts saved '+(wide.time-inside.time).toFixed(2)+'s in the reference ride.');
 }
+
+
+const recent=courses.filter(c=>c.series==='beyond');
+assert.deepEqual(recent.map(c=>c.id),Object.keys(goals));
+assert.equal(recent.filter(c=>['Extreme','Expert'].includes(c.level)).length,4);
+const storm=recent.find(c=>c.id==='storm');
+assert.equal(storm.gusts.length,5);
+assert.equal(crosswind(alpine,80),0);
+for(const {from,to,force} of storm.gusts){
+  close(crosswind(storm,from),0);
+  close(crosswind(storm,to),0);
+  close(crosswind(storm,(from+to)/2),force);
+  close(crosswind(storm,from+14),force*.5);
+  const drift=tuck=>{
+    const rider={...start(storm),s:from+31,v:14,tuck:+tuck};
+    step(rider,storm,{tuck},{assist:0},.6);
+    return Math.sign(force)*rider.x;
+  };
+  assert.ok(drift(false)>drift(true)&&drift(true)>0);
+}
+assert.equal(earnedGold(recent[2],descend(recent[2],{outside:true},'slide')),false);
+console.log('Verified five gold goals, crosswind direction and tuck protection.');

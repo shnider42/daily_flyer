@@ -108,7 +108,7 @@ for(const c of courses){
       last=car.s;
     }
   }
-  if(c.forks)assert.equal(routes.size,2);
+  if(c.forks?.length)assert.equal(routes.size,2);
   assert.ok(pack.every(r=>r.finished),c.name);
   assert.ok(pack.some(r=>!r.crashes),c.name);
 }

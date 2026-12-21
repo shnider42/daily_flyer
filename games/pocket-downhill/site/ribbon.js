@@ -2,6 +2,7 @@
 // Sample both ends of each strip independently, including the split and merge.
 import {Color} from './three.module.min.js';
 import {laneAt,lanes,mountainMarker,road} from './physics.js';
+import {surfaces} from './surfaces.js';
 const {abs,min,max,sin}=Math;
 const mint=0x5bffae,blue=0x8adeff,ink=0x111a36;
 const spectrum=[0xe14077,0xf97536,0xffbd48,0x56d291,0x24c3ec,0x5b79ff,0xad54f4];
@@ -19,16 +20,18 @@ const glass=gradient(hues),rim=gradient(spectrum);
 export function ribbons(course,layout,from,to,solid,surface){
   const {id,forks,drops}=course,{point}=layout,w=course.width/2;
   const space=id==='prism',pier=id==='tide',city=id==='cable';
-  const line=space?0xcdefff:pier?0xfff6d9:0xffdab6;
-  const rail=space?0x362874:pier?0x207374:0x403751;
-  const edge=space?0x281557:pier?0x814e3e:0xad7a6d;
-  const cap=space?0x70efff:pier?0x72eae5:0xffc492;
-  const shell=space?0x201937:pier?0x503134:0x493643;
+  const finish=surfaces[id],dam=id==='dam',bazaar=id==='bazaar',glow=id==='glow',orchard=id==='orchard',storm=id==='storm';
+  const line=finish?.line??(space?0xcdefff:pier?0xfff6d9:0xffdab6);
+  const rail=finish?.rail??(space?0x362874:pier?0x207374:0x403751);
+  const edge=finish?.edge??(space?0x281557:pier?0x814e3e:0xad7a6d);
+  const cap=finish?.cap??(space?0x70efff:pier?0x72eae5:0xffc492);
+  const shell=finish?.shell??(space?0x201937:pier?0x503134:0x493643);
   function signFace(s,a,b,y,z,c){
     solid.quad(point(s,a,y),point(s,b,y),point(s,b,z),point(s,a,z),c);
   }
   for(let s=from;s<to;s+=2){
     const t=s+2,marker=mountainMarker(course,s);
+    const wind=course.gusts?.find(g=>s>=g.from-20&&s<g.to);
     const split=lanes(course,s+1);
     for(const {side,cut} of split){
       const a=laneAt(course,s,side),b=laneAt(course,t,side);
@@ -37,7 +40,35 @@ export function ribbons(course,layout,from,to,solid,surface){
       const P=(u,x,y)=>point(s+u*2,(1-u)*(center+W*x)+u*(b.center+H*x),y);
       const pad=(u,q,l,r,h,col)=>solid.quad(P(u,l,h),P(u,r,h),P(q,r,h),P(q,l,h),col);
       const band=(l,r,h,col)=>pad(0,1,l,r,h,col);
-      if(space){
+      if(finish){
+        surface.quad(P(0,-1,0),P(0,1,0),P(1,1,0),P(1,-1,0),0xffffff,0,s/10,1,t/10);
+        if(dam&&s%8===0){
+          band(-.11/W,.11/W,.012,line);
+          pad(.11,.21,-.06/W,.06/W,.017,cap);
+        }
+        if(glow&&s%8===0){
+          // Titanium joints join the glass panels. Keep the centre free
+          // through a split so the painted cut and wide arrows stand out.
+          pad(0,.106,-1,1,.011,shell);
+          pad(.017,.04,-1,1,.016,0x50bfc8);
+          for(const k of [-1,1])pad(.052,.081,k*.68,k,.017,tint);
+        }
+        if(orchard&&!side&&mod(s,10)<4)band(-.085/W,.085/W,.012,line);
+        if(storm){
+          for(const k of [-1,1])band(k*.055/W,k*.16/W,.012,line);
+          // Gust direction is signed in road space. These blue arrows
+          // start 20 metres early and point along the force, not a bend.
+          if(wind&&(s-wind.from+20)%24===0){
+            const d=Math.sign(wind.force);
+            for(const x of [-.65,-.39,.39,.65]){
+              for(const l of [-1,1]){
+                const p=(a,b)=>P(.5+b*l,x+a*d/W,.03);
+                solid.quad(p(-.5,.435),p(-.12,.435),p(.51,0),p(.13,0),0x63edff);
+              }
+            }
+          }
+        }
+      }else if(space){
         // Recessed translucent-looking glass panels with a shifting spectrum.
         const flare=mod(s,16)===0;
         for(let i=0;i<7;i++){
@@ -98,7 +129,42 @@ export function ribbons(course,layout,from,to,solid,surface){
           band(k*(1-.48/W),k*(1-.43/W),.024,tint);
           if(s%4===0)pad(.12,.37,k*(1-.72/W),k*(1-.52/W),.025,curb);
         }
-        if(!city){
+        if(dam){
+          const block=s%4===0?cap:rail;
+          wall(0,.19,shell);
+          wall(.19,.72,block);
+          wall(.72,.79,0xc8d6d9);
+          top(-.105,.14,.79,0xb0c0c6);
+          // Diagonal yellow paint crosses each black hazard strip.
+          band(k*(1-.63/W),k*(1-.29/W),.012,0x253448);
+          const stripe=(u,x)=>P(u,k*(1-x/W),.019);
+          for(const u of [0,.5])solid.quad(stripe(u,.29),stripe(u+.16,.63),stripe(u+.41,.63),stripe(u+.25,.29),line);
+        }else if(bazaar){
+          wall(0,.16,shell);
+          wall(.16,.59,rail);
+          wall(.59,.72,shell);
+          wall(.62,.69,cap,-.012);
+          top(-.11,.13,.72,line);
+        }else if(glow){
+          wall(.07,.21,rail);
+          wall(.14,.18,tint,-.012);
+          wall(.51,.79,shell);
+          wall(.61,.71,tint,-.012);
+          top(-.07,.09,.79,tint);
+          if(!side&&s%4===0)pad(.1,.56,k*(1-.55/W),k*(1-.39/W),.024,0xffb55f);
+        }else if(orchard){
+          for(const y of [.25,.61]){
+            wall(y,y+.13,rail);
+            top(-.04,.07,y+.13,tint);
+          }
+          if(m>.6&&n>.6)top(-.6,-.53,.009,0xb98265);
+        }else if(storm){
+          wall(.38,.78,wind?0x315b81:rail);
+          wall(.54,.61,shell,-.014);
+          wall(.66,.73,wind?0x6cefff:cap,-.014);
+          top(-.07,.1,.78,cap);
+          if(s%8===0)pad(.05,.21,k*(1-.58/W),k*(1-.34/W),.024,0xecfbff);
+        }else if(!city){
           wall(.48,.76,rail);
           wall(.56,.66,tint,-.016);
           top(-.065,.082,.76,tint);

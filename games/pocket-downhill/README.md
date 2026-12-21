@@ -1,6 +1,24 @@
 # Pocket Downhill
 
-A mobile-first DFE longboarding game with 12 original descents. Swipe across the opening scene or tap a course name to choose a route. Tap the stance and ride-style controls before dropping in.
+A mobile-first DFE longboarding game with 17 original descents. Swipe across the opening scene or tap a course name to choose a route. Tap the stance and ride-style controls before dropping in.
+
+## Five new descents
+
+Open [New 5](https://dfe-pocket-downhill.onrender.com/?series=beyond) or tap the course name and choose **New 5**. From the menu, C on a keyboard or D-pad up opens the list. Use left and right for tabs, up and down to highlight a course, and Enter or A to choose it.
+
+Each course has an optional gold goal. Meet it and finish the same run without falling. Any ride style counts. Pause to check the goal and look for the star in the course list after you finish. Gold marks and personal records stay in the current browser.
+
+| Course | Difficulty | Length | Peak grade | Gold goal |
+| --- | --- | ---: | ---: | --- |
+| [Spillway 9](https://dfe-pocket-downhill.onrender.com/?course=dam) | Extreme | 2.66 km | 96% | Reach 100 mph on the dam |
+| [Lantern Run](https://dfe-pocket-downhill.onrender.com/?course=bazaar) | Expert | 1.84 km | 32% | Slide 500 ft in total through the market |
+| [Deep Signal](https://dfe-pocket-downhill.onrender.com/?course=glow) | Expert | 2.86 km | 54% | Take all four underwater shortcuts |
+| [Balloon Valley](https://dfe-pocket-downhill.onrender.com/?course=orchard) | Moderate | 2.11 km | 18% | Finish in under two minutes |
+| [Storm Chaser](https://dfe-pocket-downhill.onrender.com/?course=storm) | Extreme | 3.07 km | 76% | Finish in under three minutes |
+
+Spillway 9 has three fast chutes. Start braking at the orange poles even if the road still looks straight. Lantern Run pairs short slides with rapid direction changes in narrow streets. On Deep Signal, change sides as soon as the two decks rejoin to catch the next shortcut. Balloon Valley gives you space to practice passing and drafting.
+
+Storm Chaser has five exposed sections. Windsocks, painted arrows and the HUD show which way the wind blows. Lean the other way or tuck to reduce the sideways push by up to 58%. Every rider encounters the same wind at the same distance on each attempt. Ease off the tuck to brake before the hairpins.
 
 ## Pack race
 
@@ -18,7 +36,7 @@ Hatchbacks, sedans and pickups climb at different speeds. They slow on tight cur
 
 Each crash rolls separately for four wheels, a helmet, each shoe, going over the edge and a board explosion. Speed, the direction of travel and the force across the contact affect those chances. Head-on traffic impacts use closing speed. A deck explosion has at most a 1 in 10,000 chance per crash. These are gameplay odds. The game never uses a second roll to cancel a selected effect.
 
-On a launch over the rail the camera follows the rider down the hillside, into the water on Tidebreak and Pelican Bluff or into space on Prism Skyway. The Wilhelm scream fades as the rider falls. Disable auto recovery in Setup to watch the tumble settle. Recovering restores your equipment.
+On a launch over the rail the camera follows the rider down the hillside, into the water on Tidebreak, Pelican Bluff, Spillway 9 and Deep Signal or into space on Prism Skyway. The Wilhelm scream fades as the rider falls. Disable auto recovery in Setup to watch the tumble settle. Recovering restores your equipment.
 
 To rehearse a crash, choose a course, tap the small flask on the main menu or press L or the controller View button. Enter the three-digit test code and press the arrow. The code is a local menu shortcut in a public static game. Choose a rail or car, the speed and side, then select the exact effects you want. **None** clears all nine switches and **All** enables them together. Use **Run test**, **½×**, **Replay** or **Edit test**. Tests never write race results, trigger the first-fall tutorial or alter normal odds. Reloading the page locks the lab again.
 
@@ -31,10 +49,12 @@ Tap the course name and choose **Splits**. Pick a side before the divider. The n
 | [Prism Skyway](https://dfe-pocket-downhill.onrender.com/?course=prism) | 2.76 km | 57% | Halo, Eclipse, Starfall |
 | [Cable Rush](https://dfe-pocket-downhill.onrender.com/?course=cable) | 2.04 km | 36% | Market Alley, Pier 8 |
 | [Tidebreak](https://dfe-pocket-downhill.onrender.com/?course=tide) | 1.81 km | 24% | Reef Cut, Falls Pier |
+| [Deep Signal](https://dfe-pocket-downhill.onrender.com/?course=glow) | 2.86 km | 54% | Echo (left), Whale Gate (right), Beacon (right), The Vent (left) |
+| [Balloon Valley](https://dfe-pocket-downhill.onrender.com/?course=orchard) | 2.11 km | 18% | Rose Garden (right), Pigeon Pass (left) |
 
 ## Extreme descents
 
-Tap the course name and choose **Extreme**. All three mountain roads are fictional and available immediately. Open a specific mountain directly with `?course=everest`, `?course=vesuvius` or `?course=olympus`. Visiting a shared link leaves the saved course unchanged until you choose a different hill.
+Tap the course name and choose **Extreme**. The three original mountain roads, Spillway 9 and Storm Chaser are all available immediately. Open a specific mountain directly with `?course=everest`, `?course=vesuvius` or `?course=olympus`. Visiting a shared link leaves the saved course unchanged until you choose a different hill.
 
 | Course | Length | Peak grade | Challenge |
 | --- | ---: | ---: | --- |
@@ -56,6 +76,7 @@ The game starts on The Plunge once for new and returning players and remembers s
 
 | Action | Touch | Keyboard | Standard controller |
 | --- | --- | --- | --- |
+| Open course list | Tap course name | C on menu | D-pad up on menu |
 | Choose ride style before a run | Tap current mode | M | Y |
 | Carve | Drag with the steering thumb | A/D, left/right | Left stick or D-pad |
 | Kick at any speed | Tap or hold Push | E | X |

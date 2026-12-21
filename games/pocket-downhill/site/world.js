@@ -4,10 +4,16 @@ import {Field,castShadow,frame,beginFall,fallPose} from './field.js';
 import {survey, buildChunk, roadMaterials, rideLens} from './pass.js';
 import {vista} from './vista.js';
 import {Runout} from './stunts.js';
+import {weather} from './weather.js';
 
 const V=T.Vector3,up=new V(0,1,0),clamp=T.MathUtils.clamp;
 const fog={plunge:'#c7c6d3',alpine:'#b4d9e3',coast:'#f3ceb0',forest:'#f4d5ac',desert:'#fdc190',night:'#886d91'};
 const summits={
+  dam:{fog:'#88bdd6',sky:0xd9efff,ground:0x81aec6,sun:0xfff4e7,shade:0x283c50},
+  bazaar:{fog:'#ca6a77',sky:0xffd6ed,ground:0xde806e,sun:0xffce94,shade:0x4c253b},
+  glow:{fog:'#0e849b',sky:0xb6fcff,ground:0x59b8d0,sun:0xa3f3ff,shade:0x051c3a},
+  orchard:{fog:'#f4aa84',sky:0xffebdf,ground:0xf0b282,sun:0xffdda2,shade:0x4b3238},
+  storm:{fog:'#6a69a2',sky:0xcedbff,ground:0xa492be,sun:0xd4d9ff,shade:0x1c192d},
   prism:{fog:'#3a277a',sky:0xdef6ff,ground:0xcb94ff,sun:0xffddc4,shade:0x20162e},
   cable:{fog:'#cb8390',sky:0xffe5e3,ground:0xbb8a88,sun:0xffce91,shade:0x482f43},
   tide:{fog:'#90e4e6',sky:0xf2ffff,ground:0x9ee9db,sun:0xffebbe,shade:0x244452},
@@ -17,20 +23,21 @@ const summits={
 };
 // From a high ledge the far end of the streamed road cuts across the
 // panorama. Dissolve distant surfaces together without changing draw order.
-function valleyFade({map,offset}){
+function valleyFade({map,offset},distance=215){
   return shader=>{
     shader.uniforms.valley={value:map};
     shader.uniforms.valleyOffset={value:offset};
+    shader.uniforms.valleyDistance={value:distance};
     shader.vertexShader='varying vec3 ray;\n'+shader.vertexShader.replace('#include <project_vertex>',
       'ray=(modelMatrix*vec4(transformed,1.)).xyz-cameraPosition;\n#include <project_vertex>');
-    shader.fragmentShader='varying vec3 ray; uniform sampler2D valley; uniform float valleyOffset;\n'+shader.fragmentShader.replace('#include <fog_fragment>',`
+    shader.fragmentShader='varying vec3 ray; uniform sampler2D valley; uniform float valleyOffset, valleyDistance;\n'+shader.fragmentShader.replace('#include <fog_fragment>',`
       #include <fog_fragment>
-      if(vFogDepth>fogFar*.62){
+      if(vFogDepth>valleyDistance*.62){
         vec3 d=normalize(ray);
         // Match the shifted equirectangular UVs of the summit sky in vista.js.
         vec2 uv=vec2(.5+atan(d.x,-d.z)/PI2,1.-valleyOffset+asin(d.y)*2./PI);
         vec3 sky=linearToOutputTexel(texture2D(valley,uv)).rgb;
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,sky,smoothstep(fogFar*.62,fogFar,vFogDepth));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,sky,smoothstep(valleyDistance*.62,valleyDistance,vFogDepth));
       }
     `);
   };
@@ -151,7 +158,7 @@ export class World{
     this.scene=new T.Scene();
     this.course=course;
     this.layout=survey(course);
-    this.materials=roadMaterials();
+    this.materials=roadMaterials(course);
     this.chunks=new Map();
     const id=course.id,night=id==='night';
     const summit=this.summit=summits[id];
@@ -166,10 +173,12 @@ export class World{
     castShadow(this.rider,shade);
     this.scene.add(light,sun,this.rider.group,this.sky);
     this.field=new Field(this.scene,course,this.layout,shade);
-    this.runout=new Runout(this.scene,course);
+    const horizon=course.series==='beyond'?valleyFade(this.sky.userData.valley,50):null;
+    this.runout=new Runout(this.scene,course,horizon);
     this.kick=0;
     this.marks=new SlideMarks(this.scene);
     this.scrub=new Scrub(this.scene);
+    this.weather=weather(this.scene,course);
     this.lastMode=null;this.crashed=false;this.roll=0;this.offset=0;this.pan=0;
     this.stream(0,true);
   }
@@ -232,6 +241,7 @@ export class World{
     let station=s,reach=5,shake=0,rollHit=0,enter=false;
     const snap=this.lastMode!==mode||this.lastS>s+1;
     this.stream(s,snap);
+    if(course.series==='beyond')for(const chunk of this.chunks.values())chunk.userData.animate?.(menu?dt:elapsed,motion);
     const pos=layout.point(s,x,.02);
     const right=new V(Math.cos(h),0,Math.sin(h)), forward=new V(Math.sin(h),0,-Math.cos(h));
     if(!state.crashed||menu){
@@ -374,6 +384,7 @@ export class World{
     camera.updateProjectionMatrix();this.sky.position.copy(eye);
     this.scrub.draw(state,pos,right,elapsed,menu||this.lastS>s+1);
     this.rider.light(!this.rider.fall?.events.eject);
+    this.weather?.(eye,right,s,menu?dt:elapsed,motion);
     this.renderer.render(scene,camera);
     this.lastMode=mode;this.lastS=s;
   }

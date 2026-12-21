@@ -834,7 +834,7 @@ export function scenery(group, course, from, to, point, seed) {
   }
 
   if(course.forks||id==='everest'||id==='vesuvius'||id==='olympus'){
-    if(course.forks)raceScenery(course,from,to,{point,place,v,rand,range,pick,box,beam,taper,tuft,palm,solid,glow,shade});
+    if(course.forks)raceScenery(course,from,to,{group,batch,point,place,v,rand,range,pick,box,beam,taper,tuft,palm,solid,glow,shade});
     else if(id==='everest')himalaya();
     else if(id==='vesuvius')campania();
     else olympus();

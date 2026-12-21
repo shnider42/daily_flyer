@@ -1,5 +1,6 @@
 import * as THREE from './three.module.min.js';
 import { paintOrbit, paintBay, paintReef } from './horizons.js';
+import { paintPanorama, horizons } from './panoramas.js';
 
 // The middle half of an equirectangular sky fits in 16 MiB at 4k.
 // Draw it once on course change. The two solid poles reuse the first
@@ -77,7 +78,11 @@ function panorama(id) {
     ctx.globalAlpha = 1;
   }
 
-  // The three race horizons share this single backing store and drawing tools.
+  // The themed horizons share a single backing store and drawing tools.
+  if (horizons[id]) {
+    paintPanorama(id, {ctx,W,H,r,pick,fill,wash,poly,oval,glow});
+    return cv;
+  }
   const paint = {prism:paintOrbit, cable:paintBay, tide:paintReef}[id];
   if(paint){
     paint({ctx,W,H,r,pick,fill,wash,poly,oval,glow,clouds,hills,headland});
@@ -506,8 +511,8 @@ export function vista(course) {
   geometry.rotateY(Math.PI/2);
   // The new summit routes look down into a much deeper valley. Keep
   // the lower slopes in view through the steepest pitches.
-  const offset = course.id==='cable' ? .409 : course.id==='tide' ? .42 :
-    ['everest','vesuvius','olympus','prism'].includes(course.id) ? .33 : .5;
+  const offset = horizons[course.id] ?? (course.id==='cable' ? .409 : course.id==='tide' ? .42 :
+    ['everest','vesuvius','olympus','prism'].includes(course.id) ? .33 : .5);
   for (let i=0;i<uv.count;i++) uv.setXY(i, 1-uv.getX(i), Math.max(0,Math.min(1,uv.getY(i)*2-offset)));
   const map = new THREE.CanvasTexture(panorama(course.id));
   map.colorSpace = THREE.SRGBColorSpace;

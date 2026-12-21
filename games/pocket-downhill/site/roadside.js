@@ -1,6 +1,7 @@
-// Street furniture for the three split courses. Coordinates are surveyed
+// Street furniture for the split courses. Coordinates are surveyed
 // at each station, so wires, island edges and gates follow the moving lanes.
 import {lanes,road} from './physics.js';
+import {beyond} from './beyond.js';
 const {PI,sin,cos,abs,min,max,ceil,atan}=Math;
 const tau=2*PI;
 const ultraviolet=[0xff6296,0xff9148,0xffda56,0x71ffbb,0x75f5ff,0x8597ff,0xf971fc];
@@ -81,6 +82,7 @@ export function raceScenery(course,from,to,tools){
       });
     }
   }
+  if(course.series==='beyond')return beyond(course,from,to,{...tools,outer,location,margin,each,at,panel,halo});
   function orbitGate(s,center,width){
     place(s,center);
     const R=width/2+1.8,h=1.42;

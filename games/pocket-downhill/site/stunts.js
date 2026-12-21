@@ -91,6 +91,9 @@ export class Blast{
 }
 
 const shades={
+  bazaar:[0x734252,0xbf715f,0xffc586],
+  orchard:[0x634444,0xc99461,0xf4d897],
+  storm:[0x293048,0x586573,0x9494ac],
   everest:[0x608fb5,0xbbd6ed,0xffffff],
   plunge:[0x596b8c,0xa3b8d4,0xe3edf7],
   vesuvius:[0x34212e,0x663937,0x945845],
@@ -106,8 +109,8 @@ const shades={
 // surface through the rail and trim streamed terrain at that exact plane.
 // A small grid of near samples follows the player as they descend.
 export class Runout{
-  constructor(scene,course){
-    this.scene=scene;this.id=course.id;
+  constructor(scene,course,fade=null){
+    this.scene=scene;this.id=course.id;this.fade=fade;
     this.plane=new T.Plane(new V(0,1,0),1e6);
     this.planes=[this.plane];
     this.group=new T.Group();this.group.visible=false;
@@ -141,7 +144,8 @@ export class Runout{
       const tile=document.createElement('canvas');
       tile.width=tile.height=256;
       const c=tile.getContext('2d');
-      c.fillStyle=this.id==='tide'?'#0bb0ba':'#3683a6';c.fillRect(0,0,256,256);
+      const water={tide:'#0bb0ba',dam:'#347b99',glow:'#04506a'};
+      c.fillStyle=water[this.id]??'#3683a6';c.fillRect(0,0,256,256);
       for(let i=0;i<410;i++){
         const x=random(102+i)*256,y=random(944+i)*256,r=2+random(i+99)*24;
         c.fillStyle=i%11===0?'#b5fbff88':i%3===0?'#12558338':'#6fe8f42b';
@@ -151,8 +155,11 @@ export class Runout{
         }
       }
       const map=new T.CanvasTexture(tile);
-      map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(18,28);
-      this.ground=new T.Mesh(new T.PlaneGeometry(168,290),new T.MeshBasicMaterial({map,side:T.DoubleSide}));
+      // As the shot levels out, show open water under the bridge all
+      // the way to the panorama, including the uphill side of the fall.
+      const width=this.fade?560:168,depth=this.fade?620:290;
+      map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(width*18/168,depth*28/290);
+      this.ground=new T.Mesh(new T.PlaneGeometry(width,depth),new T.MeshBasicMaterial({map,side:T.DoubleSide}));
       this.ground.rotation.x=-PI/2;this.group.add(this.ground);
     }
     if(f.terrain==='slope'){
@@ -170,6 +177,7 @@ export class Runout{
       this.group.add(this.ground);
       this.palette=shades[this.id].map(s=>new T.Color(s));
     }
+    if(this.fade)this.ground.material.onBeforeCompile=this.fade;
     const ring=new T.RingGeometry(.72,1,32);
     this.ripple=new T.Mesh(ring,new T.MeshBasicMaterial({color:0xcfffff,transparent:true,side:T.DoubleSide,opacity:.8,depthWrite:false}));
     this.ripple.rotation.x=-PI/2;
@@ -179,23 +187,25 @@ export class Runout{
   }
   surface(f,p){
     if(f.terrain==='water'){
-      this.ground.position.set(f.edge+f.side*83.75,-7.015,-86);
+      this.ground.position.set(this.fade?f.edge:f.edge+f.side*83.75,-7.015,-86);
       return;
     }
     const midX=Math.floor(f.side*(p.x-f.edge)/3)*3,midZ=Math.floor(p.z/3)*3;
     if(midX===this.midX&&midZ===this.midZ)return;
     this.midX=midX;this.midZ=midZ;
     const {count,xyz,rgb,palette}=this,mid=(count-1)/2;
-    const delta=n=>.375*n+Math.sign(n)*max(abs(n)-24,0)**2*.95;
+    const delta=n=>.375*n+Math.sign(n)*max(abs(n)-24,0)**2*(this.fade?2.3:.95);
     const c=new T.Color();
     for(let i=0;i<count;i++){
       const z=midZ+delta(i-mid);
       for(let j=0;j<count;j++){
-        const d=max(.001,midX+delta(j-mid)),x=f.edge+f.side*d;
-        const y=f.ground(x,z);
+        const gap=midX+delta(j-mid),d=this.fade?gap:max(.001,gap),x=f.edge+f.side*d;
+        // The inner flank runs under the road. Keep the exposed face
+        // on the exact physics surface, even on a banked hairpin.
+        const y=d<0?d*.88:f.ground(x,z);
         const facets=random(Math.round(x*19+z*117));
         const grad=(f.ground(x,z+.1)-y)*6;
-        const k=clamp(.52+.45*(y+.69*d)+.22*grad+.17*(facets-.5),0,1);
+        const k=d<0?.12+.17*facets:clamp(.52+.45*(y+.69*d)+.22*grad+.17*(facets-.5),0,1);
         if(k<.5)c.copy(palette[0]).lerp(palette[1],k*2);
         else c.copy(palette[1]).lerp(palette[2],2*k-1);
         if(this.id==='vesuvius'&&k<.16&&d>4)c.set(k<.088?0xffb831:0xec4624);

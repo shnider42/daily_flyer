@@ -109,3 +109,20 @@ Chromium 158.0.8127.0 ran headless on a Linux host with an Intel Xeon Platinum 8
 The build tests overlapped the first seconds of the 1440p sample. I repeated that layout after all other browser and build tests had finished. Approaches count new oncoming warnings. Falls count rider wipeouts. Both counts include warm-up. The software renderer targets a 60 Hz display and caps physics catch-up after long stalls. These results do not measure a physical phone or desktop GPU. Crash Lab, a separate practice mode, was tested on both Canvas 2D and WebGL 2.
 
 Both mobile layouts cleared the 30 FPS compatibility target on average. Both desktop sizes fell short of 60 FPS. The 1440p repeat still had a 1.4 second stall and the game clock reached 20.61 seconds over 34 seconds of elapsed time.
+
+## Pocket Downhill 1.0.0 with five new courses and crosswinds
+
+For each viewport, a foreground Storm Chaser race ran for 30 seconds after a four-second warm-up. Six Sport rivals used seed 732 with uphill traffic enabled. The camera and inputs match the previous pack race check. Crash outcomes use the normal independent random rolls. The rider held Tuck without steering and held Slide between 7 and 10.5 seconds on the game clock. The run used the chase camera, live HUD, audio, crashes, automatic recovery and adaptive resolution. Buffer sizes show the start and end of measurement.
+
+Chromium 158.0.8127.0 ran headless on a Linux host with an Intel Xeon Platinum 8573C. Auto detected SwiftShader and selected Canvas 2D. The two phone layouts used mobile viewport and touch emulation.
+
+| Course | CSS viewport | DPR | Drawing buffer | Average FPS | Frame p50 / p95 (ms) | Three longest frames (ms) | Approaches / falls |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Storm Chaser | 2560×1440 | 1 | 1080×607 → 730×410 | 29.4 | 16.7 / 250.0 | 533.3, 483.3, 416.6 | 4 / 1 |
+| Storm Chaser | 430×932 | 3 | 644×1396 → 743×1611 | 53.2 | 16.7 / 33.3 | 133.4, 116.7, 116.6 | 7 / 1 |
+| Storm Chaser | 932×430 | 3 | 1396×644 → 1612×744 | 56.1 | 16.7 / 16.8 | 183.4, 150.1, 150.0 | 6 / 1 |
+| Storm Chaser | 1280×720 | 1 | 1264×711 → 1280×720 | 45.1 | 16.7 / 33.4 | 333.3, 300.0, 283.3 | 6 / 1 |
+
+Approaches count new oncoming warnings. Falls count rider wipeouts. Both counts include warm-up. The software renderer targets a 60 Hz display and caps physics catch-up after long stalls. These results do not measure a physical phone or desktop GPU. All five new maps were also checked visually on Canvas 2D and WebGL 2.
+
+Both simulated phone layouts averaged above the 30 FPS compatibility target. Both desktop sizes fell short of 60 FPS. At 1440p, the game clock reached 25.42 seconds in 34 seconds of elapsed time. The longest frame took 533 ms. The last changes to the course browser and the timing of passing scenery sounds were made after the measurements.

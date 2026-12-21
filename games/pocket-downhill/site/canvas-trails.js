@@ -1,9 +1,13 @@
-// Static panoramas and projected road sections for the three branching routes.
+import {beyondColors,roadside,crossing,pavement} from './canvas-beyond.js';
+import {beyondSky} from './canvas-horizons.js';
+
+// Static panoramas and projected road sections for the branching routes.
 // Paint the distant skyline once at viewport resolution, then pan it with yaw.
 const {abs,cos,sin,min,max,floor,PI}=Math;
 const noise=n=>{const t=sin(n*71.231+72.91)*12394.268;return t-floor(t)};
 const white='#fff8dc',ink='#171737',cut='#5bffae',wide='#8adeff';
 export const routeColors={
+  ...beyondColors,
   prism:{ribbon:true,sky:['#080c2c','#301e74','#954cbb'],water:'#130e36',fog:'#4c2589',road:'#20163d',rail:'#69eaff'},
   cable:{ribbon:true,sky:['#2e377c','#f37680','#ffdc87'],water:'#544275',fog:'#eb9d85',road:'#63586a',rail:'#f4cda2'},
   tide:{ribbon:true,sky:['#0366bb','#36d5ef','#e1fffb'],water:'#087484',fog:'#a4f5e0',road:'#cb956d',rail:'#14acb6'}
@@ -183,6 +187,7 @@ function island(c,w,S,h,L,R){
   }
 }
 export function skyline(c,id,w,h,S,L,R){
+  if(beyondColors[id])return beyondSky(c,id,w,h,S,L,R);
   if(id==='prism')return orbital(c,w,S,h,L,R);
   const city=id==='cable',sx=(city?.65:.31)*w,sy=S*(city?.57:.44);
   glow(c,sx,sy,.41*S,'#fffbcacc');
@@ -275,14 +280,15 @@ function sign(c,side,short){
   c.scale(side,1);
   polygon(c,accent,-.58,-1.74,.015,-2.3,-.27,-2.59,.62,-2.59,.62,-1.72,.31,-2.01,-.28,-1.44);
 }
-export function routeStrip(c,id,lane,next,near,far,z,i,marker,fork,w,exposed=0){
+export function routeStrip(c,id,lane,next,near,far,z,i,marker,fork,w,exposed=0,time=0){
   const t=routeColors[id],sky=id==='prism',city=id==='cable';
   const {k,bank:b}=near,{k:g,bank:a}=far;
   const x=near.x+lane.center*k,y=near.y+lane.center*b*k;
   const X=far.x+next.center*g,Y=far.y+next.center*a*g;
   const u=lane.width*.5,v=next.width*.5,s=near.s;
   const shade=lane.side?(lane.cut?cut:wide):t.rail;
-  const margin=sky?2:city?22:12;
+  const extra=beyondColors[id],wind=near.wind||0;
+  const margin=extra?26:sky?2:city?22:12;
   if((x+(u+margin)*k<0&&X+(v+margin)*g<0)||(x-(u+margin)*k>w&&X-(v+margin)*g>w))return;
   const band=(p,q,color)=>polygon(c,color,
     x+p*k,y+p*b*k+.6,x+q*k,y+q*b*k+.6,
@@ -297,7 +303,8 @@ export function routeStrip(c,id,lane,next,near,far,z,i,marker,fork,w,exposed=0){
       if(cx<-5*scale*k||cx>w+5*scale*k)return;
       c.save();c.translate(cx,y+base*b*k);c.scale(k*scale,k*scale);fn();c.restore();
     }
-    if(city){
+    if(extra)roadside(c,id,s,d,i,z,u,prop,band,wind,time);
+    else if(city){
       const tram=s%216===34;
       if(tram&&d===1)prop(3.2,1,()=>streetcar(c,d));
       else if(s%10===(d>0?2:4)&&(!lane.side||s%20>0))prop(6.54+.48*noise(i+31),.88,()=>house(c,d,i+16));
@@ -332,11 +339,15 @@ export function routeStrip(c,id,lane,next,near,far,z,i,marker,fork,w,exposed=0){
       polygon(c,'#ffce51',-.41,-1.92,.06,-1.92,.48,-1.46,.06,-1,-.41,-1,-.02,-1.46);
     });
   }
+  if(extra&&!lane.side&&!exposed&&z<111&&z>0){
+    c.save();c.translate(x,y);c.scale(k,k);crossing(c,id,s,z,u);c.restore();
+  }
   if(sky&&s%84===30&&z<130&&z>-2){
     c.save();c.translate(x,y);c.scale(k,k);halo(c,u+.92);c.restore();
   }
-  band(-u-.63,u+.63,sky?'#332571':city?'#c89288':'#815747');
-  if(sky){
+  band(-u-.63,u+.63,extra?t.post:sky?'#332571':city?'#c89288':'#815747');
+  if(extra)pavement(c,id,t,s,i,z,u,v,band,x,y,X,Y,k,g,b,a,wind);
+  else if(sky){
     for(let j=0;j<7;j++)band((j/3.5-1)*u,((j+1)/3.5-1)*u,paint[j]);
     if(z<90){
       if(i%3===0)band(-u,u,'#c6e7ff21');
@@ -369,8 +380,9 @@ export function routeStrip(c,id,lane,next,near,far,z,i,marker,fork,w,exposed=0){
   for(const d of [-1,1]){
     const p=(u+.52)*d,q=(v+.52)*d;
     const cx=x+p*k,cy=y+b*p*k,fx=X+q*g,fy=Y+a*q*g;
+    const paint=id==='dam'&&!lane.side&&i%4<2?white:shade;
     band(d*(u-.25),d*(u-.11),white);
-    band(d*(u+.03),d*(u+.39),shade);
+    band(d*(u+.03),d*(u+.39),paint);
     if(marker){
       band(d*(u-.46),d*(u-1.88),'#fb5712');
       if(z<80){
@@ -386,9 +398,9 @@ export function routeStrip(c,id,lane,next,near,far,z,i,marker,fork,w,exposed=0){
       polygon(c,tint,A-k*.63,B,A,B-.29*(B-E),A+k*.63,B,D,E);
     }
     if((cx<-k&&fx<-g)||(cx>w+k&&fx>w+g))continue;
-    if(i%2===0&&z<90)rect(c,sky?'#342069':city?'#64435e':'#845438',cx-.075*k,cy-.93*k,.15*k,.93*k);
-    polygon(c,sky?'#212263':city?'#735060':'#2c756e',cx,cy-.42*k,fx,fy-.42*g,fx,fy-.77*g-.5,cx,cy-.77*k-.5);
-    polygon(c,shade,cx,cy-.66*k,fx,fy-.66*g,fx,fy-.82*g-.5,cx,cy-.82*k-.5);
+    if(i%2===0&&z<90)rect(c,extra?t.post:sky?'#342069':city?'#64435e':'#845438',cx-.075*k,cy-.93*k,.15*k,.93*k);
+    polygon(c,extra?t.bar:sky?'#212263':city?'#735060':'#2c756e',cx,cy-.42*k,fx,fy-.42*g,fx,fy-.77*g-.5,cx,cy-.77*k-.5);
+    polygon(c,paint,cx,cy-.66*k,fx,fy-.66*g,fx,fy-.82*g-.5,cx,cy-.82*k-.5);
     if(z<92){
       polygon(c,white,cx,cy-.78*k,fx,fy-.78*g,fx,fy-.82*g,cx,cy-.82*k);
       if(i%4===1)rect(c,sky?'#f788ff':'#ff7250',cx-.104*k,cy-.65*k,.21*k,.21*k);

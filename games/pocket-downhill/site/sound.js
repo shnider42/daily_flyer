@@ -1,8 +1,18 @@
 // Procedural Foley plus one bundled scream. Audio starts on a gesture.
 import {wilhelm} from './wilhelm.js';
+import {crosswind,road} from './physics.js';
 const clamp = x => Math.max(0, Math.min(1, x));
 const between = (lo, hi) => lo + (hi - lo) * Math.random();
 const tau = 2 * Math.PI;
+// First location and repeat distance in metres. These follow the scenery
+// survey so a cue happens as its object comes into view at any ride speed.
+const landmarks = {
+  dam:[62,96], bazaar:[31,117], glow:[119,211], orchard:[38,113], storm:[49,89]
+};
+
+// The lightweight scenery has a shorter draw distance and its own spacing.
+// Alternate sides at visible spill outlets, gates and passing turbines.
+const canvasLandmarks={...landmarks,dam:[40,80],bazaar:[40,140],storm:[12,96]};
 
 // Pre-color the noise for each surface. Two cascaded one-poles on either
 // side of the pass band avoid a white-noise tail on small speakers.
@@ -51,9 +61,10 @@ function loop(ctx, out, source, pan = 0) {
   } else amp.connect(out);
   node.start();
   const pitch = node.playbackRate || node.frequency;
-  return (t, gain, rate) => {
+  return (t, gain, rate, side) => {
     set(amp.gain, gain, t, .03);
     set(pitch, rate, t, .027);
+    if (panner && side !== undefined) set(panner.pan, side, t, .09);
   };
 }
 
@@ -158,7 +169,7 @@ export class RideSound {
     this.fx.connect(bus);
     this.fx.gain.value = this.effects;
     this.call = wilhelm(c);
-    this.engine = this.tails = this.voice = null;
+    this.engine = this.tails = this.voice = this.places = null;
     this.carAudible = false;
     this.horns = new WeakSet();
     this.gearHits = new WeakMap();
@@ -169,10 +180,11 @@ export class RideSound {
     this.active = false;
     if (!this.bus) return;
     set(this.bus.gain, 0, this.ctx.currentTime, .018);
+    this.bed(this.ctx.currentTime,0,1,-.35);
     this.engine?.(this.ctx.currentTime,0);
     // A quick restart must not resurrect a delayed horn, scream or blast.
     if(this.tails)set(this.tails.gain,0,this.ctx.currentTime,.012);
-    this.tails=this.voice=null;
+    this.tails=this.voice=this.places=null;
     clearTimeout(this.sleep);
     // Release mobile audio resources after the final chime or pause fade.
     this.sleep = setTimeout(() => {
@@ -207,13 +219,13 @@ export class RideSound {
   }
   // Route an entire impact, including its delayed gear sounds, to the
   // point of contact. Works in mono when stereo panning isn't available.
-  at(gain=1,side=0){
+  at(gain=1,side=0,submix=null){
     const c=this.ctx;
     if(!this.tails){
       this.tails=c.createGain();
       this.tails.connect(this.fx);
     }
-    let out=this.tails;
+    let out=submix||this.tails;
     if(side&&c.createStereoPanner){
       const p=c.createStereoPanner();
       p.pan.value=side;
@@ -234,6 +246,7 @@ export class RideSound {
         if(d<best){best=d;car=other}
       }
     }
+    this.carClose=!!car&&best<30*30;
     if(!car||!this.effects){
       if(this.carAudible)this.engine(t,0);
       this.carAudible=false;
@@ -352,6 +365,7 @@ export class RideSound {
     const fx = this.effects;
     switch (name) {
       case 'start':
+        this.placeId=null;
         this.knock(0, fx, 1.09);
         this.knock(.091, fx * .72, .89);
         break;
@@ -397,7 +411,140 @@ export class RideSound {
       }
     }
   }
-  update(dt, state, course, settings) {
+  // Long, slowly changing calls beyond the glass. The distant reflection
+  // has a shorter, darker top end than the direct sound.
+  whale(out,side,index){
+    const c=this.ctx, f=[168,133,209,152][index%4];
+    const upper=index%3===0?1.36:1.76;
+    const reflect=this.at(.36,-side*.61,this.places);
+    for(const [voice,gain,harmonic,delay] of [
+      [out,.046,1,0],[out,.016,2.006,.02],[out,.007,3.04,.04],[reflect,.046,1,.46]
+    ]){
+      const src=c.createOscillator(),amp=c.createGain(),t=c.currentTime+delay;
+      const pitch=f*harmonic;
+      src.frequency.setValueAtTime(pitch*.74,t);
+      src.frequency.exponentialRampToValueAtTime(pitch,t+.36);
+      src.frequency.exponentialRampToValueAtTime(pitch*upper,t+1.19);
+      src.frequency.exponentialRampToValueAtTime(pitch*upper*.89,t+1.67);
+      src.frequency.exponentialRampToValueAtTime(pitch*.8,t+2.63);
+      amp.gain.setValueAtTime(0,t);
+      amp.gain.linearRampToValueAtTime(gain,t+.47);
+      amp.gain.linearRampToValueAtTime(gain*.63,t+1.37);
+      amp.gain.exponentialRampToValueAtTime(.0001,t+2.63);
+      src.connect(amp);amp.connect(voice);src.start(t);src.stop(t+2.67);
+    }
+  }
+  surroundings(t,state,course,speed,lite){
+    const {s,v,crashed}=state, id=course.id;
+    if(this.placeId!==id){
+      this.placeId=id;
+      this.lastStation=-1;
+      this.lastGust=null;
+    }
+    const [base,every]=(lite?canvasLandmarks:landmarks)[id];
+    const nearest=Math.max(0,Math.round((s-base)/every));
+    const distance=base+nearest*every-s;
+    const side=nearest%2?1:-1;
+    const pass=1/(1+(distance/21)**2);
+    const pan=side*.85*Math.sqrt(pass);
+    const force=id==='storm'?crosswind(course,s)/2.4:0;
+    const shelter=1-.58*state.tuck;
+    // Keep horns and the instant of a fall clear, even partway through a
+    // long sound. The whole scene shares the existing pause/mute fade.
+    const focus=crashed?.08:this.carClose?.24:1;
+    const volume=this.effects*focus;
+    if(!this.places){
+      this.places=this.ctx.createGain();
+      this.places.connect(this.at());
+    }
+    set(this.places.gain,focus,t,.036);
+    switch(id){
+      case 'dam':{
+        const drop=clamp(road(course,s).grade);
+        this.bed(t,volume*(.046+.18*pass+.096*drop),.52+.52*pass+.23*drop,pan);
+        break;
+      }
+      case 'bazaar':
+        this.bed(t,volume*(.062-.03*pass),.54+.12*Math.sin(t*.63),pan*.6);
+        break;
+      case 'glow':
+        this.bed(t,volume*(.13+.035*Math.sin(t*.91)),.19+.055*pass,pan*.4);
+        break;
+      case 'orchard':
+        this.bed(t,volume*(.064-.03*speed),1.23+.17*Math.sin(t*1.2),-pan*.6);
+        break;
+      case 'storm':{
+        const turbine=pass*(.5+.5*Math.cos(4.8*t))**4;
+        this.bed(t,volume*(.08+.14*turbine+.24*Math.abs(force)*shelter),
+          .56+.46*Math.abs(force),force?-.77*force:pan);
+        break;
+      }
+    }
+    // Look slightly ahead to accommodate each sound's attack. Remember
+    // the station so braking or a long stop cannot retrigger a cue.
+    const index=Math.floor((s+Math.min(v*.71,22)-base)/every);
+    const passed=index>this.lastStation&&base+index*every<course.length-25;
+    this.lastStation=Math.max(this.lastStation,index);
+    if(crashed||!this.effects||state.test)return;
+    if(id==='orchard'&&t>this.nextAmbient){
+      this.nextAmbient=t+between(4.7,8.5);
+      const bird=this.at(1,-side*.63,this.places);
+      const f=between(1580,2310);
+      this.hit(bird,null,0,.15,.012,f,f*1.51,.026);
+      this.hit(bird,null,.09,.18,.014,f*1.33,f*.79,.03);
+      this.hit(bird,null,.33,.22,.012,f*1.13,f*1.38,.03);
+    }
+    if(id==='storm'&&force){
+      const gust=course.gusts.find(g=>s>g.from&&s<g.to);
+      if(gust!==this.lastGust){
+        this.lastGust=gust;
+        const out=this.at(1,-Math.sign(force)*.65,this.places);
+        this.hit(out,this.hiss,0,.38,.13,1.12,.24);
+        this.hit(out,this.body,.04,2.62,.32,1.52,.27,.039);
+        this.hit(out,this.body,.39,3.34,.24,.68,.31,.46);
+        this.hit(this.at(.8,Math.sign(force)*.62,this.places),this.body,1.19,3,.23,.57,.25,.58);
+      }
+    }
+    if(!passed||v<1)return;
+    const direction=index%2?.72:-.72;
+    const out=this.at(1,direction,this.places);
+    const doppler=Math.min(v,48)/343;
+    if(id==='dam'){
+      // Spill gates open over lapping white water and a low generator hum.
+      this.hit(out,this.body,0,2.1,.32,.91,.49,.32);
+      this.hit(out,this.hiss,.14,1.58,.18,.72,.54,.54);
+      for(const hz of [98,196.4,292]){
+        this.hit(out,null,0,1.85,.023,hz*(1+doppler),hz*(1-doppler),.36);
+      }
+    }else if(id==='bazaar'){
+      // A tap on a hanging brass lamp. Its inharmonic ring reflects off
+      // the opposite wall of the gate just after the strike.
+      const echo=this.at(.34,-direction,this.places);
+      const f=[493,618,414,550,462][index%5];
+      const strike=(where,delay,freq)=>{
+        this.hit(where,this.grit,delay,.09,.12,1.4,.88);
+        this.hit(where,null,delay,.83,.044,freq,freq*.993);
+        this.hit(where,null,delay,.56,.024,freq*2.73,freq*2.7);
+        this.hit(where,null,delay,.29,.013,freq*4.81,freq*4.79);
+      };
+      strike(out,0,f);strike(echo,.069,f);
+      if(index%3!==1)strike(out,between(.11,.34),f*1.16);
+    }else if(id==='glow'){
+      this.whale(out,direction,index);
+    }else if(id==='orchard'){
+      // A gas burner builds from a click to a broad, slightly pulsing roar.
+      this.hit(out,this.grit,0,.09,.17,2.06,1.21);
+      this.hit(out,this.body,.043,1.75,.28,1.38,.84,.24);
+      this.hit(out,this.grit,.068,1.37,.17,.49,.63,.26);
+      this.hit(out,this.hiss,.072,1.19,.105,.68,.52,.32);
+    }else if(id==='storm'){
+      for(const delay of [0,.43,.86]){
+        this.hit(out,this.grit,delay,.53,.086,.39,.15,.16);
+        this.hit(out,this.body,delay,.58,.14,.83,.46,.19);
+      }
+    }
+  }
+  update(dt, state, course, settings, lite=false) {
     if (!this.active || !this.bus) return;
     const t = this.ctx.currentTime;
     this.levels(settings);
@@ -469,6 +616,10 @@ export class RideSound {
       .22 + speed * .21 + slip * .25 + shudder * .2);
     this.squeal(t, wheels * slip * slip * .033 * (1 - gravel), 495 + 380 * speed + shudder * 215);
     const id = course.id;
+    if(landmarks[id]){
+      this.surroundings(t,state,course,speed,lite);
+      return;
+    }
     const coast = id === 'coast'||id==='tide';
     const forest = id === 'forest' || id === 'alpine';
     const ambient = this.effects * (1 - speed * .78);

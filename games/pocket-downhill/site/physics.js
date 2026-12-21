@@ -37,7 +37,7 @@ export function brakeStrip(s) {
   return position >= opening.poles && position < opening.turn && (position - opening.poles) % 10 === 0;
 }
 
-// On the three mountain routes the fourth survey value places the first
+// On steep routes the fourth survey value places the first
 // warning pole before a hairpin. The rider chooses when and how to brake.
 function mountain(id,name,region,width,grade,survey) {
   const c=course(id,name,region,'Extreme',width,grade,survey);
@@ -146,8 +146,71 @@ export const courses = [
     [75,0,17],[164,0,8],[250,0,6],[356,-55,8,135],[420,0,8],
     [660,83,9],[729,0,9],[858,-90,7],[961,43,9],[1070,61,11],
     [1128,0,9],[1384,-89,10],[1440,0,8],[1575,87,11],[1702,-56,10],[1810,0,6]
-  ],[[420,660,1,'Reef Cut'],[1128,1384,-1,'Falls Pier']])
+  ],[[420,660,1,'Reef Cut'],[1128,1384,-1,'Falls Pier']]),
+  // Three spillways. The longest free run in the series feeds a wide
+  // horseshoe. Each lower gallery has less room to bleed off speed.
+  beyond('dam','Spillway 9','Swiss Alps','Extreme',8.4,96,[
+    [184,0,91],[248,0,74],[368,0,10],[552,0,7],
+    [672,-75,8,295],[860,151,8],[968,-76,12],
+    [1060,0,79],[1174,0,68],[1284,0,9],[1440,0,7],
+    [1528,79,9,1215],[1666,-158,8],[1756,74,13],
+    [1852,0,67],[1944,0,58],[2048,0,10],[2172,0,8],
+    [2246,-70,9,1985],[2360,151,9],[2472,-146,10],
+    [2552,70,16],[2660,0,6]
+  ]),
+  // Successive tight alleys demand small changes of edge rather than
+  // the sustained braking used at the bottom of a mountain chute.
+  beyond('bazaar','Lantern Run','Marrakech','Expert',7.1,32,[
+    [62,0,22],[118,0,7],[190,0,6],[262,68,8,95],
+    [368,-134,7],[426,57,10],[502,78,9],[604,-141,7],
+    [696,114,8],[780,-98,11],[850,57,12],[904,0,22],
+    [960,0,9],[1030,0,7],[1098,-69,8,935],[1204,143,8],
+    [1306,-139,7],[1400,124,7],[1484,-103,9],[1544,42,12],
+    [1622,71,8],[1720,-129,7],[1780,58,12],[1840,0,6]
+  ]),
+  // Two pairs of opposite tubes. A rider who takes both cuts must cross
+  // the full road in the short space between the merge and the next fork.
+  beyond('glow','Deep Signal','Mariana Trench','Expert',9.6,54,[
+    [92,0,39],[178,0,9],[284,0,7],[364,69,9,135],
+    [448,-70,8],[500,0,9],[686,-72,9],[758,0,10],
+    [964,80,10],[1020,0,8],[1100,65,8],[1218,-150,9],
+    [1302,78,12],[1380,0,50],[1432,0,42],[1518,0,9],
+    [1630,0,7],[1710,-69,9,1475],[1792,69,8],[1850,0,10],
+    [2048,76,9],[2124,0,8],[2320,-79,11],[2374,0,9],
+    [2452,-70,8],[2570,150,8],[2688,-148,10],[2772,71,12],[2860,0,5]
+  ],[[500,686,-1,'Echo'],[758,964,1,'Whale Gate'],[1850,2048,1,'Beacon'],[2124,2320,-1,'The Vent']]),
+  // A broad warm-up descent with generous passing space and two optional
+  // cuts. Long sweeping arcs make it a good place to practise drafting.
+  beyond('orchard','Balloon Valley','Cappadocia','Moderate',12.4,18,[
+    [90,0,13],[184,0,7],[330,-48,8,95],[448,45,10],
+    [520,0,9],[770,78,8],[840,0,7],[1040,-116,9],
+    [1196,48,10],[1290,0,8],[1540,-77,8],[1630,0,10],
+    [1848,110,8],[2010,-40,8],[2110,0,4]
+  ],[[520,770,1,'Rose Garden'],[1290,1540,-1,'Pigeon Pass']]),
+  // Crosswinds on the exposed causeways ramp up and die away with
+  // distance. The gusts are the same for every rider and every attempt.
+  beyond('storm','Storm Chaser','Patagonia','Extreme',8.2,76,[
+    [112,0,66],[218,0,9],[360,0,7],[438,-82,8,175],
+    [566,159,9],[652,-77,13],[792,0,12],[888,0,60],
+    [954,0,53],[1058,0,9],[1196,0,7],[1268,75,8,1005],
+    [1384,-149,7],[1488,133,9],[1570,-59,11],[1724,0,12],
+    [1822,-77,10],[1948,149,8],[2034,-72,13],[2130,0,70],
+    [2220,0,56],[2322,0,8],[2464,0,7],[2542,81,8,2275],
+    [2664,-162,8],[2786,160,9],[2904,-151,10],[2982,72,13],
+    [3072,0,6]
+  ],[],[[40,162,2.3],[658,782,-1.65],[846,984,2.4],[1584,1714,1.7],[2100,2248,-2.35]])
 ];
+
+function beyond(id,name,region,level,width,grade,survey,forks=[],gusts=[]){
+  const c=splitCourse(id,name,region,level,width,grade,survey,forks);
+  c.series='beyond';
+  if(gusts.length)c.gusts=gusts.map(([from,to,force])=>({from,to,force}));
+  return c;
+}
+export function crosswind(c,s){
+  const g=c.gusts?.find(w=>s>w.from&&s<w.to);
+  return g?g.force*smooth(Math.min(1,(s-g.from)/28,(g.to-s)/28)):0;
+}
 
 function splitCourse(id,name,region,level,width,grade,survey,forks){
   const c=mountain(id,name,region,width,grade,survey);
@@ -334,7 +397,8 @@ function ride(r, course, input, options) {
   const target = clamp(demand, -limit, limit);
   r.lateral = follow(r.lateral, target, 13 - 8 * slip);
   r.grip = clamp(abs(r.lateral) / limit, 0, 1);
-  const turn = (r.lateral + bankAccel - corner) * Math.cos(r.heading) / Math.max(r.v, 1);
+  const wind=course.gusts?crosswind(course,r.s)*(1-.58*low)*Math.min(1,r.v/7):0;
+  const turn = (r.lateral + bankAccel + wind - corner) * Math.cos(r.heading) / Math.max(r.v, 1);
   r.heading = clamp(r.heading + H * turn, -1.1, 1.1);
   if (r.v < 1) r.heading *= r.v;
   r.vx = r.v * Math.sin(r.heading);

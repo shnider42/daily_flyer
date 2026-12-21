@@ -148,7 +148,7 @@ const palettes={
   earth:['#537f55','#4c764f','#77945f','#708e5a','#acc57a','#324a42','#334d4a','#d5c487'],
   city:['#7f5c68','#976763','#bb7463','#876071','#edaf8e','#563445','#4b3851','#ffcc7a']
 };
-const biomes={everest:'ice',plunge:'snow',vesuvius:'lava',desert:'sand',olympus:'sand',night:'dark',cable:'city'};
+const biomes={everest:'ice',plunge:'snow',vesuvius:'lava',desert:'sand',olympus:'sand',night:'dark',cable:'city',bazaar:'city',storm:'dark'};
 
 // The geometry is anchored in metres, never in screen pixels. Sample the
 // same irregular profile that the articulated impact solver collides with.
@@ -206,7 +206,12 @@ export function ocean(c,view,f){
   const waterY=y+(focus.y+7)*cp*scale;
   const horizon=h*.41;
   const g=c.createLinearGradient(0,horizon,0,h);
-  g.addColorStop(0,'#169dc100');g.addColorStop(.37,'#119bc074');g.addColorStop(.75,'#12c7c89e');g.addColorStop(1,'#138b97b8');
+  const deep=view.course.id==='glow';
+  if(deep){
+    g.addColorStop(0,'#003c6700');g.addColorStop(.44,'#0768a1a8');g.addColorStop(1,'#001c4aea');
+  }else{
+    g.addColorStop(0,'#169dc100');g.addColorStop(.37,'#119bc074');g.addColorStop(.75,'#12c7c89e');g.addColorStop(1,'#138b97b8');
+  }
   c.globalAlpha=f.phase;c.fillStyle=g;c.fillRect(0,horizon,w,h);
   for(let i=0;i<175;i++){
     const z=(noise(i)*8+focus.z/(D*3))%1;
@@ -216,6 +221,10 @@ export function ocean(c,view,f){
     const yy=horizon+(waterY-horizon)*k/scale;
     if(xx<-k||xx>w+k||yy>h)continue;
     const u=k*(.3+1.25*noise(i+143));
+    if(deep){
+      ray(c,i%3?'#85ffedaa':'#4ab3fb96',max(.5,u*.03),xx,yy,xx+.01*u,yy-u*.14);
+      continue;
+    }
     polygon(c,i%2?'#d7ffff82':'#2077a578',xx-u,yy,xx-u*.14,yy-.115*u,xx+u,yy+.052*u,xx,yy+.037*u);
   }
   c.globalAlpha=1;

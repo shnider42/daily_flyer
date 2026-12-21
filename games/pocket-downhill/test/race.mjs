@@ -132,7 +132,7 @@ function runPack(c,skill){
   }
   assert.ok(pack.every(b=>b.finished&&b.s===c.length&&b.topSpeed>8),c.name);
   assert.ok(exchanged,c.name+' should have passing');
-  if(c.forks)assert.equal(sides.size,2,c.name+' split');
+  if(c.forks?.length)assert.equal(sides.size,2,c.name+' split');
   const order=standings(p,pack);
   assert.equal(order.at(-1),p);
   assert.ok(order[0].time<order[5].time);
