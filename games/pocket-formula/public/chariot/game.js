@@ -677,7 +677,7 @@
       e.preventDefault()
       action=command
     }
-    button.addEventListener('touchend',e=>{if(e.cancelable)e.preventDefault()},{passive:false})
+    button.addEventListener('touchend',e=>{if(!(window.visualViewport?.scale>1.01)&&e.cancelable)e.preventDefault()},{passive:false})
     button.onclick=e=>{if(e.pointerType!=='touch')action=command}
   }
   function moveStick(e){
@@ -729,7 +729,7 @@
   }
   $('touch').addEventListener('contextmenu',e=>e.preventDefault())
   for(const name of ['touchstart','touchmove','touchend','gesturestart','gesturechange']){
-    $('touch').addEventListener(name,e=>{if(e.cancelable)e.preventDefault()},{passive:false})
+    $('touch').addEventListener(name,e=>{if(!(window.visualViewport?.scale>1.01)&&e.cancelable)e.preventDefault()},{passive:false})
   }
   window.addEventListener('keydown',e=>{
     if(Cockpit.isOpen||e.ctrlKey||e.metaKey||e.altKey)return

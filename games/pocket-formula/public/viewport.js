@@ -3,7 +3,7 @@
 function installRaceViewport(){
   const root=$('gameRoot'),hud=$('hud'),pads=$('pads')
   const active={capture:true,passive:false}
-  const prevent=e=>{if(e.cancelable)e.preventDefault()}
+  const prevent=e=>{if(!(window.visualViewport?.scale>1.01)&&e.cancelable)e.preventDefault()}
 
   // Driving uses pointer events, so Safari's tap/scroll defaults can be
   // canceled on every pedal tap, even when the other thumb is held down.
