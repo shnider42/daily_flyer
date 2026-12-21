@@ -25,7 +25,7 @@ for (let d of [.02,.06,.13,.2,.3,.5]){
  const g=make();g.input('swat');g.wait(d);assert.equal(g.broken,0);assert.ok(g.items[1].x>378);
  g.input('swat');g.wait(1.5);assert.equal(g.broken,1);assert.equal(g.score,15);
  assert.notEqual(g.h.state,'sleep');
- g.wait(12);assert.equal(g.ended,'caught');
+ g.wait(12);assert.equal(g.catches,1);assert(!g.ended&&g.capture);
 }
 {
  const g=make();g.input('swat');g.wait(.26);g.input('swat');g.wait(1);g.input('nap');g.wait(10);
@@ -111,13 +111,13 @@ console.log('Kirby, NO. — syntax, gameplay and touch guard checks passed.')
       assert.equal(g.pranks,2);assert(!g.ended)
     }
     const seen=game();seen.input('meow');seen.wait(20);
-    assert.equal(seen.ended,'caught');assert.equal(seen.prankPoints,35)
+    assert.equal(seen.catches,1);assert.equal(seen.capture.stage,'snuggle');assert.equal(seen.prankPoints,35)
   }
   // The same hiding spot fools Tom, but Krista looks high enough to see it.
   for(const human of ['Tom','Krista']){
     const g=run(1,'Panda',human),b=g.platforms.find(a=>a.y===g.highShelf);
     Object.assign(g.p,{on:b,x:b.mid,y:b.y});g.input('meow');g.wait(15);
-    assert.equal(g.ended==='caught',human==='Krista');
+    assert.equal(g.catches===1,human==='Krista');
     assert.equal(g.prankPoints,human==='Tom'?110:35)
   }
   // A sleeping cat can let a sensor pass. Dropping down moves below the beam.
@@ -198,3 +198,39 @@ for(const cat of ['Kirby','Panda'])for(const human of ['Tom','Krista']){
   assert.equal(g.prankPoints,200);assert.equal(g.score,225)
 }
 console.log('Aquarium prank challenge passed.');
+require('./capture-check.cjs');
+// Personality differences affect stealth, speed, target reach and running swats.
+{
+  const pair=level=>['Kirby','Panda'].map(cat=>sim.game(level,()=>{},cat));
+  function walk(g,steps,dir=0,sprint=false,slow=false){
+    for(let i=0;i<steps;i++)g.step(1/120,dir,sprint,slow)
+  }
+  const [sneak,bold]=pair(2);
+  for(const g of [sneak,bold]){
+    g.input('drop');walk(g,70);
+    for(let i=0;i<480&&g.p.x<615;i++)walk(g,1,1,false,true);
+    assert(g.p.x>=615)
+  }
+  assert.equal(sneak.h.state,'sleep');assert.equal(sneak.p.pose,'prowl');
+  assert.equal(bold.h.state,'rise');
+  const [k,p]=pair(1);
+  for(const g of [k,p]){walk(g,40,1,true);assert(g.p.run)}
+  assert(p.p.vx>k.p.vx&&p.p.x>k.p.x);
+  const [a,b]=pair(3);
+  for(const g of [a,b]){
+    walk(g,6,1,true);g.input('swat');walk(g,120)
+  }
+  assert.equal(a.broken,0);assert.equal(b.broken,1);
+  const [quiet,fast]=pair(1);
+  for(const g of [quiet,fast]){
+    g.input('meow');
+    for(let i=0;i<1800&&!g.h.notice;i++)g.step(1/120);
+    walk(g,80)
+  }
+  assert(quiet.h.notice>0&&quiet.h.notice<fast.h.notice);
+  for(const g of [quiet,fast]){
+    g.h.x=g.p.x+125;g.p.y=570;g.p.on=null;
+    walk(g,1);assert.equal(g.swatHuman,g===fast)
+  }
+}
+console.log('Stealth, foil, speed, power and paw reach passed.');

@@ -1,8 +1,8 @@
 // Kirby, NO. • All of the sounds, including the score, are synthesized here.
 (() => {
   'use strict';
-  let ctx, master, music, timer, next, beat = 0, danger = 0, silent = false, mode = 'menu';
-  let level = 1, panda = false, krista = false;
+  let ctx, master, music, lullaby, timer, next, beat = 0, danger = 0, silent = false, mode = 'menu';
+  let level = 1, panda = false, krista = false, wiggleLeft = false;
   const bank = new Map(), last = Object.create(null);
   const sr = 24000, tau = 2 * Math.PI;
   const rnd = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -254,6 +254,8 @@
     if (!ctx) return;
     const audible = !silent && !document.hidden && mode !== 'pause';
     master.gain.setTargetAtTime(audible ? .76 : 0, ctx.currentTime, .014);
+    if (!audible || mode!=='play') lullaby.gain.setTargetAtTime(0,ctx.currentTime,.012);
+    music.gain.cancelScheduledValues(ctx.currentTime);
     music.gain.setTargetAtTime(mode === 'end' ? 0 : mode === 'menu' ? .83 : .66, ctx.currentTime, .07);
     clearInterval(timer);
     if (audible && mode !== 'end') {
@@ -270,6 +272,8 @@
         master = ctx.createGain();
         music = ctx.createGain();
         music.connect(master);
+        lullaby = ctx.createGain();
+        lullaby.connect(master);
         const limiter = ctx.createDynamicsCompressor();
         limiter.threshold.value = -10;
         limiter.knee.value = 6;
@@ -315,6 +319,22 @@
       for (let i = 0; i < 52; i++) hiss(rnd(.15, .67), .034, rnd(640, 4900), .1);
     }
   }
+  // Each syllable starts as a closed-mouth trill, opens and rounds off.
+  // Kirby leans on the low harmonics. Panda chatters in short, bright bursts.
+  function mew(layer, at, length, start, arch, end, amplitude, trill = 0) {
+    let phase = 0;
+    layer(at, length, amplitude, Math.min(.036, length*.14), .48, (t,p) => {
+      const mouth = Math.sin(Math.PI * p);
+      const f = start + (end-start)*p + arch*Math.sin(Math.PI*Math.pow(p,.76)) +
+        (panda?24:11)*Math.sin((panda?61:44)*t) + trill*22*Math.sin(149*t);
+      phase += tau*f/sr;
+      const tone = .66*Math.sin(phase) + (.46-.24*mouth)*Math.sin(2*phase) +
+        mouth*((panda?.48:.29)*Math.sin(3*phase) + .13*Math.sin(4*phase) +
+        (panda?.18:.07)*Math.sin(5*phase));
+      const pulse = 1 - trill*.42*(1-Math.cos(149*t))*(1-p);
+      return tone * pulse * Math.min(1, 3.8*(1-p));
+    });
+  }
   function effect(name, r, h, layer) {
     switch (name) {
       case 'glass': case 'ceramic': case 'plant': crash(name, r, h); break;
@@ -327,6 +347,65 @@
         break;
       case 'tap': r(0, .085, 670, .21, 490); r(.004, .08, 1100, .09); break;
       case 'paw': h(0, .135, 5300, .36, .034, 2.7, 560); r(.026, .057, 380, .18, 185); break;
+      case 'pounce':
+        // A chirp, the swing and a padded double thump.
+        mew(layer,0,.126,478,239,566,.32,.78);
+        h(0,.2,5700,.62,.074,2.75,740);
+        r(.066,.16,243,.36,65,.003,4);
+        h(.075,.092,1640,.44);
+        r(.118,.118,302,.22,122);
+        break;
+      case 'sneak':
+        h(0,.31,2300,.27,.078,2.6,390);
+        r(.015,.19,338,.137,203,.012,3.1);
+        r(.112,.27,559,.118,398,.015,3.1);
+        break;
+      case 'spritz':
+        // Trigger click, pressurized mist, spring return and droplets.
+        h(0,.055,5300,.42); r(0,.061,723,.23,411);
+        h(.022,.38,7800,.8,.03,2.52,2490);
+        h(.024,.36,3300,.44,.07,2.65,680);
+        r(.016,.118,1644,.115,2481,.026,3);
+        r(.278,.08,485,.15,710); h(.271,.048,4600,.24);
+        for (let i=0;i<12;i++) {
+          const at=rnd(.12,.41), f=rnd(990,2470);
+          r(at,.061,f,.054,1.57*f,.001,4);
+        }
+        break;
+      case 'soaked':
+        h(0,.196,4350,.57,.005,3,570);
+        for (let i=0;i<8;i++) {
+          const at=rnd(.02,.38), f=rnd(475,1270);
+          r(at,.09,f,.082,1.87*f,.003,4);
+        }
+        if (panda) {
+          mew(layer,.023,.162,653,365,564,.46,.13);
+          mew(layer,.203,.19,712,129,403,.37,.67);
+        } else mew(layer,.033,.36,321,407,282,.41,.45);
+        break;
+      case 'scoop':
+        h(0,.29,1270,.43,.051,2.8,150);
+        h(.089,.213,3170,.19,.04,2.86,560);
+        r(.024,.23,115,.21,221,.033,3.1);
+        r(.102,.237,212,.157,359,.012,3.7);
+        break;
+      case 'cuddle':
+        // Quilt rustle. The purr and music box are layered at playback.
+        h(0,.37,1640,.39,.039,2.7,177);
+        r(.03,.299,151,.28,67,.015,4);
+        h(.16,.353,2860,.24,.069,3.3,315);
+        break;
+      case 'wiggle':
+        h(0,.132,3400,.44,.013,3.1,470);
+        r(.009,.104,291,.26,126,.003,4.5);
+        r(.012,.139,511,.105,630,.007,4);
+        break;
+      case 'escape':
+        h(0,.285,3700,.48,.06,3.2,240);
+        r(.012,.17,162,.26,585,.004,3.1);
+        if (panda) mew(layer,.082,.242,462,247,770,.31,.68);
+        else mew(layer,.083,.295,286,116,501,.285,.84);
+        break;
       case 'slide':
         h(0, .24, 2600, .38, .025, 3, 370);
         r(0, .14, 655, .092, 738, .009);
@@ -395,31 +474,20 @@
         h(.041, .114, 720, .24);
         if (name === 'thud') { r(.18, .17, 209, .29, 118); h(.18, .09, 1850, .22); }
         break;
-      case 'yowl': {
-        let phase=0;
+      case 'yowl':
         h(0,.16,2650,.17,.025);
-        layer(0,.94,.48,.047,1.12,(t,p)=>{
-          const bend=panda?Math.sin(p*4.81):Math.sin(p*4.26);
-          const f=(panda?564:423)+237*bend+29*Math.sin(41*t)+74*Math.sin(13*p);
-          phase+=tau*f/sr;
-          const open=Math.sin(Math.PI*p);
-          return .58*Math.sin(phase)+(.47-.23*open)*Math.sin(2*phase)+
-            open*(.49*Math.sin(3*phase)+.19*Math.sin(4*phase)+.17*Math.sin(5*phase));
-        });
-        h(.73,.26,1300,.12,.046); break;
-      }
-      case 'meow': {
-        let phase = 0;
-        layer(0, panda?.47:.62, .42, .073, 1.45, (t, p) => {
-          const f = panda ? 551+152*Math.sin(5.2*p)+19*Math.sin(54*t)
-            : 433 + 228 * Math.sin(4 * p) + 13 * Math.sin(43 * t);
-          phase += tau * f / sr;
-          const open = Math.sin(Math.PI * p);
-          return Math.sin(phase) * .69 + Math.sin(2 * phase) * (.47 - .25 * open) +
-            open * (.39 * Math.sin(3 * phase) + .18 * Math.sin(5 * phase));
-        });
+        if (panda) {
+          mew(layer,0,.168,473,159,667,.45,.78);
+          mew(layer,.191,.727,563,281,319,.48,.14);
+        } else mew(layer,0,.951,391,286,211,.432,.26);
+        h(.73,.26,1300,.12,.046);
         break;
-      }
+      case 'meow':
+        if (panda) {
+          mew(layer,0,.136,473,127,626,.34,.74);
+          mew(layer,.161,.335,571,198,403,.38,.18);
+        } else mew(layer,0,.61,348,166,254,.32,.48);
+        break;
       case 'snore': case 'purr': {
         const sleep = name === 'snore';
         const soft=sleep && krista;
@@ -449,7 +517,8 @@
     safe: [75, 72, 79], caught: [67, 66, 62, 51]
   };
   const sizes = {purr: 1.24, snore: 1.86, glass: .99, ceramic: .99, plant: .99,
-    yowl:1, chime:1.39, strings:1.06, splash:.82};
+    yowl:1, chime:1.39, strings:1.06, splash:.82,
+    spritz:.49, soaked:.49, scoop:.37, cuddle:.54, wiggle:.16, escape:.4, pounce:.25, sneak:.4};
   const cooldown = {step: .09, paw: .04, snore: 2.05, purr: 1.11, meow: .31, alert: .5, alarm: .61, zoom: .31,
     yowl:.55, goal:.4, lift:.19, spring:.11};
   const trim = {glass: .72, ceramic: .79, plant: .85, land: .55, step: .45, thud: .88,
@@ -465,9 +534,29 @@
       notes[name].forEach((n, j) => pluck(n+offset, t + step * j, name==='lift'?.17:.235, false, master));
       return;
     }
+    if (name === 'cuddle' || name === 'escape') {
+      const snug = name === 'cuddle', offset = scores[level]?.[3] || 0;
+      // Briefly make room for the melody. A fast escape cuts the lullaby short.
+      music.gain.cancelScheduledValues(t);
+      music.gain.setTargetAtTime(snug?.23:.66,t,.055);
+      lullaby.gain.setTargetAtTime(snug?1:0,t,.019);
+      if (snug) {
+        music.gain.setTargetAtTime(.66,t+1.07,.23);
+        fx('purr');
+        wiggleLeft=false;
+      }
+      const phrase = snug ? [[.07,79],[.283,75],[.49,72],[.83,67]] : [[.08,67],[.18,74],[.246,79]];
+      for (const [delay,key] of phrase) pluck(key+offset,t+delay,snug?.129:.158,false,snug?lullaby:master);
+    }
+    if (name === 'wiggle') {
+      wiggleLeft = variant == null ? !wiggleLeft : variant === 'left' || variant === -1;
+      const wiggle = cached(name,sizes[name],(...args)=>effect(name,...args));
+      play(wiggle,ctx.currentTime,1,wiggleLeft?.88:1.18);
+      return;
+    }
     const side = variant === 'left' || variant === -1 ? .94 : 1;
     let key = ['glass','plant','ceramic'].includes(name) ? name + Math.floor(Math.random() * 3) : name;
-    if (panda && (name==='meow'||name==='yowl'||name==='purr')) key+='Panda';
+    if (panda && ['meow','yowl','purr','soaked','escape','pounce'].includes(name)) key+='Panda';
     if (krista && name==='snore') key+='Krista';
     const buffer = cached(key, sizes[name] || .67, (...args) => effect(name, ...args));
     const rate = name==='collect' ? 2**((scores[level]?.[3]||0)/12) : rnd(.93, 1.065);

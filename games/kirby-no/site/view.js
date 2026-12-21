@@ -2,18 +2,20 @@
 const View=(()=>{
   const {clamp,room,traps,bedX}=Apartment;
   const el=document.querySelector('#scene'),c=el.getContext('2d',{alpha:false}),{abs,sin,cos,min,max,PI}=Math;
-  let w,h,px,sc,l,title,backdrops=[],camera=0,elev=0,floorScreen=0,previous,set=0,ceiling,depth;
+  let w,h,px,sc,normal,l,title,backdrops=[],camera=0,elev=0,floorScreen=0,previous,set=0,ceiling,depth;
+  const gamepad=document.querySelector('#touch');
+  let padBox=null;
   const ink='#16132d',cream='#fff2ce',gold='#ffd567';
   function surface(width,height,scale){
     const cvs=document.createElement('canvas');cvs.width=Math.ceil(width*scale);cvs.height=Math.ceil(height*scale);
     const ctx=cvs.getContext('2d');ctx.scale(scale,scale);return ctx
   }
   function resize(){
-    w=innerWidth;h=innerHeight;
+    w=innerWidth;h=innerHeight;padBox=null;
     px=min(devicePixelRatio||1,2.5,Math.sqrt(3400000/(w*h)));
     el.width=Math.round(px*w);el.height=Math.round(px*h);c.setTransform(px,0,0,px,0,0);
     c.lineCap='round';c.lineJoin='round';
-    sc=max(w/3060,min(w/478,h/(w<h?825:667)));
+    sc=normal=max(w/3060,min(w/478,h/(w<h?825:667)));
     l=CatArt.layout(w,h);title=null;previous=null;
     const act=document.querySelector('#actions');
     act.style.left=l.tx+'px';act.style.top=(l.tall?h*.763:l.ty+267*l.ls)+'px';
@@ -131,7 +133,7 @@ const View=(()=>{
       // Light the actual view above the human as well as the space ahead.
       const beam=c.createLinearGradient(-107,0,h.range,0),r=h.notice>0?'#fc634c':'#ffe780';
       beam.addColorStop(0,r+'06');beam.addColorStop(.25,r+'28');beam.addColorStop(1,r+'08');
-      if(!h.stun&&h.forgive<=0&&h.state!=='doubt'){
+      if(!g.grace&&!h.stun&&h.forgive<=0&&h.state!=='doubt'){
         box(-107,-h.reach,107+h.range,h.reach,26,beam);
         c.fillStyle=r+'15';c.beginPath();c.moveTo(31,-173);c.lineTo(h.range-8,-h.reach);c.lineTo(h.range-8,0);c.fill()
       }
@@ -147,7 +149,7 @@ const View=(()=>{
     const speechY=down?210:267;
     const obscured=abs(p.x-h.x)<170&&p.y<395&&p.y>222||
       g.popups.some(o=>abs(o.x-h.x)<215&&abs(o.y-speechY)<55);
-    if(h.state==='caught')label(h.x,289,p.cat+', NO.','#ff906f');
+    if(h.state==='caught')label(h.x,289,p.cat+', NO!','#ff906f');
     else if(h.talk>0&&h.x>=camera-40&&h.x<=camera+w/sc+40&&!obscured)label(h.x,speechY,h.line,'#ffd572');
     else if(h.state==='sleep')zzz(h.x-175,316,t);
     else if(h.state==='rise')text(h.x-131,225,'?!',35,gold,7);
@@ -156,14 +158,45 @@ const View=(()=>{
   function render(g,dt,touch){
     title=null;bake(g);
     const {p,h:human,t}=g;
-    const vw=w/sc, target=clamp(p.x-vw*.5+p.dir*min(96,vw*.11),0,3120-vw);
-    const tall=w/h<.91;
-    const zero=touch&&tall?min(h*.695,h-179):h*(touch?.81:.859);
+    const tall=w/h<.91,capture=g.capture,stage=capture?.stage;
+    const close=stage==='settle'||stage==='snuggle';
+    // Reserve the actual thumb zone and two lines for a hint on short screens.
+    if(touch&&!padBox){
+      const bounds=document.getElementById('steer').getBoundingClientRect();
+      if(bounds.width)padBox=bounds
+    }
+    const height=touch&&tall?min(h*.685,max(.52*h,(padBox?.top||h-171)-73)):h*(touch?.81:.859);
+    // Keep both ends of the water arc in frame. Follow the carrying arms
+    // on the walk back, then get close enough to see the paws wriggle.
+    let scale=normal;
+    if(capture){
+      if(close)scale=min(w/382,h/(tall?544:408));
+      else if(stage==='carry'||stage==='scoop')scale=min(w/396,h/(tall?595:486));
+      else if(capture.high&&stage!=='escape')scale=min(normal,(height-h*.205)/(570-p.y+118));
+    }
+    scale=max(w/3060,scale);
+    const anchor=camera+w/(2*sc);
+    sc=previous===g?scale+(sc-scale)*Math.exp(-dt*(stage==='spray'?13:8)):scale;
+    const vw=w/sc,focus=close?bedX-36:capture?(p.x*.8+human.x*.2):p.x+p.dir*min(96,vw*.11);
+    const target=clamp(focus-vw*.5,0,3120-vw);
     const center=touch&&tall?.485:.58;
-    const high=max(0,570-p.y+(h*center-zero)/sc-clamp(p.vy*.066,-85,85));
+    let high=max(0,570-p.y+(h*center-height)/sc-clamp(p.vy*.066,-85,85));
+    if(capture)high=close?217+(h*(tall?.425:.48)-height)/sc:stage==='escape'?max(0,high):0;
     if(previous!==g){camera=target;elev=high;previous=g}
-    camera+=(target-camera)*(1-Math.exp(-dt*6.8));elev+=(high-elev)*(1-Math.exp(-dt*9));
-    floorScreen=zero+elev*sc;
+    else {
+      const old=anchor-vw*.5;
+      camera=clamp(old+(target-old)*(1-Math.exp(-dt*(capture?12:6.8))),0,3120-vw);
+      elev+=(high-elev)*(1-Math.exp(-dt*9));
+    }
+    floorScreen=height+elev*sc;
+    // A cat on the floor in a far corner can pass under the player's thumb.
+    // Fade just that bank of controls, with its touch area still active.
+    if(touch&&padBox&&!capture){
+      const cx=(p.x-camera)*sc,cy=floorScreen+(p.y-570)*sc;
+      const limit=padBox.width+max(24,min(66,w*.072));
+      gamepad.classList.toggle('nearLeft',!tall&&cx<limit&&cy>padBox.top-4);
+      gamepad.classList.toggle('nearRight',!tall&&cx>w-limit&&cy>padBox.top-4)
+    }
     const top=570-floorScreen/sc,bottom=top+h/sc;
     const within=y=>y>top-170&&y<bottom+210;
     c.fillStyle='#18152f';c.fillRect(0,0,w,h);c.save();
@@ -195,6 +228,8 @@ const View=(()=>{
       if(o.fall)c.translate(0,o.height/2);drawProp(c,o.kind);c.restore();
       if(!o.fall&&o!==g.target)drawShine(o.x+o.r*.81,o.y-o.height-5,t*3+o.x,o.putty?'#85ffe9':'#ffecaa')
     }
+    if(capture)drawCapture(c,g);
+    else {
     if(top<580&&(visible(human.x+human.aim*210)||visible(human.x)))drawHumanLayer(g);
     if(p.on)oval(p.x,p.y-1,44,6,'#150d2b70');
     if(p.run&&!p.nap&&abs(p.vx)>300){
@@ -215,6 +250,7 @@ const View=(()=>{
     if(g.swatHuman&&!p.nap&&!g.ended)label(p.x,p.y-110,human.state==='sleep'?(g.paidSwat?'Tug blanket':'Tug blanket · $125'):(g.paidSwat?'Swat ankles':'Swat ankles · $90'),gold);
     else if(g.target&&!p.nap&&!g.ended&&g.yowl<=0&&!g.popups.some(o=>abs(o.x-p.x)<192&&abs(o.y-p.y+116)<55)){
       const a=g.target;label(a.x,a.y-max(108,a.height+43)+sin(t*3)*3,(a.putty?'Stuck · ':a.name+' · ')+'$'+(a.value+max(0,Math.floor((300-a.base.y)/200))*15),gold)
+    }
     }
     for(let o of g.particles){
       c.globalAlpha=min(1,o.life*4);c.save();c.translate(o.x,o.y);c.rotate(o.a);
@@ -254,7 +290,7 @@ const View=(()=>{
       a.fill(new Path2D('M'+(fx(f.x)-6)+' '+(fy(f.y)-6)+'l-13 -9v18Z'))
     }
     for(const o of g.items)if(!o.broken&&o.kind===g.stage.goal){a.fillStyle='#ff8ae3';a.font='bold 32px sans-serif';a.fillText('★',fx(o.x)-14,fy(o.y)-4)}
-    const hx=fx(g.h.x),hy=fy(g.h.state==='sleep'?418:570);
+    const hx=fx(g.h.x),hy=fy(['sleep','snuggle','settle','escape'].includes(g.h.state)?418:570);
     a.fillStyle='#ff816a';a.beginPath();a.arc(hx,hy-13,12,0,2*PI);a.fill();
     a.translate(fx(g.p.x),fy(g.p.y)-14);
     a.fillStyle=cream;a.fill(new Path2D('M-16 0L-15 -18L-5 -11H5L15 -18L16 0Q15 14 0 14Q-15 14 -16 0'));

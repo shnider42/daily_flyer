@@ -22,12 +22,15 @@
     const caught = state==='caught', tired = state==='return', checking = state==='search', doubt = state==='doubt';
     const jolt=pose.stun>0 ? sin(PI*ease(pose.stun/(inBed?.2:.72))) : 0;
     const kick=pose.reaction==='ankle'?jolt:0, bonk=pose.reaction==='pounce'?jolt:0;
-    const walking = (state==='walk' || tired)&&!pose.stun;
+    const holding=!!pose.scene;
+    const smiling=holding&&!['spray','fall'].includes(state);
+    const cozy=state==='snuggle'||state==='escape'||(state==='settle'&&progress>.65);
+    const walking = (state==='walk' || state==='carry' || tired)&&!pose.stun;
     const rise = rising ? ease(Math.min(1,max(0,progress))) : 0;
     const pull=pose.reaction==='blanket'&&rising?Math.min(1,(.2-(pose.stun||0))*6)*(1-rise):0;
     const breath = sin(time*2.4), sway = sin(time*3.7);
     const upward = lookUp && !inBed && !portrait;
-    const blink = time%3.8<.105 && !caught && !rising && !portrait;
+    const blink = cozy || time%3.8<.105 && !caught && !rising && !portrait;
     const asleep = sleep || (rising && rise<.14);
 
     function group(x, y, r, fn) {
@@ -50,13 +53,13 @@
       c.lineWidth=w; c.strokeStyle=color;
       c.beginPath(); c.moveTo(x,y); c.lineTo(u,v); c.stroke();
     }
-    function leg(far, hip) {
+    function leg(far, hip, crouch=0) {
       const step = (far?-1:1)*(tired ? .72 : 1), stride = sin(phase)*step;
       const x = walking ? stride*27 : (far?9:-10)+(far?0:35*kick);
       const lift = walking ? max(0,cos(phase)*step) : 0;
       const y = -12-15*lift-(far?0:32*kick);
       const fx = walking ? (far?4:-4) : (far?8:-9);
-      const kneeX = (x+fx)/2+3+12*lift+22*bonk;
+      const kneeX = (x+fx)/2+3+12*lift+22*bonk+crouch*.82;
       const kneeY = (hip+y)/2+stride*3;
       // A loose trouser leg with a front crease and a piped cuff.
       const leg = new Path2D();
@@ -159,7 +162,7 @@
         const shut=asleep||blink,wide=caught||rising||checking;
         const half=doubt||tired, h=wide?10.7:half?6.2:8.5;
         const dx = portrait ? -2 : upward ? 3 : checking ? 4.4*sin(4.8*time) : 4;
-        const dy = upward ? -3 : doubt ? 2 : 0;
+        const dy = upward ? -3 : smiling ? 3 : doubt ? 2 : 0;
         group(x,y,0,()=>{
           if(far)c.scale(.62,.9);
           if(shut) {
@@ -194,7 +197,7 @@
         const open=asleep ? 3+1.4*breath : caught ? 8.5 : 6;
         oval(15,22,asleep?4:7,open,'#692e42',ink,2);
         oval(14,22+open*.52,asleep?2:4,open*.3,'#fb7c85');
-      }else if(portrait||doubt){
+      }else if(portrait||doubt||smiling){
         p('M5 20 Q12 26 23 20',null,'#6f3044',2.6);
         p('M14 25 Q17 26 20 24',null,'#d7656c',1.5);
       }else {
@@ -224,11 +227,11 @@
           if(asleep || blink) {
             p('M-9 1 Q-2 9 8 1',null,ink,3.1);
           } else {
-            const wide = caught || rising || checking || upward || portrait, squint = doubt && !small;
+            const wide = caught || rising || checking || upward || portrait || smiling, squint = doubt && !small;
             const h = wide ? 11 : squint ? 5 : 8.3;
             oval(0,0,10,h,'#fff7d7',ink);
             const look = portrait ? -1.5 : checking ? 5*sin(time*4.8) : doubt ? 4 : 5;
-            oval(look,upward?-3:wide?0:1.4,caught?2.4:3.5,wide?5:3.6,ink);
+            oval(look,upward?-3:smiling?3:wide?0:1.4,caught?2.4:3.5,wide?5:3.6,ink);
             if(!wide) {
               p('M-10 -1 Q-9 -11 0 -10 Q11 -10 10 -1Z','#e99574',ink,1.9);
               line(-10,-1,10,-1,ink,2.4);
@@ -251,7 +254,7 @@
         const open = asleep ? 4+2*breath : caught ? 10 : 7;
         oval(19,22,asleep?6:8,open,'#692e42',ink,2.2);
         oval(18,22+open*.5,asleep?3:4,open*.3,'#fa836c');
-      } else if(portrait) {
+      } else if(portrait||smiling) {
         p('M9 21 Q16 26 25 20',null,ink,2.6);
       } else if(doubt) {
         p('M10 19 L19 22 L27 19',null,ink,2.5);
@@ -273,8 +276,89 @@
         group(x,y,-.6,()=>p('M4 -9 C-2 -5 0 7 8 6 C-7 17 -14 -7 4 -9Z','#ffdf92',null));
       }
     }
+    function cushion() {
+      p('M-175 -4 Q-181 -8 -174 -16 Q-182 -34 -166 -35 Q-129 -42 -89 -33 Q-75 -30 -82 -16 Q-75 -6 -81 -1Z','#ffe3cb',ink,3);
+      p('M-172 -19 Q-148 -3 -87 -13 L-83 -4 L-169 -5Z','#c796ad',null);
+    }
+    // A shared world-space grip lets the near sleeve wrap over the cat, while
+    // the far hand and pajamas remain behind it. The hips can turn independently.
+    function gathering() {
+      const {catX,catY,paintCat,paintSprayer,beat,last,high} = pose.scene;
+      const mix=(a,b,u)=>a+(b-a)*u, smooth=u=>ease(Math.min(1,max(0,u)));
+      const up=state==='spray', falling=state==='fall', lifting=state==='scoop';
+      const sitting=state==='settle', cuddling=state==='snuggle', free=state==='escape';
+      const rest=sitting?smooth(progress):cuddling||free?1:0;
+      const release=free?smooth(progress):0;
+      const wiggle=cuddling?last*beat:0;
+      const bob=state==='carry'?3*cos(phase*2):0;
+      const bend=lifting&&!high?max(0,(catY+78)/78):0;
+      const reach=lifting&&!high?smooth((-78-catY)/98):0;
+      const recoil=up?max(0,sin((progress-.23)*PI*2.2)):0;
+      const stretch=falling?sin(progress*PI):0;
+      const crouch=30*bend+(lifting?9*sin(progress*PI):0);
+      const tuck=sitting?sin(PI*progress):0;
+      const hipX=-26*rest-8*bend;
+      const hipY=mix(-73+bob+crouch,-195-4*release+breath*1.3,rest)-24*tuck;
+      const lean=mix((up?-.1-recoil*.08:falling?-.13:-.055)+.61*bend-.17*reach,-1.32-.25*release,rest)+.04*wiggle;
+      const pillow=sitting?smooth(progress*2.5):rest;
+      if(pillow>0) group(0,-152,0,()=>{
+        c.globalAlpha*=pillow;
+        cushion();
+      });
+      if(rest<1) {
+        // Swing into a sitting position, tucking both feet under the quilt.
+        group(hipX,hipY,0,()=>{
+          c.globalAlpha*=1-smooth((rest-.47)*5);
+          c.rotate(-1.62*rest);
+          c.translate(0,-(-73+crouch+bob));
+          leg(true,-73+crouch+bob,crouch);
+          leg(false,-73+crouch+bob,crouch);
+        });
+      }
+      const local=(x,y)=>{
+        const dx=x-hipX,dy=y-hipY;
+        return [dx*cos(lean)+dy*sin(lean),dy*cos(lean)-dx*sin(lean)]
+      };
+      const gripX=up?68:falling?56:free?-47:catX;
+      const gripY=up?-136:falling?-78-stretch*26:free?-158:catY;
+      const tuckArm=(far,elbowX,elbowY,wristX,wristY)=>{
+        group(hipX,hipY,lean,()=>arm(far,...local(elbowX,elbowY),...local(wristX,wristY)));
+      };
+      if(up){
+        tuckArm(true,52,-89,66,-124-recoil*4);
+        paintSprayer(66,-139-recoil*4);
+      }else{
+        const reachX=gripX+24-8*rest,reachY=gripY-15-20*rest;
+        tuckArm(true,mix(gripX-2-23*reach,-48,rest),mix(gripY-7+43*reach,-222,rest),reachX,reachY);
+      }
+      group(hipX,hipY,lean,()=>{
+        shirt();
+        const nod=mix(up||falling?-.67+.71*(falling?smooth(progress):0):.33+.035*sway-.63*reach,.83-.70*release,rest);
+        group(1,-97+breath*.8,nod,face);
+      });
+      // Pull the covers up from the feet, clear of the face until the head settles.
+      const covers=smooth((rest-.30)/.70);
+      if(covers>0) group(97*(1-covers)+25*covers*(1-release),-152,0,()=>{
+        c.globalAlpha*=smooth(covers*3);
+        c.scale(.32+.51*covers+.17*release,1.18+.4*release+.025*breath+.04*beat);
+        quilt();
+      });
+      paintCat();
+      if(up){
+        tuckArm(false,2,-81,36,-84);
+      }else{
+        const wristX=gripX-19+15*rest+wiggle*2;
+        const wristY=gripY-4-1*rest-3*beat;
+        const elbowX=mix(-9+23*reach,-88,rest);
+        const elbowY=mix(mix(-68,-19,bend)-56*reach,-169,rest)-27*tuck-10*stretch+4*beat;
+        c.globalAlpha*=1-smooth(release*1.7);
+        tuckArm(false,elbowX,elbowY,wristX,wristY);
+      }
+    }
     c.save(); c.lineJoin='round'; c.lineCap='round';
-    if(portrait) {
+    if(holding) {
+      gathering();
+    } else if(portrait) {
       // A rounded silhouette, usable on a light or dark picker background.
       const bust = new Path2D('M0 0 H128 V93 Q121 122 64 122 Q7 122 0 93Z');
       c.clip(bust);
@@ -288,8 +372,7 @@
         c.scale(1.1,1.1);face();
       });
     } else if(inBed) {
-      p('M-175 -4 Q-181 -8 -174 -16 Q-182 -34 -166 -35 Q-129 -42 -89 -33 Q-75 -30 -82 -16 Q-75 -6 -81 -1Z','#ffe3cb',ink,3);
-      p('M-172 -19 Q-148 -3 -87 -13 L-83 -4 L-169 -5Z','#c796ad',null);
+      cushion();
       const bodyAngle = -PI/2*(1-rise)-.10*rise;
       group(-27,-47+9*rise+breath*1.2,bodyAngle,()=>{
         arm(true,21,-27,18,-10);

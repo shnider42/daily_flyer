@@ -4,20 +4,32 @@
 
 Pick a cat, an opponent, and any of seven levels. From 3 to 6 a.m., rack up points by knocking things off shelves, collecting goldfish and pestering the human. Get away with at least one trick, fish or breakage and survive until dawn to save your score. Breaking every object ends the night early.
 
-Kirby is a black cat with a stronger swat. Panda is a tuxedo cat with more jump height. Tom moves faster. Krista gets out of bed sooner, sees higher shelves and spends longer checking if the cat is really asleep.
+Kirby is a stealthy black cat. He can walk over foil without setting it off. He builds suspicion more slowly and loses it faster. Panda is a bolder tuxedo cat. Panda runs faster, jumps higher, swats farther and can knock a stuck object through its putty in a running attack.
+
+ Tom moves faster. Krista gets out of bed sooner, sees higher shelves and spends longer checking if the cat is really asleep.
 
 | Action | Touch | Keyboard | Xbox layout |
 |---|---|---|---|
-| Move | Left or right arrow | A / D or left / right | Left stick or D-pad |
-| Sprint | Keep moving | Keep moving or hold Shift | Keep moving or use RT |
-| Jump / double jump | Up arrow | Space, W or up | A |
-| Drop through a shelf | Down arrow | S or down | D-pad down |
+| Move | Slide or tap either end of the pad | A / D or left / right | Left stick or D-pad |
+| Creep | Keep the pad close to center | Hold C while moving | Tilt slightly |
+| Sprint | Push to the edge | Keep moving or hold Shift | Keep moving or use RT |
+| Jump / double jump | Jump | Space, W or up | A |
+| Drop through a shelf | Tap Drop or swipe down on the pad | S or down | D-pad down |
 | Swat once | Paw | X or J | X |
 | Meow | Cat face | E | Y |
-| Fake sleep | Zzz | Z or K | B |
+| Fake sleep | Sleep | Z or K | B |
+| Wiggle free | Slide back and forth or tap alternating arrows | Alternate A / D or left / right | Rock the left stick or alternate D-pad left / right |
 | Map and pause | Fish counter or pause | Escape or P | Start |
 
+On a phone, tap Pause and choose **Swap sides** to move with your right thumb, or **Use arrows** to return to separate direction buttons. Holding one arrow starts a sprint. Your layout stays in this browser.
+
 Use the D-pad or arrow keys in the cast picker. Up and down switch between cat, human and level. Left and right cycle through the choices. Press A on the controller or Enter on the keyboard to start.
+
+## Three chances
+
+Your hearts reset every night. If the human spots you, fake sleep or get out of sight before the meter fills. On the first two catches, the human picks you up. If they can see you but you are too high to reach, they use a spray bottle, stun you and catch you on the way down.
+
+The human carries you to bed. Wiggle six times the first time and eight the second. Each change of direction counts. You keep your points and get three seconds to get away. The night clock stops during capture and resumes when you escape. A third catch ends the night with **Kirby, NO!** or **Panda, NO!**.
 
 ## Tricks
 
@@ -51,7 +63,7 @@ The game uses Canvas 2D and Web Audio. Music and sound effects begin after inter
 
 From this directory, run `node test.cjs` and then `python3 -m http.server 8000 --directory site`. Open http://localhost:8000.
 
-Render serves `site` from `games/kirby-no` on branch `feat/kirby-no`. The build command is `node test.cjs`. No installation or database is needed. The tests cover gestures, scoring, opponent behavior, hazards and all 84 combinations of room, cat and human. Run `node climb-check.cjs --sprint` to repeat the navigation tests with manual sprint.
+Render serves `site` from `games/kirby-no` on branch `feat/kirby-no`. The build command is `node test.cjs`. No installation or database is needed. The tests cover gestures, scoring, cat traits, opponent behavior, hazards, all 84 combinations of room, cat and human, and the full three-catch sequence. Run `node capture-check.cjs` to test captures on their own. Run `node climb-check.cjs --sprint` to repeat the navigation tests with manual sprint.
 
 ## Mobile gestures
 

@@ -16,14 +16,28 @@ function paws(x,y,s,co,a=0){space(x,y,s,a);fill('M-11 5 Q0 -14 11 5 C19 18 6 12 
 function init(ctx){c=ctx;c.lineCap='round';c.lineJoin='round'}
 // Kirby has a broad, soft black face, warm golden eyes and a few very pale whiskers.
 // The small sprite gets slightly bigger eyes and bolder highlights for readability.
-function head(t,blink,look,large,upset=false,panda=false){
+function head(t,blink,look,large,upset=false,panda=false,mood=''){
   const rim=large?'#606b92':'#727d9c';
-  const shape='M-137 -69 C-153 -124 -157 -221 -130 -212 Q-104 -207 -61 -132 Q-7 -147 62 -126 C92 -158 124 -206 144 -193 Q161 -176 144 -65 C183 16 161 64 104 87 Q47 116 -4 121 C-51 123 -113 96 -146 58 Q-178 13 -137 -69Z';
+  const wet=mood==='soaked', startled=wet||mood==='alert', sweet=mood==='held'||mood==='hug';
+  const shape=(wet?
+    'M-137 -69 Q-183 -90 -191 -123 Q-194 -150 -63 -129 Q-7 -147 62 -126 Q194 -150 190 -125 Q180 -83 144 -65':
+    'M-137 -69 C-153 -124 -157 -221 -130 -212 Q-104 -207 -61 -132 Q-7 -147 62 -126 C92 -158 124 -206 144 -193 Q161 -176 144 -65')+
+    ' C183 16 161 64 104 87 Q47 116 -4 121 C-51 123 -113 96 -146 58 Q-178 13 -137 -69Z';
   fill(shape,grad(-25,-181,8,119,'#2e3140','#10111e','#070814','#13131f'),'#080815',8);
-  line('M-142 -106 Q-155 -205 -133 -208 Q-112 -210 -65 -134 M-57 -130 Q-2 -143 58 -124 M76 -134 Q123 -197 138 -191 Q155 -188 145 -94',rim,large?5:7);
-  // Dark velvet inside the ear with a thread of warm light along its fold.
-  fill('M-132 -94 Q-145 -176 -127 -178 Q-115 -174 -83 -123 L-108 -113 L-118 -127 L-116 -108Z',grad(-118,-180,-131,-93,'#392532','#8a584d','#31202b'));
-  fill('M87 -116 Q137 -183 137 -152 L132 -89 L120 -115 L114 -99Z',grad(132,-167,110,-94,'#4b3037','#80534b','#35212b'));
+  if(wet){
+    line('M-164 -90 Q-239 -156 -64 -128 Q8 -143 66 -125 Q234 -156 165 -89','#a6cbec',8);
+    for(let d of [-1,1]){
+      space(0,0,d,0,1);
+      fill('M100 -117 Q199 -137 149 -94 L144 -104 L132 -96Z','#995d56');
+      line('M147 -45 L154 -21 M143 19 L137 34 M119 57 L104 69','#89bbde',8);
+      end()
+    }
+  }else{
+    line('M-142 -106 Q-155 -205 -133 -208 Q-112 -210 -65 -134 M-57 -130 Q-2 -143 58 -124 M76 -134 Q123 -197 138 -191 Q155 -188 145 -94',rim,large?5:7);
+    // Dark velvet inside the ear with a thread of warm light along its fold.
+    fill('M-132 -94 Q-145 -176 -127 -178 Q-115 -174 -83 -123 L-108 -113 L-118 -127 L-116 -108Z',grad(-118,-180,-131,-93,'#392532','#8a584d','#31202b'));
+    fill('M87 -116 Q137 -183 137 -152 L132 -89 L120 -115 L114 -99Z',grad(132,-167,110,-94,'#4b3037','#80534b','#35212b'))
+  }
   if(large){
     line('M-130 -145 Q-129 -123 -120 -113 M-125 -132 L-118 -119 M130 -140 L128 -124 M126 -145 L120 -122','#bf886d',2);
     fill('M-141 -66 Q-91 -119 -40 -117 Q-95 -102 -121 -67 L-117 -80Z M92 -107 Q141 -90 151 -39 L126 -69 L129 -57Z','#292a3a');
@@ -46,21 +60,21 @@ function head(t,blink,look,large,upset=false,panda=false){
       line('M'+(x-32)+' 5 q32 27 65 -2',panda?'#8de5bb':large?'#e3be79':'#efcf89',large?5:10);
       continue
     }
-    space(x,-2,large?1:1.08,-.105*d,blink*(large?1:1.12));
+    space(x,-2,large?1:startled?1.17:1.08,-.105*d,blink*(large?1:startled?1.28:1.12));
     // Lids squeeze down toward the nose when Kirby sprints or swipes.
     if(upset){c.beginPath();c.moveTo(-72,-27+d*47);c.lineTo(72,-27-d*47);c.lineTo(72,76);c.lineTo(-72,76);c.clip()}
     const eye='M-47 -9 C-42 -59 32 -57 47 -9 C45 58 -40 54 -47 -9Z';
     const iris=panda?grad(0,-42,0,41,'#14766f','#63d9ae','#c6ffb5','#5fd0a3'):grad(0,-42,0,41,'#a76e36','#f4cc73','#ffe99b','#efb858');
     fill(eye,iris,'#03040d',large?8:6);
     const pupil=look*11.5;
-    oval(pupil,0,large?18:18.5,large?30.8:33,'#080812',-.03);
+    oval(pupil,0,large?18:sweet?29:startled?25:18.5,large?30.8:33,'#080812',-.03);
     if(large){
       line('M-37 6 Q-35 17 -24 24',panda?'#ebffe4':'#fff5b2',4);
       line('M-22 -28 Q0 -43 29 -25',panda?'#b4f5e2':'#ffe9a1',3);
       for(let i=0;i<5;i++){const a=.27*i+.5;line('M'+(35*cos(a))+' '+(31*sin(a))+' l'+(5*cos(a))+' '+(5*sin(a)),panda?'#47a591':'#d89842',1.8)}
     }
     oval(pupil-10,-16,large?9:10.5,large?11:12,'#fffbe4',.34);
-    oval(pupil+8,6,3.6,4.6,'#ffeec4');
+    oval(pupil+8,6,sweet?6:3.6,sweet?6:4.6,'#ffeec4');
     end()
   }
   space(-3+look*12,0);
@@ -73,6 +87,10 @@ function head(t,blink,look,large,upset=false,panda=false){
   const nose=panda?grad(-3,32,0,56,'#ffc6bf','#f88b90','#c54e79'):grad(-3,32,0,56,'#434452','#080810','#030308');
   fill('M-19 38 Q-10 31 7 34 Q26 35 15 46 L4 55 Q-1 59 -6 54 Q-21 45 -19 38Z',nose,panda?'#5a3046':'#080812',large?3:4);
   line('M-12 39 Q-8 36 0 37',panda?'#ffede5':large?'#818297':'#aaa5ad',large?3.8:6);
+  if(wet||mood==='free'||mood==='lunge'){
+    oval(1,77,wet?14:20,wet?16:19,'#2e1027');
+    oval(1,82,wet?11:15,wet?9:11,'#ff8997')
+  }else if(mood==='held'&&panda)fill('M-12 65 Q-10 105 10 86 L14 63Z','#ff89a2','#5a3146',4);
   line('M0 54 Q-4 71 -25 65 M0 54 Q7 73 27 60',panda?'#453046':large?'#868695':'#b6a8a7',large?3.5:5.5);
   // Very pale, long lower whiskers over a dark muzzle.
   for (let d of [-1,1]){
@@ -82,6 +100,7 @@ function head(t,blink,look,large,upset=false,panda=false){
       line('M51 60 Q148 63 189 104 M62 68 Q113 74 159 122 M74 65 Q103 67 142 81',panda?'#bbb6d2':'#d9d3d5',2.15);
       line('M69 49 Q163 36 211 56 M70 55 Q169 51 189 71',panda?'#9893b1':'#a19daa',1.5)
     }
+    else if(wet)line('M70 49 Q168 48 186 108 M63 60 Q148 81 149 145 M69 70 Q117 99 121 139','#d2e5f6',5);
     else line('M70 49 Q148 35 201 50 M63 60 Q144 59 187 88 M69 70 Q126 79 159 113','#ddd6d9',5);
     end()
   }
@@ -146,9 +165,112 @@ function carton(t,dir,panda){
   c.font='italic 900 13px Nunito, sans-serif';c.fillText('FIZZ',0,1);end();
   oval(46,-9,4,4,'#ff7984');oval(52,-7,4,4,'#ef485b');line('M46 -12L50 -16L52 -11','#99c971',1.5);
 }
+// Paws and knees articulated in cat-local coordinates. The white socks stay
+// attached to the feet as the ankle flexes. Turned paws show the toe pads.
+function limb(panda,x,y,kx,ky,tx,ty,far=false,pads=false,a=0){
+  const fur=far?'#10101e':'#202133', toe=panda?(far?'#b8bfdc':'#fffdf0'):fur;
+  const leg='M'+x+' '+y+' Q'+kx+' '+ky+' '+tx+' '+ty;
+  line(leg,ink,13);line(leg,fur,9.5);
+  space(tx,ty,1,a);
+  oval(0,0,8.1,pads?8.4:6.6,ink);
+  oval(0,0,6.5,pads?6.9:5.3,toe);
+  if(pads){
+    const beans=panda?'#f58c9c':'#ca889c';
+    oval(0,2.2,3.2,2.1,beans);
+    for(let j=-1;j<=1;j++)oval(3.5*j,-3+Math.abs(j),1.25,1.7,beans,.46*j)
+  }else if(!far){
+    line('M1 5 L1 2 M4 4 L4 2',panda?'#afaac5':'#45475b',1.2)
+  }
+  end()
+}
+function torso(x,y,w,h,panda){
+  space(x,y,w/32,0,h/20);
+  oval(0,0,33,21,ink);
+  oval(0,0,31,19,grad(0,-20,3,18,'#333448','#10111f','#0b0b17'));
+  line('M-27 -9 Q-19 -19 -3 -19','#61647d',1.7);
+  if(panda)fill('M-17 12 Q-1 9 2 -14 L25 -12 Q33 -2 23 9 L21 6 Q9 19 -4 17 L0 15Z',grad(0,-11,1,17,'#abb8d7','#fffcef','#d4d3e4'));
+  end()
+}
+function bundle(p,t,panda){
+  const hug=p.pose==='hug',wr=p.wriggle||0;
+  const b=sin(t*(panda?3.8:2.65)),swing=sin(t*(panda?6:4.4));
+  const blink=Math.min(1,Math.abs((t+.2)%3.2-1.6)*9);
+  // Tail curls around the outside of the bundle, away from the human's face.
+  const tail='M-20 -24 C-44 -35 -54 -8 -33 -9 Q-20 -9 -26 '+(-21+swing*5);
+  line(tail,'#4d4e66',10);line(tail,'#131424',7);
+  if(hug){
+    space(-3*wr,-1,1,.085*wr);
+    torso(-9,-20-.9*b,33,19,panda);
+    // Resting chin. The face lifts and eyes open with each wriggle.
+    const eyes=Math.max(Math.min(1,Math.abs(wr)*2),panda&&sin(t*2)>.75?.42:0);
+    space(8+4*wr,-40+1.1*b-6*Math.abs(wr),.172,-.12+.19*wr,.16);
+    head(t,eyes,.05*wr,false,false,panda,'hug');end();
+    limb(panda,-4,-18,2,-8,6-5*wr,-11+wr*4,false,false,.1);
+    limb(panda,20,-19,24,-13,26+5*wr,-13-6*Math.abs(wr),false,false,-.2);
+    end()
+  }else{
+    limb(panda,-12,-25,-12,-16,-19+3*swing,-7,false,true,-.36);
+    limb(panda,5,-23,9,-15,12-4*swing,-8,true);
+    torso(-6,-28,26,18,panda);
+    if(panda)fill('M-10 -37 Q-12 -20 3 -16 L3 -19 Q12 -19 14 -35Z','#fffaef');
+    // Gently twisting head with ears pricked and one pleading paw.
+    space(8,-48+.8*b,.171,(panda?.15:-.1)+.052*swing,.161);
+    head(t,blink,-.35+.14*b,false,false,panda,'held');end();
+    limb(panda,-7,-30,-10,-22,-14+2*b,-21+1.9*swing);
+    limb(panda,18,-29,29,-21,34+1.4*b,-26+4*swing,false,true,.28*swing)
+  }
+}
+function tumble(p,t,panda){
+  const wet=p.pose==='soaked',k=sin(t*(wet?19:11)),b=cos(t*(wet?19:11));
+  space(0,-31,1,wet?.16*k:-.19+.07*k);
+  // The startled cat splays all four paws. The freed cat stretches into a leap.
+  let tail=wet?'M-17 -1 Q-38 -4 -39 -30 T-56 '+(-54+5*b):
+    'M-17 1 C-56 -2 -49 -31 -79 '+(-20+b*7);
+  line(tail,'#4c5169',10);line(tail,'#0e0e1c',7.5);
+  limb(panda,-11,0,-16,13,wet?-19-6*k:-43,wet?22+3*b:18+3*k,true);
+  limb(panda,14,-4,33,-2,wet?40+4*b:59,wet?12+7*k:-2+6*b,true);
+  torso(0,-3,wet?29:35,20,panda);
+  limb(panda,-16,-1,-35,5,wet?-41-5*b:-47,wet?11-10*k:7-5*k,false,wet,-.55);
+  space(wet?7:23,wet?-23:-16,.17,wet?.09*b:-.03);
+  head(t,1,wet?.01:.65,false,false,panda,p.pose);end();
+  limb(panda,10,1,25,9,wet?25+6*k:49,wet?18-6*b:5-5*b,false,wet,.33);
+  end()
+}
+function stalk(p,t,panda){
+  const attack=p.pose==='lunge',freeze=p.pose==='alert';
+  const step=Math.min(1,Math.abs(p.vx)/130),s=step*sin(p.phase),f=step*cos(p.phase);
+  const pulse=attack?Math.max(0,sin(PI*(p.lunge?p.lunge/.26:p.paw))):0,b=sin(t*3.2);
+  if(attack&&!p.on){
+    space(0,-30,1,.4*pulse);c.translate(0,30);tumble(p,t,panda);end();return
+  }
+  const y=(freeze?-27:-18)+1.3*b-2*Math.abs(s);
+  // A running swat drives through the shoulders before the paw uncoils.
+  c.translate(22*pulse,-5*pulse);
+  const tail=freeze?'M-25 -20 Q-60 -38 -42 -60 Q-32 -73 -47 -81':
+    'M-24 -20 Q-53 -'+(attack?45:9)+' -68 -13 Q-84 -17 -92 '+(-9+4*sin(t*4));
+  line(tail,'#494c61',10);line(tail,'#10111d',7.5);
+  limb(panda,-20,y,-19,-15,-26+13*s,-6+9*Math.min(f,0),true);
+  limb(panda,20,y,36,-14,30-14*s+9*pulse,-6-10*pulse-9*Math.max(f,0),true);
+  torso(-1,y,36+pulse*4,freeze?21:16,panda);
+  limb(panda,-24,y,-12,-14,-19-14*s,-6-8*Math.max(f,0));
+  const blink=Math.min(1,Math.abs((t+.9)%4.6-2.3)*10);
+  if(freeze){
+    // Stop mid-step and look straight at the human.
+    limb(panda,20,y,23,-17,30,-12+1.5*b,false,false,.5);
+    space(16,-49+.65*b,.174,-.07);
+    head(t,1,-.08,false,false,panda,'alert');end()
+  }else{
+    space(28+9*pulse,-31+1.2*b-3*step-6*pulse,.16,.08*s+.11*pulse,.145);
+    head(t,attack?1:.78*blink,.72,false,true,panda,p.pose);end();
+    limb(panda,18,y+6,24+34*pulse,-6-7*pulse,30+11*s*(1-pulse)+51*pulse,-6-21*pulse+7*Math.min(f,0),false,false,-.28*pulse)
+  }
+}
 function cat(ctx,p,t){
   init(ctx);space(p.x,p.y,p.dir,0,1);
   const panda=p.cat==='Panda';
+  if(p.pose==='held'||p.pose==='hug'){bundle(p,t,panda);end();return}
+  if(p.pose==='soaked'||p.pose==='free'){tumble(p,t,panda);end();return}
+  if(p.pose==='alert'||p.pose==='lunge'||p.pose==='prowl'){stalk(p,t,panda);end();return}
   let run=Math.min(1,Math.abs(p.vx)/200),r=p.phase, swing=sin(r),air=!p.on,sl=p.nap,b=sin(3*t),paw=sin(PI*p.paw);
   if(sl){
     const z=sin(2.8*t);
@@ -163,13 +285,17 @@ function cat(ctx,p,t){
     line('M-32 -11 Q-55 -1 -21 -3 L1 -4','#1b1b2a',6.6);
     oval(-2,-5,12,4.8,panda?'#e6e2ed':'#1e1f30');
     oval(35,-4,10,4,panda?'#fffbef':'#171925');
-    space(16,-15+.48*z,.136,-.045,.119);head(t,0,.4,false,false,panda);end();
+    // In a fake nap, Panda sneaks an occasional peek.
+    const peek=panda?Math.pow(Math.max(0,cos(1.59*t)),16):0;
+    space(16,-15+.48*z-2*peek,.136,-.045,.119);head(t,.44*peek,.4,false,false,panda);end();
     end();return
   }
+  const idle=air?0:(1-run)*(1-paw);
+  const twitch=idle*Math.pow(Math.max(0,sin(t*(panda?2.9:1.66))),6);
   space(0,0,1,0,1-(p.squish||0)*.17);
-  let lift=air?-7:run*Math.abs(swing)*-4;
-  space(-24,-23+lift,1,run*-.75+(air?-.75:.15*sin(t*2)));
-  let tail='M5 8 C-24 5 -33 -16 -25 -30 Q-15 -49 '+(-34+6*sin(4*t))+' -47';
+  let lift=air?-7:run*Math.abs(swing)*(panda?-5:-3.5);
+  space(-24,-23+lift,1,run*-.75+(air?-.75:(panda?.19:.13)*sin(t*(panda?2.9:1.8))));
+  let tail='M5 8 C-24 5 -33 -16 -25 -30 Q-15 -49 '+(-34+6*sin(4*t)+(panda?10:-7)*twitch)+' -47';
   line(tail,'#36374a',10.5);line(tail,'#10111a',8);end();
   space(0,lift);
   for(let i=0;i<4;i++){
@@ -179,7 +305,10 @@ function cat(ctx,p,t){
       oval(-2,-25,37,22,ink);oval(-3,-26,35,19,grad(0,-48,0,-14,'#303140','#0a0b14'));
       if(panda)fill('M-21 -13 Q-3 -12 6 -33 L30 -34 Q34 -21 22 -14 Q6 -3 -12 -9Z',grad(3,-32,10,-8,'#999cbf','#fff9ed','#ded8e6'))
     }
-    if(i===3){foot+=paw*45;h-=26*paw}
+    if(i===3){
+      const poised=panda?twitch:0;
+      foot+=paw*(panda?53:45)+6*poised;h-=26*paw+10*poised
+    }
     let path='M'+x+' '+y+' Q'+(x-6)+' -13 '+foot+' '+h+' l6 0';
     line(path,ink,13);line(path,i<2?'#090913':'#161723',10);
     if(panda){
@@ -190,8 +319,9 @@ function cat(ctx,p,t){
     }
   }
 
-  space(22+paw*4,-47+1.1*b+run*3,.166,.08*run+sin(t*3)*.035+paw*.13);
-  head(t,Math.min(1,Math.abs((t+.8)%3.9-1.95)*13),.62,false,run>.88||paw>.2,panda);end();end();end();end()
+  space(22+paw*4,-47+1.1*b+run*3+(panda?-2:1)*twitch,.166,.08*run+sin(t*3)*.035+paw*.13+(panda?-.14:.09)*twitch);
+  const look=panda?.62+.15*twitch:.62-1.4*twitch;
+  head(t,Math.min(1,Math.abs((t+.8)%3.9-1.95)*13),look,false,run>.88||paw>.2,panda);end();end();end();end()
 }
 // Lettering was drawn for this title. Coordinates are relative to the wordmark.
 function logo(x,y,s){
