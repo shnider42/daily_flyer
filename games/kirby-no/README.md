@@ -20,3 +20,9 @@ Best successful night and sound preference stay in the browser. The game makes n
 From this directory, run `node test.cjs` and then `python3 -m http.server 8000 --directory site`. Open http://localhost:8000.
 
 Render serves `site` from `games/kirby-no` on branch `feat/kirby-no`. The build command is `node test.cjs`. No installation or database is needed.
+
+## Mobile gestures
+
+Keep the viewport at device width with an initial scale of 1. The inline DFE handler in site/index.html applies touch-action manipulation to ordinary controls so rapid taps reach the game. Only pointer-driven controls opt into cancelling native touchstart. Menus still use browser clicks. If the page is already enlarged, release the touch guard and allow pinch gestures even over the controls.
+
+On iPhone Safari, test two rapid paw taps from the starting position ($15), two jumps while holding a direction, and pinching back to normal size over the controls after zooming in. Check that lifting both fingers clears both controls. Repeat after rotating the phone and opening Help.

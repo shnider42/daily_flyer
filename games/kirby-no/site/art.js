@@ -14,84 +14,136 @@ function end(){c.restore()}
 function spark(x,y,s,col=butter,a=0){space(x,y,s,a);fill('M0 -1 Q.1 -.07 .68 0 Q.1 .07 0 1 Q-.08 .09 -.68 0 Q-.08 -.08 0 -1',col);end()}
 function paws(x,y,s,co,a=0){space(x,y,s,a);fill('M-11 5 Q0 -14 11 5 C19 18 6 12 0 12 C-6 12 -19 17 -11 5',co);for(let i of [-1,1]){oval(5*i,-9,4,6,co,i*.19);oval(i*14,-3,3.6,5.5,co,i*.55)}end()}
 function init(ctx){c=ctx;c.lineCap='round';c.lineJoin='round'}
+// Kirby has a broad, soft black face, warm golden eyes and a few very pale whiskers.
+// The small sprite gets slightly bigger eyes and bolder highlights for readability.
 function head(t,blink,look,large,upset=false){
-  const fur=grad(-25,-194,40,113,'#2d2f59','#15152c','#090b1d','#100e23');
-  const edge='M-142 -36 Q-166 -158 -154 -209 Q-149 -226 -132 -213 Q-90 -187 -45 -132 Q-21 -139 9 -134 L2 -147 Q23 -145 40 -131 L37 -143 Q56 -137 70 -121 Q122 -177 158 -181 Q171 -180 169 -155 Q166 -87 152 -28 Q167 4 162 29 L177 23 Q169 45 152 54 L164 53 Q147 78 113 90 C62 124 -66 122 -122 89 Q-154 78 -169 57 L-155 57 Q-175 46 -179 28 L-162 33 Q-167 -9 -142 -36 Z';
-  fill(edge,fur,ink,7);
-  line('M-149 -68 Q-161 -178 -152 -206 Q-148 -218 -139 -211 Q-99 -188 -51 -135 M-43 -129 Q-19 -136 17 -128 M46 -132 Q63 -122 66 -114 M73 -118 Q105 -155 149 -174 Q163 -180 163 -166 M162 -148 L157 -113','#5b6599',6);
-  fill('M-138 -176 Q-131 -192 -76 -119 Q-111 -108 -130 -79 Z',grad(-136,-177,-107,-77,'#fe9391','#bc536e','#682e58'));
-  fill('M97 -106 Q153 -165 150 -145 L140 -66 Q127 -88 97 -106',grad(145,-148,116,-77,'#ff9e8f','#d35e77','#743358'));
-  fill('M-136 -94 l-2 -30 17 22 -4 -15 20 12 -20 32 Z M127 -85 l15 -24 -4 18 12 -9 -9 35Z', '#25213c');
-  fill('M-159 4 Q-153 -60 -109 -86 L-124 -66 L-107 -72 Q-143 -40 -159 4M126 -55 Q149 -42 159 7 L142 -19 L149 -11 Z','#343353');
-  // Curved cheek tufts and whiskers.
-  for(let d of [-1,1]){
+  const rim=large?'#606b92':'#727d9c';
+  const shape='M-137 -69 C-153 -124 -157 -221 -130 -212 Q-104 -207 -61 -132 Q-7 -147 62 -126 C92 -158 124 -206 144 -193 Q161 -176 144 -65 C183 16 161 64 104 87 Q47 116 -4 121 C-51 123 -113 96 -146 58 Q-178 13 -137 -69Z';
+  fill(shape,grad(-25,-181,8,119,'#2e3140','#10111e','#070814','#13131f'),'#080815',8);
+  line('M-142 -106 Q-155 -205 -133 -208 Q-112 -210 -65 -134 M-57 -130 Q-2 -143 58 -124 M76 -134 Q123 -197 138 -191 Q155 -188 145 -94',rim,large?5:7);
+  // Dark velvet inside the ear with a thread of warm light along its fold.
+  fill('M-132 -94 Q-145 -176 -127 -178 Q-115 -174 -83 -123 L-108 -113 L-118 -127 L-116 -108Z',grad(-118,-180,-131,-93,'#392532','#8a584d','#31202b'));
+  fill('M87 -116 Q137 -183 137 -152 L132 -89 L120 -115 L114 -99Z',grad(132,-167,110,-94,'#4b3037','#80534b','#35212b'));
+  if(large){
+    line('M-130 -145 Q-129 -123 -120 -113 M-125 -132 L-118 -119 M130 -140 L128 -124 M126 -145 L120 -122','#bf886d',2);
+    fill('M-141 -66 Q-91 -119 -40 -117 Q-95 -102 -121 -67 L-117 -80Z M92 -107 Q141 -90 151 -39 L126 -69 L129 -57Z','#292a3a');
+    fill('M-155 18 Q-156 43 -119 67 Q-136 45 -135 30Z M153 8 Q148 66 92 83 Q127 53 129 35 L131 45Z','#1d1d2b');
+  }
+  for(const d of [-1,1]){
+    let x=d*66+look*8-3;
+    if(blink<=.055){
+      line('M'+(x-32)+' 5 q32 27 65 -2',large?'#e3be79':'#efcf89',large?5:10);
+      continue
+    }
+    space(x,-2,large?1:1.08,-.105*d,blink*(large?1:1.12));
+    // Lids squeeze down toward the nose when Kirby sprints or swipes.
+    if(upset){c.beginPath();c.moveTo(-72,-27+d*47);c.lineTo(72,-27-d*47);c.lineTo(72,76);c.lineTo(-72,76);c.clip()}
+    const eye='M-47 -9 C-42 -59 32 -57 47 -9 C45 58 -40 54 -47 -9Z';
+    fill(eye,grad(0,-42,0,41,'#a76e36','#f4cc73','#ffe99b','#efb858'),'#03040d',large?8:6);
+    const pupil=look*11.5;
+    oval(pupil,0,large?18:18.5,large?30.8:33,'#080812',-.03);
+    if(large){
+      line('M-37 6 Q-35 17 -24 24','#fff5b2',4);
+      line('M-22 -28 Q0 -43 29 -25','#ffe9a1',3);
+      for(let i=0;i<5;i++){const a=.27*i+.5;line('M'+(35*cos(a))+' '+(31*sin(a))+' l'+(5*cos(a))+' '+(5*sin(a)),'#d89842',1.8)}
+    }
+    oval(pupil-10,-16,large?9:10.5,large?11:12,'#fffbe4',.34);
+    oval(pupil+8,6,3.6,4.6,'#ffeec4');
+    end()
+  }
+  space(-3+look*12,0);
+  if(large){
+    fill('M-26 30 Q-15 12 -15 -10 Q-3 3 10 -10 L29 31 Q1 47 -26 30',grad(1,-8,1,34,'#11111c','#2c2f3e'));
+    fill('M0 53 Q-24 21 -63 39 Q-74 73 -37 79 Q-12 83 0 66 Q15 83 35 79 Q64 77 65 43 Q37 21 0 53',grad(0,37,0,80,'#1f1f2c','#090a13'));
+  }
+  fill('M-19 38 Q-10 31 7 34 Q26 35 15 46 L4 55 Q-1 59 -6 54 Q-21 45 -19 38Z',grad(-3,32,0,56,'#434452','#080810','#030308'),'#080812',large?3:4);
+  line('M-12 39 Q-8 36 0 37',large?'#818297':'#aaa5ad',large?3.8:6);
+  line('M0 54 Q-4 71 -25 65 M0 54 Q7 73 27 60',large?'#868695':'#b6a8a7',large?3.5:5.5);
+  // Very pale, long lower whiskers over a dark muzzle.
+  for (let d of [-1,1]){
     space(0,0,d,0,1);
-    if(large){for(let i=0;i<3;i++)fill('M'+(91+i*12)+' '+(39+10*i)+' q10 1 17 -3 q-4 11 -16 10Z','#26233d')}
-    line('M112 43 Q158 30 207 34 M119 55 Q174 55 200 67 M109 68 Q147 74 170 91',large?'#b0a6c4':'#d2ccec',large?3:6);
+    if(large){
+      for (let [x,y] of [[45,48],[54,55],[46,62],[60,65]])oval(x,y,2.2,2,'#64606b');
+      line('M51 60 Q148 63 189 104 M62 68 Q113 74 159 122 M74 65 Q103 67 142 81','#d9d3d5',2.15);
+      line('M69 49 Q163 36 211 56 M70 55 Q169 51 189 71','#a19daa',1.5)
+    }
+    else line('M70 49 Q148 35 201 50 M63 60 Q144 59 187 88 M69 70 Q126 79 159 113','#ddd6d9',5);
     end()
   }
-  for(let d of [-1,1]){
-    let x=d*67+look*6-3;
-    if(blink<=.07){line('M'+(x-33)+' 14 q31 27 65 -2','#ffd679',9);continue}
-    space(x,5,1,.095*d,blink);
-    if(upset){c.beginPath();c.moveTo(-64,-35+d*30);c.lineTo(64,-35-d*30);c.lineTo(64,80);c.lineTo(-64,80);c.clip()}
-    oval(0,0,52,59,'#060619');oval(0,0,47,53,grad(0,-54,0,53,'#9bc960','#e4f58c','#ffdf59'));
-    oval(look*10,2,large?29:25,46,'#0a0918');
-    oval(-11+look*11,-21,12,15,'#fffdea',.35);oval(10+look*10,17,5,6,'#fff9e0');
-    if(large)line('M-36 19 Q-32 33 -21 39','#fffab3',5);
-    end()
-  }
-  space(-4+look*13,0);fill('M-13 42 Q0 37 13 42 Q16 46 2 55 Q-1 57 -5 54 Q-17 45 -13 42','#ff9599');
-  line('M0 54 Q-4 72 -24 62 M0 54 Q10 73 30 57','#b2a1bc',large?4:6);
-  if(large)fill('M17 65 L25 62 L22 74Z',butter);end()
-}
-function collar(x,y,s,a){
-  space(x,y,s,a);fill('M-115 -25 Q-35 0 101 -22 L104 9 Q-32 35 -110 6Z','#e84649',ink,5);line('M-104 -18 Q-40 -1 86 -14','#ff8970',5);
-  oval(-30,27,25,26,ink);oval(-30,27,21,22,'#d3832b');oval(-31,24,20,20,gold);oval(-39,15,6,4, '#fff6c1',-.68);line('M-51 28 q19 5 39 -3 M-29 29 l1 11','#8d412f',4);oval(-30,30,5,5,'#633243');end()
+  end()
 }
 function hero(t){
   let breathe=sin(t*2.2),wave=sin(1.9*t),p= Math.pow(.5+.5*sin(t*2.6),6);
   oval(40,0,268,26,'#211126a6');oval(97,6,216,14,'#21112679');
   space(208,-47,1,.07*wave);
   let tail='M-24 5 C119 22 155 -88 131 -174 C117 -227 72 -222 81 -284 Q85 -308 '+(118+14*wave)+' -320';
-  line(tail,ink,56);line(tail,'#393659',45);line(tail,'#131327',38);line('M137 -132 Q148 -99 128 -63','#555583',5);end();
+  line(tail,ink,49);line(tail,'#424457',40);line(tail,'#0e101c',34);end();
   space(0,0,1,0,1+breathe*.012);
-  fill('M-69 -40 C-110 -150 -73 -239 25 -259 C174 -283 248 -168 249 -69 L262 -83 L258 -53 Q304 11 222 10 L25 1Z',grad(195,-258,253,-24,'#41416d','#1a1a32','#0a0c21'),ink,8);
-  line('M111 -246 Q225 -224 245 -82','#626499',5);
-  fill('M159 -107 Q224 -172 251 -71 L255 -34 Q257 8 208 8 L131 8 Q115 -32 173 -42', '#17162e',ink,6);
-  fill('M-16 -117 Q-38 -40 -5 -11 L92 0 Q81 -107 103 -172', '#0b0c1d');
-  fill('M67 -122 C61 -95 65 -61 62 -47 Q8 -42 17 -7 Q20 12 63 11 L119 10 C151 10 141 -16 143 -79',grad(20,-53,115,-42,'#272444','#101126'),ink,7);
-  line('M23 -21 Q37 -41 59 -35 M40 4 q-1 -14 7 -19 M65 6 Q63 -8 71 -13 M156 2 Q155 -13 166 -19 M184 3 Q181 -15 194 -20','#484062',5);
-  collar(-25,-111,.83,-.13);
+  fill('M-66 -29 C-114 -130 -73 -239 25 -259 C174 -283 248 -168 249 -69 Q270 -43 256 -16 Q250 19 222 10 L25 1 Q-57 0 -66 -29Z',grad(195,-258,253,-24,'#37394d','#10111d','#070810'),ink,8);
+  line('M111 -246 Q225 -224 245 -82','#606784',5);
+  fill('M159 -107 Q224 -172 251 -71 L255 -34 Q257 8 208 8 L131 8 Q115 -32 173 -42', '#10121d',ink,6);
+  fill('M-34 -125 Q-52 -49 -5 -11 L92 0 Q81 -107 103 -172', '#080910');
+  fill('M67 -122 C61 -95 65 -61 62 -47 Q8 -42 17 -7 Q20 12 63 11 L119 10 C151 10 141 -16 143 -79',grad(20,-53,115,-42,'#20202d','#0d0e19'),ink,7);
+  line('M23 -21 Q37 -41 59 -35 M40 4 q-1 -14 7 -19 M65 6 Q63 -8 71 -13 M156 2 Q155 -13 166 -19 M184 3 Q181 -15 194 -20','#353545',5);
+  fill('M-22 -135 Q33 -116 88 -149 Q85 -131 54 -114 L63 -115 Q38 -94 13 -99 L18 -93 Q-7 -89 -26 -102Z',grad(-12,-138,25,-94,'#090914','#1d1e2b'));
   space(-17,-113,1.19,-.045*wave,1);
   space(-21*p,0);
-  fill('M-19 -46 C-39 -59 -93 -19 -151 -37 Q-191 -56 -204 -25 C-227 13 -188 38 -150 37 Q-63 52 -26 8',grad(-164,-46,-185,29,'#292844','#15142b','#111123'),ink,7);
-  line('M-203 -20 Q-192 -43 -162 -34 M-207 5 q9 2 15 11 M-192 24 q8 1 12 9','#504862',5);end();end();
+  fill('M-19 -46 C-39 -59 -93 -19 -151 -37 Q-191 -56 -204 -25 C-227 13 -188 38 -150 37 Q-63 52 -26 8',grad(-164,-46,-185,29,'#292a3a','#11121e','#0c0d18'),ink,7);
+  line('M-203 -20 Q-192 -43 -162 -34 M-207 5 q9 2 15 11 M-192 24 q8 1 12 9','#545367',5);end();end();
   space(-59-4*p,-235+4*breathe+5*p,1,-.10-.045*wave);
   head(t,Math.min(1,Math.abs((t+2.7)%4.3-2.15)*12),-1,true);end();end()
+}
+// The living-room floor nap leaves the less convincing half of Kirby in view.
+function carton(t,dir){
+  const z=sin(t*2.8);
+  line('M-33 -15 Q-55 -15 -65 -28 Q-75 -42 -84 '+(-34+z*3),'#0d0e18',6);
+  line('M-28 -9Q-38 -5 -55 -5 M-23 -8L-36 -1L-46 -1','#080914',7);
+  fill('M-8 -33L5 -47H69L59 -34Z','#398568',ink,1.8);
+  fill('M59 -34L69 -47V-12L59 0Z','#7b2436',ink,1.8);
+  fill('M-8 -33L59 -34V0H-8Z',grad(0,-34,0,0,'#dd4355','#982536'),ink,2);
+  fill('M-8 -33L59 -34V-25L-8 -14Z','#267359');
+  line('M-8 -14L59 -25','#efc769',1.4);
+  fill('M-8 -33L-17 -25L-6 -20Z M-8 -12L-15 -5L-8 0Z','#e76c58',ink,1.4);
+  space(22,-18,dir,-.12*dir,1);
+  oval(0,0,20,12.5,'#f3b54d');oval(0,0,18.5,11,'#fff2cb');
+  c.fillStyle='#af293b';c.textAlign='center';c.textBaseline='middle';
+  c.font='italic 900 13px Nunito, sans-serif';c.fillText('FIZZ',0,1);end();
+  oval(46,-9,4,4,'#ff7984');oval(52,-7,4,4,'#ef485b');line('M46 -12L50 -16L52 -11','#99c971',1.5);
 }
 function cat(ctx,p,t){
   init(ctx);space(p.x,p.y,p.dir,0,1);
   let run=Math.min(1,Math.abs(p.vx)/200),r=p.phase, swing=sin(r),air=!p.on,sl=p.nap,b=sin(3*t),paw=sin(PI*p.paw);
   if(sl){
-    let z=sin(3*t);oval(-6,-13,39,18+z,'#111127');line('M-29 -11 Q-58 -2 -21 -2 L12 -2','#2a2543',9);
-    space(15,-15+z,.135,-.12);head(t,0,.4,false);end();oval(31,-3,10,4,'#17172d');end();return
+    const z=sin(2.8*t);
+    // Long low loaf with Kirby's chin resting between his front paws.
+    space(-7,-2,1,0,1+.048*z);
+    fill('M-36 -2 C-48 -9 -29 -33 -9 -33 Q17 -35 31 -15 L35 0Z',grad(0,-33,0,-4,'#242635','#090911'),ink,2);
+    line('M-33 -17 Q-21 -34 4 -32','#484a61',1.3);
+    end();
+    if(p.on?.kind==='floor' && Apartment.room(p.x)===1){
+      carton(t,p.dir);end();return
+    }
+    line('M-32 -11 Q-55 -1 -21 -3 L1 -4','#1b1b2a',6.6);
+    oval(-2,-5,12,4.8,'#1e1f30');
+    oval(35,-4,10,4,'#171925');
+    space(16,-15+.48*z,.136,-.045,.119);head(t,0,.4,false);end();
+    end();return
   }
   space(0,0,1,0,1-(p.squish||0)*.17);
   let lift=air?-7:run*Math.abs(swing)*-4;
   space(-24,-23+lift,1,run*-.75+(air?-.75:.15*sin(t*2)));
   let tail='M5 8 C-24 5 -33 -16 -25 -30 Q-15 -49 '+(-34+6*sin(4*t))+' -47';
-  line(tail,'#38324d',12);line(tail,'#101024',9);end();
+  line(tail,'#36374a',10.5);line(tail,'#10111a',8);end();
   space(0,lift);
   for(let i=0;i<4;i++){
     const d=i%2?1:-1,v=i<2?-1:1;
     let x=d*21,y=-22,foot=x+run*swing*v*d*13+(air?d*8:0),h=-6-lift+Math.min(0,cos(r)*v*d)*11*run-(air?10:0);
-    if(i===2){oval(0,-23,35,20,ink);oval(-1,-24,33,17,grad(0,-48,0,-14,'#323050','#101022'))}
+    if(i===2){oval(-2,-25,37,22,ink);oval(-3,-26,35,19,grad(0,-48,0,-14,'#303140','#0a0b14'))}
     if(i===3){foot+=paw*45;h-=26*paw}
     let path='M'+x+' '+y+' Q'+(x-6)+' -13 '+foot+' '+h+' l6 0';
-    line(path,ink,13);line(path,i<2?'#0e0920':'#1a1931',10)
+    line(path,ink,13);line(path,i<2?'#090913':'#161723',10)
   }
-  collar(19,-27,.175,.16);
+
   space(22+paw*4,-47+1.1*b+run*3,.166,.08*run+sin(t*3)*.035+paw*.13);
   head(t,Math.min(1,Math.abs((t+.8)%3.9-1.95)*13),.62,false,run>.88||paw>.2);end();end();end();end()
 }

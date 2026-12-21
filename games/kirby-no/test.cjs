@@ -40,4 +40,25 @@ for (let d of [.02,.06,.13,.2,.3,.5]){
 {
  const g=make();g.wait(91);assert.equal(g.ended,'quiet')
 }
-console.log('Kirby, NO. — syntax and gameplay checks passed.')
+{
+ const page=fs.readFileSync(path.join(site,'index.html'),'utf8');
+ const events={},root=new Set(),viewport={scale:1,addEventListener:(name,fn)=>events[name]=fn};
+ const document={
+   addEventListener:(name,fn)=>events[name]=fn,
+   documentElement:{toggleAttribute:(key,on)=>on?root.add(key):root.delete(key)}
+ };
+ assert.doesNotMatch(page,/maximum-scale|user-scalable=no/);
+ const gestures=page.match(/<script>\s*(\/\/ DFE page gestures[\s\S]*?)<\/script>/)[1];
+ vm.runInNewContext(gestures,{document,window:{visualViewport:viewport,ontouchstart:null,addEventListener(){}},performance:{now:()=>42}});
+ function touch(act){
+   let canceled=false;
+   const target={closest:selector=>selector==='#touch button[data-act]'&&act};
+   events.touchstart({cancelable:true,target,preventDefault:()=>canceled=true});
+   return canceled
+ }
+ assert(!touch(false));
+ assert(touch(true)&&touch(true));
+ viewport.scale=2;events.resize();assert(root.has('data-dfe-enlarged'));assert(!touch(true));
+ viewport.scale=1;events.resize();assert(!root.size);assert(touch(true))
+}
+console.log('Kirby, NO. — syntax, gameplay and touch guard checks passed.')

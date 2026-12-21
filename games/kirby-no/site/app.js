@@ -158,7 +158,7 @@ for(let button of document.querySelectorAll('#touch button')){
     e.preventDefault();button.setPointerCapture(e.pointerId);bind(e.pointerId,button)
   };
   button.onpointermove=e=>{
-    if(!e.buttons||!button.closest('#move'))return;
+    if(mode!=='play'||!e.buttons||!button.hasPointerCapture(e.pointerId)||!button.closest('#move'))return;
     const next=document.elementFromPoint(e.clientX,e.clientY)?.closest('#move button');
     if(next)bind(e.pointerId,next);
     else if(e.clientY<button.getBoundingClientRect().top-20)bind(e.pointerId,null)
@@ -174,6 +174,7 @@ function loseFocus(){if(mode==='play'){if(game.ended)finish();else pause()}clear
 window.addEventListener('blur',loseFocus);document.addEventListener('visibilitychange',()=>{if(document.hidden)loseFocus()});
 function resize(){View.resize();if(mode==='menu'||!game)View.menu(coverTime);else View.render(game,0,device==='touch')}
 window.addEventListener('resize',resize);
+window.addEventListener('orientationchange',clear);
 function frame(time){
   let dt=prevTime?Math.min(.075,(time-prevTime)/1000):0;prevTime=time;
   if(!document.hidden){
