@@ -72,7 +72,7 @@ test('no audio device is required for simulation',()=>{
 function audioGraph(stereo=true){
   const {runInNewContext}=require('node:vm')
   const js=require('node:fs').readFileSync(require('node:path').join(__dirname,'../public/audio.js'),'utf8')
-  let voices=0,contexts=0,suspends=0,master
+  let voices=0,contexts=0,suspends=0,master,ctx
   const pans=[],filters=[],waves=[],oscillators=[]
   const param=()=>({
     cancelScheduledValues(t){if(this.events)this.events=this.events.filter(e=>e.t<t)},
@@ -84,7 +84,7 @@ function audioGraph(stereo=true){
   })
   class FakeAudioContext {
     constructor(){
-      contexts++;this.currentTime=0;this.sampleRate=44100;this.state='running'
+      ctx=this;contexts++;this.currentTime=0;this.sampleRate=44100;this.state='running'
     }
     createPeriodicWave(real,imag){
       assert.equal(real.length,imag.length)
@@ -117,7 +117,7 @@ function audioGraph(stereo=true){
   }
   const a=runInNewContext(js+'\nRaceAudio',context)
   a.unlock()
-  return {a,context,filters,master,pans,oscillators,waves,get voices(){return voices},get contexts(){return contexts},get suspends(){return suspends}}
+  return {a,context,filters,master,pans,oscillators,waves,get ctx(){return ctx},get voices(){return voices},get contexts(){return contexts},get suspends(){return suspends}}
 }
 
 test('fixed Web Audio graph and finite mix parameters survive mute, crash and restart',()=>{
@@ -954,4 +954,60 @@ test('a downed bike scrapes under its own momentum, with one attenuated debris v
   b.s=5;tick([b])
   a.silence()
   assert.equal(grind.value,0)
+})
+
+test('Don Ritmo follows the shared downbeats across the seam and never replays an old pickup',()=>{
+  const graph=audioGraph(),{a,context,oscillators,pans}=graph
+  const me={id:1,kind:'formula',v:12,d:damage,t:0,s:7003}
+  let show=null,canceled=0
+  const spoken=[]
+  context.Ritmo={show:()=>show}
+  context.window.SpeechSynthesisUtterance=class{constructor(text){this.text=text}}
+  context.window.speechSynthesis={speak:line=>spoken.push(line),cancel:()=>canceled++}
+  const tick=()=>{
+    graph.ctx.currentTime+=.025
+    a.update(me,.025,.7,0,true,[me])
+  }
+  tick()
+  const idle=graph.voices
+  show={owner:0,start:1,age:0,s:90,t:2}
+  tick()
+  assert.equal(graph.voices,idle)
+  show.s=1
+  show.age=.65
+  tick()
+  assert.equal(spoken.length,0)
+  assert.equal(graph.voices,idle+4)
+  const kick=oscillators[idle].frequency,pan=pans.at(-1)
+  kick.events=[]
+  assert.ok(pan.value>0)
+  for(let i=27;i<320;i++){show.age=i/40;tick()}
+  assert.equal(kick.events.filter(e=>e.v===184).length,4)
+  const count=kick.events.length
+  tick();tick()
+  assert.equal(kick.events.length,count)
+  show=null;tick()
+  assert.equal(graph.voices,idle+4)
+  show={owner:1,start:30,age:0,s:7003,t:0}
+  tick();tick()
+  assert.equal(spoken.length,1)
+  assert.ok(spoken[0].lang.startsWith('es'))
+  a.setMix({music:0})
+  assert.equal(canceled,1)
+  show.start=60;tick()
+  assert.equal(spoken.length,1)
+  a.setMix({music:100})
+  tick()
+  assert.equal(spoken.length,1)
+  context.window.speechSynthesis.speaking=true
+  show.start=90;tick()
+  assert.equal(canceled,1)
+  assert.equal(spoken.length,1)
+  context.window.speechSynthesis.speaking=false
+  show.start=120;tick()
+  assert.equal(spoken.length,2)
+  assert.equal(graph.voices,idle+4)
+  a.silence()
+  assert.equal(canceled,2)
+  assert.ok(kick.events.every(e=>e.t<graph.ctx.currentTime))
 })

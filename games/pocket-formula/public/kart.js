@@ -435,6 +435,7 @@ const Kart=(()=>{
     }
     else if(demand>0)driveForce=demand*(model?Fleet.force(k):k.reverse?4.8:k.comet?12.5:9.6)*health.power*rubber.traction*patch.power*(1-loose)
     else driveForce=demand*(model?model.brake:k.comet?18:14)*health.braking*rubber.braking*patch.brake*(1-loose)
+    if(!k.z&&!k.jet&&driveForce>0&&typeof Ritmo!=='undefined'&&mixedSeries)driveForce*=Ritmo.gain(k,cars)
     const drag=(model?model.drag+k.v*k.v*model.air:(k.z?.25:1.38)+(k.comet?.0031:.0065)*k.v*k.v)+health.drag+patch.drag*k.v+(k.z?0:Drift.scrub(k))+(k.gravel?min(18,k.v*.86):0)
     const top=model?Fleet.speed(k):k.reverse&&!(k.comet&&k.z)?5:k.comet?58:36
     if(k.v||driveForce>0)k.v=clamp(k.v+dt*(driveForce+(k.z?0:dir*hill.gravity)-drag),0,max(top,k.v-dt*12))

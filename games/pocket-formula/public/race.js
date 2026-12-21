@@ -1711,7 +1711,8 @@ function drive(c,dt,turn,throttle,ability=false,command=null){
   if(airborne)grip=0
   const drag=grounded?surface.drag*c.v+(c.gravel?min(41,c.v*1.05)*float:
     off?c.v*.76*float:circuit==='talladega'&&c.t< -7.4?3.4:0):0
-  const power=airborne?0:health.power*surface.power*(box?.power??1)
+  const beat=mixedSeries&&typeof Ritmo!=='undefined'?Ritmo.gain(c,cars):1
+  const power=airborne?0:health.power*surface.power*(box?.power??1)*beat
   const force=airborne?0:throttle>0?spec.push*power*(1+(rubber.traction-1)*max(.12,1-c.v/50))*(1-.65*trap):
     spec.brake*health.braking*rubber.braking*hill.load*surface.brake*(1-.6*trap)
   const prevSpeed=c.v
@@ -2282,7 +2283,10 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
     const command=inputs?inputs[c.slot]:local
     const action=command?.action
     if(!c.finished&&action&&Number.isSafeInteger(command.actionSeq)&&command.actionSeq>(c.actionSeq??-1)){
-      if(typeof Roles!=='undefined'&&Roles.actions.includes(action)){
+      if(action==='ritmo'&&mixedSeries&&typeof Ritmo!=='undefined'){
+        c.actionSeq=command.actionSeq
+        Ritmo.call(c,cars)
+      }else if(typeof Roles!=='undefined'&&Roles.actions.includes(action)){
         c.actionSeq=command.actionSeq
         if(raceActivities||!['pitCrew','marshal'].includes(action))Roles.act(c,action,cars)
       }else if(raceActivities&&typeof Fleet!=='undefined'&&Fleet.actions.includes(action)){
@@ -2315,6 +2319,7 @@ function simulate(dt,turn,throttle,inputs=null,local=null){
   if(!timed)for(const c of cars)if(c.walk?.hail||c.walk?.ride!=null)TrackCrew.travel(c,cars)
   if(!timed&&typeof Rockets!=='undefined')Rockets.step(cars,dt)
   if(mixedSeries&&typeof Combat!=='undefined')Combat.step(cars,dt,inputs,local)
+  if(mixedSeries&&typeof Ritmo!=='undefined')Ritmo.step(cars)
   if(!timed&&(mixedSeries||me.kind==='bike'||me.kind==='atv')&&typeof Bike!=='undefined')Bike.after(cars,dt)
   if((mixedSeries||me.rig)&&typeof Rig!=='undefined')Rig.after(cars,dt)
   if(mixedSeries&&typeof Police!=='undefined')Police.step(cars,dt,inputs,local)
@@ -2410,6 +2415,7 @@ function onlineRace(options){
           ...(abs(c.slipAngle||0)>.001?{slipAngle:quant(c.slipAngle)}:{}),
           ...(c.jumpZ?{jumpZ:quant(c.jumpZ),jumpPitch:quant(c.jumpPitch)}:{}),
           ...(mixedSeries&&id===0&&typeof Football!=='undefined'?{football:Football.snapshot(cars)}:{}),
+          ...(mixedSeries&&id===0?{ritmo:c.ritmo?{...c.ritmo}:null}:{}),
           ...(c.event?{event:RaceEvents.snapshot(c)}:{}),
           ...(mixedSeries&&typeof Feats!=='undefined'?Feats.snapshot(c):{}),
           ...((mixedSeries||c.rig)&&typeof Rig!=='undefined'?{rig:Rig.snapshot(c)}:{}),

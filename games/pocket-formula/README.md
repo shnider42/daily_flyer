@@ -239,6 +239,14 @@ The balanced Vector can reach 125 m/s under boost. Each turbine has its own heal
 
 These tools, motorcycle combat, mixed fields and vulnerable rescue crews are exclusive to Total Chaos. Formula and Stock share the new medical vehicle braking check when another wreck blocks its approach.
 
+### Calling Don Ritmo
+
+After lights out in Total Chaos, open **Actions → Trackside → Call Don Ritmo** while driving or on foot. Press **/** to open Trackside directly. With the default Xbox layout, hold **View**, select **Trackside**, release, then use the D-pad and **A** to call.
+
+Don Ritmo follows the caller for eight seconds. Keep the throttle open inside his 20 m circle to catch power pulses at 1, 3, 5 and 7 seconds. Nearby rivals get the same chance. Stop on foot with your hands free to dance. Move again to break out immediately.
+
+The entire field shares a 24-second cooldown from the call. Bolder AI drivers can start a set in a pack. Less aggressive drivers can pause gunfire when they hear the music, unless someone provokes them. The **Music** slider controls the band. The Spanish shout uses browser speech synthesis when available.
+
 ### Calling the police
 
 Press **O**, choose **Call police** in Actions (under More on foot or Stunts in the Comet) or hold D-pad Left for 0.45 seconds. Even a downed player can call. The patrol drives to the place you called from and an officer steps out. The patrol stays at that scene for up to 60 seconds from dispatch, even if you drive away. After 30 seconds you can call again to renew or move that patrol. Repeating a call keeps one response per caller.

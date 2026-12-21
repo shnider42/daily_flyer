@@ -458,6 +458,7 @@ function drawWorld(t,cam){
   if(typeof RocketArt!=='undefined')RocketArt.draw(g,cars,me,t,cam)
   if(chaosActive()&&typeof CombatArt!=='undefined')CombatArt.draw(g,cars,me,t,cam)
   if(chaosActive()&&typeof PoliceArt!=='undefined')PoliceArt.actions(g,cars,me,t,cam)
+  if(chaosActive()&&typeof RitmoArt!=='undefined')RitmoArt.draw(g,cars,me,t,cam)
   if(chaosActive()&&typeof TheftArt!=='undefined')TheftArt.draw(g,cars,me,t,cam)
   if(typeof Midway!=='undefined')Midway.draw(g,cars,me,t,cam)
   // Mark only the local driver's loose helmet, at a constant screen size.

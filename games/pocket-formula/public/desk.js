@@ -223,6 +223,11 @@ const RaceDesk=(()=>{
       if(me.role)add(jobs,'offDuty','Off duty','Return to your driver.')
     }
     if(!raceActivities)return
+    if(mixedSeries&&typeof Ritmo!=='undefined'){
+      const group=section('Chaos radio')
+      add(group,'ritmo','Call Don Ritmo',' ',true)
+      syncRitmo()
+    }
     if(mixedSeries&&typeof Football!=='undefined'&&w&&!w.kart&&!w.hit){
       const group=section('Football · Live traffic')
       const m=Football.state(cars)?.match,joined=m?.players.includes(me.id)
@@ -245,7 +250,17 @@ const RaceDesk=(()=>{
     add(stunts,'chute',w?.chute?'Flare':'Parachute','Launch on foot or bail out of an airborne Comet.',Stunts.canChute(me))
     if(mixedSeries)add(stunts,'invade',w?.invasion?'End invasion':'Track invasion','Cross to the orange target before security catches you.',Stunts.canInvade(me))
   }
+  function syncRitmo(){
+    const button=$('desk-ritmo')
+    if(!button)return
+    const reason=Ritmo.reason(me,cars)
+    const detail=reason||'Four beats in 8 seconds. Stay on the gas within 20 m for a boost, or stop on foot to dance.'
+    const caption=button.querySelector('small')
+    if(caption.textContent!==detail)caption.textContent=detail
+    button.disabled=!!reason
+  }
   function hud(){
+    if(mixedSeries&&Garage.sheet==='meetingSheet'&&typeof Ritmo!=='undefined')syncRitmo()
     if(!raceActivities)$('leaveCar').hidden=true
     const w=me.walk,k=me.kart,f=Fleet.hud(me,cars)
     if(f){
@@ -278,7 +293,9 @@ const RaceDesk=(()=>{
     pull.hidden=!(raceActivities&&(w?.chute||w?.kart&&k?.comet)&&Stunts.canChute(me))
     if(!pull.hidden)textAt('pullChute',w.chute?'Flare':'Parachute')
     const pace=raceActivities&&Fleet.pacer(cars)
-    const status=pace?'Safety car · '+Math.ceil(pace.beacon)+' s':RaceEvents.status(me,cars)
+    const show=mixedSeries&&typeof Ritmo!=='undefined'&&Ritmo.show(cars)
+    const music=show&&Ritmo.near(me,show)?'Don Ritmo · '+(Ritmo.gain(me,cars)>1?'¡Vamos!':show.age<7?'On the gas!':'¡Otra vez!'):''
+    const status=pace?'Safety car · '+Math.ceil(pace.beacon)+' s':RaceEvents.status(me,cars)||music
     $('eventLine').hidden=!status||!!w||count>0||me.d.out||!$('raceRadio').hidden
     if(status)textAt('eventLine',status)
   }

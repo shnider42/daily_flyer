@@ -628,7 +628,9 @@ const DriverArt=(()=>{
     const throwing=!fallen&&throwTime>=0&&throwTime<.5
     const working=!fallen&&(w.work>0||w.reviving)
     const run=pose||working||riding||theft?0:min(1,(w.speed||0)/5)*(1-tuck)
-    const stance=theft?theft.stance:solo?solo.stance*(1-run):0
+    const dance=cars?.[0]?.ritmo&&!pose&&!working&&!throwing&&!playing&&!firing&&!armed&&!theft&&
+      typeof Ritmo!=='undefined'?Ritmo.dance(c,cars):0
+    const stance=theft?theft.stance:solo?solo.stance*(1-run):.132*abs(dance)
     const sprint=w.dash>0?run:0
     const phase=w.stride||0,swing=sin(phase)*run
     const breath=pose?0:playing?.045*sin((w.beat||0)*PI*4):.014*sin(time*3)*(1-run)
@@ -641,6 +643,7 @@ const DriverArt=(()=>{
     function joint(right,forward,up){
       // Shift weight above the planted hips, keeping both shoes on the
       // road. The same sway carries the hands, straps and instrument.
+      if(dance)right+=dance*min(.17,.15*up)
       if(solo&&up>hip)right+=solo.rock*min(1,(up-hip)*1.65)
       if(pose){
         // Rotate around the pelvis, then pitch into the road plane. The
@@ -724,7 +727,7 @@ const DriverArt=(()=>{
       }else{
         const recovery=max(0,-side*cos(phase))*run
         const reach=side*(.054+stance*.53+.4*tuck+(.44*run+.11*sprint)*sin(phase))-.19*recovery
-        const heel=solo?.kick?stance*stroke(solo.q-(side>0?1:0),2):0
+        const heel=solo?.kick?stance*stroke(solo.q-(side>0?1:0),2):max(0,-side*dance)*.18
         const ankle=.105+(.26+.125*sprint)*recovery+.34*tuck+heel
         const drop=hip-ankle
         const bend=sqrt(max(0,.42**2/(reach*reach+drop*drop+stance*stance)-.25))
@@ -815,6 +818,10 @@ const DriverArt=(()=>{
         hand=joint(.59,lean+.29,hip+.68+.175*raise)
         const tip=joint(1.04+.26*cos(wave),lean+.64,hip+1.4+.32*raise)
         yellowFlag(g,hand,tip,co+.45*si<0?-1:1,wave)
+      }else if(dance){
+        const reach=side*dance
+        elbow=joint(side*.47,lean+.08,hip+.51+.18*reach)
+        hand=joint(side*(.48+.12*reach),lean+.26,hip+.72+.24*reach)
       }else if(c.temper?.phase==='argue'){
         const lift=.14*sin(10*time+side)
         elbow=joint(side*.49,lean+.11,hip+.49+lift)

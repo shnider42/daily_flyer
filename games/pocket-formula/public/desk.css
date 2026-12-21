@@ -67,3 +67,14 @@
 #meetingSheet #desk-escape:last-child{grid-column:1/-1}
 #meetingSheet [id^="desk-"]:focus-visible{outline:2px solid #fff}
 #meetingSheet button>*{pointer-events:none}
+
+#meetingSheet .deskGroup #desk-ritmo{
+  grid-column:1/-1;position:relative;padding-left:60px;
+  border-left:3px solid #2effde;background:#20243f;color:#ffdb43
+}
+#meetingSheet #desk-ritmo::before{
+  content:'♫';position:absolute;left:14px;top:50%;transform:translateY(-50%) rotate(-10deg);
+  width:32px;height:32px;line-height:32px;text-align:center;font-size:22px;
+  border-radius:50%;background:#0b1423;color:#2effde;box-shadow:0 0 0 2px #ff4872
+}
+#meetingSheet #desk-ritmo:enabled:hover{background:#343359}

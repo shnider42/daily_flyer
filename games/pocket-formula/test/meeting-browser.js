@@ -54,6 +54,19 @@ async function check(browser,base,width,height){
   await page.evaluate(()=>count=-1)
   await page.waitForFunction(()=>me.law?.stars===1)
   assert.deepEqual(await page.evaluate(()=>[raceLaps,raceRules,raceEvent]),[1,'chaos','escape'])
+  await load('series=chaos&track=spa&event=standard')
+  await tap('#start')
+  await page.evaluate(()=>{count=-1})
+  const openRadio=async()=>{
+    await tap('#actionBtn')
+    await tap('#actionRing button:has-text("Trackside")')
+  }
+  await openRadio()
+  await tap('#desk-ritmo')
+  await page.waitForFunction(()=>Ritmo.show(cars)?.owner===me.id)
+  await openRadio()
+  assert.ok(await page.isDisabled('#desk-ritmo'))
+  assert.match(await page.innerText('#desk-ritmo'),/Next call in/)
   await load('series=chaos&track=monaco&mode=foot')
   await tap('#start')
   await tap('#actionBtn')
@@ -90,6 +103,6 @@ async function check(browser,base,width,height){
   try{
     for(const [w,h] of [[390,844],[844,390],[320,568],[1280,720]])await check(browser,base,w,h)
     assert.deepEqual(errors,[])
-    console.log('Race formats, championship resume, Escape, bicycle, helicopter and endurance passed.')
+    console.log('Race formats, championship resume, Escape, Don Ritmo, bicycle, helicopter and endurance passed.')
   }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);process.exit(1)})

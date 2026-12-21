@@ -25,6 +25,9 @@ const ChaosTactics=(()=>{
       a.reserved=(c.id+floor(hold*100))%5===0
       a.favorite=drops[floor(draw(a)*drops.length)]
       a.gun=guns[draw(a)<.2+.55*attack?1:0]
+      // Independent timing keeps the existing combat sequence intact.
+      a.soundCheck=35+(a.seed%2300)/100
+      a.danceDelay=.16+(a.seed%74)/100
     }
   }
 
@@ -116,6 +119,27 @@ const ChaosTactics=(()=>{
       c.doubleGap<65||c.gravel||c.impact>.32||!Combat.ready(c)){
       a.burst=0;a.aim=null
       return
+    }
+    if(typeof Ritmo!=='undefined'){
+      const live=Ritmo.show(cars)
+      if(live&&live.age>a.danceDelay&&Ritmo.near(c,live)&&!c.temper?.provoked&&
+        (live.owner===c.id||a.defensive||a.bold<.6)){
+        // Ease off the trigger, never the steering. An attack breaks the truce.
+        a.burst=0;a.aim=null
+        return
+      }
+      if(now>=a.soundCheck&&!cars[0].ritmo&&now>=(cars[0].nextRitmoAI||0)){
+        a.soundCheck=now+12+(a.seed%1700)/100
+        // A showboat trying to catch a rival can share a boost. Keep the
+        // circuit quiet under yellow, around crews and on difficult bends.
+        if(!a.reserved&&a.bold>.53&&!a.aim&&a.burst<=now&&!c.temper?.provoked&&!c.law?.stars&&
+          !c.order&&c.pedal>.55&&c.v>14&&abs(c.steer)<.18&&abs(at(c.s).k)<.005&&
+          !(c.yellowGap<100)&&clear(c,bodies)&&!Ritmo.reason(c,cars)&&cars.some(b=>
+            b!==c&&driver(b,cars,now)&&roadGap(b,c)>4&&Ritmo.near(b,c))){
+          a.ready=now+8
+          return {action:'ritmo'}
+        }
+      }
     }
     if(c.combat.wait>1e-6)return
     if(a.burst>now){

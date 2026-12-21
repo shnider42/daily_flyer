@@ -26,7 +26,7 @@ for(const series of ['formula','stock','chaos']){
       host.send({...input,...invalid,seq:2})
       assert.match((await host.read('error')).message,/Invalid/)
     }
-    if(!combat)for(const action of ['football','five','snap','receiver']){
+    if(!combat)for(const action of ['ritmo','football','five','snap','receiver']){
       guest.send({...input,action,actionSeq:1})
       assert.match((await guest.read('error')).message,/Invalid/)
     }
@@ -136,7 +136,7 @@ test('new room inputs require a decision about AI use and mode boundaries',()=>{
   const {actions,weapons}=require('./server.cjs')
   const source=require('node:fs').readFileSync(require.resolve('../public/combat.js'),'utf8')
   const Combat=new Function(source+';return Combat')()
-  const shared=['football','snap','receiver','enter','exit','jump','return','dash','flag','use','ride','throw','pickup',
+  const shared=['ritmo','football','snap','receiver','enter','exit','jump','return','dash','flag','use','ride','throw','pickup',
     'photo','scoot','fun','kart','comet','flip','eject','spray','rescue','medic','rocket',
     'guitar','drums','lead1','lead2','lead3','lead4','invade','chute',
     'marshal','pitCrew','roleUse','towTruck','safetyCar','ambulance','fireEngine',
@@ -148,4 +148,25 @@ test('new room inputs require a decision about AI use and mode boundaries',()=>{
   const playerOnly=['five','park','commentator','rolePrev','roleNext','offDuty']
   assert.deepEqual(actions.slice().sort(),[...shared,...playerOnly].sort())
   assert.deepEqual(weapons.slice().sort(),Combat.tools.slice().sort())
+})
+
+test('two players share one Don Ritmo call, acknowledge duplicates, and clear the compact baseline',{timeout:18000},async t=>{
+  const {peers:[host,guest],tick}=await chaosRoom(t,[0,0],{footStart:false})
+  await tick(37)
+  guest.app.Online.action('ritmo')
+  await tick()
+  const first=host.app.cars[0].ritmo
+  assert.equal(first.owner,guest.app.me.id)
+  assert.deepEqual(guest.app.cars[0].ritmo,first)
+  assert.equal(guest.app.me.actionSeq,1)
+  host.app.Online.action('ritmo')
+  await tick()
+  assert.equal(host.app.me.actionSeq,1)
+  assert.deepEqual(host.app.cars[0].ritmo,first)
+  await tick(122)
+  for(const p of [host,guest])assert.equal(p.app.cars[0].ritmo,null)
+  host.app.Online.action('ritmo')
+  await tick()
+  assert.equal(guest.app.cars[0].ritmo.owner,host.app.me.id)
+  assert.ok(guest.app.cars[0].ritmo.start>first.start+24)
 })

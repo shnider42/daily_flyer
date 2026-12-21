@@ -102,7 +102,7 @@ function incompatible(m,track,series) {
 const STUNTS = ['flip','eject','park','invade','chute']
 const TRACKSIDE=['towTruck','safetyCar','ambulance','fireEngine','cruiser','helicopter','bicycle','fleetUse','marshal','pitCrew','commentator','rolePrev','roleNext','roleUse','offDuty']
 const FOOTBALL=['football','five','snap','receiver']
-const EXTRAS = [...FOOTBALL,...STUNTS,...TRACKSIDE,'lead1','lead2','lead3','lead4','spray','rescue','medic','rocket','guitar','drums','comet']
+const EXTRAS = ['ritmo',...FOOTBALL,...STUNTS,...TRACKSIDE,'lead1','lead2','lead3','lead4','spray','rescue','medic','rocket','guitar','drums','comet']
 const ACTIONS = new Set(['exit','jump','enter','throw','pickup','dash','use','flag','return','scoot','photo','ride','fun','kart',...EXTRAS])
 const WEAPONS = new Set(['pistol','machine','oil','spikes','mine'])
 function control(message,{foot,karts,extras,stunts,options},car) {
@@ -129,7 +129,7 @@ function control(message,{foot,karts,extras,stunts,options},car) {
       typeof jet!=='boolean'||((jet||pitchAxis)&&(!stunts||!foot||!karts||!extras))||
       typeof boost!=='boolean'||(!extras&&(boost||EXTRAS.includes(action)))||
       (!stunts&&STUNTS.includes(action))||
-      (!chaos&&(FOOTBALL.includes(action)||action==='invade'||action==='cruiser'||action==='helicopter'))||
+      (!chaos&&(action==='ritmo'||FOOTBALL.includes(action)||action==='invade'||action==='cruiser'||action==='helicopter'))||
       (Meeting.isStage(options.track)&&(box||repair||action||walkX||walkY||boost||jet||pitchAxis||jamHold))||
       (options.activities===false&&action&&!['commentator','roleNext','rolePrev','roleUse','offDuty'].includes(action))||
       (!karts&&(boost||action==='fun'||action==='kart'||action==='comet'||action==='helicopter')) ||

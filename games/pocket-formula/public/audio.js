@@ -17,6 +17,7 @@ const RaceAudio=(()=>{
       mix[name]=value
       for(const gain of sound?.faders[name]||[])gain.setTargetAtTime(value,sound.ctx.currentTime,.012)
     }
+    if(!mix.master||!mix.music)stopMC()
     if(!mix.master||!mix.spotter)stopVoices()
   }
   const redline=19000,upshift=18600
@@ -652,7 +653,7 @@ const RaceAudio=(()=>{
     }
     // Each musician gets a reusable set of strings or drum heads, with
     // independent dynamics and stereo placement. No new nodes per note.
-    let pickup,lead,cymbal
+    let pickup,lead,cymbal,brass
     function musician(){
       const output=ctx.createGain(),pan=ctx.createStereoPanner?.()
       output.gain.value=0;levels.push(output.gain)
@@ -694,7 +695,14 @@ const RaceAudio=(()=>{
         for(const n of notes){
           n.pitch.cancelScheduledValues(time)
           if(instrument==='guitar')n.osc.setPeriodicWave(n===notes[3]?lead:pickup)
-          else if(instrument==='drums'){
+          else if(instrument==='ritmo'){
+            if(n===notes[0])n.osc.type='sine'
+            else if(n===notes[1])n.osc.type='triangle'
+            else{
+              brass??=ctx.createPeriodicWave(new Float32Array(10),new Float32Array([0,1,.79,.58,.41,.24,.28,.14,.11,.06]))
+              n.osc.setPeriodicWave(brass)
+            }
+          }else if(instrument==='drums'){
             if(n===notes[3])n.osc.setPeriodicWave(cymbal)
             else n.osc.type='sine'
           }
@@ -1245,12 +1253,12 @@ const RaceAudio=(()=>{
     if(w.instrument==='guitar')guitarStep(b,step,t,w,take)
     else drumStep(b,step,t,w.phrase,take)
   }
-  function perform(s,side,w,ear,listener,ca,sa,set){
+  function musicSpace(s,side,w,ear,listener,ca,sa,set,instrument){
     const t=s.ctx.currentTime
     // Hear the performer across bends, across the lap seam and from a
     // passing car. Use the same listener heading as the engine mix.
     let dx=0,dy=0,dz=0,wall=0
-    if(w?.instrument&&w!==ear){
+    if(instrument&&w!==ear){
       const p=typeof point==='function'?point(w.s,w.t):null
       dx=p?p.x-listener.x:trackGap(ear,w)
       dy=p?p.y-listener.y:w.t-ear.t
@@ -1262,7 +1270,7 @@ const RaceAudio=(()=>{
         wall=max(clip((Math.abs(height)-4)/6),clip((Math.hypot(dx,dy)-6)/34))
       }
     }
-    const d=w?.instrument?Math.hypot(dx,dy,dz):60
+    const d=instrument?Math.hypot(dx,dy,dz):60
     if(d>=60){
       if(side.band?.instrument){
         set(side.band.level,0,.006)
@@ -1275,9 +1283,15 @@ const RaceAudio=(()=>{
     // than the kick and bass, with a smooth fade to silence at 60 m.
     const edge=1-(d/60)**2,behind=clip(-(dx*ca+dy*sa)/max(d,5))
     b.gain=edge*edge*(1-.82*wall)/Math.sqrt(1+(d/12)**2)
-    if(w.instrument!=='drums')set(b.level,b.gain,.019)
+    if(instrument!=='drums')set(b.level,b.gain*(instrument==='ritmo'?1.32:1),.019)
     set(b.air,14500*(1-.32*behind)/((1+(d/17)**2)*(1+9*wall)),.034)
     if(b.pan)set(b.pan,.84*(dy*ca-dx*sa)/max(d,4)*(1-.6*wall),.027)
+    return b
+  }
+  function perform(s,side,w,ear,listener,ca,sa,set){
+    const b=musicSpace(s,side,w,ear,listener,ca,sa,set,w?.instrument)
+    if(!b)return
+    const t=s.ctx.currentTime
     const cue=w.phrase&&w.strike!==b.strike
     if(b.instrument!==w.instrument||w.beat<b.beat||cue){
       // Clear any scheduled backing notes before a new attack. Re-enter
@@ -1300,6 +1314,83 @@ const RaceAudio=(()=>{
       const at=max(t,s.downbeat+b.next/8)
       if(w.phrase&&step>=0)soloStep(b,step,at,w)
       else if(!(b.next%2))play(b,b.next/2,at,w.part)
+      b.next++
+    }
+  }
+  // Don Ritmo gets one band for the whole field. The bars are offset by
+  // one second to land the brass stabs on the four visible pulses.
+  const mambo=[
+    [79,0,76,77,0,79,0,0,84,0,0,83,81,0,79,0],
+    [81,0,77,0,0,76,77,0,81,0,84,0,0,81,0,77],
+    [83,0,79,81,0,83,0,0,86,0,0,83,81,0,77,0],
+    [84,0,79,0,76,0,72,0]
+  ]
+  const pitchAt=midi=>440*2**((midi-69)/12)
+  function mamboStep(b,i,t){
+    const [kick,bass,high,low]=b.notes
+    const step=(i+8)%16,bar=Math.floor((i-8)/16)
+    const accent=step===0
+    // Alternating güira scrapes, open drum hits and a pickup roll.
+    hit(b.pick,t,step%2?.051:.10,step%2?.013:.039)
+    if(step%4===2||step%8===7||bar<0&&step>=12)hit(b.snare,t+.005,step%2?.10:.17,.042)
+    if(step%4===0||step%8===7)note(kick,t,accent?184:130,accent?.32:.20,step%2?.038:.084,52)
+    const root=[36,41,43,36][bar]??43
+    if([0,3,6].includes(step%8))note(bass,t,pitchAt(root+(step%8===3?7:0)),.22,.115)
+    if(bar<0)return
+    const key=mambo[bar][step]
+    if(!key)return
+    const hz=pitchAt(key),length=accent?.112:.057
+    note(high,t,hz*.966,accent?.20:.16,length,hz)
+    const third=[0,2,5,7].includes(key%12)?3:4
+    note(low,t+.006,pitchAt(key-third)*1.003,accent?.14:.10,length)
+  }
+  // The spoken pickup is optional. Never queue it behind a spotter, play
+  // it on a late join, or cancel the browser's speech when we don't own it.
+  let mc
+  function stopMC(){
+    if(!mc)return
+    mc=null
+    try{window.speechSynthesis.cancel()}catch{}
+  }
+  function cheer(gain){
+    if(mc||utterance||!mix.master||!mix.music||gain<.16||
+      (typeof document!=='undefined'&&document.hidden))return
+    try{
+      const synth=window.speechSynthesis
+      if(!synth||!window.SpeechSynthesisUtterance||synth.speaking||synth.pending)return
+      const line=new window.SpeechSynthesisUtterance('¡Más ritmo, menos freno!')
+      const spanish=synth.getVoices?.().find(v=>/^es([_-]|$)/i.test(v.lang))
+      if(spanish)line.voice=spanish
+      line.lang=spanish?.lang||'es-MX'
+      line.rate=1.22;line.pitch=1.07;line.volume=.86*gain*mix.master*mix.music
+      line.onend=line.onerror=()=>{if(mc===line)mc=null}
+      mc=line
+      synth.speak(line)
+    }catch{mc=null}
+  }
+  function dance(s,show,ear,listener,ca,sa,set){
+    if(!show&&!s.dance)return
+    const side=s.dance??={}
+    const b=musicSpace(s,side,show,ear,listener,ca,sa,set,show&&'ritmo')
+    const fresh=!!show&&(side.start!==show.start||side.owner!==show.owner)
+    side.start=show?.start;side.owner=show?.owner
+    if(fresh||!b||b.gain<.08||show.age>2.3)stopMC()
+    if(!b)return
+    const t=s.ctx.currentTime,age=show.age
+    if(fresh&&age<.36)cheer(b.gain)
+    // A listener entering range mid-phrase hears the next sixteenth.
+    // Repeated network snapshots advance neither the notes nor the cue.
+    if(fresh||!b.instrument||age<b.beat-.15){
+      b.reset(t,'ritmo')
+      b.next=0
+      b.origin=t-age
+    }
+    if(age<=b.beat)return
+    b.beat=age
+    if(Math.abs(b.origin-(t-age))>.15)b.origin=t-age
+    b.next=max(b.next,Math.ceil((age-.09)*8))
+    while(b.next<64&&b.next/8<=age+.13){
+      mamboStep(b,b.next,max(t,b.origin+b.next/8))
       b.next++
     }
   }
@@ -1942,6 +2033,7 @@ const RaceAudio=(()=>{
     const listener=w&&!seat?pose({s:w.s,t:w.t,v:w.speed,yaw:w.yaw,u:w.speed*sin(w.yaw)}):pose(ear)
     const facing=w&&!seat&&w.ride==null?0:ear.yaw||0
     const heading=listener.a+facing,ca=cos(heading),sa=sin(heading)
+    if(s.chaos&&typeof Ritmo!=='undefined')dance(s,!park&&grid.length?Ritmo.show(grid):null,ear,listener,ca,sa,set)
     const watching=!seat&&(c.engineOff||c.d.out||c.d.cut)
     const geo=typeof point==='function'
     const source=b=>pose(b,geo?b.s:ear.s+trackGap(ear,b))
@@ -2315,7 +2407,7 @@ const RaceAudio=(()=>{
     if(!radio)stopRadio()
   }
   if(typeof document!=='undefined')document.addEventListener?.('visibilitychange',()=>{
-    if(document.hidden)stopRadio()
+    if(document.hidden){stopMC();stopRadio()}
   })
   function speak(message){
     if(recording&&sound.receiver){
@@ -2368,6 +2460,7 @@ const RaceAudio=(()=>{
       else return
     }
     try{
+      stopMC()
       utterance=speak(repeat?'Stay':message)
       if(!utterance)return
       if(repeat)reminder++
@@ -2378,7 +2471,7 @@ const RaceAudio=(()=>{
   let sound,owner,m,nap,enabled=false
   function selectSeries(ctx,stock,chaos,place=venue()){
     if(sound?.ctx===ctx&&sound.stock===stock&&sound.chaos===chaos&&(sound.room?.place||null)===place)return
-    if(sound)stopVoices()
+    if(sound){stopMC();stopVoices()}
     sound?.dispose()
     sound=build(ctx,stock,place,chaos)
   }
@@ -2398,6 +2491,7 @@ const RaceAudio=(()=>{
   // Cancel pending collisions, music and horns when crossing the park
   // entrance as well as when muting. Reuse the graph and the user mix.
   function clearField(){
+    stopMC()
     sound.history.clear()
     sound.broken.clear()
     const {ctx}=sound
@@ -2418,6 +2512,7 @@ const RaceAudio=(()=>{
       side.drop?.clear(ctx.currentTime)
       side.dropUntil=0
     }
+    sound.dance?.band?.reset(ctx.currentTime,null)
     sound.footballCue?.pitch.cancelScheduledValues(ctx.currentTime)
     sound.passInAir=false;sound.playPhase=null
     sound.medicCue?.pitch.cancelScheduledValues(ctx.currentTime)

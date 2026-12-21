@@ -6,7 +6,7 @@ const read=n=>readFileSync(require.resolve('../public/'+n),'utf8')
 const block=read('index.html').split('<!-- Shared race simulation -->')[1].split('<!-- End shared race simulation -->')[0]
 const source=Array.from(block.matchAll(/src="([^"?]+)\?v=/g),m=>read(m[1])).join('\n;\n')
 const sim=new Function('module','Math',source+`
-  return {Combat,Police,ChaosTactics,Foot,Recovery,Fleet,Stunts,Roles,Football,onlineRace,simulate,drive,
+  return {Combat,Police,Ritmo,ChaosTactics,Foot,Recovery,Fleet,Stunts,Roles,Football,onlineRace,simulate,drive,
     get cars(){return cars},get L(){return L},green(t){clock=t;count=-1},
     tick(local){clock+=1/90;Combat.step(cars,1/90,null,local);Police.step(cars,1/90,null,local)}}
 `)(undefined,Object.assign(Object.create(Math),{random:()=>.57}))
@@ -127,10 +127,10 @@ test('formula and stock AI have no access to the Chaos loadout or police',()=>{
 })
 test('side activities never take a moving driver off the grid, and pursuit stays in Chaos',()=>{
   const {Stunts,Roles,Fleet,Foot}=sim
-  const decisions=['football','snap','receiver','invade','chute','marshal','pitCrew','roleUse','towTruck','safetyCar',
+  const decisions=['ritmo','football','snap','receiver','invade','chute','marshal','pitCrew','roleUse','towTruck','safetyCar',
     'ambulance','fireEngine','cruiser','helicopter','bicycle','fleetUse']
   const spectator=['five','commentator','rolePrev','roleNext','offDuty']
-  assert.deepEqual([...sim.Football.actions,...Stunts.actions,...Fleet.actions,...Roles.actions].sort(),
+  assert.deepEqual([...sim.Ritmo.actions,...sim.Football.actions,...Stunts.actions,...Fleet.actions,...Roles.actions].sort(),
     [...decisions,...spectator].sort(),'Classify new actions and exercise the AI decision or spectator exception')
   for(const series of ['formula','stock','chaos']){
     const {room,b,cars}=stage(series)
@@ -182,4 +182,94 @@ test('a bold AI tugs the handbrake on a clear loose turn, then releases for traf
   Object.assign(sim.cars.at(-1),{s:blocked.s-8,t:1})
   tick(blocked)
   assert.ok(!blocked.handbrake)
+})
+
+test('a bold driver in a pack can call Don Ritmo, but waits for a safe straight and skips a solo',()=>{
+  const {c,b,cars,other}=stage()
+  const {Ritmo}=sim
+  const a=c.tactics
+  Object.assign(c,{pedal:.8,s:80})
+  Object.assign(b,{s:95})
+  for(const v of cars)if(v.tactics)v.tactics.soundCheck=500
+  const tryCall=()=>{
+    Object.assign(a,{soundCheck:0,ready:500,bold:.95,aim:null,burst:0})
+    ChaosTactics.step(cars,Combat.field(cars))
+    Ritmo.step(cars)
+    return Ritmo.show(cars)
+  }
+  a.reserved=true
+  assert.equal(tryCall(),null)
+  a.reserved=false;c.yellowGap=20
+  assert.equal(tryCall(),null)
+  c.yellowGap=Infinity;b.s=200
+  assert.equal(tryCall(),null)
+  b.s=95;c.pedal=-.2
+  assert.equal(tryCall(),null)
+  c.pedal=.8
+  const show=tryCall()
+  assert.equal(show?.owner,c.id)
+  assert.equal(Ritmo.call(b,cars),false)
+  Object.assign(other,{s:87,v:22,pedal:1})
+  Object.assign(other.tactics,{defensive:true,aim:{id:b.id,fireAt:80},burst:0})
+  sim.green(41.25)
+  ChaosTactics.step(cars,Combat.field(cars))
+  assert.equal(other.tactics.aim,null)
+  assert.ok(Ritmo.gain(other,cars)>1)
+  sim.green(66);Ritmo.step(cars)
+  assert.equal(tryCall(),null,'AI requests are spaced farther apart than player calls')
+  assert.ok(Ritmo.call(b,cars))
+})
+
+test('a crowded field shares one call with four short pulses. Brakes, ignition, pit and range win',()=>{
+  const {Ritmo}=sim
+  const room=sim.onlineRace({level:'basic',track:'indy',series:'chaos',players:2,gridSize:22,laps:3,drivers:[0,0]})
+  const cars=sim.cars,c=cars.at(-1),rival=cars.at(-2)
+  assert.equal(cars.length,22)
+  assert.equal(Ritmo.call(c,cars),false)
+  sim.green(10)
+  room.step(1/90,[{turn:0,throttle:0,action:'ritmo',actionSeq:1},{turn:0,throttle:0}])
+  const event=Ritmo.show(cars)
+  assert.equal(event.owner,c.id)
+  c.s=sim.L-5;Object.assign(rival,{s:5,t:c.t,pedal:.7})
+  for(const offset of [1,3,5,7]){
+    sim.green(event.start+offset+.24)
+    assert.ok(Ritmo.gain(rival,cars)>1.49)
+    for(const [key,value] of Object.entries({pedal:-1,engineOff:true,reverse:true,handbrake:true,pit:{},jumpZ:1,gravel:true,s:21})){
+      const before=rival[key]
+      rival[key]=value
+      assert.equal(Ritmo.gain(rival,cars),1,key)
+      rival[key]=before
+    }
+    sim.green(event.start+offset+.6)
+    assert.equal(Ritmo.gain(rival,cars),1)
+  }
+  sim.green(event.start+8.1)
+  assert.equal(Ritmo.show(cars),null)
+  assert.equal(Ritmo.call(rival,cars),false)
+  sim.green(36);Ritmo.step(cars)
+  assert.ok(Ritmo.call(rival,cars))
+  rival.pit={};Ritmo.step(cars);rival.pit=null
+  assert.equal(Ritmo.show(cars),null,'pit entry cuts the set short')
+})
+
+test('the MC follows a runner, who dances at rest and can move or help immediately',()=>{
+  const {b,cars}=stage()
+  const {Ritmo}=sim
+  Object.assign(b,{v:0,engineOff:true})
+  sim.Foot.startOnFoot(b,cars)
+  assert.ok(Ritmo.call(b,cars))
+  sim.green(40.25)
+  assert.ok(Ritmo.dance(b,cars)>.98)
+  b.walk.s+=4;b.walk.speed=2
+  assert.equal(Ritmo.show(cars).s,b.walk.s)
+  assert.equal(Ritmo.dance(b,cars),0)
+  b.walk.speed=0;b.walk.work=1
+  assert.equal(Ritmo.dance(b,cars),0)
+  b.walk.hit=true;Ritmo.step(cars)
+  assert.equal(Ritmo.show(cars),null)
+  for(const series of ['formula','stock','bike','rally']){
+    const {b,cars,room}=stage(series)
+    assert.equal(Ritmo.call(b,cars),false)
+    assert.ok(!('ritmo' in room.snapshot().cars[0]))
+  }
 })

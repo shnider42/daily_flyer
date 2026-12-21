@@ -167,7 +167,7 @@ const Mixer=(()=>{
     row('mixTrack','impact','Crashes & debris')
     row('mixTrack','trackside','Track ambience')
     rows.trackside.slider.title='Crowds, scenery, pit stops and footsteps'
-    row('mixTrack','music','Guitar & drums')
+    row('mixTrack','music','Music')
     row('mixVoice','spotter','Spotter voice')
     for(const b of $('mixChoices').querySelectorAll('button'))b.onclick=()=>{
       profile().choice=b.dataset.mix
