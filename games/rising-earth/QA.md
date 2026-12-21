@@ -185,3 +185,7 @@ The temporary same-origin browser harness lives in `tests/browser/`. Its ordinar
 This is a single-player first chapter with thirteen campaign objectives and three explorable worlds. Earth has the deepest opening content; Namek has a shorter village/scout/collectible chapter; King Kai is a compact optional training world. Deterministic integration checks cover the campaign; the previous manual route covered the opening mentor and dummy combat. No full timed browser campaign playthrough is claimed.
 
 This source record covers pre-publication verification. The public target is a free Render Static Site on the isolated `feat/rising-earth` branch, publishing `games/rising-earth/dist`. Deployment success and public-page reachability must be checked separately from these local tests.
+
+## Mobile tap handling · 2026-12-20
+
+Tested the page markup, styles and gesture handler in Chromium touch emulation at 390 × 844 with gameplay scripts isolated. Two quick taps on a menu button delivered two clicks. The pointer controls matched the gesture handler, and form controls retained their browser defaults. At a forced scale of 1.7, the page allowed pinch gestures over controls. The recovery state cleared at 1×. This check does not cover physical iPhone Safari or a full game session.
