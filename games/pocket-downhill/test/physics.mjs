@@ -1,6 +1,6 @@
 // Run with npm test. No browser or renderer needed.
 import assert from 'node:assert/strict';
-import { courses, brakeStrip, road, start, step, recover } from '../site/physics.js';
+import { courses, brakeStrip, mountainMarker, road, start, step, recover } from '../site/physics.js';
 
 const [plunge, alpine] = courses;
 assert.equal(plunge.id, 'plunge');
@@ -8,7 +8,7 @@ assert.equal(alpine.id, 'alpine');
 const close = (a, b, tolerance = 1e-6) =>
   assert.ok(Math.abs(a - b) < tolerance, `${a} differs from ${b}`);
 
-assert.equal(new Set(courses.map(c => c.id)).size, 6);
+assert.equal(new Set(courses.map(c => c.id)).size, 9);
 for (const c of courses) {
   let descent = 0, bearing = 0;
   assert.equal(road(c, -10).curve, 0);
@@ -16,7 +16,7 @@ for (const c of courses) {
   for (let i = 0; i < c.length; i++) {
     const { grade, curve, bank } = road(c, i + .5);
     assert.ok(grade > 0 && Math.abs(curve) < 1 / 30);
-    assert.ok(c === plunge && i < 178 ? grade <= .5 : grade < .2);
+    assert.ok(c.drops ? grade <= c.peakGrade/100 : c === plunge && i < 178 ? grade <= .5 : grade < .2);
     assert.ok(Math.sign(curve) === Math.sign(bank));
     bearing += curve;
     descent += grade;
@@ -195,7 +195,7 @@ close(crash.time, before.time + 2);
 function descend(c, options, slowdown) {
   const r = start(c);
   let input = { tuck: true };
-  for (let i = 0; i < 1000 && !r.finished && !r.crashed; i++) {
+  for (let i = 0; i < 1400 && !r.finished && !r.crashed; i++) {
     const { s, x, v, vx } = r;
     const near = road(c, s + Math.max(2, .5 * v));
     const requested = .1 * near.curve * v * v - .18 * x - .19 * vx;
@@ -205,15 +205,39 @@ function descend(c, options, slowdown) {
     }
     step(r, c, input, options, .25);
     input = { tuck: true, steer: Math.round(requested * 4) / 4 };
-    // Read the orange poles on The Plunge before the corner is in sight.
+    // The orange poles can appear before the corner comes into sight.
     if (slowdown) input[slowdown] = sharpest * v * v > 6 ||
-      (c === plunge && s >= 145 && s < 260 && v > 14);
+      (c === plunge && s >= 145 && s < 260 && v > 14) ||
+      c.drops?.some(d=>s>=d.poles && s<d.turn && v>d.entrySpeed);
   }
   return r;
 }
 
+const mountains=courses.filter(c=>c.drops);
+assert.deepEqual(mountains.map(c=>c.id),['everest','vesuvius','olympus']);
+for(const c of mountains){
+  assert.ok(c.width<plunge.width && c.peakGrade>=65 && c.drop>plunge.drop*1.9);
+  assert.equal(road(c,0).grade,c.peakGrade/100);
+  assert.ok(c.drops.length>=3);
+  const poles=[];
+  let from=0;
+  for(const {turn,exit,curve,entrySpeed,poles:first} of c.drops){
+    // Every individual drop needs an approach and a reachable entry speed.
+    assert.ok(first>from && turn-first>=115 && exit>turn);
+    assert.ok(c.sections.some(t=>t.from>=from && t.from<first && Math.max(t.g,t.grade)>.45));
+    assert.ok(road(c,first).curve===0 && curve===road(c,(turn+exit)/2).curve);
+    assert.ok(entrySpeed>10 && entrySpeed**2*Math.abs(curve)<=5);
+    for(let p=first;p<turn;p+=10)poles.push(p);
+    from=exit;
+  }
+  const markers=[];
+  for(let s=0;s<c.length;s+=2)if(mountainMarker(c,s))markers.push(s+1);
+  assert.deepEqual(markers,poles);
+  assert.ok(descend(c,{},null).crashed);
+}
 for (const c of courses) {
   const r = descend(c, { stance: 'goofy' }, 'slide');
+  if(c.drops)assert.ok(r.topSpeed>32);
   const manual = descend(c, { assist: 0 }, 'brake');
   for (const run of [r, manual]) {
     assert.ok(run.finished && !run.crashes, c.name + ' ' + run.reason);

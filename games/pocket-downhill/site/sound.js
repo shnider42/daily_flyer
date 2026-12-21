@@ -88,7 +88,7 @@ export class RideSound {
       if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
       this.active = true;
       this.nextMix = 0;
-      this.nextBird = this.ctx.currentTime + 1.7;
+      this.nextAmbient = this.ctx.currentTime + 1.7;
       this.lastS = -1;
     } catch {
       // Playback may be unavailable in a webview. Keep the ride playable.
@@ -200,6 +200,8 @@ export class RideSound {
     this.levels(settings);
     const {v, s, offroad, crashed, push, tuck, brake, lean} = state;
     const speed = clamp(v / 25);
+    // Leave headroom in wind and wheel pitch above 56 mph on deep drops.
+    const over = course.drops ? clamp((v - 25) / 18) : 0;
     const turn = Math.abs(lean);
     const slip = Math.max(Math.abs(state.slide), .78 * (state.skid || 0));
     const vol = this.wheelsVolume;
@@ -227,10 +229,10 @@ export class RideSound {
     const riding = crashed ? 0 : 1;
     const breeze = (1 + .07 * Math.sin(3.8 * t) + .044 * Math.cos(10 * t)) * (1 - tuck * .23);
     const wind = this.wind * speed * (.24 + .76 * speed) * breeze * riding;
-    this.air(t, wind * .51, .75 + speed * .49);
-    this.rush(t, wind * (.19 + .04 * turn), .59 + .61 * speed);
+    this.air(t, wind * .51, .75 + speed * .49 + .18 * over);
+    this.rush(t, wind * (.19 + .04 * turn + .07 * over), .59 + .61 * speed + .38 * over);
     const wheels = vol * Math.sqrt(speed) * riding;
-    const rate = .23 + 1.28 * speed;
+    const rate = .23 + 1.28 * speed + .56 * over;
     const gravel = offroad ? 1 : 0;
     this.roll(t, wheels * (.33 + .12 * turn + gravel * .2), rate * (1 - gravel * .24));
     this.road(t, wheels * (.09 + .055 * turn + gravel * .24), .47 + speed * .82);
@@ -243,11 +245,28 @@ export class RideSound {
     const coast = id === 'coast';
     const forest = id === 'forest' || id === 'alpine';
     const ambient = this.effects * (1 - speed * .78);
-    this.bed(t, ambient * (coast ? .087 + .042 * Math.sin(t * .87) : .052),
-      coast ? .76 : forest ? 1.04 : .41);
-    if (t > this.nextBird) {
-      this.nextBird = t + between(4.8, 10.2);
-      if (speed > .68 || crashed) return;
+    if (id === 'everest') {
+      const gust = .5 + .3 * Math.cos(.95 * t) + .2 * Math.sin(2.8 * t);
+      this.bed(t, ambient * (.07 + gust * .09), .8 + gust * .55);
+    } else if (id === 'vesuvius') {
+      this.bed(t, ambient * (.16 + .05 * Math.sin(.72 * t)), .19);
+    } else {
+      this.bed(t, ambient * (coast ? .087 + .042 * Math.sin(t * .87) : .052),
+        coast ? .76 : forest ? 1.04 : .41);
+    }
+    if (t > this.nextAmbient) {
+      this.nextAmbient = t + between(4.8, 10.2);
+      if (crashed) return;
+      if (id === 'olympus') {
+        // Two staggered rolls of thunder behind the pillars.
+        this.hit(this.fx, this.body, 0, 2.7, .22, .65, .24, .24);
+        this.hit(this.fx, this.body, .57, 3.5, .16, .47, .27, .45);
+      } else if (id === 'vesuvius') {
+        this.hit(this.fx, this.body, 0, 1.9, .26, .79, .22, .09);
+        for (let i = 0; i < 4; i++)
+          this.hit(this.fx, this.grit, between(.08, .94), .15, .05, between(.55, 1.2), .27);
+      }
+      if (speed > .68) return;
       const note = (delay, duration, level, a, b) =>
         this.hit(this.fx, null, delay, duration, level * (1 - speed), a, b, .035);
       if (forest) {

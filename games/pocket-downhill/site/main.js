@@ -8,11 +8,19 @@ import {RideSound} from './sound.js';
 import {settings as p,records,modes,save,time,speed,unit,length,turnDistance,preferences,instructions} from './setup.js';
 
 const audio=new RideSound(),pacing=new Pacing();
-const colors=['#ffa36d','#a7ecae','#8ed8ff','#ffcb71','#ffad5d','#ff906c'];
-const targets=[140,65,90,95,125,145];
+const colors=['#ffa36d','#a7ecae','#8ed8ff','#ffcb71','#ffad5d','#ff906c','#98e7ff','#ff8850','#dcc3ff'];
+const targets=[140,65,90,95,125,145,560,575,800];
+const terrain={
+  everest:'Three exposed glacier drops',
+  vesuvius:'Rapid hairpins along the crater',
+  olympus:'Four drops and a double reversal'
+};
 const zero={effects:0,wind:0,wheelsVolume:0};
 const mix=()=>p.muted?zero:p;
-let routeIndex=Math.max(0,courses.findIndex(c=>c.id===p.courseId));
+// A shared link opens that hill without replacing the rider's saved choice.
+const linkedCourse=new URLSearchParams(location.search).get('course');
+const linkedIndex=courses.findIndex(c=>c.id===linkedCourse);
+let routeIndex=linkedIndex>=0?linkedIndex:Math.max(0,courses.findIndex(c=>c.id===p.courseId));
 let course=courses[routeIndex],state=start(course),mode='menu',screen='',world,dirty=true;
 let fallTime=0,last=0,paint=0,split=0,splits=[],toast='',toastEnd=0,delta='',previous=null;
 let storage=true,requested;
@@ -63,11 +71,12 @@ function boot(){
 }
 function refresh(){
   const i=routeIndex;
-  const plunge=course.id==='plunge',clean=plunge&&records.plunge?.clean;
-  put('place',String(i+1).padStart(2,'0')+' / '+String(courses.length).padStart(2,'0')+' &nbsp; · &nbsp; '+course.region);
+  const grade=course.id==='plunge'?50:course.peakGrade,clean=grade&&records[course.id]?.clean;
+  put('place',String(i+1).padStart(2,'0')+' / '+String(courses.length).padStart(2,'0')+' &nbsp; · &nbsp; '+course.region+icon('down'));
   put('course',course.name);
-  $('stats').classList.toggle('plunge',plunge);
-  put('stats','<span style="color:'+(clean?'var(--green)':colors[i])+'">'+(clean?icon('check')+'Clean':'<i></i>'+course.level)+(plunge?' · 50% grade':'')+'</span><span>'+icon('road')+length(course.length,true)+'</span><span>'+icon('mountain')+'−'+length(course.drop)+'</span>');
+  $('route').classList.toggle('mountain',!!course.drops);
+  $('stats').classList.toggle('steep',!!grade);
+  put('stats','<span style="color:'+(clean?'var(--green)':colors[i])+'">'+(clean?icon('check')+'Clean':'<i></i>'+course.level)+(grade?' · '+grade+'% grade':'')+'</span><span>'+icon('road')+length(course.length,true)+'</span><span>'+icon('mountain')+'−'+length(course.drop)+'</span>');
   put('stance',icon('deck')+(p.stance==='regular'?'Regular':'Goofy')+icon('down'));
   put('mode',icon(modes[p.mode][1])+modes[p.mode][0]+icon('down'));
   put('sound',icon(p.muted?'muted':'sound'));
@@ -156,13 +165,11 @@ function finish(){
   if(best&&trial){next.time=state.time;next.splits=splits}
   if(best&&jam)next.slide=state.slideMeters;
   const plunge=course.id==='plunge';
-  const clean=plunge&&!state.crashes;
-  if(plunge){
-    next.attempted=true;
-    if(clean)next.clean=true;
-  }
-  if(best||plunge){records[course.id]=next;storage=save('runs',records)}
-  dialog('finish',clean?'The Plunge cleared':best?'Personal best':'Run complete');
+  const clean=(plunge||course.drops)&&!state.crashes;
+  if(plunge)next.attempted=true;
+  if(clean)next.clean=true;
+  if(best||plunge||clean){records[course.id]=next;storage=save('runs',records)}
+  dialog('finish',plunge&&clean?'The Plunge cleared':clean&&!previous.clean?'Clean descent':best?'Personal best':'Run complete');
   const rows=[['Top speed',speed(state.topSpeed)+' '+unit()],['Longest slide',length(state.bestSlide)],['Total sliding',length(state.slideMeters)],['Falls',state.crashes||'Clean run']];
   if(trial&&previous.time)rows.unshift(['Previous best',time(previous.time)]);
   if(jam)rows.unshift(['Slide target',length(targets[routeIndex])+(state.slideMeters>=targets[routeIndex]?' · Met':'')]);
@@ -203,26 +210,42 @@ function options(key,title,choices){
   });
 }
 function routeMap(c){
-  let h=0,x=0,z=0,pts=[];
-  for(let i=0;i<=c.length;i+=5){
-    h+=5*road(c,i).curve;x+=5*Math.sin(h);z+=5*Math.cos(h);pts.push([x,z]);
+  let h=0,x=0,z=0,pts=[[0,0]],left=0,right=0;
+  for(let i=0;i<c.length;i+=5){
+    const bend=5*road(c,i+2.5).curve;
+    x+=5*Math.sin(h+bend*.5);z+=5*Math.cos(h+bend*.5);h+=bend;
+    left=Math.min(left,x);right=Math.max(right,x);
+    if(i%15===0||i+5>=c.length)pts.push([x,z]);
   }
-  const max=Math.max(...pts.map(v=>Math.abs(v[0]))),sc=Math.min(20/(max||1),4*41/z);
-  const path=pts.filter((v,i)=>i%3===0).map(([a,b])=>Math.round(26+a*sc)+','+Math.round(45-b*41/z)).join(' ');
-  return '<svg viewBox="0 0 52 50"><polyline points="'+path+'" stroke="currentColor" stroke-width="2.25" stroke-linejoin="round" fill="none"/><circle cx="26" cy="45" r="3" fill="#ff663b"/></svg>';
+  const sc=Math.min(42/(right-left||1),6*41/z),startX=26-(left+right)*sc/2;
+  const path=pts.map(([a,b])=>(startX+a*sc).toFixed(1)+','+(45-b*41/z).toFixed(1)).join(' ');
+  return '<svg aria-hidden="true" viewBox="0 0 52 50"><polyline points="'+path+'" stroke="currentColor" stroke-width="2.25" stroke-linejoin="round" fill="none"/><circle cx="'+startX+'" cy="45" r="3" fill="#ff663b"/></svg>';
+}
+function routePanel(extreme=false){
+  dialog('route','The descents');
+  for(const [filter,label] of [[false,'All courses'],[true,'Extreme']]){
+    const b=document.createElement('button');
+    b.textContent=label;
+    b.setAttribute('aria-pressed',String(filter===extreme));
+    b.classList.toggle('on',filter===extreme);
+    b.onclick=()=>routePanel(filter);
+    $('tabs').append(b);
+  }
+  courses.forEach((c,i)=>{
+    if(extreme&&!c.drops)return;
+    const pb=records[c.id]||{};
+    const hint=p.mode==='time'&&pb.time?'Best '+time(pb.time):p.mode==='slide'&&pb.slide?'Best '+length(pb.slide):c.region;
+    const detail=extreme?c.peakGrade+'% grade':c.level;
+    const terrainNote=extreme?'<small class="terrain">'+terrain[c.id]+'</small>':'';
+    action('<b style="color:'+colors[i]+'">0'+(i+1)+'</b><span>'+c.name+(pb.clean?' <em class="cleared">✓ Clean run</em>':'')+terrainNote+'<small>'+detail+' · '+length(c.length,true)+' · '+hint+'</small></span>'+routeMap(c),()=>choose(i),false,'mapRow'+(routeIndex===i?' on':''));
+  });
+  $('content').querySelector('.on')?.scrollIntoView({block:'nearest'});
 }
 function command(id){
   switch(id){
     case 'prev':return choose(routeIndex-1);
     case 'next':return choose(routeIndex+1);
-    case 'route':
-      dialog('route','The descents');
-      courses.forEach((c,i)=>{
-        const pb=records[c.id]||{};
-        const hint=p.mode==='time'&&pb.time?'Best '+time(pb.time):p.mode==='slide'&&pb.slide?'Best '+length(pb.slide):c.region;
-        action('<b style="color:'+colors[i]+'">0'+(i+1)+'</b><span>'+c.name+(pb.clean?' <em class="cleared">✓ Clean run</em>':'')+'<small>'+c.level+' · '+length(c.length,true)+' · '+hint+'</small></span>'+routeMap(c),()=>choose(i),false,'mapRow'+(routeIndex===i?' on':''));
-      });
-      break;
+    case 'route':return routePanel();
     case 'stance':return options('stance','Stance',{
       regular:['Regular','deck','Left foot forward. Turn left for a heelside slide.'],
       goofy:['Goofy','deck','Right foot forward. Turn right for a heelside slide.']
@@ -249,14 +272,16 @@ function message(str,duration=1.4){toast=str;toastEnd=state.time+duration}
 function instruments(ctrl){
   const r=state;
   const drop=course.id==='plunge'&&r.s<opening.turn;
+  const approach=drop?opening:course.drops?.find(d=>r.s>=d.poles-90&&r.s<d.turn);
+  const braking=approach&&r.s>=approach.poles;
   put('digits',String(r.crashed?0:speed(r.v)));
   const alert=r.skid>.12||r.offroad;
   $('grip').style.cssText='width:'+Math.round(r.grip*100)+'%;background:'+(alert?'var(--hot)':'var(--sun)');
   if(p.nav){
     const turn=course.sections.find(t=>t.curve&&t.to>r.s+Math.max(8,r.v*.7));
     const gap=turn?turn.from-r.s:course.length-r.s;
-    const warning=turn&&Math.abs(turn.curve)*r.v*r.v>(p.wheels==='grip'?7:p.wheels==='slide'?5:6)&&(gap<r.v*3||drop&&r.s>=opening.poles);
-    const art=turn?gap>135?'forward':turn.curve>0?'turnR':'turnL':'flag';
+    const warning=turn&&Math.abs(turn.curve)*r.v*r.v>(p.wheels==='grip'?7:p.wheels==='slide'?5:6)&&(gap<r.v*3||braking);
+    const art=turn?gap>135&&!braking?'forward':turn.curve>0?'turnR':'turnL':'flag';
     $('turn').style.color=warning?'#ff995b':'var(--paper)';
     put('turn',icon(art)+(gap>0?turnDistance(gap):warning?'Slow':'Hold'));
     $('progress').firstElementChild.style.width=(100*r.s/course.length)+'%';
@@ -276,10 +301,11 @@ function instruments(ctrl){
   }
   let status='';
   if(!r.crashed){
-    if(p.hints&&drop&&r.s>=opening.poles&&r.v>opening.entrySpeed+.5){
-      status=(ctrl.brake||ctrl.slide)?'Slow to '+speed(opening.entrySpeed)+' '+unit():'Brake for the left';
+    if(p.hints&&braking&&r.v>approach.entrySpeed+.5){
+      const target=speed(approach.entrySpeed)+' '+unit();
+      status=(ctrl.brake||ctrl.slide)?'Slow to '+target:drop?'Brake for the left':'Brake · '+target;
     }
-    else if(p.hints&&drop&&r.s>=opening.poles&&(ctrl.slide||ctrl.brake))status='Release to carve';
+    else if(p.hints&&braking&&(ctrl.slide||ctrl.brake))status='Release to carve';
     else if(r.currentSlide)status=(p.hints&&r.scrub>.2?'Speed check':r.slideType)+' · '+length(r.currentSlide);
     else if(ctrl.slide&&r.v<5)status='Build speed to slide';
     else if(r.offroad)status='Gravel';
@@ -288,6 +314,10 @@ function instruments(ctrl){
     else if(p.hints&&drop){
       if(r.s<75&&!ctrl.tuck)status='Tuck for speed';
       else if(r.s>=75&&r.s<opening.poles)status='Brake at the orange poles';
+    }
+    else if(p.hints&&course.drops){
+      if(approach&&!braking)status='Brake at the orange poles';
+      else if(r.time<3)status=course.peakGrade+'% grade · '+course.drops.length+' drops';
     }
     else if(p.hints&&r.time<3.2&&!ctrl.tuck&&!ctrl.push&&!r.pushClock)status='Push for speed';
     else if(p.hints&&r.time<5&&r.v>10&&ctrl.push&&!ctrl.tuck)status='Tuck to cut drag';

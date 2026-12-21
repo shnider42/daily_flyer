@@ -6,6 +6,31 @@ import {vista} from './vista.js';
 
 const V=T.Vector3,up=new V(0,1,0),clamp=T.MathUtils.clamp;
 const fog={plunge:'#c7c6d3',alpine:'#b4d9e3',coast:'#f3ceb0',forest:'#f4d5ac',desert:'#fdc190',night:'#886d91'};
+const summits={
+  everest:{fog:'#bad6ed',sky:0xe4f3ff,ground:0xaccbed,sun:0xfff7e9,shade:0x2f3950},
+  vesuvius:{fog:'#dc947d',sky:0xf7d9ed,ground:0xff9a62,sun:0xffc08a,shade:0x342337},
+  olympus:{fog:'#e6d8f2',sky:0xe4e3ff,ground:0xebc2dd,sun:0xffebbf,shade:0x3a3350}
+};
+// From a high ledge the far end of the streamed road cuts across the
+// panorama. Dissolve distant surfaces together without changing draw order.
+function valleyFade({map,offset}){
+  return shader=>{
+    shader.uniforms.valley={value:map};
+    shader.uniforms.valleyOffset={value:offset};
+    shader.vertexShader='varying vec3 ray;\n'+shader.vertexShader.replace('#include <project_vertex>',
+      'ray=(modelMatrix*vec4(transformed,1.)).xyz-cameraPosition;\n#include <project_vertex>');
+    shader.fragmentShader='varying vec3 ray; uniform sampler2D valley; uniform float valleyOffset;\n'+shader.fragmentShader.replace('#include <fog_fragment>',`
+      #include <fog_fragment>
+      if(vFogDepth>fogFar*.62){
+        vec3 d=normalize(ray);
+        // Match the shifted equirectangular UVs of the summit sky in vista.js.
+        vec2 uv=vec2(.5+atan(d.x,-d.z)/PI2,1.-valleyOffset+asin(d.y)*2./PI);
+        vec3 sky=linearToOutputTexel(texture2D(valley,uv)).rgb;
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,sky,smoothstep(fogFar*.62,fogFar,vFogDepth));
+      }
+    `);
+  };
+}
 function dispose(group,keep=[]){
   const items=new Set();
   group.traverse(o=>{
@@ -112,15 +137,17 @@ export class World{
     this.materials=roadMaterials();
     this.chunks=new Map();
     const id=course.id,night=id==='night';
-    const light=new T.HemisphereLight(night?0xcccfff:0xfffbef,night?0xad80a9:0xe5d4ba,night?.95:1.88);
-    const sun=new T.DirectionalLight(night?0xc3d4ff:id==='coast'?0xffdcad:id==='plunge'?0xffdfca:0xfff2d7,night?1.2:2.08);
+    const summit=this.summit=summits[id];
+    const light=new T.HemisphereLight(summit?.sky??(night?0xcccfff:0xfffbef),summit?.ground??(night?0xad80a9:0xe5d4ba),night?.95:1.88);
+    const sun=new T.DirectionalLight(summit?.sun??(night?0xc3d4ff:id==='coast'?0xffdcad:id==='plunge'?0xffdfca:0xfff2d7),night?1.2:2.08);
     sun.position.set(.72,1,.3);
-    this.scene.fog=new T.Fog(fog[id],65,215);
+    this.scene.fog=new T.Fog(summit?.fog??fog[id],65,215);
     this.sky=vista(course);
+    this.fade=summit?valleyFade(this.sky.userData.valley):null;
     this.rider=new Rider();
     // Project the animated rig onto its local pavement plane in the skinning shader.
     const body=this.rider.mesh;
-    const shade=new T.MeshBasicMaterial({color:night?0x282839:0x353740,side:T.DoubleSide});
+    const shade=new T.MeshBasicMaterial({color:summit?.shade??(night?0x282839:0x353740),side:T.DoubleSide});
     this.sunLocal=new V();
     shade.onBeforeCompile=shader=>{
       shader.uniforms.localSun={value:this.sunLocal};
@@ -148,6 +175,9 @@ export class World{
     for(let i=start;i<=end;i++){
       if(this.chunks.has(i))continue;
       const group=buildChunk(this.course,this.layout,i===0?-16:i*96,(i+1)*96,this.materials);
+      if(this.fade)group.traverse(o=>{
+        if(o.material?.fog)o.material.onBeforeCompile=this.fade;
+      });
       this.scene.add(group);this.chunks.set(i,group);
       if(!immediate)break;
     }
@@ -182,8 +212,8 @@ export class World{
     const s=menu?3:state.s,x=menu?1.35:state.x;
     const {grade,bank,curve}=road(course,s),a=layout.axis(s);
     const k=1-Math.exp(-dt*5.2);
-    this.stream(s);
     const snap=this.lastMode!==mode||this.lastS>s+1;
+    this.stream(s,snap);
     const pos=layout.point(s,x,.02);
     const orient=new T.Euler(-Math.atan(grade),-a.h,-Math.atan(bank),'YXZ');
     if(!state.crashed||menu){
@@ -209,22 +239,24 @@ export class World{
     const set=(dx,dy,dz)=>pos.clone().addScaledVector(right,dx).addScaledVector(forward,dz).addScaledVector(up,dy-grade*dz);
     let eye,look;
     if(menu){
-      const fjord=portrait&&course.id==='plunge';
-      const phi=(fjord?.76:portrait?.55:.93)+Math.sin(this.pan*.35)*(fjord?.012:.045);
-      const dist=portrait?4.32:3.13;
+      const steep=portrait&&(this.summit||course.id==='plunge');
+      const phi=(steep?.76:portrait?.55:.93)+Math.sin(this.pan*.35)*(steep?.012:.045);
+      const dist=(portrait?4.32:3.13)*(this.summit?.92:1);
       const fov=portrait?51:46;
       camera.fov=fov;
-      eye=set(-Math.sin(phi)*dist,fjord?.53:portrait?.96:.85,-Math.cos(phi)*dist);
+      eye=set(-Math.sin(phi)*dist,steep?.53:portrait?.96:.85,-Math.cos(phi)*dist);
       const dir=pos.clone().sub(eye);dir.y=0;dir.normalize();
       const horiz=dir.clone().cross(up);
       const width=2*dist*Math.tan(fov*Math.PI/360)*camera.aspect;
-      look=pos.clone().addScaledVector(horiz,-Math.min(1.48,width*(portrait?.14:.18)));
-      look.y+=fjord?.52:portrait?.32:.89;
+      look=pos.clone().addScaledVector(horiz,-Math.min(1.48,width*(portrait?.14:.18))-(this.summit?.25:0));
+      look.y+=steep?.52:portrait?.32:.89;
     }else{
       const far=settings.camera==='wide',low=settings.camera==='low';
       const lens=rideLens(state.v,settings.motion);
-      // Travel with the widening view to hold the rider's apparent size.
-      const reach=(far?6.5:low?3.8:4.9)*(portrait?1.15:1)*lens.focal/settings.zoom;
+      // Keep a constant following distance along the pitched road. At an
+      // 86% grade a fixed horizontal gap would pull the camera 32% back.
+      const slope=this.summit?Math.hypot(1,grade):1;
+      const reach=(far?6.5:low?3.8:4.9)*(portrait?1.15:1)*lens.focal/settings.zoom/slope;
       const height=(far?3.25:low?1.05:2.06)*lens.height/Math.sqrt(settings.zoom);
       const baseFov=(portrait?65:56)+(far?5:0);
       camera.fov=Math.atan(Math.tan(baseFov*Math.PI/360)/lens.focal)*360/Math.PI;
@@ -232,11 +264,27 @@ export class World{
       this.offset=snap?shift:this.offset+(shift-this.offset)*k;
       eye=set(this.offset,height,-reach);
       look=layout.point(s+9,x*.69+(state.heading*3.1),low?-.48:-.13);
+      if(this.summit)look.y+=grade*2.45;
       if(this.crashed){
         const body=rider.tumble(mode==='play'?dt:0);
+        let pitch=grade,side=-Math.sign(x)*1.45;
+        if(this.summit){
+          // The ragdoll integrates on a flat local plane. Move its origin
+          // around the bend and down the current grade as the rider tumbles.
+          const station=s-body.z/slope,edge=course.width/2;
+          const cross=clamp(x+body.x,-edge,edge);
+          const surface=road(course,station),{h}=layout.axis(station);
+          rider.group.rotation.set(-Math.atan(surface.grade),-h,-Math.atan(surface.bank),'YXZ');
+          rider.group.position.copy(layout.point(station,cross,.02))
+            .sub(new V(body.x,0,body.z).applyQuaternion(rider.group.quaternion));
+          forward.set(Math.sin(h),0,-Math.cos(h));
+          right.set(-forward.z,0,forward.x);
+          pitch=surface.grade;
+          side=clamp(-cross*.6,-1.45,1.45);
+        }
         const p=body.clone().applyQuaternion(rider.group.quaternion).add(rider.group.position);
-        const over=eye.copy(p).addScaledVector(forward,-reach).addScaledVector(right,-Math.sign(x)*1.45);
-        over.y+=height+grade*reach+.55;
+        const over=eye.copy(p).addScaledVector(forward,-reach).addScaledVector(right,side);
+        over.y+=height+pitch*reach+.55;
         look=p.clone().addScaledVector(forward,1.25);
         look.y+=.12;
       }

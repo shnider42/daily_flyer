@@ -1,5 +1,5 @@
 import * as T from './three.module.min.js';
-import {brakeStrip,opening,road} from './physics.js';
+import {brakeStrip,mountainMarker,opening,road} from './physics.js';
 import {scenery} from './scenery.js';
 const V=T.Vector3, sin=Math.sin,cos=Math.cos,abs=Math.abs;
 
@@ -11,6 +11,9 @@ export function rideLens(v,motion){
   return {focal:1-.19*amount,height:1-.17*amount};
 }
 const palettes={
+  everest:['#c9e8f3','#9fc8e3','#fff9f2','#506584','#687a94','#394c6a'],
+  vesuvius:['#442e39','#633c3c','#2c2230','#3e2637','#764040','#291e2a'],
+  olympus:['#d6c6a1','#ad93a1','#ffebbe','#9383a1','#c6a79e','#776886'],
   plunge:['#cbd6ed','#acbedc','#ffecdf','#566175','#80849b','#434d66'],
   alpine:['#9eb558','#849c41','#c3ca71','#797e6e','#a2ada0','#605f5a'],
   coast:['#d9b365','#b1904e','#efcc84','#ad8869','#d2b693','#826652'],
@@ -31,7 +34,7 @@ export function survey(course){
     const i=Math.floor(s),a=samples[i+128], b=samples[i+129],t=s-i;
     return {X:a.X+t*(b.X-a.X),Y:a.Y+t*(b.Y-a.Y),Z:a.Z+t*(b.Z-a.Z),h:a.h+t*(b.h-a.h)};
   }
-  const cliff=['alpine','coast','plunge'].includes(course.id);
+  const cliff=!!course.drops||['alpine','coast','plunge'].includes(course.id);
   function point(s,x,y=0){
     const p=axis(s), d=Math.max(0,abs(x)-course.width/2-1.2);
     let rim=0;
@@ -100,6 +103,7 @@ export function roadMaterials(){
 export function buildChunk(course,layout,from,to,materials){
   const group=new T.Group(),{point}=layout,w=course.width/2;
   const night=course.id==='night',usa=['coast','forest','desert'].includes(course.id),plunge=course.id==='plunge';
+  const {id,drops}=course,ice=id==='everest',lava=id==='vesuvius',marble=id==='olympus';
   const colors=palettes[course.id];
   let seed=175+Math.abs(from*13);
   const rng=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -107,13 +111,19 @@ export function buildChunk(course,layout,from,to,materials){
   const band=(s,t,a,b,y,color)=>solid.quad(point(s,a,y),point(s,b,y),point(t,b,y),point(t,a,y),color);
   const wall=(s,t,x,y,z,c)=>solid.quad(point(s,x,y),point(t,x,y),point(t,x,z),point(s,x,z),c);
   const flat=(s,x1,x2,y1,y2,c)=>solid.quad(point(s,x1,y1),point(s,x2,y1),point(s,x2,y2),point(s,x1,y2),c);
-  const line=night?'#afaebb':'#f7f0d9';
+  const line=night?'#afaebb':marble?'#ffcf64':ice?'#b6f6ff':lava?'#ffcd8b':'#f7f0d9';
+  const pavement=night?'#928ea5':id==='desert'?'#ffe6d2':ice?'#d0e8ff':lava?'#c59d96':marble?'#ffe6df':'#ffffff';
+  const shoulder=night?'#404252':usa?'#b49771':plunge?'#8891ad':ice?'#5784af':lava?'#652e28':marble?'#253963':'#b3ad96';
+  const rail=night?'#72738b':marble?'#e6c898':lava?'#593d46':ice?'#7097b9':'#b2bab9';
+  const dark=night?'#343550':marble?'#6a556b':lava?'#2b202e':ice?'#344e73':'#687781';
+  const cap=night?'#b0afba':marble?'#fff6d4':lava?'#f68445':'#e8e7de';
   for(let s=from;s<to;s+=2){
     const t=s+2;
-    surface.quad(point(s,-w),point(s,w),point(t,w),point(t,-w),night?'#928ea5':course.id==='desert'?'#ffe6d2':'#ffffff',0,s/10,1,t/10);
+    const marker=drops&&mountainMarker(course,s);
+    surface.quad(point(s,-w),point(s,w),point(t,w),point(t,-w),pavement,0,s/10,1,t/10);
     if(usa){
       for(const k of [-1,1])band(s,t,.06*k,.17*k,.013,'#f9bd49');
-    }else if(!(s%8))band(s,s+3.6,-.076,.076,.017,night||plunge?'#ffbd67':line);
+    }else if(!(s%8))band(s,s+3.6,-.076,.076,.017,night||plunge||ice?'#ffbd67':line);
     if(s%8===6){
       band(s,s+.23,-.115,.115,.016,night?'#292936':'#414348');
       band(s+.025,s+.16,-.075,.075,.027,usa||night?'#ffcd60':'#ede5cf');
@@ -121,18 +131,25 @@ export function buildChunk(course,layout,from,to,materials){
     for(const k of [-1,1]){
       const x=w*k, post=x+k*.8;
       band(s,t,x-k*.38,x-k*.23,.014,line);
-      band(s,t,x,x+k*.55,0,night?'#404252':usa?'#b49771':plunge?'#8891ad':'#b3ad96');
+      band(s,t,x,x+k*.55,0,shoulder);
+      if(marble){
+        // A repeating gold key runs just outside the racing line.
+        const key=(a,b,u,v)=>band(s+a,s+b,x+u*k,x+v*k,.018,line);
+        key(0,1.1,.07,.15);key(1,1.1,.07,.46);key(.42,1,.38,.46);
+        key(.42,.51,.25,.38);key(1.4,2,.07,.15);key(1.4,1.49,.07,.46);
+      }else if((ice||lava)&&s%4===0){
+        band(s,t,x-.1*k,x+.28*k,.012,ice?'#4bbcdc':'#ec6229');
+      }
       band(s,t,x+k*.55,x+k*1.2,0,colors[0]);
       if(s%4===0){
         band(s,s+.26,x-k*.77,x-k*.50,.016,night?'#333244':'#4a4e56');
         band(s+.02,s+.17,x-k*.74,x-k*.53,.026,night?'#fffbd9':'#e7dfb1');
       }
       // A corrugated metal rail has a bright cap and dark fold.
-      const rail=night?'#72738b':'#b2bab9',dark=night?'#343550':'#687781';
-      wall(s,t,post,.47,.77,rail);
+      wall(s,t,post,marble||lava?0:.47,.77,rail);
       wall(s,t,post-k*.04,.53,.61,dark);
-      wall(s,t,post-k*.04,.72,.78,night?'#b0afba':'#e8e7de');
-      band(s,t,post-k*.04,post+k*.105,.78,night?'#9296b5':'#e8eadf');
+      wall(s,t,post-k*.04,.72,.78,cap);
+      band(s,t,post-k*.04,post+k*.105,.78,night?'#9296b5':drops?cap:'#e8eadf');
       if(s%4===0){
         flat(s,post-.073,post+.073,0,.77,dark);wall(s,s+.16,post+k*.065,0,.78,rail);
         if(s%8===0){
@@ -157,18 +174,17 @@ export function buildChunk(course,layout,from,to,materials){
         }
       }
       const section=course.sections.find(q=>s>=q.from&&s<q.to);
-      // Paired snow poles and double pavement bars define the only
-      // braking zone on the initial chute. No additional draw calls.
-      if(plunge&&brakeStrip(s)){
+      // Warning poles and bars use the same stations as the HUD.
+      if(marker||plunge&&brakeStrip(s)){
         const p=s+1, m=x+1.06*k;
         flat(p,m-.069,m+.069,0,3.24,'#ff420a');
         for(const y of [1.65,2.52,3])flat(p-.02,m-.072,m+.072,y,y+.18,'#fff9eb');
-        const reach=p===opening.poles?2.5:1.55;
+        const reach=(marker?drops.some(d=>d.poles===p):p===opening.poles)?2.5:1.55;
         for(const offset of [0,.95]){
           band(p+offset,p+offset+.42,x-k*reach,x-k*.42,.024,'#ff631f');
         }
       }
-      const first=plunge&&s<opening.exit;
+      const first=!!drops||plunge&&s<opening.exit;
       if(section&&section.curve*k<-.009 && s%(first?10:20)===0 && s>section.from+7 && s<section.to-6){
         const m=x+1.04*k;
         const scale=first?1.7:1;

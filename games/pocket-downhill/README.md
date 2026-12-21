@@ -1,6 +1,18 @@
 # Pocket Downhill
 
-A mobile-first, single-player DFE longboarding game. Six original descents range from a steep drop above a Norwegian fjord to gentle Swiss lakeside sweeps and tight hairpins in Japan at dusk. Swipe across the opening scene or tap a course name to choose a route. Tap the stance and ride-style controls before dropping in.
+A mobile-first, single-player DFE longboarding game. Nine original descents range from gentle Swiss lakeside sweeps to steep drops and tight hairpins. Swipe across the opening scene or tap a course name to choose a route. Tap the stance and ride-style controls before dropping in.
+
+## Extreme descents
+
+Tap the course name and choose **Extreme**. All three mountain roads are fictional and available immediately. Open a specific mountain directly with `?course=everest`, `?course=vesuvius` or `?course=olympus`. Visiting a shared link leaves the saved course unchanged until you choose a different hill.
+
+| Course | Length | Peak grade | Challenge |
+| --- | ---: | ---: | --- |
+| Mount Everest | 2.45 km | 78% | Three long glacial drops leading into switchbacks |
+| Mount Vesuvius | 2.35 km | 68% | Short volcanic shelves and tightly linked hairpins |
+| Mount Olympus | 3.10 km | 86% | Four plunges through the clouds of mythic Greece and a final double reversal |
+
+Start braking or holding a long slide at the paired orange poles. With hints enabled, the HUD shows a target speed for entering the next bend. Let go early enough for the wheels to grip. Each mountain gets its own clean run mark for a finish without a fall in any mode.
 
 ## The Plunge
 

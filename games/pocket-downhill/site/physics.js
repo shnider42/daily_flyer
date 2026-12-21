@@ -36,6 +36,26 @@ export function brakeStrip(s) {
   return position >= opening.poles && position < opening.turn && (position - opening.poles) % 10 === 0;
 }
 
+// On the three mountain routes the fourth survey value places the first
+// warning pole before a hairpin. The rider chooses when and how to brake.
+function mountain(id,name,region,width,grade,survey) {
+  const c=course(id,name,region,'Extreme',width,grade,survey);
+  c.peakGrade=grade;
+  c.drops=[];
+  for(const [i,[exit,,,poles]] of survey.entries()){
+    if(!poles)continue;
+    const {from:turn,curve}=c.sections[i];
+    const entrySpeed=Math.floor(Math.sqrt(4.9/abs(curve)));
+    c.drops.push({poles,turn,exit,entrySpeed,curve});
+  }
+  return c;
+}
+
+export function mountainMarker(c,s) {
+  const p=s+1;
+  return !!c.drops && p%10===5 && c.drops.some(d=>p>=d.poles&&p<d.turn);
+}
+
 export const courses = [
   course('plunge', 'The Plunge', 'Norway', 'Expert', 9.6, 50, [
     [92, 0, 45], [178, 0, 8], [opening.turn, 0, 7], [opening.exit, -83, 6],
@@ -75,6 +95,35 @@ export const courses = [
     [1285, 139, 8], [1386, -59, 12], [1503, -81, 11], [1610, 154, 7],
     [1709, -76, 10], [1792, 51, 14], [1910, -114, 8], [1994, 0, 11],
     [2104, 138, 7], [2180, -51, 9], [2260, 0, 4]
+  ]),
+  // Long exposed fall lines. Three separate ridges end in reversing turns.
+  mountain('everest','Mount Everest','Nepal',8.1,78,[
+    [128,0,68],[234,0,9],[375,0,8],[459,81,9,185],
+    [590,-154,8],[673,63,13],[765,0,58],[822,0,49],[917,0,10],
+    [1040,0,9],[1115,-68,8,865],[1241,149,10],[1359,-132,9],
+    [1440,55,12],[1540,0,65],[1614,0,51],[1720,0,9],[1850,0,7],
+    [1924,76,9,1665],[2058,-155,8],[2172,140,11],[2270,-103,12],
+    [2360,48,18],[2450,0,7]
+  ]),
+  // Shorter volcanic shelves separated by tight, alternating bends.
+  mountain('vesuvius','Mount Vesuvius','Italy',7.5,68,[
+    [83,0,56],[170,0,9],[290,0,8],[363,-78,10,125],
+    [482,153,8],[592,-144,9],[694,132,12],[768,-57,13],
+    [856,0,48],[935,0,10],[1045,0,8],[1111,74,9,885],
+    [1230,-158,10],[1346,151,8],[1456,-138,9],[1525,58,13],
+    [1602,0,55],[1636,0,44],[1725,0,10],[1830,0,8],
+    [1896,-68,9,1665],[2011,151,10],[2119,-136,8],[2217,121,10],
+    [2290,-61,17],[2350,0,7]
+  ]),
+  // Four stair-steps through the cloud deck, with a final double reversal.
+  mountain('olympus','Mount Olympus','Greece',7.3,86,[
+    [100,0,75],[217,0,8],[355,0,8],[429,82,9,165],
+    [552,-163,9],[628,81,14],[726,0,64],[781,0,55],[881,0,9],
+    [1000,0,8],[1076,-81,10,825],[1199,161,9],[1312,-146,11],
+    [1397,64,13],[1498,0,71],[1552,0,62],[1657,0,10],[1790,0,8],
+    [1860,79,9,1595],[1977,-152,9],[2059,72,14],[2171,0,78],
+    [2253,0,60],[2360,0,10],[2495,0,7],[2568,-78,8,2295],
+    [2692,162,9],[2816,-159,8],[2933,145,10],[3014,-68,16],[3100,0,6]
   ])
 ];
 

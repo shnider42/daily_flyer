@@ -119,6 +119,7 @@ export function preferences(tab,changed,backend,done){
 export function instructions(){
   return '<h3>The Plunge</h3><p>The first hill opens at a 50% grade. Brake at the orange poles. Aim for about <b>'+speed(opening.entrySpeed)+' '+unit()+'</b> before the sharp left. Release your slide before turning.</p>'+
   '<p>After your first fall you can go straight to <b>Brienz Pass</b>, retry the drop or get up where you fell. Tap the course name on the main menu to return anytime.</p>'+
+  '<h3>Extreme descents</h3><p>Tap the course name, then <b>Extreme</b>. After each steep drop, start braking at the orange poles. With hints on, the speed shown is your target for the next turn. Finish without a fall to earn a clean run mark.</p>'+
   '<h3>Use both thumbs</h3><p><b>Carve</b> with small left or right drags on the steering side. Lift to straighten. The hill pulls you downhill even with no input.</p>'+
   '<p>Tap <b>Push</b> for one kick at any speed or hold for repeated kicks. Each kick adds less as you get faster. Hold <b>Tuck</b> to cut drag. It also kicks off from a slow roll. Slide your thumb between the two buttons without lifting.</p>'+
   '<p>Hold <b>Brake</b> to drag a foot. Braking and sliding take priority over kicking.</p>'+

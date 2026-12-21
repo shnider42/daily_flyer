@@ -1,13 +1,16 @@
 // Keep the CPU rasterizer and its canvases on the same side of the GPU upload boundary.
 // Canvas compatibility renderer. Project a ribbon cut from the same road
 // survey as the WebGL course. All positions remain in metres until projection.
-import {brakeStrip,opening,road} from './physics.js';
+import {brakeStrip,mountainMarker,opening,road} from './physics.js';
 import {rideLens} from './pass.js';
 import {Rider} from './rider.js';
 const {max, min, abs, sin, cos, floor, ceil, PI} = Math;
 const clamp=(n,a,b)=>max(a,min(b,n));
 const noise=n=>{const t=sin(n*71.231+72.91)*12394.268; return t-floor(t)};
 const themes={
+  everest:{mountain:true,sky:['#072d71','#0a8ad4','#d6ffff'],ranges:['#daeaff','#98bdde','#73a5ca'],water:'#154267',grass:'#daeffd',verge:'#b6d6e6',rock:'#5681a4',road:'#4c5e74',line:'#ffcb61',rail:'#6081a1',fog:'#d7f4fb'},
+  vesuvius:{mountain:true,sky:['#362154','#c54650','#ffb54a'],ranges:['#f88950','#9b4651','#653552','#49253f'],water:'#191c44',grass:'#4b2b39',verge:'#90504a',rock:'#2c1c2f',road:'#4f4657',line:'#ffd279',rail:'#7e5860',fog:'#d48275'},
+  olympus:{mountain:true,sky:['#21417d','#716dcf','#ffc6ac'],water:'#6357a5',grass:'#e2c8a9',verge:'#b08072',rock:'#765a81',road:'#726780',line:'#ffe28c',rail:'#dfa33f',fog:'#ffdbcd'},
   plunge:{sky:['#635987','#f09a93','#ffdc9c'],ranges:['#daa0a2','#947899','#59648b','#354c69'],water:'#5fa8c1',grass:'#dde8f5',verge:'#a4b3c4',rock:'#56637b',road:'#505769',line:'#ffbd67',leaf:['#172d3a','#274254','#3f5d73']},
   alpine:{sky:['#2782ba','#81d6e7','#ffeec1'],ranges:['#aacfd4','#6c9eb2','#3b7a8e','#205965'],water:'#38b7be',grass:'#a4b746',verge:'#d3cc95',rock:'#8a9586',road:'#606875',line:'#fff8df',leaf:['#113f39','#1b634e','#42864c']},
   coast:{sky:['#588dc7','#fbb891','#ffeabc'],ranges:['#e8a282','#ac7a76','#825f6c','#594960'],water:'#568da6',grass:'#d5a651',verge:'#ffcf8e',rock:'#ad6a4e',road:'#766774',line:'#ffbd48',leaf:['#293d3a','#3b6451','#718549']},
@@ -33,6 +36,113 @@ function sheet(w,h){
   const el=document.createElement('canvas');el.width=ceil(w);el.height=ceil(h);return el;
 }
 
+// High routes have their own painted panoramas. Draw these once into the
+// overscan layer, including the landscape visible below the skyline.
+function peaks(c,id,w,h,S,L,R){
+  const t=themes[id], ice=id==='everest', fire=id==='vesuvius', greek=id==='olympus';
+  const sx=w*(ice?.77:fire?.29:.55),sy=S*(ice?.52:fire?.63:.55);
+  const glow=c.createRadialGradient(sx,sy,0,sx,sy,.49*S);
+  glow.addColorStop(0,ice?'#ecffffef':'#fff8b7fa');
+  glow.addColorStop(.48,ice?'#a7e2ff4c':'#ffde8840');
+  glow.addColorStop(1,'#fffcda00');
+  rect(c,glow,L,0,R-L,S*1.13);
+  ellipse(c,'#fffbd9',sx,sy,S*(fire?.145:.094));
+  const span=R-L;
+  for(let i=0;i<24;i++){
+    const x=L+span*noise(i), y=S*(.15+.64*noise(i+5)), u=S*(.009+noise(40+i)*.016);
+    polygon(c,fire?'#ef785782':'#fffcf59b',x-u*9,y,x-u*2,y-u*.43,x+u*.9,y-u,x+u*8,y-u*.39,x+u*3,y);
+  }
+  // Triangulated ridge with light-and-shadow faces. Vary the angle of
+  // each spire so intervening valleys stay visible on narrow screens.
+  function ridge(x,y,width,a,hue,sun,shade){
+    c.save();c.translate(x,y);c.scale(width,a);
+    polygon(c,hue,-1,0,-.6,-.42,-.49,-.4,-.27,-.72,-.18,-.7,0,-1,.07,-.98,.39,-.52,.47,-.6,.94,0);
+    polygon(c,shade,-1,0,-.6,-.42,-.49,-.4,-.27,-.72,-.18,-.7,0,-1,-.12,-.42,.08,-.58,-.05,-.23,-.19,-.14,-.13,0);
+    polygon(c,sun,-.27,-.72,-.18,-.7,0,-1,.07,-.98,.39,-.52,.47,-.6,.72,-.29,.49,-.47,.41,-.38,.19,-.64,.25,-.3,.02,-.73,-.09,-.57,-.03,-.86,-.18,-.61);
+    polygon(c,hue,-.6,-.42,-.49,-.4,-.27,-.72,-.38,-.4,-.57,-.22,-.44,-.36,-.63,-.24);
+    polygon(c,shade,.47,-.59,.39,-.52,.45,-.33,.38,-.37,.59,0,.45,-.49);
+    c.restore();
+  }
+  if(ice){
+    rect(c,gradient(c,.84*S,h,'#d6fbff','#86ccd9','#154267'),L,.84*S,span,h);
+    for(let j=0;j<3;j++){
+      const size=S*(.34+.12*j);
+      for(let i=-1;i<span/size+1;i++){
+        const x=L+size*(i+j*.35), y=S*(.9+.14*j);
+        const a=(.25+.37*noise(i+34*j))*S;
+        ridge(x,y,size*1.21,a,t.ranges[j],'#f8feff',j===0?'#6d9dc0':'#395e91');
+      }
+    }
+    ridge(w*.37,S*1.12,S*.55,S*.72,'#a8cbe4','#fff9dc','#1c4870');
+    for(let j=0;j<2;j++){
+      const x=j?R:L,k=j?-1:1;
+      polygon(c,'#345578',x,S*.72,x+k*span*.19,S*.93,x+k*span*.4,S*1.34,x+k*span*.29,S*1.48,x+k*span*.49,h,x,h);
+      polygon(c,'#6f97ae',x,S*.72,x+k*span*.19,S*.93,x+k*span*.4,S*1.34,x+k*span*.31,S*1.3,x+k*span*.12,S*1.03);
+    }
+    for(let i=0;i<96;i++){
+      const x=L+span*noise(i), y=S*(1.18+noise(24-i)*.67), u=S*(.01+.03*noise(4+i));
+      polygon(c,'#37779675',x-u*2,y,x,y-u*.23,x+u,y,x+u*4,y-u*.19,x+u,y+u*.37);
+      rect(c,'#fffffff0',x-u,y-u*.32,1.8*u,u*.15);
+    }
+  }else if(fire){
+    rect(c,gradient(c,.95*S,h,'#ee906a','#264978','#191c44'),L,.95*S,span,h);
+    for(let i=0;i<240;i++){
+      const x=L+span*noise(i), y=S*(.96+noise(i+15)*.71);
+      rect(c,abs(x-sx)<S*.13?'#ffeb989d':'#ffa88b75',x,y,.08*S*noise(i+3),.4+noise(i-45)*1.5);
+    }
+    for(let i=0;i<14;i++){
+      const x=L+span*(i/13),y=S*.97;
+      ridge(x,y,S*.4,S*(.05+.14*noise(i)),'#884660','#ce6653','#693952');
+    }
+    const x=.72*w,y=S*.98;
+    c.save();c.translate(x,y);c.scale(S,S);
+    for(let i=27;i>=0;i--){
+      const u=.011*i, r=.032+u*.41, x=.052+.8*u+sin(i*1.2)*r*.48, y=-.46-u;
+      ellipse(c,i<5?'#f57538':'#aa4e45',x,y,r*1.12,r*.84);
+      ellipse(c,i<4?'#f84614':'#55324a',x+.014,y-.015,r,r*.69);
+    }
+    polygon(c,'#452639',-.91,0,-.52,-.12,-.25,-.29,-.072,-.47,.087,-.45,.21,-.34,.39,-.22,.86,0);
+    polygon(c,'#773441',-.91,0,-.52,-.12,-.25,-.29,-.072,-.47,.04,-.455,-.26,-.13,-.17,-.29,-.52,-.07);
+    for(let i=0;i<17;i++){
+      const d=i%2?-1:1,a=noise(i+28)*.47*d,x0=.058*d*noise(i);
+      polygon(c,i%4<2?'#f54c16':'#a83b29',x0,-.456,a*.7,-.19-.1*noise(i),a*.81,-.17,a,-.035-noise(i)*.11,a*.7,-.173,x0-.018,-.457);
+    }
+    polygon(c,'#ffbb47',-.076,-.472,.087,-.451,.043,-.432,0,-.447,-.08,-.34,-.023,-.445);
+    for(let i=0;i<50;i++)ellipse(c,'#ffdf6e',.28*(noise(i)-.5),-.6+.19*noise(i-53),.001+noise(i+9)*.005);
+    c.restore();
+    for(let j=0;j<2;j++){
+      const y=S*(1.04+j*.14),d=j?-1:1,x=j?R:L;
+      polygon(c,t.ranges[2+j],x,y-.27*S,x+span*d*.18,y-.18*S,x+span*d*.46,y,x+span*d*.31,y+.012*S,x,y+.13*S);
+      for(let i=0;i<68;i++){
+        const p=noise(i+j)*.39, X=x+span*d*p, Y=y-(.39-p)*S*.41+noise(i+3)*S*.055, u=(.003+.009*noise(i-8))*S;
+        rect(c,noise(i)>.38?'#f89c60':'#ffd092',X,Y,u*1.8,u);
+        rect(c,'#78273c',X,Y-u*.25,u*1.8,u*.27);
+      }
+    }
+  }else if(greek){
+    rect(c,gradient(c,.78*S,h,'#ffe4b8','#e7a7db','#6357a5'),L,.78*S,span,h);
+    for(let j=0;j<2;j++){
+      const x=(j?.19:.87)*w, y=S*.37;
+      polygon(c,'#fff5c8cc',x,y,x-.084*S,y+.16*S,x-.036*S,y+.148*S,x-.085*S,y+.33*S,x-.016*S,y+.126*S,x-.055*S,y+.143*S);
+    }
+    for(let i=0;i<8;i++)ridge(L+i*span/7,S*1.06,.4*S,(.17+.32*noise(i))*S,'#a583bd','#ffc6aa','#7464a5');
+    for(let j=0;j<5;j++){
+      if(j===1||j===3){
+        const x=w*(j===1?.33:.89),y=S*(j===1?.7:.9),u=S*(j===1?.043:.03);
+        polygon(c,'#554686',x-4.4*u,y,x+4.4*u,y,x+5.2*u,y+4*u,x+9*u,y+11*u,x-6*u,y+12*u);
+        for(let i=-4;i<4;i++)polygon(c,i%2?'#7d629f':'#a282bb',x+i*u,y,x+(i+1)*u,y,x+(i+.28)*u,y+u*(1+noise(i)*6));
+        c.save();c.translate(x,y);c.scale(u,u);temple(c);c.restore();
+      }
+      for(let i=0;i<38;i++){
+        const x=L+span*noise(i+71*j),y=S*(.9+.125*j+.19*noise(549+i)),u=S*(.067+.12*noise(i-23));
+        ellipse(c,j<2?'#fff4d6':'#ffdbdd',x,y,u*1.62,u*.6);
+        ellipse(c,j<2?'#f8c1da':'#e2bdda',x+u*.18,y+u*.27,u*1.84,u*.75);
+        ellipse(c,j<2?'#d08fc8':'#b69ad3',x+u*.15,y+u*.59,u*1.74,u*.6);
+      }
+    }
+  }
+}
+
 // Cache the painted horizon at overscan width. Shift it as heading changes,
 // leaving detailed silhouettes, clouds and lake glints out of the frame loop.
 function horizon(id,w,h,sea,ratio){
@@ -41,6 +151,7 @@ function horizon(id,w,h,sea,ratio){
   c.scale(ratio,ratio); c.translate(pad,0);
   const L=-pad,R=w+pad;
   rect(c,gradient(c,0,sea,...t.sky),L-1,0,R-L+2,h);
+  if(t.mountain){peaks(c,id,w,h,sea,L,R);return bg}
   const sunX=w*(fjord?.71:.77),sunY=sea*(fjord?.59:.47);
   if(id==='night')for(let i=0;i<120;i++){
     ellipse(c,'#fffa',L+noise(i)*(R-L),noise(i+17)*sea*.65,noise(317+i)*1.15);
@@ -185,6 +296,102 @@ function bend(c,d,first){
   polygon(c,dark,-d*.35,-1.84,0,-1.84,d*.36,-1.42,0,-1,-d*.35,-1,0,-1.42);
 }
 
+function temple(c){
+  rect(c,'#926077',-4.2,-.38,8.4,.38);
+  rect(c,'#ffebad',-4.1,-.43,8.2,.16);
+  rect(c,'#4e426a',-3.55,-3.45,7.1,3);
+  for(let i=0;i<8;i++){
+    rect(c,'#d69773',i-3.84,-3.58,.61,3.14);
+    rect(c,'#fff3c3',i-3.84,-3.58,.36,3.14);
+    rect(c,'#ffca51',i-3.91,-3.48,.76,.28);
+    rect(c,'#ffdf8b',i-3.91,-.78,.76,.28);
+  }
+  polygon(c,'#e8a134',-4.36,-3.51,0,-5.26,4.36,-3.51);
+  polygon(c,'#7c465c',-3.45,-3.66,0,-4.92,3.45,-3.66);
+  rect(c,'#fff3bc',-4.26,-3.6,8.52,.26);
+  ellipse(c,'#ffdc66',0,-4.15,.4);
+}
+function pillar(c,d){
+  rect(c,'#7d6787',-.64,-.8,1.28,.8);
+  rect(c,'#ffda88',-.75,-.98,1.5,.36);
+  rect(c,'#ac8894',-.48,-5.2,.96,4.24);
+  rect(c,'#fff4dc',-.44,-5.2,.61,4.24);
+  for(let j=-2;j<2;j++)rect(c,'#d29f87',j*.19,-4.98,.06,4);
+  rect(c,'#f79d2e',-.61,-5.16,1.22,.36);
+  rect(c,'#fff0b6',-.72,-5.38,1.44,.31);
+  rect(c,'#795472',-.59,-5.55,1.18,.17);
+  c.scale(d,1);
+  rect(c,'#ffb631',0,-4.71,2.24,.1);
+  polygon(c,'#203e94',.6,-4.61,2.05,-4.61,2.05,-2.05,1.32,-1.35,.6,-2.05);
+  polygon(c,'#3aa0d4',.71,-4.61,1.43,-4.61,1.43,-1.68,.71,-2.14);
+  polygon(c,'#ffdc63',1.78,-4.44,1.08,-3.44,1.32,-3.41,.89,-2.24,1.77,-3.68,1.5,-3.64);
+  ellipse(c,'#ffbe4180',0,-5.84,.68,.69);
+  polygon(c,'#ff8223',-.45,-5.55,-.32,-6.32,-.18,-6.05,.14,-6.77,.04,-6.29,.22,-6.23,.42,-5.55);
+  polygon(c,'#fff59a',-.29,-5.55,-.21,-5.94,-.07,-5.76,.13,-6.28,.26,-5.55);
+}
+function camp(c){
+  polygon(c,'#ec6114',-2,0,-1.57,-1.35,-.88,-2,1,-1.96,1.62,-1.27,1.94,0);
+  polygon(c,'#ffbc19',-2,0,-1.57,-1.35,-.88,-2,-.2,-1.33,.2,0);
+  polygon(c,'#693544',-1.67,0,-1.02,-1.55,-.27,0);
+  polygon(c,'#ffb630',-.82,-1.97,1,-1.96,1.52,-1.42,-.22,-1.42);
+  rect(c,'#543950',-2,-.13,4,.13);
+}
+const flags=['#184caa','#fffbe7','#e23826','#00936d','#ffb30b'];
+function prayerFlags(c,a,bank){
+  c.transform(1,bank,0,1,0,0);
+  for(const x of [-a,a]){
+    rect(c,'#713341',x-.08,-6.38,.16,6.38);
+    rect(c,'#ffda88',x-.09,-6.31,.18,.23);
+  }
+  c.lineWidth=.044;c.strokeStyle='#542637';
+  c.beginPath();c.moveTo(-a,-6);c.quadraticCurveTo(0,-3.83,a,-6);c.stroke();
+  for(let i=0;i<20;i++){
+    const u=(i+.5)/10-1,x=a*u,y=-4.915-u*u*1.085,b=.18+noise(i)*.26;
+    polygon(c,flags[i%5],x-.23,y+.08*u,x+.23,y-.08*u,x+b,y+.66,x+b-.48,y+.73);
+  }
+}
+function villa(c){
+  rect(c,'#dd7051',-3.75,-4.1,7.5,4.1);
+  rect(c,'#ffb976',-3.75,-4.1,6.15,4.1);
+  rect(c,'#ed9165',-2.94,-5.59,2.9,1.6);
+  polygon(c,'#672836',-4.08,-4,3.98,-4,3.42,-4.55,-3.3,-4.55);
+  polygon(c,'#742c38',-3.4,-5.57,-1.6,-6.4,.38,-5.57);
+  for(let i=0;i<5;i++){
+    const x=i*1.2-3.16;
+    ellipse(c,'#582439',x,-1.12,.44);
+    rect(c,'#582439',x-.44,-1.14,.88,1.14);
+    rect(c,'#9a4047',x-.33,-3.48,.66,1.08);
+    rect(c,'#ffdf7b',x-.21,-3.44,.42,.86);
+  }
+  rect(c,'#ffdb82',-3.85,-2.13,6.42,.22);
+}
+function mountainProps(c,id,prop,n,i,half,x,y,k,w,z){
+  if(id==='everest'){
+    const at=n.s%192;
+    if(at===26||at===34||at===44)prop(-1,at===34?7.9:4.2,1,()=>camp(c));
+    if(at===16&&z<112&&x>-k*6&&x<w+k*6){
+      c.save();c.translate(x,y);c.scale(k,k);prayerFlags(c,half+1.3,n.bank);c.restore();
+    }
+    if(i%5===0)prop(1,2.92,.68+noise(i),()=>{
+      c.transform(1,0,noise(i)*.47-.18,1,0,0);
+      polygon(c,'#a4d3f0',-1,0,-.36,-2.13,.42,-2.83,1.21,0);
+      polygon(c,'#61a4c9',.42,-2.83,.02,-.37,.38,0,1.21,0);
+      polygon(c,'#edfffd',-.36,-2.13,.42,-2.83,-.89,-.09);
+    });
+  }else if(id==='vesuvius'){
+    if(n.s%170===30)prop(-1,7.4,.86,()=>villa(c));
+    if(i%7===4)prop(i%3?-1:1,3,.58+.54*noise(i),()=>{
+      rect(c,'#422132',-.16,-2,.32,2);
+      polygon(c,'#261c36',-.87,-1,-.62,-3.4,-.43,-3.35,.03,-5.73,.64,-3.19,.94,-1.53,.34,-.74);
+      polygon(c,'#733340',-.87,-1,-.62,-3.4,-.43,-3.35,.03,-5.73,-.43,-1.61);
+    });
+  }else{
+    if(n.s%212===30)prop(-1,7.9,1.28,()=>temple(c));
+    if(n.s%36===14&&abs(n.curve)<.016&&z<115)
+      for(const d of [-1,1])prop(d,1.95,1,()=>pillar(c,d));
+  }
+}
+
 function survey(course){
   const samples=[];
   let x=0,y=0,a=0;
@@ -198,24 +405,28 @@ function survey(course){
 
 function landscape(c,view,r,menu){
   const {course:{id,width,length},samples,w,h,sea}=view;
-  const fjord=id==='plunge';
+  const fjord=id==='plunge', mountain=themes[id].mountain, steep=fjord||mountain;
   const t=themes[id], half=width/2, s=r.s, index=floor(s/2)+12, pivot=samples[index];
   const offset=s-pivot.s, heading=pivot.a+pivot.curve*offset;
   const start=pivot.x+offset*(pivot.a+offset*pivot.curve*.5);
-  const grade=fjord?pivot.grade+(samples[index+1].grade-pivot.grade)*offset*.5:pivot.grade;
+  const grade=steep?pivot.grade+(samples[index+1].grade-pivot.grade)*offset*.5:pivot.grade;
   const angle=heading+(!menu?r.heading*.19:0);
   const zoom=view.zoom;
   const lens=min(h*.97,w*1.12)*zoom*view.focal, feet=view.feet;
   const eye=(menu?2.45:2.66)*max(1,.79*h/w)*view.height;
-  const behind=eye*lens/(feet-sea);
+  // Lower the vanishing point on exposed descents while keeping the
+  // rider locked to the near plane and the brake gates above the helmet.
+  const pitch=mountain?clamp((grade-.08)*(menu?.045:.14),0,.101):0;
+  const vanishing=sea+pitch*h;
+  const behind=eye*lens/(feet-vanishing);
   const riderX=menu?-.55:r.x;
   const shift=menu?.493:(.5+clamp(r.heading*.22,-.09,.09));
   const px=clamp(angle*.29,-.41,.41);
   // Pitch the backdrop with the road. A steep downhill should reveal the
   // fjord below the peaks, while the road stays below the far shoreline.
-  const rise=fjord?clamp((grade-.08)*lens*.81,0,.57*sea):0;
+  const rise=mountain?clamp((grade-.08)*sea*.42,0,.31*sea):fjord?clamp((grade-.08)*lens*.81,0,.57*sea):0;
   c.drawImage(view.bg,w*(-.42-px),-rise,w*1.84+.75,h+1);
-  if(rise)rect(c,'#26718b',0,h-rise,w,rise);
+  if(rise)rect(c,mountain?t.water:'#26718b',0,h-rise,w,rise);
   let far=null;
   // Draw from the horizon back to the camera. Increase spacing only where
   // several stations share a screen pixel. Preserve the actual rail positions.
@@ -225,24 +436,38 @@ function landscape(c,view,r,menu){
     // and painted lines cannot flicker as the camera crosses a station.
     if(i-index>66&&i%4!==0||i-index>34&&i%2!==0)continue;
     const n=samples[i], z=n.s-s;
+    const marker=mountain?mountainMarker(view.course,n.s):fjord&&brakeStrip(n.s);
     const k=lens/max(.26,z+behind), bank=n.bank;
     const x=w*shift+(n.x-start-angle*z-riderX)*k;
     const drop=n.y-pivot.y-grade*(z+offset)-riderX*pivot.bank;
-    const y=fjord?max(sea-rise*.88,sea+k*(eye+drop)):sea+k*(eye+drop);
+    // Soft-limit distant relief on the extreme grades. Otherwise the far
+    // end of a ramp can project above the skyline or through the next crest.
+    const relief=k*drop;
+    const y=mountain?vanishing+k*eye+relief/(1+abs(relief)/(.12*sea)):fjord?max(sea-rise*.88,sea+k*(eye+drop)):sea+k*(eye+drop);
     const near={x,y,k,bank};
     if(!far){far=near;continue}
     const {x:fx,y:fy,k:fk,bank:fb}=far;
+    const fade=mountain?clamp((230-z)/88,0,1):1;
+    if(fade<1)c.globalAlpha=fade;
     // Tiny overlap avoids subpixel cracks between adjoining strips.
     function band(a,b,color,up=0){
       polygon(c,color,x+k*a,y+(a*bank-up)*k+.6,x+k*b,y+(b*bank-up)*k+.6,
         fx+fk*b,fy+(b*fb-up)*fk-.5,fx+fk*a,fy+(a*fb-up)*fk-.5);
     }
-    if(z<=120&&((i%3===0)||z>65)&&abs(n.s-30)>8&&abs(n.s%164)>4){
+    if(id!=='olympus'&&z<=120&&((i%3===0)||z>65)&&abs(n.s-30)>8&&abs(n.s%164)>4){
       const l=half+2.3+noise(i)*4;
       const d=1+noise(i+1)*2.1;
       const X=x-l*k, Y=y-l*k*bank;
-      polygon(c,t.rock,X-5*k,Y,X-4.5*k,Y-k*d,X-2*k,Y-k*(d+.7),X-.6*k,Y-k*d,X+k,Y);
-      polygon(c,'#ffedc44a',X-2*k,Y-k*(d+.7),X-.6*k,Y-k*d,X+k,Y,X-.5*k,Y);
+      if(mountain){
+        const ice=id==='everest', peak=Y-k*(d+1.2), p=X-k*(1+noise(i+2)*2);
+        polygon(c,t.rock,X-5*k,Y,X-4.5*k,Y-k*d,p,peak,X-.6*k,Y-k*d,X+k,Y);
+        polygon(c,ice?'#86c2e0':'#56303c',p,peak,X-.6*k,Y-k*d,X+k,Y,p+.72*k,Y,p+.38*k,Y-k*d*.36,p+.22*k,Y-k*d*.12);
+        polygon(c,ice?'#c4f4ff':'#793544',X-4.5*k,Y-k*d,p,peak,p-.52*k,Y-k*d*.6,p-.77*k,Y-k*d*.89,X-5*k,Y);
+        polygon(c,ice?'#fffef4':'#ed5628',X-4.5*k,Y-k*d,p,peak,X-.6*k,Y-k*d,p+.26*k,Y-k*d*.91,p+.12*k,peak+.6*k,p-.55*k,Y-k*d*.83,p-.4*k,peak+.66*k);
+      }else{
+        polygon(c,t.rock,X-5*k,Y,X-4.5*k,Y-k*d,X-2*k,Y-k*(d+.7),X-.6*k,Y-k*d,X+k,Y);
+        polygon(c,'#ffedc44a',X-2*k,Y-k*(d+.7),X-.6*k,Y-k*d,X+k,Y,X-.5*k,Y);
+      }
     }
     if(z<(fjord?214:156)&&z>-.23*behind){
       function prop(side,gap,scale,draw){
@@ -250,17 +475,20 @@ function landscape(c,view,r,menu){
         if(X<-6*k*scale||X>w+6*k*scale)return;
         c.save();c.translate(X,y+bank*k*u);c.scale(k*scale,k*scale);draw();c.restore();
       }
-      if((n.s===30||n.s%164===0)&&id!=='desert')prop(-1,7.8,.97,()=>chalet(c,id));
-      else if(i%3===0&&n.s!==24&&n.s!==36){
-        prop(-1,3.1+noise(i+4)*3,.59+noise(i)*.67,()=>tree(c,id,t,noise(i+24)));
+      if(mountain)mountainProps(c,id,prop,n,i,half,x,y,k,w,z);
+      else{
+        if((n.s===30||n.s%164===0)&&id!=='desert')prop(-1,7.8,.97,()=>chalet(c,id));
+        else if(i%3===0&&n.s!==24&&n.s!==36){
+          prop(-1,3.1+noise(i+4)*3,.59+noise(i)*.67,()=>tree(c,id,t,noise(i+24)));
+        }
+        const stride=t.water?24:id==='forest'?3:6;
+        if(i%stride===0&&n.s>12)prop(1,t.water?2.73:3.2+noise(i+71)*4,.58+noise(i+12)*.57,()=>tree(c,id,t,noise(i)));
+        if(fjord){
+          if(n.s===12)prop(-1,1.3,1,()=>norway(c,-1));
+          if(n.s===(menu&&w>h?8:12))prop(1,menu&&w>h?clamp((.79*w-x)/k-half,1,3.8):1.3,1,()=>norway(c,1));
+        }
       }
-      const stride=t.water?24:id==='forest'?3:6;
-      if(i%stride===0&&n.s>12)prop(1,t.water?2.73:3.2+noise(i+71)*4,.58+noise(i+12)*.57,()=>tree(c,id,t,noise(i)));
-      if(fjord){
-        if(n.s===12)prop(-1,1.3,1,()=>norway(c,-1));
-        if(n.s===(menu&&w>h?8:12))prop(1,menu&&w>h?clamp((.79*w-x)/k-half,1,3.8):1.3,1,()=>norway(c,1));
-      }
-      const first=fjord&&n.s<opening.exit;
+      const first=mountain||fjord&&n.s<opening.exit;
       if(abs(n.curve)>.008&&n.s%(first?10:16)===0)prop(-Math.sign(n.curve),1.27,first?1.45:1,()=>bend(c,Math.sign(n.curve),first));
       if(id==='night'&&i%12===0)prop(-1,1.2,1,()=>{
         rect(c,dark,-.06,-4.8,.12,4.8);rect(c,dark,0,-4.8,1.3,.12);
@@ -272,6 +500,17 @@ function landscape(c,view,r,menu){
     if(i%3!==1&&z<95){
       const edge=half+1;
       polygon(c,'#253e3228',x-k*edge,y-k*edge*bank,fx-fk*(edge+2),fy-fk*(edge+2)*fb,x-k*(edge+6),y-k*(edge+6)*bank);
+    }
+    if(id==='vesuvius'&&z<110){
+      const rim=-half-3.2-sin(i*.52)*.38;
+      band(rim-1.2,rim+.94,'#a73329');
+      band(rim-.7,rim+.51,'#f94916');
+      band(rim-.34,rim+noise(i)*.38,'#ffbc38');
+      if(z<58){
+        const a=x+rim*k, b=y+k*(rim*bank-noise(i)*1.3);
+        ellipse(c,'#ffae2f',a,b,k*.021,k*.069);
+        ellipse(c,'#ffe37f',a-.31*k,b+.09*k,k*.026,k*.037);
+      }
     }
     band(-half-.61,-half+.04,t.verge);
     band(half-.04,half+.61,t.verge);
@@ -290,7 +529,7 @@ function landscape(c,view,r,menu){
           rect(c,q%2?'#fffbdf24':'#24333c33',X,Y,size*3,size);
         }
       }
-      if(id==='alpine'||id==='night'||fjord){
+      if(id==='alpine'||id==='night'||steep){
         if(i%4<2)band(-.084,.084,t.line);
       }else{
         band(-.21,-.07,t.line);band(.07,.21,t.line);
@@ -298,7 +537,7 @@ function landscape(c,view,r,menu){
       for(const side of [-1,1]){
         const edge=side*half;
         band(edge-side*.34,edge-side*.21,white);
-        if(fjord&&brakeStrip(n.s))band(edge-side*(n.s+1===opening.poles?2.5:1.55),edge-side*.42,'#ff6526');
+        if(marker)band(edge-side*(mountain?1.72:n.s+1===opening.poles?2.5:1.55),edge-side*.42,'#ff6526');
       }
       if(z<52){
         const stud=(u,color)=>{
@@ -325,9 +564,9 @@ function landscape(c,view,r,menu){
       const u=side*(half+.6), X=x+u*k, Y=y+bank*k*u, A=fx+u*fk, B=fy+u*fk*fb;
       if((X<-k&&A<-fk)||(X>w+k&&A>w+fk)) continue;
       if(i%2===0&&z<92)rect(c,'#49515a',X-k*.05,Y-k*.75,k*.1,k*.75);
-      polygon(c,id==='night'?'#666a89':'#9da7ac',X,Y-k*.79-.6,A,B-fk*.79-.6,A,B-fk*.49+.6,X,Y-k*.49+.6);
+      polygon(c,id==='night'?'#666a89':t.rail||'#9da7ac',X,Y-k*.79-.6,A,B-fk*.79-.6,A,B-fk*.49+.6,X,Y-k*.49+.6);
       if(z<86){
-        if(fjord&&brakeStrip(n.s)){
+        if(marker&&(!mountain||z>-.5*behind)){
           const sx=(X+A)*.5,sy=(Y+B)*.5,sz=(k+fk)*.5;
           rect(c,'#ff4c16',sx-.075*sz,sy-3.24*sz,.15*sz,3.24*sz);
           for(const stripe of [1.65,2.52,3])rect(c,'#fff9e4',sx-.075*sz,sy-(stripe+.18)*sz,.15*sz,.18*sz);
@@ -343,9 +582,9 @@ function landscape(c,view,r,menu){
         rect(c,(q+j)%2?white:dark,x+(j-12)*k*width/24,y+k*(-5+q*.4),k*width/24+.5,k*.4+.5);
       band(-half,half,white);
     }
-    if(fjord&&z>92){
-      c.globalAlpha=min(.94,(z-92)*.005);
-      band(-half-16,half+4,'#c7c6d3');
+    if(steep&&z>92){
+      c.globalAlpha=fade*min(.94,(z-92)*.005);
+      band(-half-16,half+4,t.fog||'#c7c6d3');
       c.globalAlpha=1;
     }
     far=near;

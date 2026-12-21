@@ -33,7 +33,8 @@ nav{position:absolute;right:max(3vw,var(--safeR));top:max(4vh,var(--safeT));disp
 .place,.choices,#stats{display:flex;align-items:center;justify-content:space-between}
 .place .circle{background:#1224348c;border-color:#fff8dd9c}
 #route{display:grid;flex:1;gap:4px;text-shadow:0 2px 5px #0a1325}
-#place{font-size:.82em;letter-spacing:.15em;color:var(--sun)}
+#place{font-size:.82em;letter-spacing:.15em;color:var(--sun);display:flex;align-items:center;justify-content:center;gap:.4em}
+#place svg{width:1em;height:1em}
 #course{font-size:min(calc(var(--rail)*.111),6.6vh);white-space:nowrap}
 #stats{justify-content:center;gap:1.18em;font-size:.82em;letter-spacing:.065em;text-shadow:0 1px 5px #091721;margin-top:-.35em}
 #stats span,.choices button,#turn{display:flex;align-items:center;gap:.38em}
@@ -114,7 +115,10 @@ input[type=checkbox]{width:23px;height:23px;accent-color:var(--hot)}
 .peak{display:flex;align-items:center;gap:14px;margin:10px 0 14px}
 .peak .eyebrow{margin:0}
 .peak .hero{font-size:clamp(34px,12.5vw,56px);white-space:nowrap}
-#stats.plunge{gap:.7em;letter-spacing:.035em;white-space:nowrap;font-size:min(.82em,calc(var(--rail)*.045))}
+#stats.steep{gap:.7em;letter-spacing:.035em;white-space:nowrap;font-size:min(.82em,calc(var(--rail)*.044))}
+#route.mountain #course{font-size:min(calc(var(--rail)*.095),7.7vh)}
+.mapRow .terrain{color:var(--paper)}
+@media(max-width:420px){.mapRow{gap:10px}.mapRow svg{width:40px}.mapRow small{font-size:14px}}
 #panel[data-screen=fall] .hot{font-size:clamp(21px,6.6vw,26px)}
 #panel[data-screen=fall] button:focus,#panel[data-screen=finish] .flat:focus{outline:2px solid var(--sun);outline-offset:3px}
 @media(max-height:500px) and (orientation:landscape){
@@ -129,6 +133,9 @@ input[type=checkbox]{width:23px;height:23px;accent-color:var(--hot)}
 }
 @media(max-height:500px){.bar{padding:5px 15px}h2{font-size:26px}#tabs button{padding:5px 0 8px}}
 /* Riding instruments stay in CSS pixels, independent of the world buffer. */
+/* Composite changing readouts separately from the moving road and controls.
+   This keeps a clock update from repainting the full high-DPI viewport. */
+#world,#hud,#speed,#chrono,#navigation,#notice{will-change:transform}
 #hud{background:linear-gradient(#07182177,transparent 23%);pointer-events:none;--d:clamp(68px,min(21vw,19vh),105px);--lift:0px;font-variant-numeric:tabular-nums}
 #speed,#chrono,#navigation,#notice,#keys,#wreck{position:absolute;text-shadow:0 2px 4px #081a26b3,0 1px 5px #081a2699}
 #speed,#chrono,#navigation,#pause{top:var(--safeT)}

@@ -61,3 +61,18 @@ Each tab ran the full game in the foreground for 30 seconds after a four-second 
 | 1280×720 | 1 | 1264×711 → 1080×607 | 41.7 | 16.7 / 83.3 | 533.3, 216.7, 216.7 |
 
 Some runs shared the host with UI tests. The 1440p profile still shows long stalls when using software rendering. Physical phone and GPU performance remain unmeasured.
+
+## Extreme descents
+
+Each viewport ran the game in a foreground tab for 30 seconds after a four-second warm-up. The rider held Tuck without steering and held Slide from 8 to 12.5 seconds on the game clock. The game used the default chase camera, automatic recovery and adaptive resolution. Buffer sizes show the first and last measured size. Chromium 158.0.8127.0 on Linux ran headless on a Xeon Platinum 8573C host. Auto detected SwiftShader and selected Canvas 2D. The phone layouts used mobile viewport and touch emulation.
+
+| Mountain | CSS viewport | DPR | Drawing buffer | Average FPS | Frame p50 / p95 (ms) | Three longest frames (ms) |
+| --- | --- | ---: | --- | ---: | ---: | ---: |
+| Olympus | 2560×1440 | 1 | 1264×711 → 730×410 | 23.4 | 16.7 / 283.3 | 1516.6, 949.9, 666.6 |
+| Everest | 430×932 | 3 | 644×1396 → 635×1376 | 48.6 | 16.7 / 33.4 | 249.9, 216.6, 216.6 |
+| Vesuvius | 932×430 | 3 | 1396×644 → 1536×708 | 52.0 | 16.7 / 33.3 | 216.7, 183.3, 166.7 |
+| Olympus | 1280×720 | 1 | 1264×711 → 1280×720 | 44.8 | 16.7 / 33.3 | 333.3, 266.6, 233.4 |
+
+In the initial pass the Everest portrait run averaged 26.2 FPS with a p95 of 100 ms. A separate repeat without other UI tests averaged 25.2 FPS with a p95 of 133.3 ms. Giving the canvas, HUD and frequently changing instruments independent compositing hints raised that test to 50.3 FPS with a p95 of 33.3 ms. The table above uses the final style sheet on all four layouts. The measurements include the game clock, controls, sound, physics, crashes and recovery as they occurred. They reflect software rendering on this host. Testing on a physical phone and desktop GPU remains outstanding.
+
+Both phone layouts exceeded 30 FPS on average. Both desktop layouts fell short of 60 FPS. At 1440p the clock reached only 19.74 seconds during 34 seconds of elapsed time because the simulation limits catch-up after long stalls.
