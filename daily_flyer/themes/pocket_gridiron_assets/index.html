@@ -1,5 +1,43 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#111c22"><meta name="description" content="Pocket Gridiron. Pixel football for keyboard or touch, with pro teams, college legends, and playable historic moments."><title>PGI · Pocket Gridiron · DailyFlyer Arcade</title><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css?v=35"><link rel="stylesheet" href="ui-settings.css?v=36"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="dfe-page-gestures">
+/* DFE page gestures v1. Keep each game's drag and scrolling rules. */
+html:root { touch-action: manipulation !important }
+:where(body,button,button *,[role="button"],a,summary,canvas) { touch-action: manipulation }
+html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: manipulation !important }
+@supports (-webkit-touch-callout: none) {
+  @media (any-pointer: coarse) {
+    input:not([type]),input:is([type=text],[type=email],[type=password],[type=search],[type=tel],[type=url],[type=number]),textarea,select { font-size: max(16px, 1em) !important }
+  }
+}
+</style>
+<script>
+// DFE page gestures v1. Only pointer-driven controls consume native touches.
+(() => {
+  const doc = document, root = doc.documentElement, viewport = window.visualViewport;
+  const controls = '#moveZone,#joystick';
+  const enlarged = () => !!viewport && viewport.scale > 1.01;
+  function syncScale() {
+    root.toggleAttribute('data-dfe-enlarged', enlarged());
+  }
+  syncScale();
+  if (viewport) viewport.addEventListener('resize', syncScale);
+  window.addEventListener('pageshow', syncScale);
+  if (!('ontouchstart' in window) && !navigator.maxTouchPoints) return;
+  const native = 'input,textarea,select,option,label,a,[contenteditable]';
+  const capture = {capture:true, passive:false};
+  let lastTouch = -Infinity;
+  doc.addEventListener('touchstart', event => {
+    lastTouch = performance.now();
+    if (!controls || enlarged() || !event.cancelable || event.target.closest(native)) return;
+    if (event.target.closest(controls)) event.preventDefault();
+  }, capture);
+  doc.addEventListener('dblclick', event => {
+    if (event.cancelable && performance.now() - lastTouch < 600 && !event.target.closest(native)) event.preventDefault();
+  }, capture);
+})();
+</script>
+<meta name="theme-color" content="#111c22"><meta name="description" content="Pocket Gridiron. Pixel football for keyboard or touch, with pro teams, college legends, and playable historic moments."><title>PGI · Pocket Gridiron · DailyFlyer Arcade</title><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css?v=35"><link rel="stylesheet" href="ui-settings.css?v=36"></head>
 <body>
 <header class="mast"><a class="brand" href="./" aria-label="Pocket Gridiron home"><span class="brandmark">PGI</span><span>DAILYFLYER <b>ARCADE</b></span></a><span class="version">PGI / FOOTBALL</span><button id="sound" class="iconbutton" aria-label="Enable sound" aria-pressed="false">SOUND OFF</button></header>
 <main>
