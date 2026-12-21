@@ -3,6 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="dfe-page-gestures">
+/* DFE page gestures v1. Keep each game's drag and scrolling rules. */
+html:root { touch-action: manipulation !important }
+:where(body,button,button *,[role="button"],a,summary,canvas) { touch-action: manipulation }
+html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: manipulation !important }
+@supports (-webkit-touch-callout: none) {
+  @media (any-pointer: coarse) {
+    input:not([type]),input:is([type=text],[type=email],[type=password],[type=search],[type=tel],[type=url],[type=number]),textarea,select { font-size: max(16px, 1em) !important }
+  }
+}
+</style>
+<script>
+// DFE page gestures v1. Only pointer-driven controls consume native touches.
+(() => {
+  const doc = document, root = doc.documentElement, viewport = window.visualViewport;
+  const controls = '#steerStick,#touchGas,#touchBrake';
+  const enlarged = () => !!viewport && viewport.scale > 1.01;
+  function syncScale() {
+    root.toggleAttribute('data-dfe-enlarged', enlarged());
+  }
+  syncScale();
+  if (viewport) viewport.addEventListener('resize', syncScale);
+  window.addEventListener('pageshow', syncScale);
+  if (!('ontouchstart' in window) && !navigator.maxTouchPoints) return;
+  const native = 'input,textarea,select,option,label,a,[contenteditable]';
+  const capture = {capture:true, passive:false};
+  let lastTouch = -Infinity;
+  doc.addEventListener('touchstart', event => {
+    lastTouch = performance.now();
+    if (!controls || enlarged() || !event.cancelable || event.target.closest(native)) return;
+    if (event.target.closest(controls)) event.preventDefault();
+  }, capture);
+  doc.addEventListener('dblclick', event => {
+    if (event.cancelable && performance.now() - lastTouch < 600 && !event.target.closest(native)) event.preventDefault();
+  }, capture);
+})();
+</script>
+
   <meta name="theme-color" content="#111b20">
   <meta name="description" content="Start with a used hatchback. Work the harbor streets, learn the racing line, and build your garage. A DailyFlyer top-down driving game.">
   <title>Northline — Street & Circuit</title>
