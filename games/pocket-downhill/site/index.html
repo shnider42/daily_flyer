@@ -43,7 +43,7 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
 
 <meta name="theme-color" content="#14232c">
 <title>Pocket Downhill · DFE</title>
-<meta name="description" content="Ride nine downhill longboard courses from The Plunge to Mount Olympus. Tune your board, slide through switchbacks and beat your best time.">
+<meta name="description" content="Race up to six AI rivals on twelve downhill longboard courses. Draft, slide and take shortcuts on Prism Skyway, Cable Rush and Tidebreak.">
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="preload" href="assets/barlow-condensed-latin-900-italic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -78,7 +78,7 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
   <div id="desktopHint"></div>
 </section>
 <section id="hud" hidden aria-label="Ride">
-  <div id="speed"><strong id="digits"></strong><small id="units"></small><div class="meter"><i id="grip"></i></div></div>
+  <div id="speed"><strong id="digits"></strong><small id="units"></small><div class="meter"><i id="grip"></i></div><small id="draft"></small></div>
   <div id="navigation"><div id="turn"></div><div id="progress"><i></i></div><div id="distance"></div></div>
   <div id="chrono"><div id="clock"></div><small id="delta"></small></div>
   <button class="circle" id="pause" aria-label="Pause" data-icon="pause"></button>
@@ -95,7 +95,7 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
       <button data-hold="push"><i data-icon="kick"></i>Push</button>
     </div>
   </div>
-  <div id="wreck" hidden><b id="reason"></b><button id="recover" class="hot">Get up</button></div>
+  <div id="wreck" hidden><b id="reason"></b><span id="impactSpeed"></span><button id="recover" class="hot">Get up</button></div>
 </section>
 <div id="shade" hidden><section role="dialog" aria-labelledby="title" aria-modal="true" id="panel">
   <div class="bar"><h2 id="title"></h2><button id="close" class="circle" aria-label="Close" data-icon="close"></button></div>

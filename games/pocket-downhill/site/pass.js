@@ -1,6 +1,7 @@
 import * as T from './three.module.min.js';
 import {brakeStrip,mountainMarker,opening,road} from './physics.js';
 import {scenery} from './scenery.js';
+import {ribbons} from './ribbon.js';
 const V=T.Vector3, sin=Math.sin,cos=Math.cos,abs=Math.abs;
 
 // Open the lens and bring the follow camera down closer to the road.
@@ -37,6 +38,9 @@ export function survey(course){
   const cliff=!!course.drops||['alpine','coast','plunge'].includes(course.id);
   function point(s,x,y=0){
     const p=axis(s), d=Math.max(0,abs(x)-course.width/2-1.2);
+    // Both decks of a split share the same banked plane, even at offsets
+    // beyond the width of the central road.
+    if(course.forks)return new V(p.X+x*cos(p.h),p.Y+y-road(course,s).bank*x,p.Z+x*sin(p.h));
     let rim=0;
     if(d>0){
       const mass=sin(s*.081+x*.06)+.37*sin(s*.43+x*.46)+1.1*sin(s*.026);
@@ -117,7 +121,8 @@ export function buildChunk(course,layout,from,to,materials){
   const rail=night?'#72738b':marble?'#e6c898':lava?'#593d46':ice?'#7097b9':'#b2bab9';
   const dark=night?'#343550':marble?'#6a556b':lava?'#2b202e':ice?'#344e73':'#687781';
   const cap=night?'#b0afba':marble?'#fff6d4':lava?'#f68445':'#e8e7de';
-  for(let s=from;s<to;s+=2){
+  if(course.forks)ribbons(course,layout,from,to,solid,surface);
+  else for(let s=from;s<to;s+=2){
     const t=s+2;
     const marker=drops&&mountainMarker(course,s);
     surface.quad(point(s,-w),point(s,w),point(t,w),point(t,-w),pavement,0,s/10,1,t/10);

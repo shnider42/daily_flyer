@@ -34,8 +34,8 @@ function press(index,heldFrames=3){
 }
 element('shade').hidden=true;
 input.set('menu');
-press(15);press(14);press(0);
-assert.deepEqual(sent.splice(0),['next','prev','ride']);
+press(15);press(14);press(3);press(0);
+assert.deepEqual(sent.splice(0),['next','prev','mode','ride']);
 input.set('play',true);
 press(0);
 assert.deepEqual(sent.splice(0),['recover']);

@@ -1,13 +1,16 @@
 // Keep the CPU rasterizer and its canvases on the same side of the GPU upload boundary.
 // Canvas compatibility renderer. Project a ribbon cut from the same road
 // survey as the WebGL course. All positions remain in metres until projection.
-import {brakeStrip,mountainMarker,opening,road} from './physics.js';
+import {brakeStrip,mountainMarker,opening,road,laneAt,lanes} from './physics.js';
 import {rideLens} from './pass.js';
-import {Rider} from './rider.js';
+import {Rider,launch} from './rider.js';
+import {routeColors,skyline,routeStrip} from './canvas-trails.js';
+import {competitors,drawRival,fallingPosition,impactCamera,debris} from './canvas-pack.js';
 const {max, min, abs, sin, cos, floor, ceil, PI} = Math;
 const clamp=(n,a,b)=>max(a,min(b,n));
 const noise=n=>{const t=sin(n*71.231+72.91)*12394.268; return t-floor(t)};
 const themes={
+  ...routeColors,
   everest:{mountain:true,sky:['#072d71','#0a8ad4','#d6ffff'],ranges:['#daeaff','#98bdde','#73a5ca'],water:'#154267',grass:'#daeffd',verge:'#b6d6e6',rock:'#5681a4',road:'#4c5e74',line:'#ffcb61',rail:'#6081a1',fog:'#d7f4fb'},
   vesuvius:{mountain:true,sky:['#362154','#c54650','#ffb54a'],ranges:['#f88950','#9b4651','#653552','#49253f'],water:'#191c44',grass:'#4b2b39',verge:'#90504a',rock:'#2c1c2f',road:'#4f4657',line:'#ffd279',rail:'#7e5860',fog:'#d48275'},
   olympus:{mountain:true,sky:['#21417d','#716dcf','#ffc6ac'],water:'#6357a5',grass:'#e2c8a9',verge:'#b08072',rock:'#765a81',road:'#726780',line:'#ffe28c',rail:'#dfa33f',fog:'#ffdbcd'},
@@ -151,6 +154,7 @@ function horizon(id,w,h,sea,ratio){
   c.scale(ratio,ratio); c.translate(pad,0);
   const L=-pad,R=w+pad;
   rect(c,gradient(c,0,sea,...t.sky),L-1,0,R-L+2,h);
+  if(t.ribbon){skyline(c,id,w,h,sea,L,R);return bg}
   if(t.mountain){peaks(c,id,w,h,sea,L,R);return bg}
   const sunX=w*(fjord?.71:.77),sunY=sea*(fjord?.59:.47);
   if(id==='night')for(let i=0;i<120;i++){
@@ -395,22 +399,27 @@ function mountainProps(c,id,prop,n,i,half,x,y,k,w,z){
 function survey(course){
   const samples=[];
   let x=0,y=0,a=0;
-  for(let s=-24;s<=course.length+300;s+=2){
+  for(let s=-24;s<=course.length+420;s+=2){
     const f=road(course,s), g=road(course,s+1);
-    samples.push({s,x,y,a,...f});
+    const sample={s,x,y,a,...f};
+    if(course.forks){
+      sample.paths=lanes(course,s);
+      sample.fork=course.forks.find(q=>q.from-s===12||q.from-s===32);
+    }
+    samples.push(sample);
     x+=2*(a+g.curve); y+=2*g.grade; a+=2*g.curve;
   }
   return samples;
 }
 
-function landscape(c,view,r,menu){
+function landscape(c,view,r,menu,pack){
   const {course:{id,width,length},samples,w,h,sea}=view;
-  const fjord=id==='plunge', mountain=themes[id].mountain, steep=fjord||mountain;
+  const fjord=id==='plunge', mountain=themes[id].mountain||themes[id].ribbon, steep=fjord||mountain;
   const t=themes[id], half=width/2, s=r.s, index=floor(s/2)+12, pivot=samples[index];
   const offset=s-pivot.s, heading=pivot.a+pivot.curve*offset;
   const start=pivot.x+offset*(pivot.a+offset*pivot.curve*.5);
   const grade=steep?pivot.grade+(samples[index+1].grade-pivot.grade)*offset*.5:pivot.grade;
-  const angle=heading+(!menu?r.heading*.19:0);
+  const angle=heading+(!menu?r.heading*.19:0)+(r.lane?laneAt(view.course,s,r.lane).slope:0);
   const zoom=view.zoom;
   const lens=min(h*.97,w*1.12)*zoom*view.focal, feet=view.feet;
   const eye=(menu?2.45:2.66)*max(1,.79*h/w)*view.height;
@@ -444,7 +453,7 @@ function landscape(c,view,r,menu){
     // end of a ramp can project above the skyline or through the next crest.
     const relief=k*drop;
     const y=mountain?vanishing+k*eye+relief/(1+abs(relief)/(.12*sea)):fjord?max(sea-rise*.88,sea+k*(eye+drop)):sea+k*(eye+drop);
-    const near={x,y,k,bank};
+    const near={x,y,k,bank,s:n.s,paths:n.paths,curve:n.curve};
     if(!far){far=near;continue}
     const {x:fx,y:fy,k:fk,bank:fb}=far;
     const fade=mountain?clamp((230-z)/88,0,1):1;
@@ -454,126 +463,136 @@ function landscape(c,view,r,menu){
       polygon(c,color,x+k*a,y+(a*bank-up)*k+.6,x+k*b,y+(b*bank-up)*k+.6,
         fx+fk*b,fy+(b*fb-up)*fk-.5,fx+fk*a,fy+(a*fb-up)*fk-.5);
     }
-    if(id!=='olympus'&&z<=120&&((i%3===0)||z>65)&&abs(n.s-30)>8&&abs(n.s%164)>4){
-      const l=half+2.3+noise(i)*4;
-      const d=1+noise(i+1)*2.1;
-      const X=x-l*k, Y=y-l*k*bank;
-      if(mountain){
-        const ice=id==='everest', peak=Y-k*(d+1.2), p=X-k*(1+noise(i+2)*2);
-        polygon(c,t.rock,X-5*k,Y,X-4.5*k,Y-k*d,p,peak,X-.6*k,Y-k*d,X+k,Y);
-        polygon(c,ice?'#86c2e0':'#56303c',p,peak,X-.6*k,Y-k*d,X+k,Y,p+.72*k,Y,p+.38*k,Y-k*d*.36,p+.22*k,Y-k*d*.12);
-        polygon(c,ice?'#c4f4ff':'#793544',X-4.5*k,Y-k*d,p,peak,p-.52*k,Y-k*d*.6,p-.77*k,Y-k*d*.89,X-5*k,Y);
-        polygon(c,ice?'#fffef4':'#ed5628',X-4.5*k,Y-k*d,p,peak,X-.6*k,Y-k*d,p+.26*k,Y-k*d*.91,p+.12*k,peak+.6*k,p-.55*k,Y-k*d*.83,p-.4*k,peak+.66*k);
-      }else{
-        polygon(c,t.rock,X-5*k,Y,X-4.5*k,Y-k*d,X-2*k,Y-k*(d+.7),X-.6*k,Y-k*d,X+k,Y);
-        polygon(c,'#ffedc44a',X-2*k,Y-k*(d+.7),X-.6*k,Y-k*d,X+k,Y,X-.5*k,Y);
+    if(t.ribbon){
+      // At the split the half-width decks meet edge-to-edge. Draw an
+      // unbroken road to that line, then follow both surveyed paths.
+      for(const lane of n.paths){
+        const next=far.paths.length===n.paths.length?far.paths[lane.side===1?1:0]:
+          lane.side?laneAt(view.course,far.s,lane.side):lane;
+        routeStrip(c,id,lane,next,near,far,z,i,marker,n.fork,w);
       }
-    }
-    if(z<(fjord?214:156)&&z>-.23*behind){
-      function prop(side,gap,scale,draw){
-        const u=side*(half+gap), X=x+u*k;
-        if(X<-6*k*scale||X>w+6*k*scale)return;
-        c.save();c.translate(X,y+bank*k*u);c.scale(k*scale,k*scale);draw();c.restore();
-      }
-      if(mountain)mountainProps(c,id,prop,n,i,half,x,y,k,w,z);
-      else{
-        if((n.s===30||n.s%164===0)&&id!=='desert')prop(-1,7.8,.97,()=>chalet(c,id));
-        else if(i%3===0&&n.s!==24&&n.s!==36){
-          prop(-1,3.1+noise(i+4)*3,.59+noise(i)*.67,()=>tree(c,id,t,noise(i+24)));
-        }
-        const stride=t.water?24:id==='forest'?3:6;
-        if(i%stride===0&&n.s>12)prop(1,t.water?2.73:3.2+noise(i+71)*4,.58+noise(i+12)*.57,()=>tree(c,id,t,noise(i)));
-        if(fjord){
-          if(n.s===12)prop(-1,1.3,1,()=>norway(c,-1));
-          if(n.s===(menu&&w>h?8:12))prop(1,menu&&w>h?clamp((.79*w-x)/k-half,1,3.8):1.3,1,()=>norway(c,1));
+    }else{
+      if(id!=='olympus'&&z<=120&&((i%3===0)||z>65)&&abs(n.s-30)>8&&abs(n.s%164)>4){
+        const l=half+2.3+noise(i)*4;
+        const d=1+noise(i+1)*2.1;
+        const X=x-l*k, Y=y-l*k*bank;
+        if(mountain){
+          const ice=id==='everest', peak=Y-k*(d+1.2), p=X-k*(1+noise(i+2)*2);
+          polygon(c,t.rock,X-5*k,Y,X-4.5*k,Y-k*d,p,peak,X-.6*k,Y-k*d,X+k,Y);
+          polygon(c,ice?'#86c2e0':'#56303c',p,peak,X-.6*k,Y-k*d,X+k,Y,p+.72*k,Y,p+.38*k,Y-k*d*.36,p+.22*k,Y-k*d*.12);
+          polygon(c,ice?'#c4f4ff':'#793544',X-4.5*k,Y-k*d,p,peak,p-.52*k,Y-k*d*.6,p-.77*k,Y-k*d*.89,X-5*k,Y);
+          polygon(c,ice?'#fffef4':'#ed5628',X-4.5*k,Y-k*d,p,peak,X-.6*k,Y-k*d,p+.26*k,Y-k*d*.91,p+.12*k,peak+.6*k,p-.55*k,Y-k*d*.83,p-.4*k,peak+.66*k);
+        }else{
+          polygon(c,t.rock,X-5*k,Y,X-4.5*k,Y-k*d,X-2*k,Y-k*(d+.7),X-.6*k,Y-k*d,X+k,Y);
+          polygon(c,'#ffedc44a',X-2*k,Y-k*(d+.7),X-.6*k,Y-k*d,X+k,Y,X-.5*k,Y);
         }
       }
-      const first=mountain||fjord&&n.s<opening.exit;
-      if(abs(n.curve)>.008&&n.s%(first?10:16)===0)prop(-Math.sign(n.curve),1.27,first?1.45:1,()=>bend(c,Math.sign(n.curve),first));
-      if(id==='night'&&i%12===0)prop(-1,1.2,1,()=>{
-        rect(c,dark,-.06,-4.8,.12,4.8);rect(c,dark,0,-4.8,1.3,.12);
-        ellipse(c,'#f9a26925',1.2,-4.4,1.2);ellipse(c,'#ffc477',1.2,-4.4,.19,.34);
-      });
-    }
-    band(-half-16,-half+.1,t.grass);
-    band(half-.1,half+(t.water?4:16),t.grass);
-    if(i%3!==1&&z<95){
-      const edge=half+1;
-      polygon(c,'#253e3228',x-k*edge,y-k*edge*bank,fx-fk*(edge+2),fy-fk*(edge+2)*fb,x-k*(edge+6),y-k*(edge+6)*bank);
-    }
-    if(id==='vesuvius'&&z<110){
-      const rim=-half-3.2-sin(i*.52)*.38;
-      band(rim-1.2,rim+.94,'#a73329');
-      band(rim-.7,rim+.51,'#f94916');
-      band(rim-.34,rim+noise(i)*.38,'#ffbc38');
-      if(z<58){
-        const a=x+rim*k, b=y+k*(rim*bank-noise(i)*1.3);
-        ellipse(c,'#ffae2f',a,b,k*.021,k*.069);
-        ellipse(c,'#ffe37f',a-.31*k,b+.09*k,k*.026,k*.037);
+      if(z<(fjord?214:156)&&z>-.23*behind){
+        function prop(side,gap,scale,draw){
+          const u=side*(half+gap), X=x+u*k;
+          if(X<-6*k*scale||X>w+6*k*scale)return;
+          c.save();c.translate(X,y+bank*k*u);c.scale(k*scale,k*scale);draw();c.restore();
+        }
+        if(mountain)mountainProps(c,id,prop,n,i,half,x,y,k,w,z);
+        else{
+          if((n.s===30||n.s%164===0)&&id!=='desert')prop(-1,7.8,.97,()=>chalet(c,id));
+          else if(i%3===0&&n.s!==24&&n.s!==36){
+            prop(-1,3.1+noise(i+4)*3,.59+noise(i)*.67,()=>tree(c,id,t,noise(i+24)));
+          }
+          const stride=t.water?24:id==='forest'?3:6;
+          if(i%stride===0&&n.s>12)prop(1,t.water?2.73:3.2+noise(i+71)*4,.58+noise(i+12)*.57,()=>tree(c,id,t,noise(i)));
+          if(fjord){
+            if(n.s===12)prop(-1,1.3,1,()=>norway(c,-1));
+            if(n.s===(menu&&w>h?8:12))prop(1,menu&&w>h?clamp((.79*w-x)/k-half,1,3.8):1.3,1,()=>norway(c,1));
+          }
+        }
+        const first=mountain||fjord&&n.s<opening.exit;
+        if(abs(n.curve)>.008&&n.s%(first?10:16)===0)prop(-Math.sign(n.curve),1.27,first?1.45:1,()=>bend(c,Math.sign(n.curve),first));
+        if(id==='night'&&i%12===0)prop(-1,1.2,1,()=>{
+          rect(c,dark,-.06,-4.8,.12,4.8);rect(c,dark,0,-4.8,1.3,.12);
+          ellipse(c,'#f9a26925',1.2,-4.4,1.2);ellipse(c,'#ffc477',1.2,-4.4,.19,.34);
+        });
       }
-    }
-    band(-half-.61,-half+.04,t.verge);
-    band(half-.04,half+.61,t.verge);
-    band(-half,half,t.road);
-    if(z<96){
-      if(i%7===0)band(-half,half,'#22283709');
-      if(z<32){
-        const scratch=(noise(i+126)*2-1)*(half-.15);
-        band(scratch,scratch+.037,'#fff2dd10');
-        for(let q=0;q<5;q++){
-          const u=(noise(i*5+q)-.5)*width;
-          const v=noise(i+q+417);
-          const size=k*.016;
-          const X=x+(fx-x)*v+(k+(fk-k)*v)*u;
-          const Y=y+(fy-y)*v+(bank*k+(fb*fk-bank*k)*v)*u;
-          rect(c,q%2?'#fffbdf24':'#24333c33',X,Y,size*3,size);
+      band(-half-16,-half+.1,t.grass);
+      band(half-.1,half+(t.water?4:16),t.grass);
+      if(i%3!==1&&z<95){
+        const edge=half+1;
+        polygon(c,'#253e3228',x-k*edge,y-k*edge*bank,fx-fk*(edge+2),fy-fk*(edge+2)*fb,x-k*(edge+6),y-k*(edge+6)*bank);
+      }
+      if(id==='vesuvius'&&z<110){
+        const rim=-half-3.2-sin(i*.52)*.38;
+        band(rim-1.2,rim+.94,'#a73329');
+        band(rim-.7,rim+.51,'#f94916');
+        band(rim-.34,rim+noise(i)*.38,'#ffbc38');
+        if(z<58){
+          const a=x+rim*k, b=y+k*(rim*bank-noise(i)*1.3);
+          ellipse(c,'#ffae2f',a,b,k*.021,k*.069);
+          ellipse(c,'#ffe37f',a-.31*k,b+.09*k,k*.026,k*.037);
         }
       }
-      if(id==='alpine'||id==='night'||steep){
-        if(i%4<2)band(-.084,.084,t.line);
-      }else{
-        band(-.21,-.07,t.line);band(.07,.21,t.line);
+      band(-half-.61,-half+.04,t.verge);
+      band(half-.04,half+.61,t.verge);
+      band(-half,half,t.road);
+      if(z<96){
+        if(i%7===0)band(-half,half,'#22283709');
+        if(z<32){
+          const scratch=(noise(i+126)*2-1)*(half-.15);
+          band(scratch,scratch+.037,'#fff2dd10');
+          for(let q=0;q<5;q++){
+            const u=(noise(i*5+q)-.5)*width;
+            const v=noise(i+q+417);
+            const size=k*.016;
+            const X=x+(fx-x)*v+(k+(fk-k)*v)*u;
+            const Y=y+(fy-y)*v+(bank*k+(fb*fk-bank*k)*v)*u;
+            rect(c,q%2?'#fffbdf24':'#24333c33',X,Y,size*3,size);
+          }
+        }
+        if(id==='alpine'||id==='night'||steep){
+          if(i%4<2)band(-.084,.084,t.line);
+        }else{
+          band(-.21,-.07,t.line);band(.07,.21,t.line);
+        }
+        for(const side of [-1,1]){
+          const edge=side*half;
+          band(edge-side*.34,edge-side*.21,white);
+          if(marker)band(edge-side*(mountain?1.72:n.s+1===opening.poles?2.5:1.55),edge-side*.42,'#ff6526');
+        }
+        if(z<52){
+          const stud=(u,color)=>{
+            // Project just inside the strip so the next overlapping
+            // shoulder segment cannot cut off the near half of a stud.
+            const X=.86*(x+u*k)+.14*(fx+u*fk),Y=.86*(y+u*bank*k)+.14*(fy+u*fb*fk);
+            rect(c,'#222734a6',X-.135*k,Y-.045*k,.27*k,.086*k);
+            rect(c,color,X-.103*k,Y-.032*k,.206*k,.049*k);
+          };
+          if(i%2===0){
+            stud(.64-half,white);stud(half-.64,white);
+          }
+          if(i%4===3)stud(0,t.line);
+        }
+        // Roll through the moving shadows cast by the downhill-side rail.
+        band(half-1.14,half-1.45,'#1e1d352b');
+        if(i%2===0){
+          const u=half-1.46,v=half+.6;
+          polygon(c,'#1e1d352b',x+v*k,y+v*k*bank,x+u*k,y+(u*bank+.27)*k,
+            x+u*k,y+(u*bank+.31)*k,x+v*k,y+(v*bank+.04)*k);
+        }
       }
       for(const side of [-1,1]){
-        const edge=side*half;
-        band(edge-side*.34,edge-side*.21,white);
-        if(marker)band(edge-side*(mountain?1.72:n.s+1===opening.poles?2.5:1.55),edge-side*.42,'#ff6526');
-      }
-      if(z<52){
-        const stud=(u,color)=>{
-          // Project just inside the strip so the next overlapping
-          // shoulder segment cannot cut off the near half of a stud.
-          const X=.86*(x+u*k)+.14*(fx+u*fk),Y=.86*(y+u*bank*k)+.14*(fy+u*fb*fk);
-          rect(c,'#222734a6',X-.135*k,Y-.045*k,.27*k,.086*k);
-          rect(c,color,X-.103*k,Y-.032*k,.206*k,.049*k);
-        };
-        if(i%2===0){
-          stud(.64-half,white);stud(half-.64,white);
+        const u=side*(half+.6), X=x+u*k, Y=y+bank*k*u, A=fx+u*fk, B=fy+u*fk*fb;
+        if((X<-k&&A<-fk)||(X>w+k&&A>w+fk)) continue;
+        if(i%2===0&&z<92)rect(c,'#49515a',X-k*.05,Y-k*.75,k*.1,k*.75);
+        polygon(c,id==='night'?'#666a89':t.rail||'#9da7ac',X,Y-k*.79-.6,A,B-fk*.79-.6,A,B-fk*.49+.6,X,Y-k*.49+.6);
+        if(z<86){
+          if(marker&&(!mountain||z>-.5*behind)){
+            const sx=(X+A)*.5,sy=(Y+B)*.5,sz=(k+fk)*.5;
+            rect(c,'#ff4c16',sx-.075*sz,sy-3.24*sz,.15*sz,3.24*sz);
+            for(const stripe of [1.65,2.52,3])rect(c,'#fff9e4',sx-.075*sz,sy-(stripe+.18)*sz,.15*sz,.18*sz);
+          }
+          polygon(c,id==='night'?'#b4b6d8':'#fff4d8',X,Y-k*.79,A,B-fk*.79,A,B-fk*.71,X,Y-k*.71);
+          polygon(c,'#3444579a',X,Y-k*.59,A,B-fk*.59,A,B-fk*.52,X,Y-k*.52);
+          if(i%4===0)rect(c,'#ff6b2b',X-k*.08,Y-k*.71,k*.16,k*.17);
         }
-        if(i%4===3)stud(0,t.line);
-      }
-      // Roll through the moving shadows cast by the downhill-side rail.
-      band(half-1.14,half-1.45,'#1e1d352b');
-      if(i%2===0){
-        const u=half-1.46,v=half+.6;
-        polygon(c,'#1e1d352b',x+v*k,y+v*k*bank,x+u*k,y+(u*bank+.27)*k,
-          x+u*k,y+(u*bank+.31)*k,x+v*k,y+(v*bank+.04)*k);
-      }
-    }
-    for(const side of [-1,1]){
-      const u=side*(half+.6), X=x+u*k, Y=y+bank*k*u, A=fx+u*fk, B=fy+u*fk*fb;
-      if((X<-k&&A<-fk)||(X>w+k&&A>w+fk)) continue;
-      if(i%2===0&&z<92)rect(c,'#49515a',X-k*.05,Y-k*.75,k*.1,k*.75);
-      polygon(c,id==='night'?'#666a89':t.rail||'#9da7ac',X,Y-k*.79-.6,A,B-fk*.79-.6,A,B-fk*.49+.6,X,Y-k*.49+.6);
-      if(z<86){
-        if(marker&&(!mountain||z>-.5*behind)){
-          const sx=(X+A)*.5,sy=(Y+B)*.5,sz=(k+fk)*.5;
-          rect(c,'#ff4c16',sx-.075*sz,sy-3.24*sz,.15*sz,3.24*sz);
-          for(const stripe of [1.65,2.52,3])rect(c,'#fff9e4',sx-.075*sz,sy-(stripe+.18)*sz,.15*sz,.18*sz);
-        }
-        polygon(c,id==='night'?'#b4b6d8':'#fff4d8',X,Y-k*.79,A,B-fk*.79,A,B-fk*.71,X,Y-k*.71);
-        polygon(c,'#3444579a',X,Y-k*.59,A,B-fk*.59,A,B-fk*.52,X,Y-k*.52);
-        if(i%4===0)rect(c,'#ff6b2b',X-k*.08,Y-k*.71,k*.16,k*.17);
       }
     }
     if(n.s===length){
@@ -584,8 +603,11 @@ function landscape(c,view,r,menu){
     }
     if(steep&&z>92){
       c.globalAlpha=fade*min(.94,(z-92)*.005);
-      band(-half-16,half+4,t.fog||'#c7c6d3');
+      if(!t.ribbon)band(-half-16,half+4,t.fog||'#c7c6d3');
       c.globalAlpha=1;
+    }
+    while(pack.length&&pack[pack.length-1].s>=n.s){
+      drawRival(c,view,pack.pop(),near,far,behind);
     }
     far=near;
     if(z+behind<=.26||y>h+2*k&&z<0)break;
@@ -596,14 +618,18 @@ function landscape(c,view,r,menu){
 // rigid bone in the shared kit. This retains real articulated crashes and a
 // separately moving board on browsers where WebGL2 is unavailable.
 class Sprite{
-  constructor(){
-    this.rider=new Rider();
+  constructor(number){
+    this.rival=Number.isInteger(number);
+    this.rider=new Rider(number);
     const {position,color,skinIndex}=this.rider.mesh.geometry.attributes;
     this.xyz=position.array;
     this.colors=new Float32Array(this.xyz.length);
     this.rgb=color;
     this.bones=skinIndex.array;
     this.transformed=new Float32Array(this.xyz.length);
+    // The board, trucks and wheels follow the rider in the shared mesh.
+    const board=this.rider.mesh.skeleton.bones.indexOf(this.rider.bones.board);
+    this.deckBegin=this.bones.indexOf(board)*3/4;
     this.version=-1;
   }
   size(n){
@@ -614,38 +640,70 @@ class Sprite{
     this.pixels=this.ctx.createImageData(n,n);
     this.depth=new Float32Array(n*n);
   }
+  place(c,x,y,scale,yaw){
+    const size=scale*2.58;
+    ellipse(c,'#161b2866',x-scale*.08,y,scale*.56,scale*.109);
+    ellipse(c,'#10172196',x,y,scale*(.19+.29*abs(sin(yaw))),scale*.056);
+    c.drawImage(this.layer,x-.5*size,y-.79*size,size,size);
+  }
   render(c,baseX,baseY,scale,yaw,pitch,center,falling,menu,dpr){
     const {rider,xyz,colors,rgb,bones,transformed:out}=this;
     const span=falling?4.7:2.58;
     const size=span*scale;
-    this.size(clamp(ceil(size*dpr/32)*32,128,menu?704:448));
-    const {n,pixels,depth}=this;
-    const bytes=pixels.data;
-    bytes.fill(0);
-    depth.fill(-1e5);
+    this.size(clamp(ceil(size*dpr/32)*32,this.rival?64:128,this.rival?224:menu?704:448));
+    const n=this.n;
     if(this.version!==rgb.version){
       for(let i=0;i<colors.length;i++)colors[i]=255*Math.pow(rgb.array[i],.455);
       this.version=rgb.version;
     }
     const cy=cos(yaw),sy=sin(yaw),cp=cos(pitch),sp=sin(pitch);
     const unit=n/span, midY=falling?.5:.79;
-    const dx=center?.x||0,dz=center?.z||0;
+    const dx=center?.x||0,dy=center?.y||0,dz=center?.z||0;
     rider.mesh.updateMatrixWorld(true);
     const skeleton=rider.mesh.skeleton.bones;
     for(let i=0,b=0;i<xyz.length;i+=3,b+=4){
       const m=skeleton[bones[b]].matrixWorld.elements;
       const u=xyz[i],v=xyz[i+1],w=xyz[i+2];
       const x=m[0]*u+m[4]*v+m[8]*w+m[12]-dx;
-      const y=m[1]*u+m[5]*v+m[9]*w+m[13];
+      const y=m[1]*u+m[5]*v+m[9]*w+m[13]-dy;
       const z=m[2]*u+m[6]*v+m[10]*w+m[14]-dz;
       const f=sy*x+cy*z;
       out[i]=n*.5+unit*(cy*x-sy*z);
       out[i+1]=n*midY+unit*(sp*f-cp*y);
       out[i+2]=unit*(sp*y+cp*f);
     }
+    const Y=baseY-cp*dy*scale;
+    let end=out.length;
+    if(falling){
+      ellipse(c,'#161b2866',baseX-scale*.08,baseY,scale*.79,scale*.109);
+      // Once the board breaks clear, center a second pass on its own
+      // trajectory. A fast ejection can carry it well beyond the sprite.
+      const deck=rider.bones.board.position;
+      const tx=deck.x-dx,ty=(deck.z-dz)*sp-(deck.y-dy)*cp;
+      const bx=baseX+tx*scale,by=Y+ty*scale;
+      ellipse(c,'#11152b59',bx,by+deck.y*cp*scale,.32*scale,.068*scale);
+      if(max(abs(tx),abs(ty))>1.64){
+        end=this.deckBegin;
+        for(let i=end;i<out.length;i+=3){
+          out[i]-=tx*unit;
+          out[i+1]-=ty*unit;
+        }
+        this.raster(end,out.length);
+        c.drawImage(this.layer,bx-.5*size,by-midY*size,size,size);
+      }
+    }
+    this.raster(0,end);
+    if(falling)c.drawImage(this.layer,baseX-.5*size,Y-midY*size,size,size);
+    else this.place(c,baseX,Y,scale,yaw);
+  }
+  raster(start,end){
+    const {n,pixels,depth,colors,transformed:out}=this;
+    const bytes=pixels.data;
+    bytes.fill(0);
+    depth.fill(-1e5);
     // A tiny depth buffer keeps the number, boot laces and board hardware
     // legible without sorting intersecting body parts.
-    for(let i=0;i<out.length;i+=9){
+    for(let i=start;i<end;i+=9){
       const x=out[i],y=out[i+1],z=out[i+2];
       const bx=out[i+3],by=out[i+4],bz=out[i+5],cx=out[i+6],cy=out[i+7],cz=out[i+8];
       const u=bx-x,v=by-y,w=bz-z,l=cx-x,m=cy-y,o=cz-z;
@@ -669,9 +727,6 @@ class Sprite{
       }
     }
     this.ctx.putImageData(pixels,0,0);
-    ellipse(c,'#161b2866',baseX-scale*.08,baseY,scale*(falling?.79:.56),scale*.109);
-    if(!falling)ellipse(c,'#10172196',baseX,baseY,scale*(.19+.29*abs(sin(yaw))),scale*.056);
-    c.drawImage(this.layer,baseX-.5*size,baseY-midY*size,size,size);
   }
 }
 
@@ -681,6 +736,7 @@ export class Compat{
     this.ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
     this.backend='Canvas 2D';
     this.sprite=new Sprite();
+    this.rigs=new Map();
     this.budget=900000;
     this.load(course);
   }
@@ -739,6 +795,7 @@ export class Compat{
     c.setTransform(ratio,0,0,ratio,0,0);
     const rider=sprite.rider;
     let focus=null;
+    const frame=mode==='play'?dt:0;
     if(menu||!r.crashed){
       if(this.falling||this.lastS>r.s+1)rider.reset();
       this.falling=false;
@@ -746,18 +803,21 @@ export class Compat{
       rider.update(dt,menu?{...settings,time:this.pan,speed:10,lean:.22+.03*sin(this.pan*1.8),tuck:.225+.032*cos(this.pan*1.5)}:{...settings,...state,speed:r.v});
     }else{
       if(!this.falling){
-        const hit=abs(r.x)>this.course.width/2;
-        rider.crash({vx:hit?-Math.sign(r.x)*(1.65+abs(r.vx)*.45):r.vx,vy:min(4,1+.14*r.v),vz:-r.v*.88});
+        rider.crash(launch(r,this.course));
         this.falling=true;
       }
-      focus=rider.tumble(mode==='play'?dt:0);
+      focus=rider.tumble(frame);
+      impactCamera(this,c,frame,motion,rider.fall);
     }
-    landscape(c,this,focus?{s:r.s-clamp(focus.z,-9,0),x:r.x+focus.x,heading:0}:r,menu);
     const size=menu?min(h*(portrait?.225:.346),w*(portrait?.36:.28)):
       min(w*.204,h*(low?.229:wide?.146:.183))*Math.sqrt(this.zoom);
     const X=menu?w*(portrait?.638:.687):this.falling?w*.5:w*(.5+clamp(r.heading*.22,-.09,.09));
     const yaw=menu?(settings.stance==='goofy'?1:-1)*(.99+.055*sin(this.pan*.45)):r.heading*.68+(settings.stance==='goofy'?.19:-.19);
     const pitch=menu?.169:this.falling?.56:low?.107:wide?.42:.31;
+    this.size=size;this.pitch=pitch;
+    const origin=focus?fallingPosition(r,focus,this.course):r;
+    const pack=competitors(this,r.pack,origin,frame,Sprite);
+    landscape(c,this,origin,menu,pack);
     if(!menu&&!this.falling&&abs(r.slide)>.2){
       for(const k of [-1,1]){
         const a=X+size*k*.34*r.slide,b=a-h*r.heading*.57;
@@ -768,13 +828,17 @@ export class Compat{
         ellipse(c,'#fff8e130',X+size*(noise(i+75)-.5+p*.35),this.feet+size*p*.28,(.035+.1*p)*size);
       }
     }
-    sprite.render(c,X,this.feet,size*(this.falling?.71:1),yaw,pitch,focus,this.falling,menu,ratio);
+    const scale=size*(this.falling?.71:1);
+    sprite.render(c,X,this.feet,scale,focus?0:yaw,pitch,focus,this.falling,menu,ratio);
+    if(focus)debris(this,c,frame,focus,scale,rider.fall);
     this.lastMode=mode;this.lastS=r.s;
   }
   dispose(){
-    const {rider}=this.sprite;
-    rider.mesh.skeleton.dispose();
-    rider.group.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()});
+    for(const {rider} of [this.sprite,...this.rigs.values()]){
+      rider.mesh.skeleton.dispose();
+      rider.group.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()});
+    }
+    this.rigs.clear();
     this.bg=null;
   }
 }

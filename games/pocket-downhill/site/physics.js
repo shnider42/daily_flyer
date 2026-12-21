@@ -124,8 +124,56 @@ export const courses = [
     [1860,79,9,1595],[1977,-152,9],[2059,72,14],[2171,0,78],
     [2253,0,60],[2360,0,10],[2495,0,7],[2568,-78,8,2295],
     [2692,162,9],[2816,-159,8],[2933,145,10],[3014,-68,16],[3100,0,6]
-  ])
+  ]),
+  // The inside line follows the tighter radius. A narrow deck saves
+  // distance but leaves much less room to correct or pass.
+  splitCourse('prism','Prism Skyway','Low orbit','Expert',11.2,57,[
+    [90,0,48],[176,0,13],[304,0,8],[400,-63,11,155],
+    [504,48,9],[544,0,8],[748,74,10],[802,0,12],[937,-124,8],
+    [1020,49,12],[1100,0,39],[1180,0,9],[1304,0,8],[1396,71,9,1165],
+    [1520,-51,10],[1560,0,9],[1792,-76,11],[1848,0,9],[1980,109,10],
+    [2092,-91,13],[2160,0,9],[2376,73,12],[2440,0,11],
+    [2550,-97,10],[2670,78,9],[2760,0,6]
+  ],[[544,748,1,'Halo'],[1560,1792,-1,'Eclipse'],[2160,2376,1,'Starfall']]),
+  splitCourse('cable','Cable Rush','San Francisco','Hard',10.8,36,[
+    [68,0,27],[131,0,7],[216,0,8],[310,69,8,105],[423,-123,7],
+    [488,0,10],[680,71,11],[764,0,9],[860,-79,7],[969,123,8],
+    [1060,-50,10],[1124,0,32],[1190,0,11],[1290,0,8],[1374,47,8,1165],
+    [1440,0,9],[1648,-76,10],[1710,0,10],[1831,89,9],[1950,-71,13],[2040,0,6]
+  ],[[488,680,1,'Market Alley'],[1440,1648,-1,'Pier 8']]),
+  splitCourse('tide','Tidebreak','South Pacific','Moderate',12,24,[
+    [75,0,17],[164,0,8],[250,0,6],[356,-55,8,135],[420,0,8],
+    [660,83,9],[729,0,9],[858,-90,7],[961,43,9],[1070,61,11],
+    [1128,0,9],[1384,-89,10],[1440,0,8],[1575,87,11],[1702,-56,10],[1810,0,6]
+  ],[[420,660,1,'Reef Cut'],[1128,1384,-1,'Falls Pier']])
 ];
+
+function splitCourse(id,name,region,level,width,grade,survey,forks){
+  const c=mountain(id,name,region,width,grade,survey);
+  c.level=level;
+  c.forks=forks.map(([from,to,cut,name])=>({from,to,cut,name}));
+  return c;
+}
+
+// Signed offsets from the survey line. At a split the two half-width
+// decks start flush, fan out and meet edge-to-edge at the other end.
+// The slope here is the horizontal derivative of the offset.
+function forkAt(c,s){
+  return c.forks?.find(f=>s>=f.from&&s<f.to);
+}
+export function laneAt(c,s,side=0){
+  const f=side&&c.forks?.find(f=>s>=f.from&&s<=f.to);
+  if(!f)return {center:0,width:c.width,slope:0,side:0,cut:false};
+  const u=(s-f.from)/(f.to-f.from),cut=f.cut===side;
+  const wave=Math.sin(Math.PI*u)**2;
+  const spread=(cut?8.5:15)-c.width*.25;
+  const slope=side*spread*Math.PI*Math.sin(2*Math.PI*u)/(f.to-f.from);
+  return {side,cut,slope,center:side*(c.width*.25+spread*wave),
+    width:c.width*.5+((cut?4.1:8.6)-c.width*.5)*wave};
+}
+export function lanes(c,s){
+  return forkAt(c,s)?[laneAt(c,s,-1),laneAt(c,s,1)]:[laneAt(c,s)];
+}
 
 export function road(course, s) {
   const sections = course.sections;
@@ -156,6 +204,7 @@ const BROADSIDE = 1.55;
 
 export function start(course) {
   return {
+    lane:0, impact:null, draft:0, contact:0,
     s: 0, x: 0, v: 4, vx: 0, heading: 0,
     lean: 0, slide: 0, tuck: 0, brake: 0, push: 0,
     time: 0, crashed: false, finished: false, crashes: 0,
@@ -170,12 +219,17 @@ export function start(course) {
 export function recover(r, course) {
   if (!r.crashed || r.finished) return;
   const { s, time, crashes, slideMeters, bestSlide, topSpeed } = r;
+  const reset=Math.max(0,s-4);
+  const f=forkAt(course,reset);
+  const lane=f?(r.lane||sign(r.x)||-f.cut):0;
   Object.assign(r, start(course), {
-    s: Math.max(0, s - 4), time, crashes, slideMeters, bestSlide, topSpeed
+    s:reset, lane, x:laneAt(course,reset,lane).center, time, crashes, slideMeters, bestSlide, topSpeed
   });
 }
 
-function crash(r, reason) {
+export function crash(r, reason, kind='rail', side=sign(r.x), normal=abs(r.vx)) {
+  if(r.crashed||r.finished)return;
+  r.impact={speed:r.v,side:side||1,kind,normal:abs(normal)};
   r.crashed = true;
   r.reason = reason;
   r.crashes++;
@@ -189,8 +243,12 @@ function ride(r, course, input, options) {
   const assist = clamp(options.assist ?? .7, 0, 1);
   const regular = options.stance !== 'goofy';
   const steer = clamp(input.steer || 0, -1, 1);
-  const edge = course.width / 2;
-  const onGravel = abs(r.x) > edge - .15;
+  const fork=forkAt(course,r.s);
+  if(fork&&!r.lane)r.lane=abs(r.x)<.12?-fork.cut:sign(r.x);
+  const lane=r.lane?laneAt(course,r.s,r.lane):null;
+  const edge = (lane?.width??course.width) / 2;
+  const local = r.x-(lane?.center||0);
+  const onGravel = abs(local) > edge - .15;
 
   // Slides pivot the deck independently of the rider's momentum. Ease off
   // early to hook up. Steering across centre transfers onto the other rail.
@@ -229,14 +287,18 @@ function ride(r, course, input, options) {
   const effort = 4.45 / (1 + (r.v / 8.7) ** 4);
   const thrust = effort * r.push * (onGravel ? .64 : 1) * (1 - .22 * abs(r.lean));
 
-  const normal = G / Math.sqrt(1 + grade * grade);
+  // Both fork decks lose the same elevation. The shorter line is steeper.
+  const offset = 1 - r.x * curve;
+  const stretch=lane?Math.hypot(offset,lane.slope):offset;
+  const pitch=lane?grade/stretch:grade;
+  const normal = G / Math.sqrt(1 + pitch * pitch);
   const roll = normal * wheels.roll;
   // The low stance cuts drag during a quick slide. Gravity, rolling
   // resistance and wind still act throughout, even on a steep descent.
   const low = Math.max(r.tuck, Math.min(.75, drift * 1.45) * (1 - r.scrub));
   const air = (.00414 - .00236 * low) * r.v * r.v;
   const shoulder = onGravel ? .10 + .065 * r.v + .008 * r.v * r.v : 0;
-  const downhill = grade * normal * Math.cos(r.heading);
+  const downhill = pitch * normal * Math.cos(r.heading);
   const scrub = wheels.scrub * drift * (.06 + .94 * r.scrub) + .014 * abs(r.lateral) + 1.9 * r.skid;
   const acceleration = downhill + thrust - roll - air - shoulder - 3.25 * r.brake - scrub;
   r.v = Math.max(0, r.v + H * acceleration);
@@ -244,7 +306,6 @@ function ride(r, course, input, options) {
   // Positive banking helps right-hand corners. In road coordinates the
   // faster inner lane covers more centre-line metres per second.
   const bankAccel = normal * Math.sin(bank) * Math.min(1, r.v * r.v / 16);
-  const offset = 1 - r.x * curve;
   const corner = curve * r.v * r.v / offset;
   const speed2 = r.v * r.v;
   const response = 7 + 6 * trucks;
@@ -254,7 +315,7 @@ function ride(r, course, input, options) {
   const carve = authority * r.steer * (.65 + .35 * abs(r.steer)) * (1 - .16 * r.tuck - .32 * broadside);
   // Partial feed-forward only. The player must hold a line and set
   // entry speed. Damping makes a released touch settle without a snap.
-  const guide = assist * (.44 * (corner - bankAccel) - .04 * r.x);
+  const guide = assist * (.44 * (corner - bankAccel) - .04 * local);
   const damp = (.25 + .55 * assist) * (1 - .58 * broadside);
   const demand = carve + guide - damp * r.vx;
   const traction = normal * wheels.mu * (onGravel ? .55 : 1) * (1 - .1 * r.brake);
@@ -281,11 +342,17 @@ function ride(r, course, input, options) {
   // ease into horizontal projection so gravity doesn't award extra speed
   // for travelling more metres of pavement per metre on the map.
   const projection = 1 - smooth(clamp((grade - .16) / .10, 0, 1)) * (1 - normal / G);
-  const ds = r.v * projection * Math.cos(r.heading) * H / offset;
+  // Use actual path length, including curvature and horizontal divergence.
+  // Momentum remains relative to the local tangent of the selected branch.
+  const ds = r.v * projection * Math.cos(r.heading) * H / stretch;
   r.s += ds;
   r.x += r.vx * H;
+  if(lane){
+    r.x+=laneAt(course,Math.min(r.s,fork.to),r.lane).center-lane.center;
+    if(r.s>=fork.to)r.lane=0;
+  }
   r.topSpeed = Math.max(r.topSpeed, r.v);
-  r.offroad = abs(r.x) > edge - .15;
+  r.offroad = abs(local+r.vx*H) > edge - .15;
   if (drift > .3 && !r.offroad && r.v > 3) {
     r.slideType = (r.slide < 0) === regular ? 'Heelside' : 'Toeside';
     const distance = r.v * H;
@@ -301,10 +368,12 @@ function ride(r, course, input, options) {
     r.time -= (r.s - course.length) * H / ds;
     r.s = course.length;
     r.finished = true;
-  } else if (abs(r.x) > edge + .6) {
-    if (r.v > 2.6) crash(r, 'Hit the rail');
+  } else if (abs(local+r.vx*H) > edge + .6) {
+    const side=sign(local);
+    const divider=lane&&side===-lane.side;
+    if (r.v > 2.6) crash(r, divider?'Clipped the divider':'Hit the rail', divider?'divider':'rail',side);
     else {
-      r.x = sign(r.x) * (edge + .55);
+      r.x = (lane?.center||0)+side * (edge + .55);
       r.heading = r.vx = r.lateral = 0;
     }
   }

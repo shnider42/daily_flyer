@@ -1,6 +1,22 @@
 # Pocket Downhill
 
-A mobile-first, single-player DFE longboarding game. Nine original descents range from gentle Swiss lakeside sweeps to steep drops and tight hairpins. Swipe across the opening scene or tap a course name to choose a route. Tap the stance and ride-style controls before dropping in.
+A mobile-first DFE longboarding game with 12 original descents. Swipe across the opening scene or tap a course name to choose a route. Tap the stance and ride-style controls before dropping in.
+
+## Pack race
+
+Race four local AI riders by default on any course. Tap **Race · 4 AI** on the starting screen or press M on the keyboard or Y on a standard controller. Pick 2, 4 or 6 rivals and choose Rookie, Sport or Pro. Time Trial, Slide Jam and Free Ride are solo options in the same menu. There are no online rooms.
+
+Follow a rival closely to draft, then pull out to pass. A brush can knock you off line and a hard collision can throw either rider. Other racers can take different routes, miss a turn, crash and get back on. Watch the colored marks on the progress bar or pause to check the running order. Results show the order when you cross the line. Each course saves a best race time for each combination of pace and field size separately from solo records.
+
+## Split routes
+
+Tap the course name and choose **Splits**. Pick a side before the divider. The narrow green line cuts inside the bend to save distance. Blue gives you room to pass or run wide on the outside. Watch for riders coming back across at the merge.
+
+| Course | Length | Peak grade | Forks in order |
+| --- | ---: | ---: | --- |
+| [Prism Skyway](https://dfe-pocket-downhill.onrender.com/?course=prism) | 2.76 km | 57% | Halo, Eclipse, Starfall |
+| [Cable Rush](https://dfe-pocket-downhill.onrender.com/?course=cable) | 2.04 km | 36% | Market Alley, Pier 8 |
+| [Tidebreak](https://dfe-pocket-downhill.onrender.com/?course=tide) | 1.81 km | 24% | Reef Cut, Falls Pier |
 
 ## Extreme descents
 
@@ -26,6 +42,7 @@ The game starts on The Plunge once for new and returning players and remembers s
 
 | Action | Touch | Keyboard | Standard controller |
 | --- | --- | --- | --- |
+| Choose ride style before a run | Tap current mode | M | Y |
 | Carve | Drag with the steering thumb | A/D, left/right | Left stick or D-pad |
 | Kick at any speed | Tap or hold Push | E | X |
 | Tuck with low-speed kick-off | Hold Tuck | W, up | RT |
@@ -59,6 +76,7 @@ The build copies the pinned Three.js runtime, Barlow typefaces and licenses into
 ## Implementation
 
 - The simulation in physics.js uses a fixed 120 Hz step in metres and seconds. The route survey supplies curvature, grade and banking to both renderers. Wheel compounds affect rolling resistance, corner grip, slide entry, scrub and regrip.
-- The 3D renderer streams 96 m road sections, batches scenery, adjusts drawing resolution separately from CSS layout and poses a single skinned mesh. The ragdoll uses constrained particles with independent deck motion and a contact plane at impact. A rapid bank change can cause brief clipping.
+- The 3D renderer streams 96 m road sections, batches scenery and adjusts drawing resolution separately from CSS layout. The lightweight and WebGL renderers share the same racing and collision simulation.
+- race.js runs the rivals through the same riding physics as the player. impact.js tracks individual body and board contacts against the changing road. The deck can tumble independently of the rider. Impact speed and angle affect spin, sound, debris, vibration and camera movement. Sharp changes of bank can still cause brief clipping.
 - Auto uses WebGL 2 on supported GPUs. The lightweight renderer uses Canvas 2D with the same physics, poses and ragdoll on devices without WebGL 2 or with a recognized software GPU. With both settings on Auto, several seconds of sustained severe slowdown also switch to lightweight rendering for the session. Force either renderer in Setup under View. The query parameter ?canvas=1 forces lightweight rendering for testing.
 - See [performance notes](PERFORMANCE.md) and the [DFE 3D performance guide](../../docs/3d-game-performance.md).

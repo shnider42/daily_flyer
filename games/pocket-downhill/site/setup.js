@@ -1,13 +1,14 @@
 import {opening} from './physics.js';
 import {$,icon} from './icons.js';
 export const defaults={
-  courseId:'plunge',mode:'time',stance:'regular',suit:'#ed512d',deck:'#20444e',wheels:'balanced',trucks:.5,assist:.7,
+  courseId:'plunge',mode:'race',rivals:4,skill:'sport',stance:'regular',suit:'#ed512d',deck:'#20444e',wheels:'balanced',trucks:.5,assist:.7,
   steering:'floating',touch:'auto',lefty:false,buttons:1,opacity:.82,lift:0,travel:54,dead:.06,curve:1.28,sensitivity:1,
   camera:'chase',zoom:1,quality:'auto',renderer:'auto',motion:matchMedia('(prefers-reduced-motion: reduce)').matches?0:.6,
   wind:.54,wheelsVolume:.66,effects:.69,muted:false,vibrate:true,
   hints:true,units:'mi',autoRecover:true,nav:true,hud:true
 };
 export const modes={
+ race:['Pack race','flag','Draft behind AI riders and beat them to the line.'],
  time:['Time trial','clock','Set the quickest time. Compare your pace with your best run at each quarter.'],
  slide:['Slide jam','slide','Link long slides on pavement. Bank as much slide distance as possible before the finish.'],
  free:['Free ride','mountain','Explore without a clock. Take your time and experiment with your setup.']
@@ -18,7 +19,13 @@ const saved=read('options',{});
 // The opening challenge comes first once. From here on, remember a course
 // by name rather than shifting the selection whenever a new map is added.
 delete saved.route;
-export const settings={...defaults,...saved,unitsVersion:2};
+export const settings={...defaults,...saved,unitsVersion:2,raceVersion:1};
+// Introduce racing once for riders on the previous default. Keep solo modes
+// selectable and remember the next choice, including time trial.
+if(!saved.raceVersion&&saved.mode==='time')settings.mode='race';
+if(!Object.hasOwn(modes,settings.mode))settings.mode=defaults.mode;
+if(![2,4,6].includes(settings.rivals))settings.rivals=defaults.rivals;
+if(!['easy','sport','pro'].includes(settings.skill))settings.skill=defaults.skill;
 if(saved.unitsVersion!==2)settings.units=defaults.units;
 export const records=read('runs',{});
 export function read(key,base){
@@ -117,7 +124,9 @@ export function preferences(tab,changed,backend,done){
   content.append(confirm);content.scrollTop=0;
 }
 export function instructions(){
-  return '<h3>The Plunge</h3><p>The first hill opens at a 50% grade. Brake at the orange poles. Aim for about <b>'+speed(opening.entrySpeed)+' '+unit()+'</b> before the sharp left. Release your slide before turning.</p>'+
+  return '<h3>Pack race</h3><p>Tap the ride style by your stance or press M on the keyboard or Y on a controller before you start. Pick two, four or six AI rivals, or ride solo. Follow close behind a rider for less drag. Pull out of their wake to pass. A hard hit can take both riders down.</p>'+
+  '<h3>Split routes</h3><p>Tap the course name, then <b>Splits</b>. Steer into the green shortcut or the wider blue lane before the divider. Both rejoin farther down. Watch for rivals at the merge.</p>'+
+  '<h3>The Plunge</h3><p>The first hill opens at a 50% grade. Brake at the orange poles. Aim for about <b>'+speed(opening.entrySpeed)+' '+unit()+'</b> before the sharp left. Release your slide before turning.</p>'+
   '<p>After your first fall you can go straight to <b>Brienz Pass</b>, retry the drop or get up where you fell. Tap the course name on the main menu to return anytime.</p>'+
   '<h3>Extreme descents</h3><p>Tap the course name, then <b>Extreme</b>. After each steep drop, start braking at the orange poles. With hints on, the speed shown is your target for the next turn. Finish without a fall to earn a clean run mark.</p>'+
   '<h3>Use both thumbs</h3><p><b>Carve</b> with small left or right drags on the steering side. Lift to straighten. The hill pulls you downhill even with no input.</p>'+

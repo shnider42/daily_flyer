@@ -76,3 +76,18 @@ Each viewport ran the game in a foreground tab for 30 seconds after a four-secon
 In the initial pass the Everest portrait run averaged 26.2 FPS with a p95 of 100 ms. A separate repeat without other UI tests averaged 25.2 FPS with a p95 of 133.3 ms. Giving the canvas, HUD and frequently changing instruments independent compositing hints raised that test to 50.3 FPS with a p95 of 33.3 ms. The table above uses the final style sheet on all four layouts. The measurements include the game clock, controls, sound, physics, crashes and recovery as they occurred. They reflect software rendering on this host. Testing on a physical phone and desktop GPU remains outstanding.
 
 Both phone layouts exceeded 30 FPS on average. Both desktop layouts fell short of 60 FPS. At 1440p the clock reached only 19.74 seconds during 34 seconds of elapsed time because the simulation limits catch-up after long stalls.
+
+## Pack racing
+
+For each viewport, a foreground Prism Skyway race ran for 30 seconds after a four-second warm-up. Six Sport rivals used seed 732. The rider held Tuck without steering and held Slide between 7 and 10.5 seconds on the game clock. The run used the chase camera, live HUD, audio, crashes, automatic recovery and adaptive resolution. Buffer sizes show the start and end of measurement.
+
+Chromium 158.0.8127.0 ran headless on a Linux host with an Intel Xeon Platinum 8573C. Auto detected SwiftShader and selected Canvas 2D. The two phone layouts used mobile viewport and touch emulation.
+
+| Course | CSS viewport | DPR | Drawing buffer | Average FPS | Frame p50 / p95 (ms) | Three longest frames (ms) |
+| --- | --- | ---: | --- | ---: | ---: | ---: |
+| Prism Skyway | 2560×1440 | 1 | 1264×711 → 730×410 | 26.5 | 16.7 / 216.7 | 1099.9, 1049.9, 916.6 |
+| Prism Skyway | 430×932 | 3 | 644×1396 → 675×1464 | 52.4 | 16.7 / 33.3 | 150.0, 133.2, 116.7 |
+| Prism Skyway | 932×430 | 3 | 1396×644 → 1612×744 | 54.9 | 16.7 / 16.8 | 150.0, 133.4, 133.3 |
+| Prism Skyway | 1280×720 | 1 | 1264×711 | 47.0 | 16.7 / 33.4 | 216.5, 166.8, 166.7 |
+
+The first 1440p test averaged 11.8 FPS with other browser tests running. The table shows a separate run without concurrent browser tests. At 1440p the longest stall still exceeded one second and the game clock reached 23.26 seconds over 34 seconds of wall time. The game limits simulation catch-up after a stall. These measurements describe software rendering on this host. Physical phone and desktop GPU performance remain unmeasured.

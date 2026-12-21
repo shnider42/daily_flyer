@@ -118,6 +118,8 @@ input[type=checkbox]{width:23px;height:23px;accent-color:var(--hot)}
 #stats.steep{gap:.7em;letter-spacing:.035em;white-space:nowrap;font-size:min(.82em,calc(var(--rail)*.044))}
 #route.mountain #course{font-size:min(calc(var(--rail)*.095),7.7vh)}
 .mapRow .terrain{color:var(--paper)}
+.mapRow .cutOrder{display:flex;flex-wrap:wrap;gap:2px 10px;color:#74efb4;font-weight:700}
+.cutOrder span{white-space:nowrap}
 @media(max-width:420px){.mapRow{gap:10px}.mapRow svg{width:40px}.mapRow small{font-size:14px}}
 #panel[data-screen=fall] .hot{font-size:clamp(21px,6.6vw,26px)}
 #panel[data-screen=fall] button:focus,#panel[data-screen=finish] .flat:focus{outline:2px solid var(--sun);outline-offset:3px}
@@ -207,3 +209,27 @@ input[type=checkbox]{width:23px;height:23px;accent-color:var(--hot)}
  #progress{margin:4px 0 2px}
  #keys{font-size:15px}
 }
+/* Pack race and split gates */
+.fieldSetup{padding:8px 0 10px;border-bottom:1px solid #ffffff22}
+.fieldSetup>div{display:grid;grid-template-columns:1fr repeat(3,1.08fr);align-items:center;gap:6px;margin:6px 0}
+.fieldSetup span,.raceBoard i,#impactSpeed{font:700 16px Cond,sans-serif;letter-spacing:.05em;text-transform:uppercase}
+.fieldSetup button{height:43px;border-radius:6px;font:700 16px Cond,sans-serif;background:#243f51;border:1px solid #ffffff2a}
+.fieldSetup button[aria-pressed=true]{color:#10212d;background:var(--sun)}
+#chrono.racing #clock{font:italic 900 clamp(30px,5.8vh,58px)/.95 Race,sans-serif}
+#chrono.racing #clock span{font-size:.6em;color:#ffefcd}
+#chrono.racing #delta{font-size:clamp(15px,2.2vh,22px);letter-spacing:.02em}
+#progress{position:relative}
+#progress b{position:absolute;top:0;width:3px;height:100%;box-shadow:0 0 0 1px #1e2c40}
+#draft{display:block;color:#7fffe4;margin-top:4px;font-size:15px}
+#impactSpeed{display:block;color:var(--sun);margin:5px 0 0}
+#notice .forkCue{display:inline-flex;align-items:center;gap:.38em;background:#0b1d29e6;color:var(--paper);padding:.23em .48em;border-radius:8px;font-size:min(7vw,1em);line-height:1.05}
+.forkCue i{font-size:.72em}
+.cut{color:#5bffae}.wide{color:#8adeff}
+.raceBoard{margin:9px 0 12px}
+.raceBoard>div{display:flex;align-items:center;gap:10px;padding:5px 9px;border-bottom:1px solid #ffffff14}
+.raceBoard i{color:var(--sun)}
+.raceBoard em{width:10px;height:15px;transform:skew(-12deg)}
+.raceBoard .you{background:#335165;color:var(--sun);border-radius:5px}
+.raceBoard span{margin-left:auto;font-variant-numeric:tabular-nums}
+@media(max-width:365px){#chrono.racing #clock{font-size:26px}#chrono.racing #delta{font-size:13px}#notice .forkCue{font-size:6.6vw}}
+@media(max-height:450px){#notice .forkCue{font-size:18px}#draft{font-size:13px}}

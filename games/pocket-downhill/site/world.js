@@ -1,12 +1,15 @@
 import * as T from './three.module.min.js';
 import {Rider} from './rider.js';
-import {road} from './physics.js';
+import {Field,castShadow,frame,beginFall,fallPose} from './field.js';
 import {survey, buildChunk, roadMaterials, rideLens} from './pass.js';
 import {vista} from './vista.js';
 
 const V=T.Vector3,up=new V(0,1,0),clamp=T.MathUtils.clamp;
 const fog={plunge:'#c7c6d3',alpine:'#b4d9e3',coast:'#f3ceb0',forest:'#f4d5ac',desert:'#fdc190',night:'#886d91'};
 const summits={
+  prism:{fog:'#3a277a',sky:0xdef6ff,ground:0xcb94ff,sun:0xffddc4,shade:0x20162e},
+  cable:{fog:'#cb8390',sky:0xffe5e3,ground:0xbb8a88,sun:0xffce91,shade:0x482f43},
+  tide:{fog:'#90e4e6',sky:0xf2ffff,ground:0x9ee9db,sun:0xffebbe,shade:0x244452},
   everest:{fog:'#bad6ed',sky:0xe4f3ff,ground:0xaccbed,sun:0xfff7e9,shade:0x2f3950},
   vesuvius:{fog:'#dc947d',sky:0xf7d9ed,ground:0xff9a62,sun:0xffc08a,shade:0x342337},
   olympus:{fog:'#e6d8f2',sky:0xe4e3ff,ground:0xebc2dd,sun:0xffebbf,shade:0x3a3350}
@@ -92,7 +95,19 @@ class Scrub{
     this.next=0;this.cooldown=0;
     scene.add(this.points);
   }
+  burst(body,strength){
+    this.mat.color.set(0xf6e1c8);
+    for(let i=0;i<strength*17;i++){
+      const d=this.dust[this.next++%this.dust.length];
+      d.p.copy(body.base);
+      d.v.set((Math.random()-.5)*4,.3+Math.random()*1.8,-Math.random()*5);
+      d.v.applyQuaternion(body.orient);
+      d.p.addScaledVector(d.v,.07);
+      d.life=.12+Math.random()*.36;
+    }
+  }
   draw(state,origin,right,dt,clear){
+    this.mat.size=state.crashed?.68:.22;
     const strength=state.offroad?.85:Math.max(Math.abs(state.slide),state.skid);
     this.cooldown=Math.max(0,this.cooldown-dt);
     if(!clear&&!this.cooldown&&strength>.26&&state.v>3&&!state.crashed){
@@ -145,20 +160,11 @@ export class World{
     this.sky=vista(course);
     this.fade=summit?valleyFade(this.sky.userData.valley):null;
     this.rider=new Rider();
-    // Project the animated rig onto its local pavement plane in the skinning shader.
-    const body=this.rider.mesh;
-    const shade=new T.MeshBasicMaterial({color:summit?.shade??(night?0x282839:0x353740),side:T.DoubleSide});
-    this.sunLocal=new V();
-    shade.onBeforeCompile=shader=>{
-      shader.uniforms.localSun={value:this.sunLocal};
-      shader.vertexShader='uniform vec3 localSun;\n'+shader.vertexShader.replace('#include <project_vertex>',
-        'transformed -= localSun * (transformed.y - 0.004) / max(0.45,localSun.y);\n#include <project_vertex>');
-    };
-    const cast=new T.SkinnedMesh(body.geometry,shade);
-    cast.bind(body.skeleton,body.bindMatrix);
-    cast.frustumCulled=false;
-    this.rider.group.add(cast);
+    const shade=summit?.shade??(night?0x282839:0x353740);
+    castShadow(this.rider,shade);
     this.scene.add(light,sun,this.rider.group,this.sky);
+    this.field=new Field(this.scene,course,this.layout,shade);
+    this.kick=0;
     this.marks=new SlideMarks(this.scene);
     this.scrub=new Scrub(this.scene);
     this.lastMode=null;this.crashed=false;this.roll=0;this.offset=0;this.pan=0;
@@ -210,32 +216,43 @@ export class World{
     this.adapt(dt,mode,settings.quality);
     dt=Math.min(.1,dt);
     const s=menu?3:state.s,x=menu?1.35:state.x;
-    const {grade,bank,curve}=road(course,s),a=layout.axis(s);
-    const k=1-Math.exp(-dt*5.2);
+    const surface=frame(course,layout,s,x,state.lane);
+    const {pitch:grade,bank,h,lane,curve}=surface;
+    // Ease the visual centre across the flush entry/exit seams. Race
+    // coordinates switch from the whole road to a half lane in one tick.
+    const blend=T.MathUtils.smoothstep(Math.abs(lane.center)-course.width*.25,0,.92);
+    const lateral=x-lane.center*blend;
+    const k=1-Math.exp(-dt*5.2),motion=settings.motion??1;
+    const active=mode==='play';
+    const elapsed=active?dt:0;
+    let station=s,reach=5,shake=0,rollHit=0,enter=false;
     const snap=this.lastMode!==mode||this.lastS>s+1;
     this.stream(s,snap);
     const pos=layout.point(s,x,.02);
-    const orient=new T.Euler(-Math.atan(grade),-a.h,-Math.atan(bank),'YXZ');
+    const right=new V(Math.cos(h),0,Math.sin(h)), forward=new V(Math.sin(h),0,-Math.cos(h));
     if(!state.crashed||menu){
       if(this.crashed||this.lastS>s+1||this.lastMode==='menu'&&!menu){
         rider.reset();this.crashed=false;this.marks.clear();
       }
       rider.group.position.copy(pos);
-      rider.group.rotation.copy(orient);
+      rider.group.quaternion.copy(surface.orient);
       rider.group.rotateY(menu?-.09:-state.heading);
       if(menu)this.pan+=dt*settings.motion;
       rider.update(dt,menu?
         {...settings,time:this.pan,speed:10,lean:.24+.033*Math.sin(this.pan*1.9),slide:0,tuck:.22+.035*Math.cos(this.pan*1.61),brake:0,push:0}:
         {...settings,...state,speed:state.v});
       if(!menu)this.marks.draw(state,layout.point);
+      this.kick=0;
     }else if(!this.crashed){
       rider.group.position.copy(pos);
-      rider.group.rotation.copy(orient);
-      const hit=Math.sign(x);
-      rider.crash({vx:Math.abs(x)>course.width/2?-hit*(1.65+Math.abs(state.vx)*.45):state.vx,vy:Math.min(4,1+.14*state.v),vz:-state.v*.88});
+      rider.group.quaternion.copy(surface.orient);
+      // Use the actual riding pose even when restoring a renderer mid-fall.
+      rider.update(0,{...settings,...state,speed:state.v});
+      beginFall(rider,state,course);
       this.crashed=true;
+      this.kick=rider.fall.heat;
+      enter=true;
     }
-    const right=new V(Math.cos(a.h),0,Math.sin(a.h)), forward=new V(Math.sin(a.h),0,-Math.cos(a.h));
     const set=(dx,dy,dz)=>pos.clone().addScaledVector(right,dx).addScaledVector(forward,dz).addScaledVector(up,dy-grade*dz);
     let eye,look;
     if(menu){
@@ -256,48 +273,62 @@ export class World{
       // Keep a constant following distance along the pitched road. At an
       // 86% grade a fixed horizontal gap would pull the camera 32% back.
       const slope=this.summit?Math.hypot(1,grade):1;
-      const reach=(far?6.5:low?3.8:4.9)*(portrait?1.15:1)*lens.focal/settings.zoom/slope;
+      reach=(far?6.5:low?3.8:4.9)*(portrait?1.15:1)*lens.focal/settings.zoom/slope;
       const height=(far?3.25:low?1.05:2.06)*lens.height/Math.sqrt(settings.zoom);
       const baseFov=(portrait?65:56)+(far?5:0);
       camera.fov=Math.atan(Math.tan(baseFov*Math.PI/360)/lens.focal)*360/Math.PI;
-      const shift=clamp(-x*.24-curve*25,-1.15,1.15);
+      const shift=clamp(-lateral*.24-curve*25,-1.15,1.15);
       this.offset=snap?shift:this.offset+(shift-this.offset)*k;
       eye=set(this.offset,height,-reach);
-      look=layout.point(s+9,x*.69+(state.heading*3.1),low?-.48:-.13);
+      const line=x-.31*lateral+9*lane.slope+state.heading*3.1;
+      look=layout.point(s+9,line,low?-.48:-.13);
       if(this.summit)look.y+=grade*2.45;
       if(this.crashed){
-        const body=rider.tumble(mode==='play'?dt:0);
-        let pitch=grade,side=-Math.sign(x)*1.45;
-        if(this.summit){
-          // The ragdoll integrates on a flat local plane. Move its origin
-          // around the bend and down the current grade as the rider tumbles.
-          const station=s-body.z/slope,edge=course.width/2;
-          const cross=clamp(x+body.x,-edge,edge);
-          const surface=road(course,station),{h}=layout.axis(station);
-          rider.group.rotation.set(-Math.atan(surface.grade),-h,-Math.atan(surface.bank),'YXZ');
-          rider.group.position.copy(layout.point(station,cross,.02))
-            .sub(new V(body.x,0,body.z).applyQuaternion(rider.group.quaternion));
-          forward.set(Math.sin(h),0,-Math.cos(h));
-          right.set(-forward.z,0,forward.x);
-          pitch=surface.grade;
-          side=clamp(-cross*.6,-1.45,1.45);
+        const body=fallPose(course,layout,state,rider,surface,elapsed);
+        const {age,side,heat,strike}=rider.fall;
+        station=body.s;
+        if(active){
+          this.field.fragments.collision(state,rider,body,enter,motion);
+          if(enter||rider.fall.bodyStrike>.27)this.scrub.burst(body,motion*(enter?heat:rider.fall.bodyStrike));
         }
-        const p=body.clone().applyQuaternion(rider.group.quaternion).add(rider.group.position);
-        const over=eye.copy(p).addScaledVector(forward,-reach).addScaledVector(right,side);
-        over.y+=height+pitch*reach+.55;
-        look=p.clone().addScaledVector(forward,1.25);
-        look.y+=.12;
+        // Keep the rider central and widen the shot as the deck escapes.
+        // Reframe in the local road direction even after a hairpin.
+        forward.set(Math.sin(body.h),0,-Math.cos(body.h));
+        right.set(-forward.z,0,forward.x);
+        const spread=body.deck.distanceTo(body.target);
+        const edge=body.x-body.lane.center;
+        const across=clamp(-edge*.59,-1.62,1.62);
+        const pullback=Math.min(spread*.17,1.1);
+        const distance=Math.max(3.8,reach)+pullback;
+        // Reactions are tied to physical impacts. Reduced motion keeps
+        // the tracking shot and cuts all additional jolts and horizon roll.
+        const impulse=motion*(.55+.45*heat);
+        this.kick=Math.max(this.kick*Math.exp(-elapsed*9.8),strike);
+        shake=this.kick*impulse;
+        rollHit=side*(.083*shake*Math.cos(age*36)-.065*heat*impulse*Math.sin(Math.min(age*3.7,Math.PI)));
+        eye.copy(body.target).addScaledVector(forward,-distance+shake*.29)
+          .addScaledVector(right,across+side*shake*.18*Math.cos(age*38));
+        eye.y+=height+body.pitch*distance+.63-body.height*.45+shake*.22*Math.sin(age*52);
+        look=body.target.clone().lerp(body.deck,Math.min(.21,.59/(spread+.01))).addScaledVector(forward,.47);
+        look.y+=.21+shake*.12*Math.cos(age*57);
+        camera.fov+=motion*(2*pullback+4*shake);
+      }else if(state.contact>0){
+        // A shoulder check feels different from a full separation.
+        const bump=clamp(state.contact,0,1)*motion;
+        eye.y+=Math.sin(state.time*36)*.036*bump;
+        rollHit=Math.sin(state.time*23)*.026*bump;
       }
-      if(!snap&&this.crashed)eye.lerp(camera.position,1-k);
     }
+    this.field.draw(state,menu,elapsed,reach,motion,station);
     camera.position.copy(eye);
     camera.up.copy(up);camera.lookAt(look);
-    const roll=menu||state.crashed?0:settings.motion*(.035*state.lean+.44*bank);
+    const roll=menu||state.crashed?0:motion*(.035*state.lean+.44*bank);
     this.roll=snap?roll:this.roll+(roll-this.roll)*k;
-    camera.rotateZ(this.roll);
+    camera.rotateZ(this.roll+rollHit);
+    this.field.fragments.draw(camera,elapsed,menu||this.lastS>s+1);
     camera.updateProjectionMatrix();this.sky.position.copy(eye);
-    this.scrub.draw(state,pos,right,dt,menu||this.lastS>s+1);
-    this.sunLocal.set(.72,1,.3).applyQuaternion(rider.group.quaternion.clone().invert());
+    this.scrub.draw(state,pos,right,elapsed,menu||this.lastS>s+1);
+    this.rider.light();
     this.renderer.render(scene,camera);
     this.lastMode=mode;this.lastS=s;
   }

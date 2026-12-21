@@ -1,6 +1,6 @@
 // Run with npm test. No browser or renderer needed.
 import assert from 'node:assert/strict';
-import { courses, brakeStrip, mountainMarker, road, start, step, recover } from '../site/physics.js';
+import { courses, brakeStrip, mountainMarker, laneAt, lanes, road, start, step, recover } from '../site/physics.js';
 
 const [plunge, alpine] = courses;
 assert.equal(plunge.id, 'plunge');
@@ -8,7 +8,7 @@ assert.equal(alpine.id, 'alpine');
 const close = (a, b, tolerance = 1e-6) =>
   assert.ok(Math.abs(a - b) < tolerance, `${a} differs from ${b}`);
 
-assert.equal(new Set(courses.map(c => c.id)).size, 9);
+assert.equal(new Set(courses.map(c => c.id)).size, 12);
 for (const c of courses) {
   let descent = 0, bearing = 0;
   assert.equal(road(c, -10).curve, 0);
@@ -198,7 +198,13 @@ function descend(c, options, slowdown) {
   for (let i = 0; i < 1400 && !r.finished && !r.crashed; i++) {
     const { s, x, v, vx } = r;
     const near = road(c, s + Math.max(2, .5 * v));
-    const requested = .1 * near.curve * v * v - .18 * x - .19 * vx;
+    const fork=c.forks?.find(f=>s>=f.from-65 && s<f.to);
+    let target=0;
+    if(fork) {
+      const side=r.lane || fork.cut*(options.outside?-1:1);
+      target=s<fork.from?side*c.width*.25:laneAt(c,s,side).center;
+    }
+    const requested = .1 * near.curve * v * v - .18 * (x-target) - .19 * vx;
     let sharpest = 0;
     for (let ds = 0; ds < 1.8 * v; ds += 3) {
       sharpest = Math.max(sharpest, Math.abs(road(c, s + ds).curve));
@@ -213,7 +219,7 @@ function descend(c, options, slowdown) {
   return r;
 }
 
-const mountains=courses.filter(c=>c.drops);
+const mountains=courses.filter(c=>c.level==='Extreme');
 assert.deepEqual(mountains.map(c=>c.id),['everest','vesuvius','olympus']);
 for(const c of mountains){
   assert.ok(c.width<plunge.width && c.peakGrade>=65 && c.drop>plunge.drop*1.9);
@@ -237,10 +243,10 @@ for(const c of mountains){
 }
 for (const c of courses) {
   const r = descend(c, { stance: 'goofy' }, 'slide');
-  if(c.drops)assert.ok(r.topSpeed>32);
-  const manual = descend(c, { assist: 0 }, 'brake');
+  if(c.level==='Extreme')assert.ok(r.topSpeed>32);
+  const manual = descend(c, { assist: 0, outside:true }, 'brake');
   for (const run of [r, manual]) {
-    assert.ok(run.finished && !run.crashes, c.name + ' ' + run.reason);
+    assert.ok(run.finished && !run.crashes, c.name + ' ' + run.reason + ' at ' + [run.s,run.x,run.lane,run.v]);
     assert.equal(run.s, c.length);
     const time = run.time;
     step(run, c, {}, {}, .11);
@@ -255,3 +261,51 @@ assert.ok(descend(plunge, {}, null).crashed);
 const night = courses.find(c => c.id === 'night');
 assert.ok(descend(night, {}, null).crashed);
 assert.ok(descend(night, {}, 'slide').slideMeters > 100);
+
+// Check all split entrances, transitions and exits, including the two
+// recovery cases at either end and the actual length around the bend.
+const forks=courses.filter(c=>c.forks);
+assert.deepEqual(forks.map(c=>c.id),['prism','cable','tide']);
+for(const c of forks){
+  for(const f of c.forks){
+    const {from,to,cut}=f;
+    assert.equal(lanes(c,from-1).length,1);
+    assert.equal(lanes(c,from).length,2);
+    assert.equal(lanes(c,to).length,1);
+    assert.ok(road(c,(from+to)/2).curve*cut>0);
+    let saved=0;
+    for(let s=from;s<to;s++){
+      const [l,r]=lanes(c,s);
+      assert.ok(l.center+l.width/2<=r.center-r.width/2+.0001);
+      for(const lane of [l,r]){
+        const length=Math.hypot(1-road(c,s).curve*lane.center,lane.slope);
+        saved+=length*(lane.cut?-1:1);
+        assert.ok(lane.width>=4);
+      }
+    }
+    assert.ok(saved>15);
+    for(const side of [-1,1]){
+      for(const s of [from,to]){
+        const l=laneAt(c,s,side);
+        close(l.center,side*c.width/4);close(l.width,c.width/2);close(l.slope,0);
+      }
+      const r={...start(c),x:side*c.width/4,s:from-.5,v:14};
+      step(r,c,{},{},.15);
+      assert.equal(r.lane,side);
+      assert.ok(Math.abs(r.x-side*c.width/4)<.1);
+      const mid=(from+to)/2,l=laneAt(c,mid,side);
+      Object.assign(r,{s:mid,x:l.center-side*(l.width/2+.66)});
+      step(r,c,{},{},.04);
+      assert.equal(r.impact.kind,'divider');
+      recover(r,c);
+      assert.equal(r.lane,side);close(r.x,laneAt(c,r.s,side).center);
+      Object.assign(r,{s:to-.5,x:side*c.width/4,v:14});
+      step(r,c,{},{},.15);
+      assert.equal(r.lane,0);
+      assert.ok(Math.abs(r.x-side*c.width/4)<.1);
+    }
+  }
+  const inside=descend(c,{},'slide'),wide=descend(c,{outside:true},'slide');
+  assert.ok(inside.finished&&wide.finished&&inside.time<wide.time);
+  console.log(c.name+' — shortcuts saved '+(wide.time-inside.time).toFixed(2)+'s in the reference ride.');
+}

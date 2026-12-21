@@ -9,6 +9,6 @@
   "version": "1.0.0",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test/physics.mjs && node test/geometry.mjs && node test/pacing.mjs && node test/controller.mjs"
+    "test": "node test/physics.mjs && node test/geometry.mjs && node test/pacing.mjs && node test/controller.mjs && node test/impact.mjs && node test/race.mjs"
   }
 }

@@ -17,7 +17,7 @@ export function controls(prefs,command){
     const vars=$('hud').style;
     vars.setProperty('--d',d+'px');vars.setProperty('--opacity',opacity);vars.setProperty('--lift',Math.max(0,Math.min(h*.15*lift,h*.69-2.08*d-24))+'px');
     $('keys').textContent=gamepad?'Left stick carve   ·   X push   ·   RT tuck   ·   LT brake   ·   A slide   ·   Y camera':'A / D carve   ·   E push   ·   W tuck   ·   S brake   ·   Space slide   ·   C camera';
-    $('desktopHint').textContent=gamepad?'D-pad   Course     /     A   Drop in':!touch?'←  →   Course     /     Enter   Drop in':'';
+    $('desktopHint').textContent=gamepad?'D-pad   Course   /   Y   Mode   /   A   Drop in':!touch?'←  →   Course   /   M   Mode   /   Enter   Drop in':'';
   };
   function source(kind){
     if(kind==='pad'&&!gamepad){gamepad=true;layout()}
@@ -82,7 +82,7 @@ export function controls(prefs,command){
   window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')source('touch')},true);
   function moveSelection(direction){
     const panel=$('panel');
-    if(!['fall','finish','route'].includes(panel.dataset.screen))return false;
+    if(!['fall','finish','route','options','pause'].includes(panel.dataset.screen))return false;
     const buttons=[...$('content').querySelectorAll('button')];
     const i=buttons.indexOf(document.activeElement);
     const next=i<0?buttons.find(b=>b.classList.contains('on'))||buttons[0]:
@@ -99,7 +99,7 @@ export function controls(prefs,command){
       return;
     }
     if(mode==='menu'&&document.activeElement?.matches('button')&&['Enter','Space'].includes(e.code))return;
-    const action=mode==='menu'?{ArrowLeft:'prev',ArrowRight:'next',Enter:'ride',Space:'ride',KeyH:'help',KeyO:'setup'}:
+    const action=mode==='menu'?{ArrowLeft:'prev',ArrowRight:'next',Enter:'ride',Space:'ride',KeyM:'mode',KeyH:'help',KeyO:'setup'}:
       {Escape:'pause',KeyP:'pause',KeyC:'camera',KeyR:'recover',Enter:'recover'};
     if(action[e.code]){
       e.preventDefault();if(!e.repeat)command(action[e.code]);return;
@@ -129,7 +129,7 @@ export function controls(prefs,command){
         else if(edge(12)||edge(14))moveSelection(-1);
         else if(edge(13)||edge(15))moveSelection(1);
       }
-      else if(mode==='menu'){if(edge(0))command('ride');if(edge(14))command('prev');if(edge(15))command('next')}
+      else if(mode==='menu'){if(edge(0))command('ride');if(edge(14))command('prev');if(edge(15))command('next');if(edge(3))command('mode')}
       else if(crashed&&edge(0))command('recover');
       else if(edge(3))command('camera');
       if(locked){buttons=[];axis=0}
@@ -150,7 +150,7 @@ export function controls(prefs,command){
       slide};
   }
   return {sample,layout,reset,set(m,fall=false){mode=m;crashed=fall;reset();layout()},
-    rumble(){if(!gamepad||!prefs.vibrate)return;
-      try{Array.from(navigator.getGamepads()).find(g=>g)?.vibrationActuator?.playEffect('dual-rumble',{duration:220,strongMagnitude:.75,weakMagnitude:.45})?.catch(()=>{})}catch{}}
+    rumble(force=.75,duration=220){if(!gamepad||!prefs.vibrate)return;
+      try{Array.from(navigator.getGamepads()).find(g=>g)?.vibrationActuator?.playEffect('dual-rumble',{duration,strongMagnitude:force,weakMagnitude:force*.7})?.catch(()=>{})}catch{}}
   };
 }

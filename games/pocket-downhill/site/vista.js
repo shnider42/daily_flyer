@@ -1,10 +1,14 @@
 import * as THREE from './three.module.min.js';
+import { paintOrbit, paintBay, paintReef } from './horizons.js';
 
 // The middle half of an equirectangular sky fits in 16 MiB at 4k.
 // Draw it once on course change. The two solid poles reuse the first
 // and last texel rows so we can still look straight up during a fall.
 const W = 4096, H = 1024;
 const skies = {
+  prism:  ['#08082a','#2a287c','#301964','#ffd3a3','#ff70db'],
+  cable:  ['#33215e','#725292','#f98c72','#ffdfb1','#b16077'],
+  tide:   ['#0358ad','#18b5e0','#aaf6fa','#fffde9','#ace0ee'],
   everest: ['#041837','#075eac','#97e2ff','#f6fdff','#8abfdd'],
   vesuvius: ['#2a1b43','#a23f5f','#ffae56','#ffc382','#9a4860'],
   olympus: ['#241658','#5955c0','#7ce5f5','#fff8d0','#e3c3df'],
@@ -73,6 +77,12 @@ function panorama(id) {
     ctx.globalAlpha = 1;
   }
 
+  // The three race horizons share this single backing store and drawing tools.
+  const paint = {prism:paintOrbit, cable:paintBay, tide:paintReef}[id];
+  if(paint){
+    paint({ctx,W,H,r,pick,fill,wash,poly,oval,glow,clouds,hills,headland});
+    return cv;
+  }
   fill(wash(0, 524, ...colors.slice(0,3)), 0,0,W,H);
   if (id === 'night') {
     for (let i = 0; i < 950; i++) {
@@ -496,7 +506,8 @@ export function vista(course) {
   geometry.rotateY(Math.PI/2);
   // The new summit routes look down into a much deeper valley. Keep
   // the lower slopes in view through the steepest pitches.
-  const offset = ['everest','vesuvius','olympus'].includes(course.id) ? .33 : .5;
+  const offset = course.id==='cable' ? .409 : course.id==='tide' ? .42 :
+    ['everest','vesuvius','olympus','prism'].includes(course.id) ? .33 : .5;
   for (let i=0;i<uv.count;i++) uv.setXY(i, 1-uv.getX(i), Math.max(0,Math.min(1,uv.getY(i)*2-offset)));
   const map = new THREE.CanvasTexture(panorama(course.id));
   map.colorSpace = THREE.SRGBColorSpace;

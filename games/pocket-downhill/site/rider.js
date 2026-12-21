@@ -1,4 +1,6 @@
 import * as THREE from './three.module.min.js';
+import {breakaway,advanceFall} from './impact.js';
+export {launch} from './impact.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const {sin, cos, abs, max, min, PI} = Math;
@@ -9,7 +11,10 @@ const fabric = 'suit', paint = 'deck';
 
 // Bake all of the rigid pieces into one skinned mesh. The bone palettes let us
 // articulate the rider and the board independently, with just one opaque draw.
-function buildKit() {
+function buildKit(number) {
+  // Rivals share the same joints and motion, with fewer polygons for
+  // small round parts and no subpixel fittings or fasteners.
+  const compact = Number.isInteger(number);
   const bones = {}, list = [], position = [], color = [], indices = [], weights = [];
   const dye = {suit: [], deck: [], rim: [], wheel: []};
   const box = new THREE.BoxGeometry().toNonIndexed().attributes.position;
@@ -51,6 +56,14 @@ function buildKit() {
   }
   // Each cross section is [height, radius X, radius Z, material below, optional z offset].
   function loft(rows, count = 10, x = 0, z = 0, transform = null) {
+    if(compact){
+      count=count===28?14:count===12?8:6;
+      const key=list[id].name;
+      if(key==='jersey')rows=[0,3,5,7,9,10,12,14].map(i=>rows[i]);
+      if(key==='helmet')rows=[0,2,3,4,6,7,9,11,13,14].map(i=>rows[i]);
+      if(key.startsWith('calf')&&rows.length===12)rows=[0,2,4,5,7,9,11].map(i=>rows[i]);
+      if(key.startsWith('wheel'))rows=[0,1,2,3,7].map(i=>rows[i]);
+    }
     let prev;
     for (let j = 0; j < rows.length; ++j) {
       const [h, w, d, tint, dz = 0] = rows[j];
@@ -100,7 +113,18 @@ function buildKit() {
   }
   panel(ink, -.124,.155,.124,.402,.009);
   panel(ivory, -.115,.166,.115,.37,.011);
-  for (const [x, y, w, h] of [[-.09,.312,.082,.032],[-.039,.257,.031,.085],
+  if(compact){
+    const mask=[119,36,93,109,46,107,123,37,127,111];
+    const segments=[[0,2,3,.57],[0,1,.59,1],[2.4,1,.6,1],[0,1,3,.54],[0,0,.59,1],[2.4,0,.6,1],[0,0,3,.57]];
+    for(let i=0;i<2;i++){
+      const digit=mask[i?number%10:Math.floor(number/10)%10];
+      segments.forEach(([x,y,w,h],j)=>{
+        if(!(digit&(1<<j)))return;
+        const X=(i?.012:-.094)+x*.027,Y=.19+y*.06;
+        panel(ink,X,Y,X+w*.027,Y+h*.06,.014,.10);
+      });
+    }
+  }else for (const [x, y, w, h] of [[-.09,.312,.082,.032],[-.039,.257,.031,.085],
     [-.09,.250,.081,.029],[-.09,.198,.031,.065],[-.09,.191,.081,.029],
     [.011,.312,.085,.032],[.059,.276,.037,.067],[.045,.242,.037,.048],[.031,.191,.036,.061]]) {
     panel(ink, x, y, x + w, y + h, .014, .1);
@@ -116,7 +140,7 @@ function buildKit() {
     const k = Math.min(i + 1, n - 1 - i);
     return k === 0 ? fabric : k === 1 ? ink : ivory;
   };
-  const visor = color => (i, n) => Math.abs(i + 1 - n/2) <= 5 ? color : shell(i, n);
+  const visor = color => (i, n) => Math.abs(i + 1 - n/2) <= (compact?2:5) ? color : shell(i, n);
   loft([
     [-.151,.091,.146,night,-.05],[-.132,.114,.169,ink,-.045],
     [-.095,.136,.184,ivory,-.032],[-.056,.155,.18,shell,-.019],
@@ -129,7 +153,7 @@ function buildKit() {
   block(ink,0,-.10,-.216,.092,.029,.012,.12);
   block(ink,0,-.031,.167,.115,.029,.012);
   block(ivory,0,-.032,.174,.062,.009,.004);
-  for (const s of [-1,1]) {
+  if(!compact)for (const s of [-1,1]) {
     block(ink,s*.068,.142,-.056,.022,.012,.051,.43,0,-s*.51);
     block(coal,s*.156,-.013,-.041,.012,.051,.048);
     block(silver,s*.164,-.013,-.041,.007,.019,.019);
@@ -158,7 +182,7 @@ function buildKit() {
       block(ivory,side*.059,-.013,-.041,.008,.015,.096,-.33);
     }
     block(fabric,0,-.003,.087,.069,.034,.008,.28);
-    for (let i=0; i<3; ++i) block(ivory,0,.023-i*.006,-.077-i*.021,.071,.006,.009,-.32);
+    if(!compact)for (let i=0; i<3; ++i) block(ivory,0,.023-i*.006,-.077-i*.021,.071,.006,.009,-.32);
     part('arm'+s);
     loft([[-.052,.048,.054,night],[.029,.073,.077,ink],[.091,.069,.075,coal],
       [.105,.074,.076,ivory],[.189,.076,.083,fabric],[.208,.078,.084,ink],
@@ -208,7 +232,7 @@ function buildKit() {
     block(ink,0,-.012,z,.072,.022,.081);
     block(silver,0,-.025,z,.064,.042,.047);
 
-    for (const s of [-1,1]) {
+    if(!compact)for (const s of [-1,1]) {
       for (const d of [-1,1]) block(0x8794a1,s*.026,.022,z+.028*d,.009,.005,.009);
     }
   }
@@ -309,9 +333,9 @@ function setupTint(rider, key, value) {
 }
 
 export class Rider {
-  constructor() {
+  constructor(number) {
     this.group = new THREE.Group();
-    Object.assign(this,buildKit());
+    Object.assign(this,buildKit(number));
     const shadow = makeShadow();
     this.shadow=shadow();
     this.contact=shadow();
@@ -433,109 +457,14 @@ export class Rider {
     shade(this.contact,b.board.position,.506,1.503,-yaw,.61);
   }
 
-  // Take the last animated pose as the initial condition. The board has a
-  // separate six-point frame, so it can cartwheel without pulling the feet.
-  crash({vx=0,vy=1,vz=-9}={}) {
-    const points=this.points, particles=[], links=[];
-    const sign=Math.sign(vx)||1;
-    const speed=Math.hypot(vx,vz);
-    const base=V(vx*.68,min(3.5,vy*.77),vz*.65);
-    const spin=V(-min(7,2+speed*.24),1.85*sign,-sign*2.5);
-    const add=(name,p,r,v,inverseMass=1)=>{
-      points[name]=p;
-      p.weight=inverseMass;
-      particles.push({p, prev:p.clone().addScaledVector(v,-1/120), r});
-    };
-    const link=(a,b,strength=1,low=0,high=low)=>{
-      const p=points[a], q=points[b];
-      if(!low)low=high=p.distanceTo(q);
-      links.push({p,q,low,high,strength:strength/(p.weight+q.weight)});
-    };
-    const rigid=(keys)=>{
-      keys.forEach((a,i)=>{for(let j=0;j<i;j++) link(a,keys[j]);});
-    };
-    for(const s of sides) {
-      points['toe'+s]=V(0,-.025,-.164).applyQuaternion(this.bones['boot'+s].quaternion).add(points['foot'+s]);
-    }
-    for (const [name,p] of Object.entries(points)) {
-      const v=V().crossVectors(spin,p.clone().sub(points.hip)).add(base);
-      const r=name==='head'?.173:name==='hip'||name==='shoulder'?.148:name.startsWith('toe')?.055:.093;
-      if (/^(foot|toe)/.test(name)) v.y+=1.02;
-      if (name.startsWith('hand')) v.x+=2*Number(name.slice(4));
-      add(name,p,r,v, r>.12?.5:1);
-    }
-    rigid(['hip','shoulder','hip-1','hip1','arm-1','arm1']);
-    link('head','shoulder'); link('head','arm-1'); link('head','arm1');
-    link('head','hip',.33,.593,.706);
-    for (const s of sides) {
-      link('hip'+s,'knee'+s);
-      link('knee'+s,'foot'+s);
-      link('foot'+s,'toe'+s);
-      link('knee'+s,'toe'+s,.72,.421,.554);
-      link('arm'+s,'elbow'+s);
-      link('elbow'+s,'hand'+s);
-      // Joint limits and soft spacers let limbs fold, keeping them out of
-      // the torso and preventing the heels from reaching the skull.
-      link('arm'+s,'hand'+s,.55,.198,.587);
-      link('hip'+s,'foot'+s,.58,.342,.866);
-      link('knee'+s,'shoulder',.46,.365,.903);
-      link('elbow'+s,'hip',.26,.238,.739);
-      link('foot'+s,'head',.54,.713,1.56);
-      link('hand'+s,'head',.45,.247,.94);
-      link('elbow'+s,'head',.37,.288,.628);
-    }
-    link('foot1','foot-1',.42,.173,1.383);
-    link('knee1','knee-1',.43,.21,.82);
-    const board=this.bones.board;
-    const kick=V(-2.1*sign,1.86,vz*.78);
-    const angular=V(4.7,6.51*sign,11.7*sign);
-    const keys=[];
-    for(const [name,x,y,z] of [['nose',0,0,-.485],['tail',0,0,.485],['left',-.104,0,0],
-      ['right',.104,0,0],['top',0,.051,0],['bottom',0,-.056,0]]) {
-      const p=V(x,y,z).applyQuaternion(board.quaternion);
-      const v=V().crossVectors(angular,p).add(kick);
-      add(name,p.add(board.position),.032,v);
-      keys.push(name);
-    }
-    rigid(keys);
-    this.fall={points,particles,links,counter:0};
+  crash(opts) {
+    if(!this.fall)this.fall=breakaway(this,opts);
   }
 
   tumble(dt) {
     if (!this.fall) return this.points.hip;
-    const {points:p,particles,links}=this.fall;
-    const h=1/120;
-    this.fall.counter+=min(.1,max(0,dt));
-    const delta=V();
-    while (this.fall.counter>=h) {
-      this.fall.counter-=h;
-      for(const {p,prev} of particles) {
-        delta.subVectors(p,prev).multiplyScalar(.994);
-        prev.copy(p);
-        p.add(delta);
-        p.y-=9.81*h*h;
-      }
-      for(let i=0;i<6;i++) {
-        for(const {p,q,low,high,strength} of links) {
-          delta.subVectors(p,q);
-          const d=delta.length();
-          if(d<.00001 || (d>=low && d<=high))continue;
-          delta.multiplyScalar((min(high,max(low,d))/d-1)*strength);
-          p.addScaledVector(delta,p.weight);
-          q.addScaledVector(delta,-q.weight);
-        }
-        for(const {p,prev,r} of particles) {
-          if(p.y>=r) continue;
-          const impact=max(0,prev.y-p.y);
-          const speed=Math.hypot(p.x-prev.x,p.z-prev.z);
-          const friction=clamp(.57*impact/max(.00001,speed));
-          prev.x+=(p.x-prev.x)*friction;
-          prev.z+=(p.z-prev.z)*friction;
-          p.y=r;
-          prev.y=r-(impact>.008?impact*.23:0);
-        }
-      }
-    }
+    advanceFall(this.fall,dt);
+    const p=this.fall.points;
     const b=this.bones;
     const spine=p.shoulder.clone().sub(p.hip);
     const across=p.arm1.clone().sub(p['arm-1']);
@@ -554,9 +483,9 @@ export class Rider {
       orient(b['fore'+s],hand,elbow.clone().sub(hand),facing,.278);
       orient(b['glove'+s],hand,elbow.clone().sub(hand),facing);
     }
-    const mid=p.tail.clone().lerp(p.nose,.5);
+    const mid=p.tail.clone().lerp(p.nose,.5).addScaledVector(this.fall.axisY,-.023);
     const axis=p.nose.clone().sub(p.tail);
-    orient(b.board,mid,p.top.clone().sub(p.bottom),axis);
+    orient(b.board,mid,this.fall.axisY,axis);
     this.angularSpeed*=Math.exp(-dt*1.5);
     this.spin=(this.spin-dt*this.angularSpeed)%(2*PI);
     this.trucks(0,0);

@@ -1,4 +1,5 @@
 import * as THREE from './three.module.min.js';
+import {raceScenery} from './roadside.js';
 
 // Local prop coordinates are in metres. +Z faces the approaching rider.
 // Collect indexed faces by material so even a whole hillside takes three draws.
@@ -62,8 +63,8 @@ export function scenery(group, course, from, to, point, seed) {
     c = roadC*Math.cos(yaw)-roadK*Math.sin(yaw);
     k = roadK*Math.cos(yaw)+roadC*Math.sin(yaw);
   }
-  function v(x,y,z,color,lit=1,b=solid) {
-    return b.vertex(base.x+(x*c+z*k)*scale,base.y+y*scale,base.z+(z*c-x*k)*scale,color,lit);
+  function v(x,y,z,color,lit=1,b=solid,alpha=1) {
+    return b.vertex(base.x+(x*c+z*k)*scale,base.y+y*scale,base.z+(z*c-x*k)*scale,color,lit,alpha);
   }
   // Sloped ground and road banking are sampled directly. Soften the penumbra
   // with a translucent outer ring. No shadow maps or texture loads on phones.
@@ -229,7 +230,7 @@ export function scenery(group, course, from, to, point, seed) {
         solid.tri(ridge,wing,end);
       }
     }
-    shadow(2,h,.36);
+    if(!course.forks)shadow(2,h,.36);
   }
   function cypress(h) {
     const hue = pick([0x365844,0x526947,0x526137,0x33644e]);
@@ -832,8 +833,9 @@ export function scenery(group, course, from, to, point, seed) {
     }
   }
 
-  if(id==='everest'||id==='vesuvius'||id==='olympus'){
-    if(id==='everest')himalaya();
+  if(course.forks||id==='everest'||id==='vesuvius'||id==='olympus'){
+    if(course.forks)raceScenery(course,from,to,{point,place,v,rand,range,pick,box,beam,taper,tuft,palm,solid,glow,shade});
+    else if(id==='everest')himalaya();
     else if(id==='vesuvius')campania();
     else olympus();
     solid.finish(group,'solid');

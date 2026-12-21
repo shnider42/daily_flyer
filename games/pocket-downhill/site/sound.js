@@ -115,6 +115,8 @@ export class RideSound {
     this.rush = loop(c, bus, texture(c, 2.91, 260, 1800), .22);
     this.roll = loop(c, bus, this.body, -.09);
     this.road = loop(c, bus, this.grit, .09);
+    this.leftPack = loop(c,bus,this.grit,-.81);
+    this.rightPack = loop(c,bus,this.body,.81);
     this.bearing = loop(c, bus, null);
     this.scrub = loop(c, bus, this.hiss);
     this.squeal = loop(c, bus, null);
@@ -159,7 +161,28 @@ export class RideSound {
     this.hit(this.bus, this.body, delay, .15, .52 * level, pitch * 1.6, pitch * .64);
     this.hit(this.bus, null, delay, .116, .074 * level, 208 * pitch, 107 * pitch);
   }
-  cue(name) {
+  // Contacts come from the solver. A board can keep rattling after the
+  // rider has stopped, or bounce away before the first body strike.
+  tumble(fall){
+    if(!this.active||!this.bus||!this.effects)return;
+    const t=this.ctx.currentTime;
+    if(fall.bodyStrike>.07&&!(t<this.nextBody)){
+      const n=fall.bodyStrike;
+      this.nextBody=t+.077;
+      this.hit(this.fx,this.body,0,.18+.27*n,n*1.23,1.18,.41);
+      this.hit(this.fx,null,.006,.2+.18*n,.23*n,127,36);
+      this.hit(this.fx,this.grit,0,.14,.43*n,1.13,.42);
+    }
+    if(fall.boardStrike>.055&&!(t<this.nextBoard)){
+      this.nextBoard=t+.042;
+      this.knock(0,this.effects*fall.boardStrike*1.4,between(1.32,1.9));
+    }
+    if(fall.scrape>.1&&!(t<this.nextScuff)){
+      this.nextScuff=t+.093;
+      this.hit(this.fx,this.grit,0,.29,.46*fall.scrape,between(.6,.97),.41,.027);
+    }
+  }
+  cue(name,force=1,kind='rail') {
     if (!this.master) return;
     const fx = this.effects;
     switch (name) {
@@ -170,14 +193,21 @@ export class RideSound {
       case 'tick':
         this.hit(this.master, this.grit, 0, .055, .22 * fx, 1.75, .8);
         break;
+      case 'bump':
+        this.knock(0,fx*.55,1.26);
+        this.hit(this.fx,this.body,.023,.18,.49,1.37,.49);
+        break;
       case 'crash':
-        this.hit(this.fx, this.hiss, 0, .49, .62, .85, .22, .015);
-        this.hit(this.fx, this.body, .045, .55, 1.06, 1.1, .39);
-        this.hit(this.fx, null, .046, .32, .21, 105, 32);
-        this.hit(this.fx, this.grit, .12, .96, .58, .96, .28, .062);
-        // The rider thumps down while the lighter board skips away.
-        [.015, .21, .34, .42, .54, .61, .665, .71].forEach((d, i) =>
-          this.knock(d, fx * 1.06 * Math.pow(.78, i), between(.88, 1.58)));
+        this.hit(this.fx,this.hiss,0,.38,.52*force,1.4,.19,.007);
+        this.hit(this.fx,this.body,.014,.51,1.27*force,1.25,.36);
+        this.hit(this.fx,null,.017,.39,.26*force,128,34);
+        this.knock(.008,fx*force,1.11);
+        if(kind!=='rider'){
+          // Short inharmonic rail ring, distinct from a soft collision.
+          for(const f of [212,478,801,1379]){
+            this.hit(this.fx,null,.005,.23+force*.38,.055*force,f,f*.88);
+          }
+        }
         break;
       case 'recover':
         this.knock(0, .62 * fx);
@@ -229,7 +259,26 @@ export class RideSound {
     const riding = crashed ? 0 : 1;
     const breeze = (1 + .07 * Math.sin(3.8 * t) + .044 * Math.cos(10 * t)) * (1 - tuck * .23);
     const wind = this.wind * speed * (.24 + .76 * speed) * breeze * riding;
-    this.air(t, wind * .51, .75 + speed * .49 + .18 * over);
+    let left=0,right=0,leftRate=.8,rightRate=.8;
+    for(const rival of state.pack||[]){
+      if(rival.finished)continue;
+      const dx=rival.x-state.x,dz=rival.s-s;
+      const range=1/(1+.09*(dx*dx+dz*dz));
+      if(range<.02)continue;
+      const loud=range*clamp(rival.v/15)*vol*(.4+.45*Math.abs(rival.slide));
+      const pitch=.36+rival.v*.042-.018*(rival.v-v)*Math.sign(dz);
+      if(rival.crashed){
+        if(rival.fallTime<.2&&rival.impact!==rival.lastSound){
+          rival.lastSound=rival.impact;
+          this.hit(this.fx,this.body,0,.41,range*.92,1.35,.37);
+          this.hit(this.fx,this.hiss,.04,.34,range*.32,1,.29);
+        }
+      }else if(dx<0&&loud>left){left=loud;leftRate=pitch}
+      else if(dx>=0&&loud>right){right=loud;rightRate=pitch}
+    }
+    this.leftPack(t,left,Math.max(.25,leftRate));
+    this.rightPack(t,right,Math.max(.25,rightRate));
+    this.air(t, wind * .51*(1-.38*(state.draft||0)), .75 + speed * .49 + .18 * over);
     this.rush(t, wind * (.19 + .04 * turn + .07 * over), .59 + .61 * speed + .38 * over);
     const wheels = vol * Math.sqrt(speed) * riding;
     const rate = .23 + 1.28 * speed + .56 * over;
@@ -242,7 +291,7 @@ export class RideSound {
       .22 + speed * .21 + slip * .25 + shudder * .2);
     this.squeal(t, wheels * slip * slip * .033 * (1 - gravel), 495 + 380 * speed + shudder * 215);
     const id = course.id;
-    const coast = id === 'coast';
+    const coast = id === 'coast'||id==='tide';
     const forest = id === 'forest' || id === 'alpine';
     const ambient = this.effects * (1 - speed * .78);
     if (id === 'everest') {
@@ -257,7 +306,14 @@ export class RideSound {
     if (t > this.nextAmbient) {
       this.nextAmbient = t + between(4.8, 10.2);
       if (crashed) return;
-      if (id === 'olympus') {
+      if(id==='prism'){
+        const tone=[246.94,329.63,369.99,493.88][Math.floor(s/150)%4];
+        this.hit(this.fx,null,0,2.7,.026,tone,tone,.18);
+        this.hit(this.fx,null,.32,2.2,.016,tone*1.5,tone*1.5,.16);
+      }else if(id==='cable'){
+        for(const delay of [0,.25])for(const f of [678,1678,2311])
+          this.hit(this.fx,null,delay,1.4,.021,f,f*.994,.009);
+      }else if (id === 'olympus') {
         // Two staggered rolls of thunder behind the pillars.
         this.hit(this.fx, this.body, 0, 2.7, .22, .65, .24, .24);
         this.hit(this.fx, this.body, .57, 3.5, .16, .47, .27, .45);
