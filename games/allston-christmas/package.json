@@ -1,0 +1,14 @@
+{
+  "name": "dfe-allston-christmas",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "scripts": {"start": "node server.mjs", "test": "node --test *.test.mjs"},
+  "dependencies": {
+    "@fontsource/barlow": "5.3.1",
+    "@fontsource/lilita-one": "5.3.1",
+    "matter-js": "0.20.0",
+    "ws": "8.23.4"
+  }
+}
