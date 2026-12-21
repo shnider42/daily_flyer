@@ -1,4 +1,42 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1622"><meta name="description" content="Pocket Hockey and Pocket Soccer. Two DailyFlyer sports games built for your thumbs."><title>Pocket Hockey · DailyFlyer</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1622'/%3E%3Cpath d='M18 12h18a13 13 0 0 1 0 26H28v14H18V12zm10 9v8h8a4 4 0 0 0 0-8z' fill='%2375e8fc'/%3E%3C/svg%3E"><link rel="stylesheet" href="dfe-controls/controls.css?v=1.9.0"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="touch-controls.css?v=1.9.0"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style id="dfe-page-gestures">
+/* DFE page gestures v1. Keep each game's drag and scrolling rules. */
+html:root { touch-action: manipulation !important }
+:where(body,button,button *,[role="button"],a,summary,canvas) { touch-action: manipulation }
+html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: manipulation !important }
+@supports (-webkit-touch-callout: none) {
+  @media (any-pointer: coarse) {
+    input:not([type]),input:is([type=text],[type=email],[type=password],[type=search],[type=tel],[type=url],[type=number]),textarea,select { font-size: max(16px, 1em) !important }
+  }
+}
+</style>
+<script>
+// DFE page gestures v1. Only pointer-driven controls consume native touches.
+(() => {
+  const doc = document, root = doc.documentElement, viewport = window.visualViewport;
+  const controls = '#stick';
+  const enlarged = () => !!viewport && viewport.scale > 1.01;
+  function syncScale() {
+    root.toggleAttribute('data-dfe-enlarged', enlarged());
+  }
+  syncScale();
+  if (viewport) viewport.addEventListener('resize', syncScale);
+  window.addEventListener('pageshow', syncScale);
+  if (!('ontouchstart' in window) && !navigator.maxTouchPoints) return;
+  const native = 'input,textarea,select,option,label,a,[contenteditable]';
+  const capture = {capture:true, passive:false};
+  let lastTouch = -Infinity;
+  doc.addEventListener('touchstart', event => {
+    lastTouch = performance.now();
+    if (!controls || enlarged() || !event.cancelable || event.target.closest(native)) return;
+    if (event.target.closest(controls)) event.preventDefault();
+  }, capture);
+  doc.addEventListener('dblclick', event => {
+    if (event.cancelable && performance.now() - lastTouch < 600 && !event.target.closest(native)) event.preventDefault();
+  }, capture);
+})();
+</script>
+<meta name="theme-color" content="#0b1622"><meta name="description" content="Pocket Hockey and Pocket Soccer. Two DailyFlyer sports games built for your thumbs."><title>Pocket Hockey · DailyFlyer</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1622'/%3E%3Cpath d='M18 12h18a13 13 0 0 1 0 26H28v14H18V12zm10 9v8h8a4 4 0 0 0 0-8z' fill='%2375e8fc'/%3E%3C/svg%3E"><link rel="stylesheet" href="dfe-controls/controls.css?v=1.9.0"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="touch-controls.css?v=1.9.0"></head>
 <body data-sport="hockey"><div id="app">
 <header class="masthead"><a class="brand" href="/pocket-sports/" aria-label="DailyFlyer Pocket Sports home"><span class="brandmark">P<span>•</span></span><span class="brandtext">DAILY FLYER<small>POCKET SPORTS DIVISION</small></span></a><nav class="sport-switch" aria-label="Choose sport"><button data-sport="hockey" class="active">HOCKEY</button><button data-sport="soccer">SOCCER</button></nav><button class="icon-button" id="settings-open" aria-label="Settings">⚙</button></header>
 <main id="lobby"><section class="intro"><div class="eyebrow"><span class="live-dot"></span><span id="eyebrow">THE ICE IS YOURS</span><span class="edition">VOL. 01</span></div><h1 id="title">POCKET<br><em>HOCKEY.</em></h1><p id="tagline">Fast ice. Tight corners. One more pass.</p><div class="league-line" id="league">NHL · 32 teams</div><div class="lobby-tabs" role="tablist" aria-label="Match mode"><button role="tab" aria-selected="true" class="selected" data-mode="quick">QUICK PLAY</button><button role="tab" aria-selected="false" data-mode="cup">CUP RUN</button><button role="tab" aria-selected="false" data-mode="practice">PRACTICE</button><button id="online-tab" role="tab" aria-selected="false" data-mode="online">ONLINE</button></div><section id="hockey-online" class="online-panel" aria-label="Private hockey match" hidden>
