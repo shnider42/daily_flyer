@@ -37,7 +37,7 @@ export function finishGesture(g,cancelled=false){return !cancelled&&g.action&&g.
 // Safari can still claim double taps on absolutely positioned game controls.
 // Cancel native touch gestures only on surfaces already driven by Pointer Events.
 export function guardGameTouches(elements,isPlaying,gestureRoot){
- const stop=e=>{if(isPlaying()&&e.cancelable)e.preventDefault();};
+ const stop=e=>{if(isPlaying()&&!(globalThis.visualViewport?.scale>1.01)&&e.cancelable)e.preventDefault();};
  for(const el of elements)for(const type of['touchstart','touchmove','touchend','dblclick','contextmenu'])el.addEventListener(type,stop,{passive:false});
  for(const type of['gesturestart','gesturechange','gestureend'])gestureRoot.addEventListener(type,stop,{passive:false});
 }

@@ -5,7 +5,7 @@ import{Game,JOBS,BAY_JOBS,jobsForCity,ROADS,makeCity,clamp,dist,districtAt}from'
 import{terrainHeight}from'./terrain.js';
 import{vehicleSpec}from'./vehicles.js';
 import{Renderer}from'./render.js';import{Sound}from'./audio.js';
-import{stickVector,driveSteer,makeView,dragView,stepView,beginGesture,moveGesture,advanceGesture,finishGesture,isLooking,movementHeading,guardGameTouches}from'./controls.js';
+import{stickVector,driveSteer,makeView,dragView,stepView,beginGesture,moveGesture,advanceGesture,finishGesture,isLooking,movementHeading,guardGameTouches}from'./controls.js?v=2';
 const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
 const storage={get(k,f){try{return JSON.parse(localStorage.getItem('last-exit:'+k))??f;}catch{return f;}},set(k,v){try{localStorage.setItem('last-exit:'+k,JSON.stringify(v));}catch{}}};
 const savedCity=storage.get('city','boston');let city=makeCity(['meridian','baycrest','boston'].includes(savedCity)?savedCity:'boston'),game=new Game(city);const sound=new Sound();let renderer,mode='menu',selected='free',keys={},touch={steer:0,moveX:0,moveY:0,gas:0,brake:0,handbrake:false,run:false},last=0,acc=0,t=0,shownResult=false,previousFocus=null;
