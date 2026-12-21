@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {selectProjects,formatAddedDate,validateCatalog,projectLink,featureWeek,featureEdition,featuredProjects,DEVICE_LABELS} from './catalog.js';
+import {selectProjects,formatAddedDate,validateCatalog,projectLink,featureWeek,featureEdition,featuredProjects,DEVICE_LABELS,pocketSections,RACING_SERIES} from './catalog.js';
 import {ART_KEYS,renderArtwork} from './artwork.js';
 const catalog=JSON.parse(await readFile(new URL('./projects.json',import.meta.url),'utf8'));
 test('every catalog entry has a launch destination and matching artwork',()=>{
@@ -45,8 +45,8 @@ test('recent updates surface older projects without changing their creation orde
 });
 test('game subtype filter distinguishes sports from the other games',()=>{
   assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Sports',sort:'name'}).map(p=>p.id),[
-    'corner-pocket','pocket-atv','pocket-baseball','pocket-bikes','pocket-boxing','pocket-chariots','pocket-basketball',
-    'pocket-formula','gridiron','hockey','pocket-pods','pocket-pow','pocket-skate','soccer','pocket-stock',
+    'corner-pocket','pocket-atv','pocket-atvs','pocket-baseball','pocket-bikes','pocket-boxing','pocket-chariots','pocket-basketball',
+    'pocket-downhill','pocket-formula','gridiron','hockey','pocket-pods','pocket-pow','pocket-prototypes','pocket-rally','pocket-skate','soccer','pocket-stock',
     'volleyball','shenanigans-golf','sunday-broadcast','total-chaos'
   ]);
 });
@@ -207,6 +207,9 @@ test('each Pocket Racing favorite and copied launch URL selects the intended ser
     ['pocket-chariots','chariot','chariot.html'],
     ['pocket-bikes','bike','MotoGP'],
     ['pocket-pods','pod','Shard Canyon'],
+    ['pocket-atvs','atv','Circuit ATVs'],
+    ['pocket-prototypes','prototype','Port Lumiere'],
+    ['pocket-rally','rally','Spruce Run'],
     ['total-chaos','chaos','The Great Escape']
   ];
   const results=selectProjects(catalog,{query:'Pocket Racing',type:'games',kind:'Sports',device:'mobile'});
@@ -217,6 +220,7 @@ test('each Pocket Racing favorite and copied launch URL selects the intended ser
     assert.equal(saved.length,1,id);
     assert.equal(projectLink(saved[0]),link);
     assert.equal(saved[0].art,id);
+    assert.deepEqual(featureIds(selectProjects(catalog,{type:'pocket',group:'racing',series:slug})),[id]);
     assert.deepEqual(featureIds(selectProjects(catalog,{query:link})),[id]);
     assert.deepEqual(featureIds(selectProjects(catalog,{query:alias})),[id]);
   }
@@ -243,11 +247,17 @@ test('the catalog refresh preserves the approved Featured pool and cites each re
   assert.ok(catalog.find(p=>p.id==='gridiron').updatedAt>='2026-12-14');
 });
 
-test('Pocket ATV maps, riding and multiplayer searches lead to one mobile sports game',()=>{
+test('Pocket ATV keeps its own 3D entry when the circuit ATVs are available',()=>{
   for(const query of ['Pocket ATV','Train Yard','Red Mesa','Timberline','quad racing','offroad','ATV multiplayer']){
-    const matches=selectProjects(catalog,{query,type:'games',kind:'Sports',device:'mobile'});
+    const matches=selectProjects(catalog,{query,type:'pocket',group:'3d',device:'mobile'});
     assert.deepEqual(featureIds(matches),['pocket-atv'],query);
   }
+  for(const query of ['ATV','Red Mesa','ATV multiplayer']){
+    assert.deepEqual(sortedFeatureIds(selectProjects(catalog,{query})),['pocket-atv','pocket-atvs']);
+  }
+  assert.deepEqual(featureIds(selectProjects(catalog,{query:'Pocket ATV'})),['pocket-atv']);
+  assert.deepEqual(featureIds(selectProjects(catalog,{query:'Pocket ATVs'})),['pocket-atvs']);
+  assert.deepEqual(featureIds(selectProjects(catalog,{query:'Train Yard'})),['pocket-atv']);
   const game=catalog.find(p=>p.id==='pocket-atv');
   assert.equal(projectLink(game),'https://dfe-pocket-atv.onrender.com/');
   assert.equal(game.art,game.id);
@@ -256,6 +266,45 @@ test('Pocket ATV maps, riding and multiplayer searches lead to one mobile sports
   assert.equal(catalog.filter(p=>p.url===game.url).length,1);
   assert.ok(selectProjects(catalog,{query:'racing'}).includes(game));
   assert.deepEqual(featureIds(selectProjects(catalog,{query:'POCKET   racing 5v5'})),['total-chaos']);
+});
+
+test('all Pocket titles appear once in their own group, including Total Chaos and Corner Pocket',()=>{
+  const pocket=selectProjects(catalog,{type:'pocket'});
+  assert.deepEqual(sortedFeatureIds(pocket),sortedFeatureIds(catalog.filter(p=>/pocket/i.test(p.title)||p.id==='total-chaos')));
+  assert.ok(pocket.every(p=>p.type==='games'));
+  const shelves=pocketSections(pocket);
+  assert.deepEqual(shelves.map(s=>[s.group,s.count]),[['racing',9],['3d',6],['2d',6]]);
+  assert.deepEqual(sortedFeatureIds(shelves.flatMap(s=>s.sections.flatMap(part=>part.games))),sortedFeatureIds(pocket));
+  assert.deepEqual(shelves[0].sections.map(s=>s.games.map(p=>p.series).sort()),[
+    ['formula','prototype','stock'],['atv','bike','rally'],['chaos','chariot','pod']
+  ]);
+  for(const group of ['3d','2d']){
+    const games=selectProjects(catalog,{type:'pocket',group});
+    assert.deepEqual(sortedFeatureIds(games),sortedFeatureIds(selectProjects(catalog,{query:'Pocket '+group})));
+  }
+  assert.deepEqual(sortedFeatureIds(selectProjects(catalog,{type:'pocket',group:'3d'})),
+    ['corner-pocket','pocket-atv','pocket-baseball','pocket-downhill','pocket-pow','pocket-skate']);
+  const favs=new Set(['pocket-atv','pocket-rally','pocket-baseball','northline']);
+  assert.deepEqual(featureIds(selectProjects(catalog,{type:'pocket',group:'racing',favoritesOnly:true},favs)),['pocket-rally']);
+});
+
+test('racing series and alternate starts resolve to the correct game',()=>{
+  const rally=catalog.find(p=>p.id==='pocket-rally');
+  assert.equal(new Set(RACING_SERIES).size,9);
+  for(const query of ['Pocket Rally','Pocket Racing Rally','Copper Wash','North Sound']){
+    assert.deepEqual(featureIds(selectProjects(catalog,{query})),['pocket-rally']);
+  }
+  for(const p of catalog.filter(p=>p.starts)){
+    for(const start of p.starts){
+      const url=new URL(start.url);
+      assert.equal(url.origin,new URL(p.url).origin);
+      if(url.searchParams.has('series'))assert.equal(url.searchParams.get('series'),p.series);
+      assert.deepEqual(featureIds(selectProjects(catalog,{query:start.url})),[p.id]);
+    }
+  }
+  assert.throws(()=>validateCatalog([{...rally,series:'bike'}]),/series/);
+  assert.throws(()=>validateCatalog([{...rally,pocket:'sports'}]),/Pocket group/);
+  assert.throws(()=>validateCatalog([{...rally,starts:[{label:'bad',url:'https:\/\/example.com/'}]}]),/alternate start/);
 });
 
 test('football on the racetrack and fantasy football open their own destinations',()=>{

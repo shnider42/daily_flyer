@@ -1,12 +1,262 @@
 [
   {
+    "id": "pocket-downhill",
+    "featureEligible": false,
+    "title": "Pocket Downhill",
+    "subtitle": "Find your line through the hairpins.",
+    "description": "Longboard down nine mountain roads. Pick regular or goofy, then chase a time, link slides in Slide Jam or explore in Free Ride.",
+    "type": "games",
+    "subtype": "Sports",
+    "pocket": "3d",
+    "tags": [
+      "Longboarding",
+      "Downhill longboard",
+      "Time Trial",
+      "Slide Jam",
+      "Extreme",
+      "Ragdoll",
+      "Freeride",
+      "Solo",
+      "Touch",
+      "Keyboard",
+      "Gamepad"
+    ],
+    "art": "pocket-downhill",
+    "url": "https://dfe-pocket-downhill.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-downhill/games/pocket-downhill",
+    "createdAt": "2026-12-20",
+    "datePrecision": "day",
+    "dateSource": "First Pocket Downhill release in bc9a053 on December 20, 2026 in New York.",
+    "aliases": [
+      "DFE Pocket Downhill",
+      "PocketDownhill",
+      "Long board",
+      "The Plunge",
+      "Brienz",
+      "Mount Everest",
+      "Mount Vesuvius",
+      "Mount Olympus"
+    ],
+    "updatedAt": "2026-12-20",
+    "updateSummary": "Try the three Extreme courses. Carve down Everest, link hairpins on Vesuvius or dive through the clouds on Olympus.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/836d5b9d72abc7604a81df2a51cbbddefe66d736",
+    "device": {
+      "best": "mobile",
+      "note": "Drag to carve. Tap Slide to turn while keeping speed or hold it to slow down. Keyboard and controller support included."
+    },
+    "featureWeight": 2,
+    "starts": [
+      {
+        "label": "Everest",
+        "url": "https://dfe-pocket-downhill.onrender.com/?course=everest"
+      },
+      {
+        "label": "Vesuvius",
+        "url": "https://dfe-pocket-downhill.onrender.com/?course=vesuvius"
+      },
+      {
+        "label": "Olympus",
+        "url": "https://dfe-pocket-downhill.onrender.com/?course=olympus"
+      }
+    ]
+  },
+  {
+    "id": "pocket-prototypes",
+    "featureEligible": false,
+    "title": "Pocket Prototypes",
+    "subtitle": "Race the harbor lights.",
+    "description": "Take a seven-speed prototype to Le Mans or wind through Port Lumière’s harbor. Run solo or share the grid with up to three friends.",
+    "type": "games",
+    "subtype": "Sports",
+    "pocket": "racing",
+    "series": "prototype",
+    "tags": [
+      "Endurance",
+      "Le Mans",
+      "Motorsport",
+      "Manual gearbox",
+      "Pit stops",
+      "Handbrake",
+      "Solo",
+      "Racing",
+      "Multiplayer",
+      "Touch",
+      "Keyboard",
+      "Gamepad"
+    ],
+    "art": "pocket-prototypes",
+    "url": "https://dfe-pocket-formula.onrender.com/?series=prototype",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-formula/games/pocket-formula",
+    "createdAt": "2026-12-20",
+    "datePrecision": "day",
+    "dateSource": "First circuit release in 534be5f on December 20, 2026 in New York.",
+    "aliases": [
+      "DFE Pocket Prototypes",
+      "Le Mans Prototypes",
+      "LMP",
+      "Port Lumière",
+      "Prototype racing",
+      "Pocket Racing",
+      "DFE Pocket Racing"
+    ],
+    "updatedAt": "2026-12-20",
+    "updateSummary": "Choose a 6, 12 or 22-car grid. Shift with paddles or work the clutch and time your own changes.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/534be5fb326aaa58b24eac148134495c401837c7",
+    "device": {
+      "best": "mobile",
+      "note": "Steer with your left thumb and work the pedals with your right. Choose automatic or manual in Race setup."
+    },
+    "featureWeight": 2,
+    "starts": [
+      {
+        "label": "Port Lumière",
+        "url": "https://dfe-pocket-formula.onrender.com/?series=prototype&track=endurance"
+      },
+      {
+        "label": "Le Mans",
+        "url": "https://dfe-pocket-formula.onrender.com/?series=prototype&track=lemans"
+      }
+    ]
+  },
+  {
+    "id": "pocket-atvs",
+    "featureEligible": false,
+    "title": "Pocket ATVs",
+    "subtitle": "Race quads on the circuit.",
+    "description": "Take a racing quad over Red Mesa’s dirt jumps or line up on any of the other 16 circuits. Private rooms fit two to four racers.",
+    "type": "games",
+    "subtype": "Sports",
+    "pocket": "racing",
+    "series": "atv",
+    "tags": [
+      "Circuit ATVs",
+      "Quad bike",
+      "Dirt racing",
+      "Off-road",
+      "Jumps",
+      "Gravel",
+      "Motorsport",
+      "Solo",
+      "Racing",
+      "Multiplayer",
+      "Touch",
+      "Keyboard",
+      "Gamepad"
+    ],
+    "art": "pocket-atvs",
+    "url": "https://dfe-pocket-formula.onrender.com/?series=atv",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-formula/games/pocket-formula",
+    "createdAt": "2026-12-20",
+    "datePrecision": "day",
+    "dateSource": "First circuit release in 534be5f on December 20, 2026 in New York.",
+    "aliases": [
+      "DFE Pocket ATVs",
+      "ATV racing",
+      "Circuit quads",
+      "Red Mesa",
+      "Racing quads",
+      "Pocket Racing",
+      "DFE Pocket Racing"
+    ],
+    "updatedAt": "2026-12-20",
+    "updateSummary": "Choose a five-speed manual or automatic gearbox. Line up straight for the jumps and let the tires settle before turning.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/534be5fb326aaa58b24eac148134495c401837c7",
+    "device": {
+      "best": "mobile",
+      "note": "Use the steering slider and pedals, or connect a controller. Keyboard controls work too."
+    },
+    "featureWeight": 2,
+    "starts": [
+      {
+        "label": "Red Mesa",
+        "url": "https://dfe-pocket-formula.onrender.com/?series=atv&track=mesa"
+      }
+    ]
+  },
+  {
+    "id": "pocket-rally",
+    "featureEligible": false,
+    "title": "Pocket Rally",
+    "subtitle": "Listen for the next turn.",
+    "description": "Slide from gravel to asphalt on Pine Ridge or take on three point-to-point stages. A co-driver calls turns, jumps and surface changes.",
+    "type": "games",
+    "subtype": "Sports",
+    "pocket": "racing",
+    "series": "rally",
+    "tags": [
+      "Rally stages",
+      "Pace notes",
+      "Co-driver",
+      "Drifting",
+      "Dirt",
+      "Off-road",
+      "Handbrake",
+      "Time Trial",
+      "Gravel",
+      "Solo",
+      "Racing",
+      "Multiplayer",
+      "Touch",
+      "Keyboard",
+      "Gamepad"
+    ],
+    "art": "pocket-rally",
+    "url": "https://dfe-pocket-formula.onrender.com/?series=rally",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-formula/games/pocket-formula",
+    "createdAt": "2026-12-20",
+    "datePrecision": "day",
+    "dateSource": "First circuit release in 534be5f on December 20, 2026 in New York.",
+    "aliases": [
+      "DFE Pocket Rally",
+      "WRC",
+      "Spruce Run",
+      "Copper Wash",
+      "North Sound",
+      "Pine Ridge",
+      "Codriver",
+      "Pocket Racing",
+      "DFE Pocket Racing"
+    ],
+    "updatedAt": "2026-12-20",
+    "updateSummary": "Compare split times on Spruce Run, Copper Wash and North Sound. Up to four drivers can start together without colliding on stages.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/40cfee47c8994bd6dbefbec2fbf0907c741b0f2a",
+    "device": {
+      "best": "mobile",
+      "note": "Tap Handbrake to rotate into a hairpin. Use Voice + notes or Notes only in Race setup."
+    },
+    "featureWeight": 2,
+    "starts": [
+      {
+        "label": "Spruce Run",
+        "url": "https://dfe-pocket-formula.onrender.com/?series=rally&track=spruce"
+      },
+      {
+        "label": "Copper Wash",
+        "url": "https://dfe-pocket-formula.onrender.com/?series=rally&track=arroyo"
+      },
+      {
+        "label": "North Sound",
+        "url": "https://dfe-pocket-formula.onrender.com/?series=rally&track=fjord"
+      },
+      {
+        "label": "Pine Ridge",
+        "url": "https://dfe-pocket-formula.onrender.com/?series=rally&track=forest"
+      }
+    ]
+  },
+  {
     "id": "pocket-atv",
     "featureEligible": false,
     "title": "Pocket ATV",
     "subtitle": "Beat the train to the next ramp.",
-    "description": "Race through Red Mesa and Timberline, or chain tricks in Freestyle. Ride solo or share a room code with up to five friends.",
+    "description": "Explore Train Yard, jump onto a moving freight car or race through Red Mesa and Timberline. Ride solo or with up to five friends.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "3d",
     "tags": [
       "ATV",
       "Off-road racing",
@@ -23,7 +273,12 @@
       "Touch",
       "Keyboard",
       "Train Yard",
-      "Freight train"
+      "Freight train",
+      "Gamepad",
+      "Controller",
+      "Xbox",
+      "PlayStation",
+      "Vibration"
     ],
     "art": "pocket-atv",
     "url": "https://dfe-pocket-atv.onrender.com/",
@@ -45,14 +300,20 @@
       "Trainyard",
       "https://dfe-pocket-atv.onrender.com/?map=train-yard"
     ],
-    "updatedAt": "2026-12-19",
-    "updateSummary": "In Train Yard, match the freight train’s speed and jump onto a moving flatbed. Cross the map boundary and you’ll fly back separately from your quad.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/f15a7f6e85f7a3056580e7c683ce77fbe5c92c8c",
+    "updatedAt": "2026-12-20",
+    "updateSummary": "Remap the sticks, triggers and buttons for your controller. Terrain details and engine sounds now change as you ride.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6e66acd67678ca4dd3476b5645a8b48b1f4a2b3e",
     "device": {
       "best": "mobile",
-      "note": "Steer with your left thumb. Hold Pop and release at the ramp’s lip. Basic keyboard controls are available too."
+      "note": "Hold Pop and release at the ramp’s lip. On Xbox, use RT for gas, LT to brake and A to jump. Keyboard controls work too."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "starts": [
+      {
+        "label": "Train Yard",
+        "url": "https://dfe-pocket-atv.onrender.com/?map=train-yard"
+      }
+    ]
   },
   {
     "id": "pocket-pow",
@@ -62,6 +323,7 @@
     "description": "Ski or snowboard down three open trails. Race the gates, spin into a switch landing or steal a ski patrol helicopter in Chaos.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "3d",
     "tags": [
       "Downhill skiing",
       "Snowboarding",
@@ -109,7 +371,13 @@
       "best": "mobile",
       "note": "Drag to carve and hold Jump to grab. In Chaos, tap Fire to draw patrol and Steal when the gold brackets appear. Keyboard and gamepad supported."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "starts": [
+      {
+        "label": "Chaos",
+        "url": "https://dfe-pocket-pow.onrender.com/?mode=chaos"
+      }
+    ]
   },
   {
     "id": "pocket-stock",
@@ -119,6 +387,8 @@
     "description": "Take a rolling start in a 33-car field. Bump-draft with a teammate, listen to your spotter and find a gap on the banking or take the V8 to Sonoma.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "racing",
+    "series": "stock",
     "tags": [
       "Racing",
       "Stock cars",
@@ -141,7 +411,10 @@
       "Boost pads",
       "Tow truck",
       "Junkyard Grand Prix",
-      "Repair stripe"
+      "Repair stripe",
+      "Manual gearbox",
+      "Handbrake",
+      "Drift"
     ],
     "art": "pocket-stock",
     "url": "https://dfe-pocket-formula.onrender.com/?series=stock",
@@ -162,23 +435,31 @@
       "Pocket Racing",
       "DFE Pocket Racing"
     ],
-    "updatedAt": "2026-12-19",
-    "updateSummary": "Pit on any lap. In Casual, stop your tow truck within 10 meters of a wreck. The Hook prompt shows which car you can tow or what’s blocking you.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e22a9d655804953cb50e1442e8bd5d7c4b013d3d",
+    "updatedAt": "2026-12-20",
+    "updateSummary": "Try the five-speed manual gearbox, steer into the pit lane for an unplanned stop or use the handbrake to slide on loose surfaces.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/95a5d153192f8a34160cacc8fb411ecda62fb5d7",
     "device": {
       "best": "mobile",
       "note": "Thumb steering and pedals keep both hands on the phone. Try the onboard view with a controller or keyboard."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "starts": [
+      {
+        "label": "Junkyard Grand Prix",
+        "url": "https://dfe-pocket-formula.onrender.com/?series=stock&mode=race&event=junkyard"
+      }
+    ]
   },
   {
     "id": "pocket-chariots",
     "featureEligible": false,
     "title": "Pocket Chariots",
     "subtitle": "Save a surge for the final straight.",
-    "description": "Race a horse team on 14 circuits or enter Circus Aurelia for an eight-team arena race. Manage stamina, bash a rival and scramble for a spare after a wreck.",
+    "description": "Race a horse team on 17 circuits or enter Circus Aurelia for an eight-team arena race. Manage stamina, bash a rival and scramble for a spare after a wreck.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "racing",
+    "series": "chariot",
     "tags": [
       "Racing",
       "Horses",
@@ -198,7 +479,9 @@
       "Double jump",
       "Boost pads",
       "Feed",
-      "Endurance"
+      "Endurance",
+      "Pit stops",
+      "Horse replacement"
     ],
     "art": "pocket-chariots",
     "url": "https://dfe-pocket-formula.onrender.com/?series=chariot",
@@ -218,23 +501,31 @@
       "Pocket Racing",
       "DFE Pocket Racing"
     ],
-    "updatedAt": "2026-12-19",
-    "updateSummary": "Race with up to eight in the arena or four on a circuit. On the circuit, use Revive on foot to help a fallen rival get back to their chariot.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e22a9d655804953cb50e1442e8bd5d7c4b013d3d",
+    "updatedAt": "2026-12-20",
+    "updateSummary": "Drive into the pits to rest your team, replace missing horses and repair the cart. Up to four can race on a circuit or eight in the arena.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/534be5fb326aaa58b24eac148134495c401837c7",
     "device": {
       "best": "mobile",
       "note": "Use touch controls to steer, surge and rein in. The arena and circuits also support a keyboard or controller."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "starts": [
+      {
+        "label": "Circus Aurelia",
+        "url": "https://dfe-pocket-formula.onrender.com/chariot.html"
+      }
+    ]
   },
   {
     "id": "total-chaos",
     "featureEligible": false,
     "title": "Total Chaos",
-    "subtitle": "Five classes on one grid.",
-    "description": "Race five vehicle classes together with up to four players. Pilot a police helicopter, call paramedics for a stretcher rescue or start a football game in traffic.",
+    "subtitle": "Eight classes on one grid.",
+    "description": "Mix eight classes on 17 circuits, from chariots to prototypes. Fly a police helicopter, call paramedics or play 5v5 football in traffic.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "racing",
+    "series": "chaos",
     "tags": [
       "Racing",
       "Mixed grid",
@@ -258,7 +549,12 @@
       "Revive",
       "Comet boost",
       "Aerial flips",
-      "Stunt Park"
+      "Stunt Park",
+      "Mixed classes",
+      "Helicopter",
+      "Moto",
+      "Bike wobble",
+      "Lowside"
     ],
     "art": "total-chaos",
     "url": "https://dfe-pocket-formula.onrender.com/?series=chaos",
@@ -277,16 +573,32 @@
       "Comet",
       "Vehicle theft",
       "Pocket Racing",
-      "DFE Pocket Racing"
+      "DFE Pocket Racing",
+      "five a side",
+      "Pocket Racing Chaos",
+      "5v5 football",
+      "receiver",
+      "touchdown",
+      "football snap"
     ],
     "updatedAt": "2026-12-20",
-    "updateSummary": "On foot, open Actions → Activities → Start 5v5. Pick a receiver, snap the ball and run or throw. First to two touchdowns wins while the race continues.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/548b771bb9ba07d83231aa63d6b9b3e72099e0cf",
+    "updateSummary": "Rally cars, quads and prototypes join the grid. Bikes can now slide out from under their riders. For football, go on foot and choose Actions → Activities → Start 5v5.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/bc0447380cf7d4f2ba779f9efd0b7e824615e5a8",
     "device": {
       "best": "mobile",
       "note": "Tap Actions or drag to a choice on the wheel. On desktop, use Tab or hold the controller’s View button."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "starts": [
+      {
+        "label": "Start on foot",
+        "url": "https://dfe-pocket-formula.onrender.com/?series=chaos&mode=foot"
+      },
+      {
+        "label": "The Great Escape",
+        "url": "https://dfe-pocket-formula.onrender.com/?series=chaos&event=escape"
+      }
+    ]
   },
   {
     "id": "pocket-bikes",
@@ -296,6 +608,8 @@
     "description": "Lean through corners and lift the front wheel on the straights. Race up to 22 bikes or take on the Isle of Man TT course against the clock.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "racing",
+    "series": "bike",
     "tags": [
       "Racing",
       "Motorcycles",
@@ -316,7 +630,14 @@
       "Boost pads",
       "Endurance",
       "Pit stops",
-      "Ghost racing"
+      "Ghost racing",
+      "Lowside",
+      "Highside",
+      "Wobble",
+      "Motorcycle physics",
+      "Grip",
+      "Remount",
+      "Manual gearbox"
     ],
     "art": "pocket-bikes",
     "url": "https://dfe-pocket-formula.onrender.com/?series=bike",
@@ -335,9 +656,9 @@
       "Pocket Racing",
       "DFE Pocket Racing"
     ],
-    "updatedAt": "2026-12-19",
-    "updateSummary": "Chase a ghost on any of 14 circuits. In Casual, hop off your bike and try the Comet’s new double jump, or aim your second jump to dodge in midair.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e22a9d655804953cb50e1442e8bd5d7c4b013d3d",
+    "updatedAt": "2026-12-20",
+    "updateSummary": "Watch the lean and grip indicators. A wobble can turn into a lowside or highside on gravel. Recover the slide or remount after a fall.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/bc0447380cf7d4f2ba779f9efd0b7e824615e5a8",
     "device": {
       "best": "mobile",
       "note": "Hold Wheelie on a straight and release before turning. Use Space on a keyboard or the jump button on a gamepad."
@@ -352,6 +673,8 @@
     "description": "Pick one of four hover pods and fly through Shard Canyon or Ion Foundry. Take the nimble Dart into tight turns or save the Tempest for long straights.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "racing",
+    "series": "pod",
     "tags": [
       "Racing",
       "Hover pods",
@@ -372,7 +695,9 @@
       "Boost pads",
       "Endurance",
       "Leaderboard",
-      "Pit stops"
+      "Pit stops",
+      "Turbine",
+      "Recharge"
     ],
     "art": "pocket-pods",
     "url": "https://dfe-pocket-formula.onrender.com/?series=pod",
@@ -395,9 +720,9 @@
       "Pocket Racing",
       "DFE Pocket Racing"
     ],
-    "updatedAt": "2026-12-19",
-    "updateSummary": "All four pods share a leaderboard. Take a break in the Comet’s Stunt Park, where the new corner pads refill your entire boost tank.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e22a9d655804953cb50e1442e8bd5d7c4b013d3d",
+    "updatedAt": "2026-12-20",
+    "updateSummary": "Recharge and repair a damaged turbine in the pit lane. All four chassis share a leaderboard across 17 circuits.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/534be5fb326aaa58b24eac148134495c401837c7",
     "device": {
       "best": "mobile",
       "note": "Hold Boost on a straight and brake to recharge faster. Keyboard and gamepad controls are available too."
@@ -494,6 +819,7 @@
     "description": "Skate five parks with five riders. Chain flips, grinds and manuals across 50 solo goals, clear rooftop gaps and find hidden tapes to unlock extras like low gravity.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "3d",
     "tags": [
       "Skateboarding",
       "Solo",
@@ -537,9 +863,11 @@
     "featureEligible": false,
     "title": "Pocket Formula",
     "subtitle": "Chase a clean lap at Spa.",
-    "description": "Race up to 22 open-wheel cars on 14 circuits, chase a ghost in Hot Lap or run a three-round championship. Private rooms fit two to four drivers.",
+    "description": "Race up to 22 open-wheel cars on 17 circuits, chase a ghost in Hot Lap or run a three-round championship. Private rooms fit two to four drivers.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "racing",
+    "series": "formula",
     "tags": [
       "Racing",
       "Formula",
@@ -561,7 +889,12 @@
       "Aerial dodge",
       "Double jump",
       "Boost pads",
-      "Unplanned pit stop"
+      "Unplanned pit stop",
+      "Clutch",
+      "Handbrake",
+      "Transmission",
+      "Manual gearbox",
+      "Drift"
     ],
     "art": "pocket-formula",
     "url": "https://dfe-pocket-formula.onrender.com/?series=formula",
@@ -590,14 +923,24 @@
       "Pocket Racing",
       "DFE Pocket Racing"
     ],
-    "updatedAt": "2026-12-19",
-    "updateSummary": "Call for tires or repairs on any lap. On foot, stand beside a fallen driver and choose Gear → Revive or press right on the D-pad.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e22a9d655804953cb50e1442e8bd5d7c4b013d3d",
+    "updatedAt": "2026-12-20",
+    "updateSummary": "Choose automatic, sequential or eight-speed manual shifting. A quick handbrake tap rotates the car on dirt. Drive into your pit box for service on any race lap.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/95a5d153192f8a34160cacc8fb411ecda62fb5d7",
     "device": {
       "best": "mobile",
       "note": "Steer with your left thumb and work the pedals with your right. Keyboard and controller support included."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "starts": [
+      {
+        "label": "Hot Lap",
+        "url": "https://dfe-pocket-formula.onrender.com/?series=formula&mode=hotlap"
+      },
+      {
+        "label": "Championship",
+        "url": "https://dfe-pocket-formula.onrender.com/?series=formula&mode=race&event=championship"
+      }
+    ]
   },
   {
     "id": "moneyboard",
@@ -652,6 +995,7 @@
     "description": "Work the ring with jabs, crosses, hooks and body shots. Face four fictional opponents in quick bouts or a saved four-fight ladder, train at your own pace, or box a friend on the same keyboard.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "2d",
     "tags": [
       "Boxing",
       "2D",
@@ -728,6 +1072,7 @@
     "description": "Call plays and run the field in 7v7 or 11v11 football. Pick an NFL team, revisit College Classics, train solo or face a friend in a private game.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "2d",
     "tags": [
       "Football",
       "Solo",
@@ -1394,6 +1739,7 @@
     "description": "Play 6-on-6 hockey solo or in private rooms for up to four people, with checks, goalie saves and cup play.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "2d",
     "tags": [
       "Hockey",
       "Solo",
@@ -1429,6 +1775,7 @@
     "description": "Play 11-a-side soccer solo or in private online 1v1, with European clubs, historic Dortmund teams, cup play and directional passes and crosses.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "2d",
     "tags": [
       "Soccer",
       "Solo",
@@ -1812,6 +2159,7 @@
     "description": "Play solo or private 1v1 baseball in 13 parks, with 12 clubs, 240 players, 21 pitch types, varied fielders and full baserunning choices.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "3d",
     "tags": [
       "Baseball",
       "3D",
@@ -1926,6 +2274,7 @@
     "description": "Play 3D eight-ball online or on one shared screen, with aim guides, cue spin and a practice table.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "3d",
     "tags": [
       "Pool",
       "Billiards",
@@ -2150,6 +2499,7 @@
     "description": "Play 2-on-2 beach doubles with a CPU teammate, share one screen for versus or co-op, or invite a friend into a private online court. Bump, set, spike, dive and block through best-of-three matches, with quick sets to 11 or classic sets to 21.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "2d",
     "tags": [
       "Volleyball",
       "Beach doubles",
@@ -2631,6 +2981,7 @@
     "description": "Play top-down 5-on-5 college basketball with 16 programs, original fictional arcade rosters, offensive and defensive playbooks, practice, and an eight-team Campus Cup. Solo against the CPU with keyboard or touch controls.",
     "type": "games",
     "subtype": "Sports",
+    "pocket": "2d",
     "tags": [
       "Basketball",
       "College",

@@ -19,6 +19,20 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.7.0 · December 20, 2026
+
+The directory has **85 themes** across **54 games, 20 tools, 7 catch-ups and 4 stories**. [Pocket](https://dfe-directory.onrender.com/?type=pocket) brings together 21 of those games. All themes and Games show three Pocket shortcuts in the default grid at the most recently updated Pocket game's position. Use **Show individually** for the full grid. List view, title searches, favorites and other sort orders keep individual results. The Pocket collection and its groups have shareable links, and Back returns to the previous group.
+
+| Group | Games |
+| --- | --- |
+| [Pocket Racing](https://dfe-directory.onrender.com/?type=pocket&group=racing) | Circuit cars (Formula, Stock, Prototypes), bikes and off-road (Bikes, circuit ATVs, Rally), Chariots, Pods and Total Chaos |
+| [3D](https://dfe-directory.onrender.com/?type=pocket&group=3d) | Baseball, Downhill, ATV, Pow, Skate and Corner Pocket |
+| [2D](https://dfe-directory.onrender.com/?type=pocket&group=2d) | Gridiron, College Hoops, Boxing, Hockey, Soccer and Volleyball |
+
+Tap a cover to play. The information button opens controls, release notes, favorites, link copying and alternate starts where available. The 18 shortcuts include Rally stages, the chariot arena, Train Yard and the three Extreme courses in [Pocket Downhill](https://dfe-pocket-downhill.onrender.com/). Searching **ATV** finds both the standalone 3D game and the circuit series. Each has its own cover, favorite and URL. The standalone game now includes controller mapping and terrain and sound improvements.
+
+For new Pocket listings, keep `type: "games"` and set `pocket` to `2d`, `3d` or `racing`. Racing has a dedicated group for all nine projected-view series. Each needs a unique `series` value matching the launch URL and a place in `RACING_SECTIONS` in catalog.js. The three newest series are [Prototypes](https://dfe-pocket-formula.onrender.com/?series=prototype), [ATVs](https://dfe-pocket-formula.onrender.com/?series=atv) and [Rally](https://dfe-pocket-formula.onrender.com/?series=rally). A link such as [Rally](https://dfe-directory.onrender.com/?type=pocket&group=racing&series=rally) opens that game's full listing. The optional `starts` array holds labels and same-site HTTPS URLs. Check those routes in a browser before publishing.
+
 ### Version 2.6.0 · December 20, 2026
 
 The directory now lists **81 themes** across **50 games, 20 tools, 7 catch-ups and 4 stories**. [Pocket ATV](https://dfe-pocket-atv.onrender.com/) joins Sports with solo riding and rooms for up to six. Search for **Train Yard** to find the game, or [open the freight train map directly](https://dfe-pocket-atv.onrender.com/?map=train-yard).

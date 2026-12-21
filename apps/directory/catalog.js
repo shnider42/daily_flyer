@@ -1,4 +1,22 @@
 export const TYPE_LABELS = Object.freeze({games:'Games','catch-up':'Catch up',tools:'Tools',stories:'Stories & culture'});
+// Pocket is a collection within Games, not another project type.
+export const POCKET_GROUPS = Object.freeze({racing:'Pocket Racing','3d':'3D games','2d':'2D games'});
+export const RACING_SECTIONS = [
+  {title:'Circuit cars',series:['formula','stock','prototype']},
+  {title:'Bikes & off-road',series:['bike','atv','rally']},
+  {title:'Chariots, pods & chaos',series:['chariot','pod','chaos']}
+];
+export const RACING_SERIES = RACING_SECTIONS.flatMap(section=>section.series);
+
+export function pocketSections(games){
+  return Object.keys(POCKET_GROUPS).map(group=>{
+    const matches=games.filter(p=>p.pocket===group);
+    const sections=group==='racing'
+      ? RACING_SECTIONS.map(({title,series})=>({title,games:matches.filter(p=>series.includes(p.series))}))
+      : [{title:'',games:matches}];
+    return {group,sections:sections.filter(section=>section.games.length),count:matches.length};
+  }).filter(item=>item.count);
+}
 export const DEVICE_LABELS = Object.freeze({mobile:'Best on mobile',desktop:'Best on desktop',both:'Mobile & desktop'});
 export const SORTS = ['newest','updated','oldest','name','type'];
 const DAY=86400000,WEEK=7*DAY,FEATURE_EPOCH=Date.UTC(2026,10,23);
@@ -96,15 +114,22 @@ export function featureEdition(projects,now=new Date()) {
 }
 export function featuredProjects(projects,now=new Date()) {return featureEdition(projects,now).projects;}
 export function normalize(value) { return String(value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
-export function selectProjects(projects, {query='',type='all',sort='updated',favoritesOnly=false,kind='',device='all'}={}, favorites=new Set()) {
+export function selectProjects(projects, {query='',type='all',sort='updated',favoritesOnly=false,kind='',device='all',group='',series=''}={}, favorites=new Set()) {
   // Keep the shared series name together. A search for racing alone also finds independent games like Pocket ATV.
-  const tokens = normalize(query).replace(/\s+/g,' ').match(/pocket racing\b|\S+/g) ?? [];
+  const phrase = normalize(query).trim().replace(/\s+/g,' ');
+  const tokens = phrase.match(/pocket racing\b|\S+/g) ?? [];
+  // A named game takes precedence over incidental mentions (e.g. a rally in volleyball).
+  const named=phrase.startsWith('pocket ')&&projects.find(p=>p.pocket&&
+    (normalize(p.title)===phrase||(p.series&&'pocket racing '+normalize(p.title).replace(/^pocket /,'')===phrase)));
   const selected = projects.filter(p => {
-    if(type!=='all' && p.type!==type) return false;
+    if(named&&p!==named)return false;
+    if(type==='pocket'){
+      if(!p.pocket || (group && p.pocket!==group) || (series && p.series!==series))return false;
+    }else if(type!=='all' && p.type!==type) return false;
     if(kind && p.subtype!==kind) return false;
     if(!matchesDevice(p,device)) return false;
     if(favoritesOnly && !favorites.has(p.id)) return false;
-    const searchable=normalize([p.title,p.subtitle,p.description,p.updateSummary,p.id,p.type,TYPE_LABELS[p.type],p.subtype,p.url,...(p.aliases??[]),...(p.tags??[])].join(' '));
+    const searchable=normalize([p.title,p.subtitle,p.description,p.updateSummary,p.id,p.type,TYPE_LABELS[p.type],p.subtype,POCKET_GROUPS[p.pocket],p.url,...(p.aliases??[]),...(p.tags??[]),...(p.starts??[]).flatMap(s=>[s.label,s.url])].join(' '));
     return tokens.every(token=>searchable.includes(token));
   });
   const byName=(a,b)=>a.title.localeCompare(b.title,undefined,{sensitivity:'base',numeric:true});
@@ -136,7 +161,7 @@ export function projectLink(project) {
 }
 export function validateCatalog(projects) {
   if(!Array.isArray(projects) || !projects.length) throw new Error('The project catalog is empty.');
-  const ids=new Set();
+  const ids=new Set(),series=new Set();
   for(const p of projects) {
     if(!/^[a-z0-9-]+$/.test(p.id) || ids.has(p.id)) throw new Error('A project ID is missing or repeated.');
     ids.add(p.id);
@@ -145,6 +170,16 @@ export function validateCatalog(projects) {
     if(p.featureEligible!==undefined && typeof p.featureEligible!=='boolean') throw new Error('Feature eligibility must be a boolean when provided.');
     if(!Number.isInteger(p.featureWeight) || p.featureWeight<0 || p.featureWeight>5) throw new Error('A project feature weight must be an integer from 0 to 5.');
     if(!projectLink(p)) throw new Error('A project has no valid HTTPS destination.');
+    if(p.pocket!==undefined && (p.type!=='games'||!Object.hasOwn(POCKET_GROUPS,p.pocket)))throw new Error('Invalid Pocket group: '+p.id);
+    if(p.pocket==='racing'||p.series!==undefined){
+      if(p.pocket!=='racing'||!RACING_SERIES.includes(p.series)||series.has(p.series)||new URL(projectLink(p)).searchParams.get('series')!==p.series)
+        throw new Error('Invalid or duplicate racing series: '+p.id);
+      series.add(p.series);
+    }
+    for(const start of p.starts??[]){
+      if(!start.label?.trim()||!projectLink({url:start.url})||new URL(start.url).origin!==new URL(projectLink(p)).origin)
+        throw new Error('Invalid alternate start: '+p.id);
+    }
     if(!['day','month','unknown'].includes(p.datePrecision)) throw new Error('A project has an invalid date precision.');
     if(p.datePrecision!=='unknown' && (!/^\d{4}-\d{2}-\d{2}$/.test(p.createdAt??'') || Number.isNaN(Date.parse(p.createdAt)))) throw new Error('A project has an invalid date.');
     if(p.updatedAt || p.updateSummary || p.updateSource) {

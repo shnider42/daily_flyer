@@ -33,6 +33,7 @@
         <p class="sidebar-label">Browse</p>
         <nav class="type-filters" aria-label="Filter by project type" id="type-filters">
           <button type="button" data-type="all" aria-pressed="true" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg><span class="nav-label">All themes</span><span data-count="all">—</span></button>
+          <button type="button" data-type="pocket" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" rx="3" width="16" height="20"/><path d="M7 5h10v7H7zM7 17h5m-2.5-2.5v5m5-1.5h1m1-2h1"/></svg><span class="nav-label">Pocket</span><span data-count="pocket">—</span></button>
           <button type="button" data-type="games" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10c2 0 3 1 3.5 3l1 6c.4 2-1.6 3.3-3 2l-3-3h-7l-3 3c-1.4 1.3-3.4 0-3-2l1-6C4 8 5 7 7 7Z"/><path d="M7 10v4m-2-2h4m7-1h.01m3 2h.01"/></svg><span class="nav-label">Games</span><span data-count="games">—</span></button>
           <button type="button" data-type="catch-up" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h15v16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8h3m1 0h9m-9 4h9m-9 4h6"/></svg><span class="nav-label">Catch up</span><span data-count="catch-up">—</span></button>
           <button type="button" data-type="tools" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="1"/><path d="M8 7V3h8v4M3 12h18m-11-2v5h4v-5"/></svg><span class="nav-label">Tools</span><span data-count="tools">—</span></button>
@@ -45,8 +46,8 @@
     <main class="library-main" id="library-main">
       <div class="library-heading">
         <div class="heading-copy">
-          <h1 id="page-title">All themes</h1>
-          <p class="collection-intro">Find something to play, use or explore.</p>
+          <h1 id="page-title" tabindex="-1">All themes</h1>
+          <p id="intro" class="collection-intro">Find something to play, use or explore.</p>
           <p id="collection-hint" class="collection-hint" hidden><span id="other-projects-count">—</span> more projects<span class="hint-detail"> — tools, catch-ups &amp; stories</span>. <button type="button" id="explore-all" disabled>Browse all <span data-count="all">—</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></button></p>
         </div>
         <div class="view-control browse-controls" aria-label="Display style">
@@ -54,7 +55,8 @@
           <button type="button" id="view-list" aria-label="List view" aria-pressed="false" title="List view" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h13M8 12h13M8 19h13M3 5h1M3 12h1M3 19h1"/></svg></button>
         </div>
       </div>
-      <section class="device-browse browse-controls" aria-label="Find themes for your device">
+      <nav class="pocket-tabs" id="pocket-tabs" hidden aria-label="Pocket groups"></nav>
+      <section id="device-browse" class="device-browse browse-controls" aria-label="Find themes for your device">
         <div class="device-filter-control"><label for="device-filter">Device</label><select id="device-filter" disabled><option value="all">Any device</option><option value="mobile">Mobile-friendly</option><option value="desktop">Desktop-friendly</option><option value="both">Good on both</option></select></div>
         <button type="button" id="suggest-device" class="device-suggestion" disabled>Good on this device</button>
         <p>Find your best fit. Each theme has a note about its controls and screen size.</p>
@@ -64,11 +66,12 @@
         <div id="featured-projects" class="featured-grid" role="group" tabindex="0" aria-label="This week’s featured themes"></div>
       </section>
       <section class="library-toolbar browse-controls" aria-label="Arrange projects">
-        <div class="results-bar"><p id="results-description" role="status" aria-live="polite">Loading projects…</p><button type="button" id="clear-filters" hidden disabled>Clear filters</button></div>
+        <div class="results-bar"><p id="results-description" role="status" aria-live="polite">Loading projects…</p><button type="button" id="group-toggle" hidden></button><button type="button" id="clear-filters" hidden disabled>Clear filters</button></div>
         <div class="sort-controls">
           <div id="game-kind-slot"></div>
+          <div id="series-slot" hidden><label class="sr-only" for="series">Pocket Racing series</label><select id="series" class="game-kind" disabled></select></div>
           <div class="sort-control"><label class="sr-only" for="sort">Sort by</label><select id="sort" disabled><option value="updated" selected>Recently updated</option><option value="newest">Newest added</option><option value="oldest">Oldest added</option><option value="name">Title A–Z</option><option value="type">Type A–Z</option></select></div>
-          <button type="button" id="copy-visible" title="Copy names and URLs for the projects currently shown" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M15 5V3H3v12h2"/></svg><span>Copy links</span></button>
+          <button type="button" id="copy-visible" aria-label="Copy visible links" title="Copy names and URLs for the projects currently shown" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M15 5V3H3v12h2"/></svg><span>Copy links</span></button>
         </div>
       </section>
       <section id="collection" class="project-grid" aria-label="Daily Flyer projects" tabindex="-1"></section>
@@ -81,6 +84,10 @@
     </main>
   </div>
   <div id="toast" role="status" aria-live="polite" class="toast"></div>
+  <dialog id="game-info" aria-labelledby="info-heading">
+    <header><h2 id="info-heading">Game details</h2><button id="info-close" type="button" class="dialog-close" aria-label="Close game details">×</button></header>
+    <div id="info-body"></div>
+  </dialog>
   <dialog id="copy-dialog" aria-labelledby="copy-dialog-title"><form method="dialog"><button class="dialog-close" aria-label="Close copy dialog">×</button><h2 id="copy-dialog-title">Project links</h2><p>Copy the selected text below.</p><label class="sr-only" for="copy-text">Project names and links</label><textarea id="copy-text" readonly rows="10"></textarea><button class="dialog-done">Done</button></form></dialog>
 </body>
 </html>
