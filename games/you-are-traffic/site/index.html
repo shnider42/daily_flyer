@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#132a31">
+<meta name="description" content="Cross Boston fifteen times. Every car you dodge is a replay of you. A driving game from Daily Flyer.">
+<title>You Are Traffic · DFE</title>
+<link rel="icon" href="icon.svg">
+<link rel="preload" href="sign.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="home">
+<svg style="position:absolute;width:0;height:0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <symbol id="forward" viewBox="0 0 24 24"><path d="M3 12h17M13 4l8 8-8 8"/></symbol>
+ <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor"/><path d="M16 8q3 4 0 8m3-11q6 7 0 14"/></symbol>
+ <symbol id="silent" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor"/><path d="M17 10l5 5m0-5-5 5"/></symbol>
+ <symbol id="query" viewBox="0 0 24 24"><path d="M7 8a5 5 0 1 1 7.5 4.4Q12 13.5 12 15M12 20h.1" stroke-width="3"/></symbol>
+ <symbol id="pin" viewBox="0 0 24 24"><path d="M12 22S4.2 13.6 4.2 9a7.8 7.8 0 1 1 15.6 0C19.8 13.6 12 22 12 22Z"/><circle cx="12" cy="9" r="2.5"/></symbol>
+ <symbol id="chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" stroke-width="3"/></symbol>
+ <symbol id="bars" viewBox="0 0 24 24"><path d="M7 5v14M17 5v14" stroke-linecap="square" stroke-width="5"/></symbol>
+ <symbol id="cross" viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></symbol>
+ <symbol id="loop" viewBox="0 0 24 24"><path d="M5 4v6h6M5 10a8 8 0 1 1 .8 7"/></symbol>
+ <symbol id="back" viewBox="0 0 24 24"><path d="M12 5 2 12l10 7zM22 5l-10 7 10 7z" fill="currentColor" stroke-width="1"/></symbol>
+ <symbol id="horn" viewBox="0 0 24 24"><path d="m10 15 8 3V4l-9 4H4v7h6zm-5 0 2 6h4l-2-6M21 9v4"/></symbol>
+</defs>
+</svg>
+<canvas id="city" aria-label="Top-down view of the intersection"></canvas>
+<div id="shade"></div>
+<main id="app">
+  <section id="home">
+    <div class="titleSign">
+      <div class="topper"><img src="icon.svg" width="52" alt="DFE"><span>Boston, MA</span><svg viewBox="0 0 40 40"><path d="M5 35 34 6M12 6h22v22" stroke-linecap="square" stroke-width="7"/></svg></div>
+      <h1><svg viewBox="0 0 400 219" role="img" aria-label="You Are Traffic"><text x="3" y="92" fill="#fff9df" textLength="394" lengthAdjust="spacingAndGlyphs">YOU ARE</text><text x="0" y="209" textLength="397" lengthAdjust="spacingAndGlyphs" fill="#ffcb39">TRAFFIC</text></svg></h1>
+      <div class="pitch">15 vehicles. One intersection.<br>Every driver you dodge is you.</div>
+    </div>
+    <div id="driveMenu">
+      <div class="select">
+        <button class="plain" id="prev" aria-label="Previous intersection"><svg class="flip"><use href="#chev"/></svg></button>
+        <button class="plain" id="pick" aria-label="Choose intersection"><svg><use href="#pin"/></svg><span id="where">Allston</span></button>
+        <button class="plain" id="next" aria-label="Next intersection"><svg><use href="#chev"/></svg></button>
+      </div>
+      <button class="primary" id="start"><span id="startText">Start driving</span> <svg><use href="#forward"/></svg></button>
+    </div>
+  </section>
+  <div id="icons">
+    <button id="sound" class="round" aria-label="Mute audio"><svg><use href="#speaker"/></svg></button>
+    <button id="help" class="round" aria-label="How to play"><svg><use href="#query"/></svg></button>
+    <button id="pause" class="round" aria-label="Pause"><svg><use href="#bars"/></svg></button>
+  </div>
+  <section id="play">
+    <div id="run" class="panel"><div class="label" id="area"></div><div id="score"></div></div>
+    <div id="clock" class="panel"><div class="label" id="clockLabel">TIME LEFT</div><div><span id="time"></span><small> S</small></div></div>
+    <div id="controls">
+     <div class="pair">
+      <button class="key" data-key="left" aria-label="Steer left"><svg class="flip"><use href="#chev"/></svg><kbd>A</kbd></button>
+      <button class="key" data-key="right" aria-label="Steer right"><svg><use href="#chev"/></svg><kbd>D</kbd></button>
+     </div>
+     <div class="pair">
+      <button class="key red" data-key="brake">Brake<kbd>S</kbd></button>
+      <button class="key green" data-key="gas">Gas<kbd>W</kbd></button>
+     </div>
+    </div>
+    <div id="dash" class="panel">
+      <button id="honk" aria-label="Honk" class="plain"><svg><use href="#horn"/></svg></button>
+      <div><div class="label" id="model"></div><div id="turn"></div></div>
+      <div id="velocity"><b id="speed">0</b><small> MPH</small></div>
+    </div>
+    <div id="tip"></div>
+    <div id="flash"></div>
+  </section>
+  <section id="film">
+    <div class="panel" id="tapeTitle"></div>
+    <button class="round" id="leaveFilm" aria-label="Close replay"><svg><use href="#cross"/></svg></button>
+    <div class="panel" id="transport"><button class="plain" id="roll">Pause</button><input aria-label="Replay time" id="seek" type="range" min="0" value="0" step="1"><button id="rate" class="plain">1×</button></div>
+  </section>
+  <section id="overlay" hidden><div role="dialog" aria-modal="true" aria-labelledby="heading" id="dialog"></div></section>
+</main>
+<noscript>Enable JavaScript to drive.</noscript>
+<script type="module" src="game.js"></script>
+</body>
+</html>
