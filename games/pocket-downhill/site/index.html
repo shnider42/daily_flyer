@@ -57,6 +57,9 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
     <button class="circle" id="sound" aria-label="Toggle sound"></button>
     <button class="circle" id="help" aria-label="How to ride" data-icon="help"></button>
     <button class="circle" id="setup" aria-label="Settings" data-icon="settings"></button>
+    <button class="circle" id="traffic" aria-label="Uphill traffic" aria-pressed="false" data-icon="car"></button>
+    <button class="circle" id="lab" aria-label="Crash lab" title="Crash lab" data-icon="lab"></button>
+    <div id="trafficTip" role="status" hidden></div>
   </nav>
   <header class="logo">
     <h1><span><svg viewBox="0 0 92 52" role="img" aria-label="Peaks"><path fill="#ff572b" d="M1 50 39 1h18L19 50zm29 0L61 9l31 41H73L61 33 48 50Z"/></svg>Pocket</span>Downhill</h1>
@@ -82,6 +85,7 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
   <div id="navigation"><div id="turn"></div><div id="progress"><i></i></div><div id="distance"></div></div>
   <div id="chrono"><div id="clock"></div><small id="delta"></small></div>
   <button class="circle" id="pause" aria-label="Pause" data-icon="pause"></button>
+  <button class="circle" id="slow" title="Half speed" aria-label="Half speed" aria-pressed="false" hidden>½×</button>
   <div id="notice"></div>
   <div id="keys"></div>
   <div id="touch">
@@ -95,7 +99,10 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
       <button data-hold="push"><i data-icon="kick"></i>Push</button>
     </div>
   </div>
-  <div id="wreck" hidden><b id="reason"></b><span id="impactSpeed"></span><button id="recover" class="hot">Get up</button></div>
+  <div id="wreck" hidden>
+    <b id="reason"></b><span id="impactSpeed"></span><span id="losses"></span>
+    <div class="wreckActions"><button id="recover" class="hot">Get up</button><button class="flat" id="editTest" hidden>Edit test</button></div>
+  </div>
 </section>
 <div id="shade" hidden><section role="dialog" aria-labelledby="title" aria-modal="true" id="panel">
   <div class="bar"><h2 id="title"></h2><button id="close" class="circle" aria-label="Close" data-icon="close"></button></div>

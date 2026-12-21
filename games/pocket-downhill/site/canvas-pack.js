@@ -1,5 +1,6 @@
 // All close riders use the articulated race rig. Keep meshes by jersey number
 // between runs. Sort by road station to composite over the proper road strip.
+import {splash} from './canvas-wreck.js';
 import {launch} from './rider.js';
 import {laneAt} from './physics.js';
 const {abs,sin,cos,max,min,floor}=Math;
@@ -85,6 +86,7 @@ export function drawRival(c,view,item,near,far,behind){
         focus?.56:pitch,focus,!!focus,false,view.ratio);
       if(focus){
         debris(rig,c,item.dt,focus,a*.71,rig.rider.fall,{x,y});
+        splash(c,x,y-focus.y*a*.71*cos(.56),a*.71,focus,.56,rig.rider.fall);
       }else{
         const {time,lean,tuck,brake,slide,push}=n;
         rig.memo={time,lean,tuck,brake,slide,push,pitch,yaw,size:a};
@@ -115,7 +117,8 @@ export function impactCamera(view,c,dt,motion,fall){
 }
 export function debris(view,c,dt,body,scale,fall,anchor){
   const {w,h,sparks}=view;
-  const left=anchor?.x??w*.5,ground=anchor?.y??view.feet,opacity=c.globalAlpha;
+  const left=anchor?.x??w*.5,ground=anchor?.y??view.flight?.baseY??view.feet,opacity=c.globalAlpha;
+  const sp=view.flight?.sp??.531,cp=view.flight?.cp??.847;
   const pulse=fall.strike,side=fall.side;
   const first=sparks.length===0&&fall.age<.12;
   const scrape=fall.scrape>.23;
@@ -143,9 +146,10 @@ export function debris(view,c,dt,body,scale,fall,anchor){
     const p=sparks[i];
     p.age+=dt;
     p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vy-=dt*9.8;
-    if(p.y<0){p.y=0;p.vy=abs(p.vy)*.44}
+    const groundY=fall.ground(p.x,p.z);
+    if(p.y<groundY){p.y=groundY;p.vy=abs(p.vy)*.44}
     if(p.age>=p.life){sparks.splice(i,1);continue}
-    const x=left+(p.x-body.x)*scale,y=ground+(p.z-body.z)*scale*.531-p.y*scale*.847;
+    const x=left+(p.x-body.x)*scale,y=ground+(p.z-body.z)*scale*sp-p.y*scale*cp;
     const a=(1-p.age/p.life);
     c.globalAlpha=opacity*a*(p.hot?1:.76);
     if(p.hot){

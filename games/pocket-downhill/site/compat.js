@@ -5,6 +5,8 @@ import {brakeStrip,mountainMarker,opening,road,laneAt,lanes} from './physics.js'
 import {rideLens} from './pass.js';
 import {Rider,launch} from './rider.js';
 import {routeColors,skyline,routeStrip} from './canvas-trails.js';
+import {drawCar,traffic} from './canvas-cars.js';
+import {looseParts,blast,flightView,terrain,splash,ocean} from './canvas-wreck.js';
 import {competitors,drawRival,fallingPosition,impactCamera,debris} from './canvas-pack.js';
 const {max, min, abs, sin, cos, floor, ceil, PI} = Math;
 const clamp=(n,a,b)=>max(a,min(b,n));
@@ -413,7 +415,7 @@ function survey(course){
 }
 
 function landscape(c,view,r,menu,pack){
-  const {course:{id,width,length},samples,w,h,sea}=view;
+  const {course:{id,width,length},samples,w,h,sea,flight}=view;
   const fjord=id==='plunge', mountain=themes[id].mountain||themes[id].ribbon, steep=fjord||mountain;
   const t=themes[id], half=width/2, s=r.s, index=floor(s/2)+12, pivot=samples[index];
   const offset=s-pivot.s, heading=pivot.a+pivot.curve*offset;
@@ -430,12 +432,16 @@ function landscape(c,view,r,menu,pack){
   const behind=eye*lens/(feet-vanishing);
   const riderX=menu?-.55:r.x;
   const shift=menu?.493:(.5+clamp(r.heading*.22,-.09,.09));
+  const rolloff=(flight?.baseY??feet)-feet;
+  view.shift=shift;view.vanish=vanishing+rolloff;
   const px=clamp(angle*.29,-.41,.41);
   // Pitch the backdrop with the road. A steep downhill should reveal the
   // fjord below the peaks, while the road stays below the far shoreline.
   const rise=mountain?clamp((grade-.08)*sea*.42,0,.31*sea):fjord?clamp((grade-.08)*lens*.81,0,.57*sea):0;
   c.drawImage(view.bg,w*(-.42-px),-rise,w*1.84+.75,h+1);
   if(rise)rect(c,mountain?t.water:'#26718b',0,h-rise,w,rise);
+  if(flight?.eject&&flight.fall.terrain==='water')ocean(c,view,flight);
+  if(flight?.out>48)return;
   let far=null;
   // Draw from the horizon back to the camera. Increase spacing only where
   // several stations share a screen pixel. Preserve the actual rail positions.
@@ -452,7 +458,7 @@ function landscape(c,view,r,menu,pack){
     // Soft-limit distant relief on the extreme grades. Otherwise the far
     // end of a ramp can project above the skyline or through the next crest.
     const relief=k*drop;
-    const y=mountain?vanishing+k*eye+relief/(1+abs(relief)/(.12*sea)):fjord?max(sea-rise*.88,sea+k*(eye+drop)):sea+k*(eye+drop);
+    const y=rolloff+(mountain?vanishing+k*eye+relief/(1+abs(relief)/(.12*sea)):fjord?max(sea-rise*.88,sea+k*(eye+drop)):sea+k*(eye+drop));
     const near={x,y,k,bank,s:n.s,paths:n.paths,curve:n.curve};
     if(!far){far=near;continue}
     const {x:fx,y:fy,k:fk,bank:fb}=far;
@@ -463,16 +469,28 @@ function landscape(c,view,r,menu,pack){
       polygon(c,color,x+k*a,y+(a*bank-up)*k+.6,x+k*b,y+(b*bank-up)*k+.6,
         fx+fk*b,fy+(b*fb-up)*fk-.5,fx+fk*a,fy+(a*fb-up)*fk-.5);
     }
+    if(flight?.eject&&flight.fall.terrain==='slope'){
+      // Connect the exposed rock face below the guardrail to the sampled
+      // slope as the camera rises, then drops below the road deck.
+      const d=flight.fall.side;
+      const lane=n.paths?.find(p=>p.side===r.lane);
+      const u=(lane?.center||0)+d*((lane?.width||width)*.5+.58);
+      const px=x+k*u,py=y+k*u*bank,ax=fx+fk*u,ay=fy+fk*u*fb;
+      const rock=t.rock||'#564459';
+      polygon(c,rock,px,py,ax,ay,ax+d*fk*4.2,ay+10*fk,px+d*k*4.2,py+10*k);
+      polygon(c,i%3?'#33304050':'#e5ebfa46',px,py,ax,ay,px+d*k*4.2,py+10*k);
+      polygon(c,t.grass||'#cf856f',px,py,ax,ay,ax+.86*d*fk,ay+fk*.59,px+.86*d*k,py+k*.59);
+    }
     if(t.ribbon){
       // At the split the half-width decks meet edge-to-edge. Draw an
       // unbroken road to that line, then follow both surveyed paths.
       for(const lane of n.paths){
         const next=far.paths.length===n.paths.length?far.paths[lane.side===1?1:0]:
           lane.side?laneAt(view.course,far.s,lane.side):lane;
-        routeStrip(c,id,lane,next,near,far,z,i,marker,n.fork,w);
+        routeStrip(c,id,lane,next,near,far,z,i,marker,n.fork,w,flight?.eject?flight.fall.side:0);
       }
     }else{
-      if(id!=='olympus'&&z<=120&&((i%3===0)||z>65)&&abs(n.s-30)>8&&abs(n.s%164)>4){
+      if(!(flight?.eject&&flight.fall.side<0)&&id!=='olympus'&&z<=120&&((i%3===0)||z>65)&&abs(n.s-30)>8&&abs(n.s%164)>4){
         const l=half+2.3+noise(i)*4;
         const d=1+noise(i+1)*2.1;
         const X=x-l*k, Y=y-l*k*bank;
@@ -489,6 +507,7 @@ function landscape(c,view,r,menu,pack){
       }
       if(z<(fjord?214:156)&&z>-.23*behind){
         function prop(side,gap,scale,draw){
+          if(flight?.eject&&flight.fall.side===side)return;
           const u=side*(half+gap), X=x+u*k;
           if(X<-6*k*scale||X>w+6*k*scale)return;
           c.save();c.translate(X,y+bank*k*u);c.scale(k*scale,k*scale);draw();c.restore();
@@ -513,8 +532,8 @@ function landscape(c,view,r,menu,pack){
           ellipse(c,'#f9a26925',1.2,-4.4,1.2);ellipse(c,'#ffc477',1.2,-4.4,.19,.34);
         });
       }
-      band(-half-16,-half+.1,t.grass);
-      band(half-.1,half+(t.water?4:16),t.grass);
+      if(!flight?.eject||flight.fall.side>0)band(-half-16,-half+.1,t.grass);
+      if(!flight?.eject||flight.fall.side<0)band(half-.1,half+(t.water?4:16),t.grass);
       if(i%3!==1&&z<95){
         const edge=half+1;
         polygon(c,'#253e3228',x-k*edge,y-k*edge*bank,fx-fk*(edge+2),fy-fk*(edge+2)*fb,x-k*(edge+6),y-k*(edge+6)*bank);
@@ -607,7 +626,8 @@ function landscape(c,view,r,menu,pack){
       c.globalAlpha=1;
     }
     while(pack.length&&pack[pack.length-1].s>=n.s){
-      drawRival(c,view,pack.pop(),near,far,behind);
+      const entity=pack.pop();
+      (entity.car?drawCar:drawRival)(c,view,entity,near,far,behind);
     }
     far=near;
     if(z+behind<=.26||y>h+2*k&&z<0)break;
@@ -675,14 +695,18 @@ class Sprite{
     const Y=baseY-cp*dy*scale;
     let end=out.length;
     if(falling){
-      ellipse(c,'#161b2866',baseX-scale*.08,baseY,scale*.79,scale*.109);
+      const f=rider.fall;
+      blast(c,baseX,Y,scale,center,pitch,f,this.rival);
+      looseParts(this,c,baseX,Y,scale,unit,center,pitch);
+      if(!f.events?.eject)ellipse(c,'#161b2866',baseX-scale*.08,baseY,scale*.79,scale*.109);
       // Once the board breaks clear, center a second pass on its own
       // trajectory. A fast ejection can carry it well beyond the sprite.
       const deck=rider.bones.board.position;
       const tx=deck.x-dx,ty=(deck.z-dz)*sp-(deck.y-dy)*cp;
       const bx=baseX+tx*scale,by=Y+ty*scale;
-      ellipse(c,'#11152b59',bx,by+deck.y*cp*scale,.32*scale,.068*scale);
-      if(max(abs(tx),abs(ty))>1.64){
+      if(!f.events?.blast&&!f.events?.eject)ellipse(c,'#11152b59',bx,by+deck.y*cp*scale,.32*scale,.068*scale);
+      if(f.events?.blast)end=this.deckBegin;
+      else if(max(abs(tx),abs(ty))>1.64){
         end=this.deckBegin;
         for(let i=end;i<out.length;i+=3){
           out[i]-=tx*unit;
@@ -813,11 +837,12 @@ export class Compat{
       min(w*.204,h*(low?.229:wide?.146:.183))*Math.sqrt(this.zoom);
     const X=menu?w*(portrait?.638:.687):this.falling?w*.5:w*(.5+clamp(r.heading*.22,-.09,.09));
     const yaw=menu?(settings.stance==='goofy'?1:-1)*(.99+.055*sin(this.pan*.45)):r.heading*.68+(settings.stance==='goofy'?.19:-.19);
-    const pitch=menu?.169:this.falling?.56:low?.107:wide?.42:.31;
+    const flight=this.flight=focus?flightView(this,focus,rider.fall,size*.71):null;
+    const pitch=menu?.169:flight?flight.pitch:low?.107:wide?.42:.31;
     this.size=size;this.pitch=pitch;
     const origin=focus?fallingPosition(r,focus,this.course):r;
     const pack=competitors(this,r.pack,origin,frame,Sprite);
-    landscape(c,this,origin,menu,pack);
+    landscape(c,this,origin,menu,traffic(pack,r.cars,origin));
     if(!menu&&!this.falling&&abs(r.slide)>.2){
       for(const k of [-1,1]){
         const a=X+size*k*.34*r.slide,b=a-h*r.heading*.57;
@@ -828,9 +853,13 @@ export class Compat{
         ellipse(c,'#fff8e130',X+size*(noise(i+75)-.5+p*.35),this.feet+size*p*.28,(.035+.1*p)*size);
       }
     }
-    const scale=size*(this.falling?.71:1);
-    sprite.render(c,X,this.feet,scale,focus?0:yaw,pitch,focus,this.falling,menu,ratio);
-    if(focus)debris(this,c,frame,focus,scale,rider.fall);
+    if(flight)terrain(c,this,flight);
+    const scale=flight?.scale??size;
+    sprite.render(c,X,flight?.baseY??this.feet,scale,focus?0:yaw,pitch,focus,this.falling,menu,ratio);
+    if(focus){
+      debris(this,c,frame,focus,scale,rider.fall);
+      splash(c,X,flight.y,scale,focus,pitch,rider.fall);
+    }
     this.lastMode=mode;this.lastS=r.s;
   }
   dispose(){

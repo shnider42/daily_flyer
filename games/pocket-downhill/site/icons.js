@@ -1,4 +1,6 @@
 const art={
+ car:'M3 11 5.8 5h12.4l2.8 6M3 11h18l1 2v5H2v-5zM4 18v2m16-2v2M5 14h2m10 0h2',
+ lab:'M9 3h6M10 4v6L4 19q-1 2 2 2h12q3 0 2-2l-6-9V4M8 14q2-1 4 0t4 0M11 17h.01',
  left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',down:'M6 9l6 6 6-6',go:'M4 5l7 7-7 7m10-14 7 7-7 7',
  close:'M5 5l14 14M19 5 5 19',pause:'M8 5h1v14H8zM15 5h1v14h-1z',
  settings:'M3 6h10m4 0h4M3 12h4m4 0h10M3 18h10m4 0h4M13 4h4v4h-4zM7 10h4v4H7zM13 16h4v4h-4z',

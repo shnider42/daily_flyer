@@ -1,6 +1,7 @@
 // Every rider uses the same 120 Hz board simulation. A rival plans its line
 // a few times per second, then holds real steering, kick, tuck and brake inputs.
 import {start, step, recover, crash, laneAt, opening, road} from './physics.js';
+import {traffic,drive,approach} from './traffic.js';
 const H=1/120;
 const {abs,sign,min,max,sqrt}=Math;
 const clamp=(x,lo,hi)=>max(lo,min(hi,x));
@@ -23,7 +24,6 @@ const levels={
 
 export function grid(course,player,settings={}){
   const count=clamp(Math.floor(settings.rivals??4),0,riders.length);
-  if(!count)return [];
   const level=levels[settings.skill]||levels.sport;
   let seed=settings.seed??Math.floor(Math.random()*4294967296);
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -57,7 +57,9 @@ export function grid(course,player,settings={}){
       next:0,input:{},remount:2.2+random()*.95,slideUntil:0
     });
   }
-  fields.set(pack,{all:[player,...pack],bots,falls:player.crashes});
+  const all=[player,...pack];
+  const flow=settings.traffic?traffic(course,all,seed):null;
+  fields.set(pack,{all,bots,falls:player.crashes,flow,seed});
   return pack;
 }
 
@@ -75,7 +77,7 @@ function sameRoad(a,b){
 
 // Choose a clear line. With enough road left, tuck into a wake. As the
 // closing distance shrinks, reserve space beside the rider for a pass.
-function target(course,r,all,bot,near){
+function target(course,r,all,bot,near,car){
   const lane=r.lane?laneAt(course,r.s,r.lane):null;
   const center=lane?.center||0;
   const room=max(.15,(lane?.width||course.width)*.5-.96);
@@ -98,6 +100,10 @@ function target(course,r,all,bot,near){
     const line=j<0?goal:(j-3)*room/3;
     if(choice>=0 && line*goal<=0)continue;
     let cost=(line-goal)**2+.32*(line-me)**2;
+    if(car){
+      cost+=65*max(0,car.clearance-abs(line-car.x))**2;
+      if(car.time<1.15&&(me-car.x)*(line-car.x)<0)cost+=26;
+    }
     for(const b of all){
       if(r===b||!active(b)||!sameRoad(r,b))continue;
       const gap=b.s-r.s;
@@ -112,10 +118,11 @@ function target(course,r,all,bot,near){
   return center+best;
 }
 
-function plan(course,r,all,bot){
+function plan(course,r,all,bot,cars){
   const {s,v,time}=r;
   const near=road(course,s+max(1.55,v*(.17+.54*bot.reaction)));
-  const line=target(course,r,all,bot,near);
+  const car=approach(course,r,bot,cars);
+  const line=target(course,r,all,bot,near,car);
   const bend=near.curve*v*v/(1-r.x*near.curve)-near.bank*9.81;
   // Invert the board's steering response while damping side-to-side error.
   const demand=.69*bend+clamp((line-r.x)*2.15,-4.3,4.3)-2.4*r.vx;
@@ -134,7 +141,8 @@ function plan(course,r,all,bot){
   const zone=gate&&s>=gate.poles+delay&&s<gate.turn;
   const curveLimit=sqrt(bot.pace/max(.0001,sharp));
   const limit=zone?min(curveLimit,gate.entrySpeed):curveLimit;
-  let blocked=false;
+  const local=r.x-(r.lane?laneAt(course,r.s,r.lane).center:0);
+  let blocked=!!car&&car.time<1.25&&abs(local-car.x)<car.clearance-.28;
   // A slower rider blocking a late move gets priority. Lift and brake
   // while moving over instead of ploughing straight through the group.
   for(const b of all){
@@ -144,7 +152,7 @@ function plan(course,r,all,bot){
   }
   // A late entrant stays tucked through the first part of a turn. The
   // next correction has to fight their existing momentum and wheel grip.
-  if(!blocked&&bot.late&&s<bot.late.from&&bot.late.from-s<.38*v){
+  if(!blocked&&!car&&bot.late&&s<bot.late.from&&bot.late.from-s<.38*v){
     bot.next=time+bot.commit;
     bot.input={steer:clamp(steer,-.16,.16),tuck:true};
     return;
@@ -225,9 +233,14 @@ function interactions(all){
 // Preserve sub-tick input latching and exact crossing times in step().
 // The player's remaining fraction is the common simulation clock.
 export function raceStep(player,pack,course,ctrl,settings,dt){
-  if(!pack.length)return step(player,course,ctrl,settings,dt);
   if(player.finished||!(dt>0)||!Number.isFinite(dt))return;
-  const field=fields.get(pack),{all,bots}=field;
+  const field=fields.get(pack);
+  if(field&&!!settings.traffic!==!!field.flow){
+    field.flow=settings.traffic?traffic(course,field.all,field.seed):null;
+    if(!field.flow)delete player.cars;
+  }
+  if(!pack.length&&!field?.flow)return step(player,course,ctrl,settings,dt);
+  const {all,bots,flow}=field;
   if(!player.crashed&&player.crashes>field.falls){
     field.falls=player.crashes;
     player.clearUntil=player.time+1.4;
@@ -236,6 +249,7 @@ export function raceStep(player,pack,course,ctrl,settings,dt){
   if(!count)return step(player,course,ctrl,settings,dt);
   for(let n=0;n<count&&!player.finished;n++){
     interactions(all);
+    if(flow)drive(flow,course,all,H);
     const span=n===count-1?dt:H-player.remainder;
     step(player,course,ctrl,settings,span);
     dt-=span;
@@ -245,13 +259,13 @@ export function raceStep(player,pack,course,ctrl,settings,dt){
       if(r.crashed){
         step(r,course,{},r,H);
         r.fallTime+=H;
-        if(r.fallTime>=bot.remount){
+        if(r.fallTime>=(r.impact?.events?.eject?5:bot.remount)){
           recover(r,course);
           r.clearUntil=r.time+1.4;
           r.fallTime=0;bot.next=bot.slideUntil=0;
         }
       }else{
-        if(r.time>=bot.next)plan(course,r,all,bot);
+        if(r.time>=bot.next)plan(course,r,all,bot,flow?.cars);
         step(r,course,bot.input,r,H);
       }
     }

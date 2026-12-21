@@ -233,3 +233,99 @@ input[type=checkbox]{width:23px;height:23px;accent-color:var(--hot)}
 .raceBoard span{margin-left:auto;font-variant-numeric:tabular-nums}
 @media(max-width:365px){#chrono.racing #clock{font-size:26px}#chrono.racing #delta{font-size:13px}#notice .forkCue{font-size:6.6vw}}
 @media(max-height:450px){#notice .forkCue{font-size:18px}#draft{font-size:13px}}
+
+/* Pre-run switches and impact readout. */
+#lab{opacity:.72;background:#0b1d298a;box-shadow:none;border-color:#ffeccc55}
+#lab svg{width:1.08em}
+#lab:hover,#lab:focus-visible{opacity:1;color:var(--sun)}
+#traffic{position:relative}
+#traffic::after{content:'';position:absolute;right:3%;bottom:5%;width:21%;height:21%;border-radius:50%;background:#788c99;border:2px solid var(--ink)}
+#traffic[aria-pressed=true]{background:var(--sun);color:var(--ink)}
+#traffic[aria-pressed=true]::after{background:var(--hot)}
+#trafficTip{position:absolute;top:calc(100% + 9px);right:0;white-space:nowrap;border-radius:6px;padding:7px 10px;font:700 16px Cond,sans-serif;text-transform:uppercase;background:#0b1d29ed;color:var(--sun)}
+@media(max-aspect-ratio:94/100){#trafficTip{top:67%;right:calc(100% + 8px);transform:translateY(-50%)}}
+@media(max-width:620px) and (orientation:landscape){nav{gap:4px}}
+#distance.oncoming{display:flex;align-items:center;gap:6px;background:#8f3019;padding:3px 8px;border-radius:4px;white-space:nowrap}
+#losses:not(:empty){display:block;font:700 16px/1.2 Cond,sans-serif;color:#fff;padding:4px 0 0}
+.wreckActions{display:flex;gap:8px}
+#hud.testing #touch,#hud.testing #keys,#hud.testing #chrono,#hud.testing #speed,#hud.testing #navigation{display:none}
+#hud.testing #notice{top:calc(var(--safeT) + 6px);font:700 17px Cond,sans-serif;letter-spacing:.07em;background:#0b1d29bf;padding:6px 12px;border-radius:6px;max-width:65vw}
+#hud.testing #wreck{width:min(390px,85vw)}
+#hud.testing #wreck button{flex:1}
+@media(max-height:500px) and (orientation:landscape){
+ #hud #wreck{width:clamp(220px,31vw,310px);bottom:var(--safeB);left:var(--safeL);transform:none;text-align:left}
+ #hud #reason{font-size:24px}
+ #hud #wreck button{height:43px;min-height:42px;font-size:19px;margin-top:6px}
+ #hud #losses,#hud #impactSpeed{font-size:14px}
+ #hud.testing #notice{font-size:14px}
+}
+
+/* Test controls stay out of the live race. */
+#panel[data-screen=pin]{width:min(340px,100%)}
+#labLock{padding:10px 0 2px;text-align:center}
+#labLock label{display:block;font:700 16px Cond,sans-serif;letter-spacing:.13em;text-transform:uppercase;color:var(--sun)}
+#labCode{display:block;color:var(--paper);background:transparent;border:none;font:bold 32px/1 Barlow,sans-serif;letter-spacing:.45em;text-align:center;margin:5px auto;padding-left:.45em;width:85%;height:42px}
+#labError{min-height:20px;color:#ffa990;font-size:14px}
+#numpad,#labGear,#labEvents,#labWheels,#labPace,#labSide,.labSetup{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+#numpad{grid-auto-flow:row;grid-template-columns:repeat(3,1fr);gap:8px}
+#numpad button,#panel[data-screen=lab] #content button:not(.hot){color:var(--paper);font:700 17px/1.1 Cond,Arial,sans-serif;min-height:45px;background:#233948;border:1px solid #526774;border-radius:7px}
+#numpad button{font-size:22px}
+#numpad button[type=submit]{background:var(--hot);color:white}
+#numpad svg{width:1em}
+.labHero,.labHeader{display:flex;align-items:center;gap:10px}
+.labHero{padding:10px 0 14px;border-bottom:1px solid #ffffff24}
+.labHero svg{font-size:23px;color:var(--sun)}
+.labHero b{font-size:20px}
+.labHero small{display:block;color:#b7cedd}
+.labHeader{margin:9px 0}
+#content .labHeader h3{margin:0 auto 0 0}
+#panel[data-screen=lab] #content .labHeader button{min-height:35px;width:55px}
+#labWheels,#labEvents{margin-top:6px}
+#labWheels button{flex-direction:column;padding:5px 1px}
+#labWheels button::before{content:'Wheel';font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
+#panel[data-screen=lab] #content button[aria-pressed=true]{background:var(--sun);color:var(--ink);border-color:var(--sun)}
+#panel[data-screen=lab] #labEvents button[aria-pressed=true]{color:white;background:#c84222;border-color:#ff8461}
+.labSetup{grid-template-columns:3fr 2fr;gap:16px}
+@media(max-width:425px){
+ #panel[data-screen=lab] #content{padding:3px 11px 12px}
+ #panel[data-screen=lab] #content button:not(.hot){font-size:15px}
+ .labSetup{grid-auto-flow:row;grid-template-columns:1fr;gap:6px}
+}
+@media(max-height:510px) and (orientation:landscape){
+ #panel[data-screen=lab]{width:min(770px,100%)}
+ #panel[data-screen=lab] #content{display:grid;grid-template-columns:1fr 1fr;gap:7px 20px;padding:6px 12px 10px;align-items:center}
+ #labGear,#labWheels,#labEvents,.labHeader{grid-column:1}
+ .labHero,.labSetup,#panel[data-screen=lab] #content>h3,#launchTest{grid-column:2}
+ .labHero,.labHeader{grid-row:1}
+ .labHero{padding:0 0 3px}.labHero b{font-size:17px}
+ #panel[data-screen=lab] #content>h3{grid-row:2}
+ .labSetup{grid-row:3;grid-auto-flow:row;grid-template-columns:1fr;gap:5px}
+ #launchTest{grid-row:4}
+ #panel[data-screen=lab] #content button:not(.hot){font-size:15px;min-height:36px}
+ #panel[data-screen=lab] #content #launchTest{margin:0;height:44px;min-height:42px}
+ #labWheels,#labEvents,.labHeader,#panel[data-screen=lab] #content h3{margin:0}
+ #panel[data-screen=pin]{width:min(530px,100%)}
+ #labLock{display:grid;grid-template-columns:2fr 3fr;grid-template-rows:1fr auto 1fr;padding:0}
+ #labLock label{align-self:end}
+ #numpad{grid-column:2;grid-row:1/4;gap:5px}
+ #numpad button{min-height:39px}
+}
+#slow{position:absolute;top:var(--safeT);left:var(--safeL);pointer-events:auto;font-weight:700}
+#slow[aria-pressed=true]{background:var(--sun);color:var(--ink)}
+#labTarget{display:flex;margin-left:auto;gap:5px}
+#labTarget button{min-width:46px}
+@media(max-width:425px),(max-height:510px){
+ .labHero svg{display:none}
+ .labHero b{font-size:17px}
+ .labHero small{font-size:13px}
+}
+@media(max-width:370px) and (max-height:620px){
+ #panel[data-screen=lab] .bar{padding:5px 12px}
+ #panel[data-screen=lab] .labHero{padding:3px 0 6px}
+ #panel[data-screen=lab] #content button:not(.hot){font-size:14px;min-height:40px}
+ #panel[data-screen=lab] #content #launchTest{margin-top:9px;height:43px;min-height:43px}
+ #panel[data-screen=lab] #content>h3{margin:8px 0 5px}
+ #panel[data-screen=lab] #content .labHeader button{min-height:30px}
+ #labWheels{gap:3px}
+}
+@media(max-width:360px){#hud.testing #notice{font-size:14px;max-width:60vw}}

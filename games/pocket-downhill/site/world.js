@@ -3,6 +3,7 @@ import {Rider} from './rider.js';
 import {Field,castShadow,frame,beginFall,fallPose} from './field.js';
 import {survey, buildChunk, roadMaterials, rideLens} from './pass.js';
 import {vista} from './vista.js';
+import {Runout} from './stunts.js';
 
 const V=T.Vector3,up=new V(0,1,0),clamp=T.MathUtils.clamp;
 const fog={plunge:'#c7c6d3',alpine:'#b4d9e3',coast:'#f3ceb0',forest:'#f4d5ac',desert:'#fdc190',night:'#886d91'};
@@ -139,6 +140,7 @@ export class World{
   constructor(canvas,course){
     this.canvas=canvas;
     this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+    this.renderer.localClippingEnabled=true;
     this.backend='WebGL 2';
     this.camera=new T.PerspectiveCamera(55,1,.07,950);
     this.budget=1150000;
@@ -164,6 +166,7 @@ export class World{
     castShadow(this.rider,shade);
     this.scene.add(light,sun,this.rider.group,this.sky);
     this.field=new Field(this.scene,course,this.layout,shade);
+    this.runout=new Runout(this.scene,course);
     this.kick=0;
     this.marks=new SlideMarks(this.scene);
     this.scrub=new Scrub(this.scene);
@@ -181,6 +184,7 @@ export class World{
     for(let i=start;i<=end;i++){
       if(this.chunks.has(i))continue;
       const group=buildChunk(this.course,this.layout,i===0?-16:i*96,(i+1)*96,this.materials);
+      this.runout.include(group);
       if(this.fade)group.traverse(o=>{
         if(o.material?.fog)o.material.onBeforeCompile=this.fade;
       });
@@ -231,6 +235,7 @@ export class World{
     const pos=layout.point(s,x,.02);
     const right=new V(Math.cos(h),0,Math.sin(h)), forward=new V(Math.sin(h),0,-Math.cos(h));
     if(!state.crashed||menu){
+      this.runout.clear();
       if(this.crashed||this.lastS>s+1||this.lastMode==='menu'&&!menu){
         rider.reset();this.crashed=false;this.marks.clear();
       }
@@ -285,7 +290,16 @@ export class World{
       if(this.summit)look.y+=grade*2.45;
       if(this.crashed){
         const body=fallPose(course,layout,state,rider,surface,elapsed);
-        const {age,side,heat,strike}=rider.fall;
+        const f=rider.fall;
+        const {age,side,heat,strike,events}=f;
+        if(enter&&events.blast)this.field.blast.emit(f,surface,pos,motion);
+        if(events.eject){
+          this.runout.draw(f,body.local,rider.group.position,body.orient);
+          if(f.splashPoint&&!f.splashed){
+            f.splashed=true;
+            this.field.blast.emit(f,body,rider.group.position,motion);
+          }
+        }
         station=body.s;
         if(active){
           this.field.fragments.collision(state,rider,body,enter,motion);
@@ -295,7 +309,7 @@ export class World{
         // Reframe in the local road direction even after a hairpin.
         forward.set(Math.sin(body.h),0,-Math.cos(body.h));
         right.set(-forward.z,0,forward.x);
-        const spread=body.deck.distanceTo(body.target);
+        const spread=events.blast?0:body.deck.distanceTo(body.target);
         const edge=body.x-body.lane.center;
         const across=clamp(-edge*.59,-1.62,1.62);
         const pullback=Math.min(spread*.17,1.1);
@@ -309,9 +323,38 @@ export class World{
         eye.copy(body.target).addScaledVector(forward,-distance+shake*.29)
           .addScaledVector(right,across+side*shake*.18*Math.cos(age*38));
         eye.y+=height+body.pitch*distance+.63-body.height*.45+shake*.22*Math.sin(age*52);
-        look=body.target.clone().lerp(body.deck,Math.min(.21,.59/(spread+.01))).addScaledVector(forward,.47);
+        look=body.target.clone().lerp(body.deck,events.blast?0:Math.min(.21,.59/(spread+.01))).addScaledVector(forward,.47);
         look.y+=.21+shake*.12*Math.cos(age*57);
         camera.fov+=motion*(2*pullback+4*shake);
+        if(events.eject){
+          const follow=T.MathUtils.smoothstep(age,.08,1.12);
+          const push=T.MathUtils.smoothstep(age,.48,3.8);
+          const space=f.terrain==='space',wet=f.terrain==='water';
+          const boom=(portrait?5.6:4.65)+follow*.46+push*(space?3.9:1.84);
+          const orbit=space?0:push*motion;
+          const view=new V(-side*(.83+follow*(space?2.7:1.67)+2.3*orbit),(space?1.46:2.18)+follow*(wet?1.0:.48),boom-orbit*1.7);
+          const focus=body.local;
+          const floor=f.ground(focus.x+view.x,focus.z+view.z);
+          // Keep the camera above the uphill face and outside the rail
+          // after landing, even when the rider slides into a hollow.
+          if(Number.isFinite(floor))view.y=Math.max(view.y,floor-focus.y+1.14);
+          view.x+=side*shake*.11*Math.cos(age*38);
+          view.y+=shake*.13*Math.sin(age*52);
+          eye.copy(body.target).add(view.applyQuaternion(body.orient));
+          look.copy(body.target);
+          look.y+=.12+shake*.1*Math.sin(age*37);
+          camera.fov+=follow*motion*5;
+        }
+        if(events.blast&&age<.52){
+          // Let the rider fly away from the blast before the chase camera
+          // catches up. Account for the steeper vertical sightline on hills.
+          const hold=1-T.MathUtils.smoothstep(age,.19,.52);
+          const origin=f.blastOrigin.clone().applyQuaternion(surface.orient).add(pos);
+          const perch=new V(-side*1.86,3.18,5).applyQuaternion(surface.orient).add(origin);
+          eye.lerp(perch,hold);
+          look.lerp(origin.addScaledVector(up,.71),.66*hold);
+          camera.fov+=hold*4*motion;
+        }
       }else if(state.contact>0){
         // A shoulder check feels different from a full separation.
         const bump=clamp(state.contact,0,1)*motion;
@@ -325,10 +368,12 @@ export class World{
     const roll=menu||state.crashed?0:motion*(.035*state.lean+.44*bank);
     this.roll=snap?roll:this.roll+(roll-this.roll)*k;
     camera.rotateZ(this.roll+rollHit);
-    this.field.fragments.draw(camera,elapsed,menu||this.lastS>s+1);
+    const reset=menu||this.lastS>s+1&&!enter;
+    this.field.fragments.draw(camera,elapsed,reset);
+    this.field.blast.draw(camera,elapsed,reset);
     camera.updateProjectionMatrix();this.sky.position.copy(eye);
     this.scrub.draw(state,pos,right,elapsed,menu||this.lastS>s+1);
-    this.rider.light();
+    this.rider.light(!this.rider.fall?.events.eject);
     this.renderer.render(scene,camera);
     this.lastMode=mode;this.lastS=s;
   }

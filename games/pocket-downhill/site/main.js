@@ -1,6 +1,8 @@
 import {$,put,icon} from './icons.js';
 import {courses,opening,start,recover,road,CARRY} from './physics.js';
 import {grid,raceStep} from './race.js';
+import {approachImpact,damageReport,openLab,testRider} from './lab.js';
+import {terrainFor} from './wreck.js';
 import {raceChoices,raceKey,raceTitle,board,place,raceMeter,markers} from './pack-ui.js';
 import {World} from './world.js';
 import {Compat} from './compat.js';
@@ -28,7 +30,7 @@ const linkedIndex=courses.findIndex(c=>c.id===linkedCourse);
 let routeIndex=linkedIndex>=0?linkedIndex:Math.max(0,courses.findIndex(c=>c.id===p.courseId));
 let course=courses[routeIndex],state=start(course),mode='menu',screen='',world,dirty=true;
 let fallTime=0,last=0,paint=0,split=0,splits=[],toast='',toastEnd=0,delta='',previous=null;
-let storage=true,requested,pack=[],lastHit=0;
+let storage=true,requested,pack=[],lastHit=0,tipTimer,halfSpeed=false;
 const input=controls(p,command);
 const pushButton=document.querySelector('[data-hold=push]');
 const slideButton=document.querySelector('[data-hold=slide]');
@@ -86,6 +88,8 @@ function refresh(){
   put('mode',icon(modes[p.mode][1])+(p.mode==='race'?'Race · '+p.rivals+' AI':modes[p.mode][0])+icon('down'));
   put('sound',icon(p.muted?'muted':'sound'));
   $('sound').ariaLabel=p.muted?'Enable sound':'Mute sound';
+  $('traffic').setAttribute('aria-pressed',String(p.traffic));
+  $('traffic').title='Uphill traffic '+(p.traffic?'on':'off')+' (T)';
   $('units').textContent=unit();
   $('navigation').hidden=!p.nav;
   $('speed').hidden=!p.hud;
@@ -102,6 +106,10 @@ function setMode(value){
   mode=value;
   $('home').hidden=value!=='menu';$('hud').hidden=value!=='play';
   $('wreck').hidden=!state.crashed;$('recover').hidden=openingFall();
+  $('hud').classList.toggle('testing',!!state.test);
+  $('recover').textContent=state.test?'Replay':'Get up';
+  $('editTest').hidden=!state.test;
+  $('slow').hidden=!state.test;
   input.set(value,state.crashed);last=0;dirty=true;
 }
 function dismiss(){
@@ -115,12 +123,28 @@ function choose(i){
   world.load(course);dismiss();changed();
 }
 function menu(){
-  audio.silence();state=start(course);dismiss();setMode('menu');refresh();
+  audio.silence();state=start(course);pack=[];dismiss();setMode('menu');refresh();
+}
+function toggleTraffic(){
+  p.traffic=!p.traffic;changed();
+  const tip=$('trafficTip');
+  tip.hidden=false;tip.textContent=p.traffic?'Traffic on · Keep right':'Traffic off';
+  clearTimeout(tipTimer);tipTimer=setTimeout(()=>{tip.hidden=true},2200);
+}
+function lab(){
+  if(mode!=='menu')menu();
+  openLab(course,dialog,runTest);
+}
+function runTest(){
+  audio.silence();audio.unlock(mix());
+  state=testRider(course);pack=state.pack;fallTime=0;toastEnd=0;
+  markers(pack);dismiss();setMode('play');refresh();
+  put('notice','Crash lab · '+course.name);
 }
 function ride(){
   audio.unlock(mix());
   state=start(course);toastEnd=0;split=0;splits=[];fallTime=0;delta='';previous=records[course.id]||{};
-  pack=p.mode==='race'?grid(course,state,p):[];
+  pack=grid(course,state,p.mode==='race'?p:{...p,rivals:0});
   state.pack=pack;state.cuts=new Set();markers(pack);
   dismiss();setMode('play');refresh();
   audio.cue('start');instruments({});
@@ -130,6 +154,11 @@ function pause(){
   audio.silence();setMode('paused');pausePanel();
 }
 function pausePanel(){
+  if(state.test){
+    dialog('pause','Crash lab');
+    action('Resume',resume,true);action('Replay',runTest);action('Edit test',lab);action('Main menu',menu);
+    return;
+  }
   dialog('pause','Paused');
   $('content').innerHTML='<h3>'+course.name+' · '+modes[p.mode][0]+'</h3><p>'+length(state.s,true)+' of '+length(course.length,true)+(p.mode==='time'?' &nbsp; · &nbsp; '+time(state.time):'')+'</p>';
   action('Resume',resume,true);action('Setup',()=>command('setup'));action('How to ride',()=>command('help'));
@@ -140,7 +169,7 @@ function resume(){
   audio.unlock(mix());dismiss();setMode('play');refresh();
 }
 function openingFall(){
-  return state.crashed&&course.id==='plunge'&&!records.plunge?.attempted;
+  return !state.test&&state.crashed&&course.id==='plunge'&&!records.plunge?.attempted;
 }
 function headToBrienz(){
   choose(courses.findIndex(c=>c.id==='alpine'));
@@ -165,6 +194,7 @@ function firstFall(){
 }
 function getUp(){
   if(mode!=='play'||!state.crashed||fallTime<.58||openingFall())return;
+  if(state.test)return runTest();
   recover(state,course);
   audio.cue('recover');$('wreck').hidden=true;input.set('play');message('Back on board',.9);
 }
@@ -277,11 +307,13 @@ function command(id){
     case 'setup':dialog('settings','Setup');preferences('Rider',changed,()=>world.backend,back);break;
     case 'help':dialog('help','How to ride');$('content').innerHTML=instructions();action('Got it',back,true);break;
     case 'sound':p.muted=!p.muted;changed();break;
+    case 'lab':case 'editTest':return lab();
+    case 'traffic':return toggleTraffic();
     case 'ride':ride();break;
     case 'pause':pause();break;
     case 'back':back();break;
     case 'confirm':
-      if(['fall','finish','route','options','pause'].includes(screen)){
+      if(['fall','finish','route','options','pause','pin','lab'].includes(screen)){
         const focus=$('content').querySelector('button:focus')||$('content').querySelector('button.on,button.hot');
         focus?.click();
       }
@@ -294,6 +326,7 @@ function command(id){
 function message(str,duration=1.4){toast=str;toastEnd=state.time+duration}
 function instruments(ctrl){
   const r=state;
+  if(r.test)return;
   const drop=course.id==='plunge'&&r.s<opening.turn;
   const approach=drop?opening:course.drops?.find(d=>r.s>=d.poles-90&&r.s<d.turn);
   const braking=approach&&r.s>=approach.poles;
@@ -309,7 +342,9 @@ function instruments(ctrl){
     $('turn').style.color=warning?'#ff995b':'var(--paper)';
     put('turn',icon(art)+(gap>0?turnDistance(gap):warning?'Slow':'Hold'));
     $('progress').firstElementChild.style.width=(100*r.s/course.length)+'%';
-    put('distance',length(course.length-r.s,course.length-r.s>=(p.units==='mi'?160.9344:1000))+' left');
+    const car=!r.crashed&&r.cars?.find(a=>a.s>=r.s&&a.s-r.s<2.6*(a.v+r.v)&&(!a.lane||!r.lane||a.lane===r.lane));
+    $('distance').classList.toggle('oncoming',!!car);
+    put('distance',car?icon('car')+turnDistance(car.s-r.s):length(course.length-r.s,course.length-r.s>=(p.units==='mi'?160.9344:1000))+' left');
   }
   if(pack.length)raceMeter(r,course);
   else if(p.mode==='time'){
@@ -358,7 +393,8 @@ function instruments(ctrl){
 }
 function advance(dt,ctrl){
   const wasBumped=state.contact>.3;
-  raceStep(state,pack,course,ctrl,p,Math.min(.15,dt));
+  if(state.test)approachImpact(state,course,Math.min(.1,dt));
+  else raceStep(state,pack,course,ctrl,p,Math.min(.15,dt));
   if(state.lane){
     const fork=course.forks.find(f=>state.s>=f.from&&state.s<f.to);
     if(fork?.cut===state.lane)state.cuts.add(fork.from);
@@ -367,16 +403,20 @@ function advance(dt,ctrl){
     audio.cue('bump');input.rumble(.27,76);
   }
   if(state.crashed){
+    const events=state.impact.events;
     if(!fallTime){
-      const force=Math.min(1,.25+.016*state.v+.042*state.impact.normal);
-      audio.cue('crash',force,state.impact.kind);input.rumble(force,150+170*force);input.set('play',true);
+      const force=events.blast?1:Math.min(1,.25+.016*state.v+.042*state.impact.normal);
+      audio.cue('crash',force,state.impact.kind,events);input.rumble(force,150+170*force);input.set('play',true);
       lastHit=state.time;
-      $('wreck').hidden=false;$('recover').hidden=openingFall();put('reason',state.reason);
+      $('wreck').hidden=false;$('recover').hidden=openingFall();
+      const away={space:'Lost in orbit',water:'Overboard',slope:'Over the edge'};
+      put('reason',events.eject?away[terrainFor(course)]:state.reason);
+      put('losses',damageReport(events));
       put('impactSpeed',speed(state.impact.speed)+' '+unit()+' at impact');
     }
     fallTime+=Math.min(dt,.1);$('recover').disabled=fallTime<.58;
-    if(fallTime>=2.8&&openingFall())return firstFall();
-    if(fallTime>3.3&&p.autoRecover)getUp();
+    if(fallTime>=(events.eject?5.6:2.8)&&openingFall())return firstFall();
+    if(!state.test&&fallTime>(events.eject?5.6:3.3)&&p.autoRecover)getUp();
   }else fallTime=0;
   if(state.s>=course.length*(split+1)/4&&split<3){
     splits.push(state.time);const t=previous.splits?.[split];split++;
@@ -390,7 +430,8 @@ function advance(dt,ctrl){
   if(state.finished)finish();
 }
 function tick(now){
-  const dt=last?Math.max(0,(now-last)/1000):0;
+  const elapsed=last?Math.max(0,(now-last)/1000):0;
+  const dt=state.test&&halfSpeed?elapsed*.5:elapsed;
   last=now;
   const before=mode,ctrl=input.sample(Math.min(dt,.12));
   if(mode==='play'&&before===mode&&dt>0)advance(dt,ctrl);
@@ -421,8 +462,9 @@ function tick(now){
   }
   requestAnimationFrame(tick);
 }
-for(const id of ['prev','next','route','mode','stance','setup','help','sound','ride','pause','recover'])$(id).onclick=()=>command(id);
+for(const id of ['prev','next','route','mode','stance','setup','help','sound','ride','pause','recover','lab','editTest','traffic'])$(id).onclick=()=>command(id);
 $('close').onclick=back;
+$('slow').onclick=()=>{halfSpeed=!halfSpeed;$('slow').setAttribute('aria-pressed',String(halfSpeed))};
 $('shade').onclick=e=>{if(e.target===$('shade'))back()};
 let swipe;
 $('home').onpointerdown=e=>{swipe=e.target.closest('button')?null:[e.clientX,e.clientY]};

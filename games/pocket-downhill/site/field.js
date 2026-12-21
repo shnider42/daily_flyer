@@ -2,8 +2,10 @@
 import * as T from './three.module.min.js';
 import {Rider,launch} from './rider.js';
 import {laneAt,road} from './physics.js';
+import {Motors} from './motors.js';
+import {Blast} from './stunts.js';
 const V=T.Vector3, clamp=T.MathUtils.clamp, up=new V(0,1,0);
-const deckBones=['board','wheel-1','wheel1','truck-1','truck1'];
+const deckBones=['board','wheelFL','wheelFR','wheelRL','wheelRR','truck-1','truck1'];
 
 // The deck can slide away round a corner after a fall. Use two local
 // pavement planes for the shadow, while still sharing the animated skin.
@@ -69,6 +71,28 @@ export function beginFall(rider,state,course){
 
 export function fallPose(course,layout,state,rider,start,dt){
   const p=rider.tumble(dt),group=rider.group;
+  const f=rider.fall;
+  // Airborne trajectories stay in the frame at takeoff. Following the
+  // road here would preserve its invisible guardrails around the rider.
+  if(f.events.eject){
+    // The sea stays level even when a board launches off a steep pier.
+    const orient=start.orient.clone();
+    group.position.copy(layout.point(state.s,state.x,.022));
+    if(f.terrain==='water'){
+      const align=T.MathUtils.smoothstep(f.age,.44,1.92);
+      orient.slerp(new T.Quaternion().setFromAxisAngle(up,-start.h),align);
+      // Pivot the shot around the projected point of entry so the pier
+      // passes overhead while the splash sits on level water.
+      const pivot=new V(0,0,-Math.min(52,Math.max(12,-p.z)));
+      group.position.add(pivot.clone().applyQuaternion(start.orient)).sub(pivot.applyQuaternion(orient));
+    }
+    group.quaternion.copy(orient);
+    const world=point=>point.clone().applyQuaternion(orient).add(group.position);
+    const height=f.ground(p.x,p.z);
+    const base=world(new V(p.x,Number.isFinite(height)?height:0,p.z));
+    return {...start,orient,s:state.s-p.z,x:state.x+p.x,base,local:p,
+      target:world(p),deck:world(rider.bones.board.position),height:p.y};
+  }
   const body=landing(course,layout,state,start,p);
   const board=rider.bones.board;
   const deck=landing(course,layout,state,start,board.position);
@@ -85,8 +109,16 @@ export function fallPose(course,layout,state,rider,start,dt){
   // next constraint solve, which works in the rider's local road frame.
   for(const name of [...deckBones,'contact']){
     const bone=name==='contact'?rider.contact:rider.bones[name];
+    if(bone.loose)continue;
     bone.position.sub(deck.local).applyQuaternion(relative).add(origin);
     bone.quaternion.premultiply(relative);
+  }
+  // Detached gear bounces along its own line on the surveyed road.
+  for(const bone of rider.looseBones){
+    const part=landing(course,layout,state,start,bone.position);
+    const rotation=invert.clone().multiply(part.orient);
+    bone.position.sub(part.local).applyQuaternion(rotation).add(part.base.sub(group.position).applyQuaternion(invert));
+    bone.quaternion.premultiply(rotation);
   }
   body.target=p.clone().applyQuaternion(body.orient).add(group.position);
   body.deck=board.position.clone().applyQuaternion(body.orient).add(group.position);
@@ -129,7 +161,7 @@ export class Fragments{
     if(enter){
       const metal=state.impact?.kind!=='rider';
       const spot=surface.base.clone().addScaledVector(up,metal?.53:.15);
-      if(metal){
+      if(metal&&state.impact?.kind!=='car'){
         const rail=surface.lane.center+side*(surface.lane.width*.5+.69);
         const offset=clamp(rail-surface.x,-.88,.88);
         spot.addScaledVector(new V(Math.cos(surface.h),0,Math.sin(surface.h)),offset);
@@ -190,9 +222,12 @@ export class Field{
     this.shade=shade;
     this.slots=[];
     this.fragments=new Fragments(scene);
+    this.cars=new Motors(scene,course);
+    this.blast=new Blast(scene,course);
   }
   draw(state,menu,dt,reach,motion,station=state.s){
     const pack=menu?[]:state.pack||[],{course,layout,slots}=this;
+    this.cars.draw(menu?[]:state.cars||[],station,layout,frame,state);
     for(let i=0;i<Math.max(slots.length,pack.length);i++){
       const opponent=pack[i];
       let gap=opponent?opponent.s-station:Infinity;
@@ -230,6 +265,7 @@ export class Field{
         }
         const fall=fallPose(course,layout,opponent,rider,start,dt);
         gap=fall.s-station;
+        if(enter&&rider.fall.events.blast&&gap>-4&&gap<74)this.blast.emit(rider.fall,start,layout.point(opponent.s,opponent.x,.02),motion);
         if(dt&&gap>-3&&gap<42)this.fragments.collision(opponent,rider,fall,enter,.48*motion);
       }else group.rotateY(-opponent.heading);
       // Rivals passing immediately behind a rider fade before reaching
@@ -238,8 +274,10 @@ export class Field{
       const appear=clamp((gap+Math.min(2,reach*.56)+Math.min(1,lateral*.42))*.67,0,1);
       group.visible=appear>0;
       mesh.material.opacity=appear*clamp((118-gap)/30,0,1);
-      rider.contact.visible=rider.shadow.visible=gap<65&&appear>.5;
-      rider.light(gap<26&&appear>.8);
+      const cast=gap<65&&appear>.5&&!rider.fall?.events.eject;
+      rider.shadow.visible=cast;
+      rider.contact.visible=cast&&!rider.fall?.events.blast;
+      rider.light(cast&&gap<26&&appear>.8);
     }
   }
 }

@@ -106,7 +106,9 @@ for(const rate of [24,30,75,144]){
   for(const r of [p,other]){
     assert.ok(r.crashed&&r.impact.kind==='rider'&&r.crashes===1);
   }
-  advance(4);
+  // An over-rail launch takes five seconds to remount. Allow a full
+  // second for the rider to start moving again in either outcome.
+  advance(6);
   assert.ok(!other.crashed&&other.crashes===1&&other.s>0);
   assert.ok(p.crashed&&p.time>4);
   recover(p,alpine);

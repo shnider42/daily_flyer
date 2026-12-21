@@ -91,3 +91,21 @@ Chromium 158.0.8127.0 ran headless on a Linux host with an Intel Xeon Platinum 8
 | Prism Skyway | 1280×720 | 1 | 1264×711 | 47.0 | 16.7 / 33.4 | 216.5, 166.8, 166.7 |
 
 The first 1440p test averaged 11.8 FPS with other browser tests running. The table shows a separate run without concurrent browser tests. At 1440p the longest stall still exceeded one second and the game clock reached 23.26 seconds over 34 seconds of wall time. The game limits simulation catch-up after a stall. These measurements describe software rendering on this host. Physical phone and desktop GPU performance remain unmeasured.
+
+## Pocket Downhill 1.0.0 with uphill traffic and crash effects
+
+For each viewport, a foreground Prism Skyway race ran for 30 seconds after a four-second warm-up. Six Sport rivals used seed 732 with uphill traffic enabled. The camera and inputs match the previous pack race check. Crash outcomes use the normal independent random rolls. The rider held Tuck without steering and held Slide between 7 and 10.5 seconds on the game clock. The run used the chase camera, live HUD, audio, crashes, automatic recovery and adaptive resolution. Buffer sizes show the start and end of measurement.
+
+Chromium 158.0.8127.0 ran headless on a Linux host with an Intel Xeon Platinum 8573C. Auto detected SwiftShader and selected Canvas 2D. The two phone layouts used mobile viewport and touch emulation.
+
+| Course | CSS viewport | DPR | Drawing buffer | Average FPS | Frame p50 / p95 (ms) | Three longest frames (ms) | Approaches / falls |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Prism Skyway | 2560×1440 | 1 | 1080×607 → 730×410 | 15.5 | 33.3 / 350.0 | 1466.7, 1399.9, 949.9 | 3 / 1 |
+| Prism Skyway | 430×932 | 3 | 550×1193 → 517×1121 | 47.1 | 16.7 / 33.4 | 250.1, 183.3, 183.3 | 5 / 1 |
+| Prism Skyway | 932×430 | 3 | 1193×550 → 1019×470 | 48.8 | 16.7 / 33.4 | 116.7, 116.7, 100.0 | 5 / 1 |
+| Prism Skyway | 1280×720 | 1 | 1080×607 → 968×544 | 46.4 | 16.7 / 33.4 | 300.0, 166.7, 133.3 | 5 / 1 |
+| Prism Skyway (repeat) | 2560×1440 | 1 | 1080×607 → 730×410 | 19.4 | 16.7 / 350.0 | 1400.0, 1183.3, 616.8 | 4 / 1 |
+
+The build tests overlapped the first seconds of the 1440p sample. I repeated that layout after all other browser and build tests had finished. Approaches count new oncoming warnings. Falls count rider wipeouts. Both counts include warm-up. The software renderer targets a 60 Hz display and caps physics catch-up after long stalls. These results do not measure a physical phone or desktop GPU. Crash Lab, a separate practice mode, was tested on both Canvas 2D and WebGL 2.
+
+Both mobile layouts cleared the 30 FPS compatibility target on average. Both desktop sizes fell short of 60 FPS. The 1440p repeat still had a 1.4 second stall and the game clock reached 20.61 seconds over 34 seconds of elapsed time.

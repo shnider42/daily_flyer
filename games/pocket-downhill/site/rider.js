@@ -8,6 +8,8 @@ const clamp = x => min(1, max(0, x));
 const ink = 0x15202c, night = 0x101922, coal = 0x29384b, slate = 0x3b5062;
 const ivory = 0xfff3d7, white = 0xfffcf4, silver = 0xacbec7, amber = 0xffc34a;
 const fabric = 'suit', paint = 'deck';
+const wheelName = (axle,side) => (axle<0?'wheelF':'wheelR')+(side<0?'L':'R');
+const shoeName = side => side<0?'shoeL':'shoeR';
 
 // Bake all of the rigid pieces into one skinned mesh. The bone palettes let us
 // articulate the rider and the board independently, with just one opaque draw.
@@ -23,6 +25,11 @@ function buildKit(number) {
   function part(name) {
     const bone = new THREE.Bone();
     bone.name = name;
+    // Contiguous triangle ranges let the software renderer follow pieces
+    // that fly beyond the rider's own small depth buffer.
+    if(list.length)list[id].end=position.length;
+    bone.begin=position.length;
+    bone.loose=false;
     bones[name] = bone;
     id = list.push(bone) - 1;
   }
@@ -159,6 +166,25 @@ function buildKit(number) {
     block(silver,s*.164,-.013,-.041,.007,.019,.019);
     block(ink,s*.102,-.074,-.147,.044,.022,.021,0,s*.79);
   }
+  // The helmet and shoes have their own bones. When the shell comes
+  // loose, the head follows the neck while the shell keeps its spin.
+  part('head');
+  const skin=0xcf8d63, hair=0x352328;
+  loft([[-.158,.052,.058,0x9f624b,.017],[-.114,.058,.073,skin,.01],
+    [-.095,.067,.094,skin,-.017],[-.039,.088,.109,skin,-.009],
+    [.054,.094,.109,skin],[.116,.061,.078,hair]],10);
+  loft([[-.077,.08,.062,hair,.05],[-.021,.095,.09,hair,.032],
+    [.05,.102,.125,hair],[.102,.088,.1,hair],[.136,.046,.056,0x4e302a,.015]],10);
+  for(const s of [-1,1]){
+    block(skin,s*.09,-.023,.014,.023,.041,.031);
+    block(ink,s*.036,.005,-.108,.017,.013,.009,0,-s*.28);
+    if(!compact)block(hair,s*.036,.023,-.109,.039,.008,.008,0,-s*.3,s*.13);
+  }
+  if(!compact){
+    block(0xba7856,0,-.022,-.117,.021,.036,.021,-.24);
+    block(0x783e31,0,-.061,-.114,.042,.006,.009);
+    block(hair,-.031,.057,-.098,.096,.034,.037,.16,-.14,.17);
+  }
   for (const s of [-1,1]) {
     // Limb axes start at the distal joint and point toward the body.
     part('thigh'+s);
@@ -174,7 +200,12 @@ function buildKit(number) {
     loft([[.353,.057,.038,night],[.386,.083,.047,night],[.441,.087,.053,slate],
       [.474,.066,.038,coal],[.489,.036,.025,ink]],8,0,-.069);
     block(amber,0,.425,-.119,.05,.011,.007);
-    part('boot'+s);
+    part('sock'+s);
+    loft([[-.066,.044,.108,slate,-.046],[-.05,.048,.128,ivory,-.049],
+      [-.022,.047,.121,white,-.041],[.008,.047,.063,ivory],
+      [.025,.052,.061,white],[.039,.053,.06,fabric]],8);
+    part(shoeName(s));
+    Object.defineProperty(bones,'boot'+s,{value:list[id]});
     loft([[-.081,.061,.148,night,-.051],[-.074,.064,.15,ink,-.051],
       [-.052,.064,.15,ivory,-.051],[-.009,.062,.146,ink,-.051],
       [.015,.063,.106,coal,-.014],[.056,.059,.074,ink],[.067,.054,.069,night]],10);
@@ -239,13 +270,14 @@ function buildKit(number) {
   for (const axle of [-1,1]) {
     part('truck'+axle);
     block(slate,0,0,0,.223,.026,.027);
-    part('wheel'+axle);
     for (const s of [-1,1]) {
+      part(wheelName(axle,s));
       loft([[-.032,.033,.033,ink],[-.029,.04,.04,'rim'],[.028,.04,.04,'wheel'],
         [.033,.036,.036,'rim'],[.034,.019,.019,'rim'],[.035,.017,.017,ink],
-        [.037,.008,.008,coal],[.038,.006,.006,silver]],14,0,0,p=>V(s*(.111+p.y),-s*p.x,p.z));
+        [.037,.008,.008,coal],[.038,.006,.006,silver]],14,0,0,p=>V(s*p.y,-s*p.x,p.z));
     }
   }
+  list[id].end=position.length;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
@@ -346,6 +378,12 @@ export class Rider {
 
   reset() {
     this.fall=null;
+    this.looseBones=[];
+    for(const bone of this.mesh.skeleton.bones){
+      bone.loose=false;
+      bone.scale.setScalar(bone.name==='head'||bone.name.startsWith('sock')?0:1);
+    }
+    this.contact.visible=this.shadow.visible=true;
     this.spin=0;
     this.phase=0;
     this.prevPush=0;
@@ -356,14 +394,17 @@ export class Rider {
   trucks(steer, level) {
     const b=this.bones;
     for (const axle of sides) {
-      const t=b['truck'+axle], w=b['wheel'+axle];
+      const t=b['truck'+axle];
       t.position.set(0,-.038,axle*.411).applyQuaternion(b.board.quaternion).add(b.board.position);
       t.quaternion.copy(b.board.quaternion);
       t.rotateZ(level);
       t.rotateY(steer*axle);
-      w.position.copy(t.position);
-      w.quaternion.copy(t.quaternion);
-      w.rotateX(this.spin);
+      for(const side of sides){
+        const w=b[wheelName(axle,side)];
+        w.position.set(.111*side,0,0).applyQuaternion(t.quaternion).add(t.position);
+        w.quaternion.copy(t.quaternion);
+        w.rotateX(this.spin);
+      }
     }
   }
 
@@ -458,7 +499,26 @@ export class Rider {
   }
 
   crash(opts) {
-    if(!this.fall)this.fall=breakaway(this,opts);
+    if(this.fall)return;
+    const fall=this.fall=breakaway(this,opts);
+    const b=this.bones;
+    for(const key of Object.keys(fall.gear||{})){
+      const bone=b[key];
+      bone.loose=true;
+      this.looseBones.push(bone);
+    }
+    if(b.helmet.loose)b.head.scale.setScalar(1);
+    for(const side of sides){
+      if(b[shoeName(side)].loose)b['sock'+side].scale.setScalar(1);
+    }
+    if(fall.events?.eject)this.shadow.visible=this.contact.visible=false;
+    if(fall.events?.blast){
+      // A wheel torn free has already left its axle and survives the blast.
+      this.contact.visible=false;
+      for(const bone of this.mesh.skeleton.bones){
+        if(bone.begin>=b.board.begin&&!bone.loose)bone.scale.setScalar(0);
+      }
+    }
   }
 
   tumble(dt) {
@@ -470,7 +530,7 @@ export class Rider {
     const across=p.arm1.clone().sub(p['arm-1']);
     const facing=V().crossVectors(spine,across).normalize();
     orient(b.jersey,p.hip,spine,facing);
-    orient(b.helmet,p.head,p.head.clone().sub(p.shoulder),facing);
+    orient(b.helmet.loose?b.head:b.helmet,p.head,p.head.clone().sub(p.shoulder),facing);
     for(const s of sides) {
       const hip=p['hip'+s], ankle=p['foot'+s], knee=p['knee'+s];
       const shoulder=p['arm'+s], elbow=p['elbow'+s], hand=p['hand'+s];
@@ -478,7 +538,8 @@ export class Rider {
       const lower=knee.clone().sub(ankle);
       orient(b['calf'+s],ankle,lower,footDir,.427);
       orient(b['thigh'+s],knee,hip.clone().sub(knee),footDir,.452);
-      orient(b['boot'+s],ankle,lower,footDir);
+      const shoe=b[shoeName(s)];
+      orient(shoe.loose?b['sock'+s]:shoe,ankle,lower,footDir);
       orient(b['arm'+s],elbow,shoulder.clone().sub(elbow),facing,.313);
       orient(b['fore'+s],hand,elbow.clone().sub(hand),facing,.278);
       orient(b['glove'+s],hand,elbow.clone().sub(hand),facing);
@@ -486,12 +547,18 @@ export class Rider {
     const mid=p.tail.clone().lerp(p.nose,.5).addScaledVector(this.fall.axisY,-.023);
     const axis=p.nose.clone().sub(p.tail);
     orient(b.board,mid,this.fall.axisY,axis);
+    if(this.fall.events?.blast)b.board.scale.setScalar(0);
     this.angularSpeed*=Math.exp(-dt*1.5);
     this.spin=(this.spin-dt*this.angularSpeed)%(2*PI);
     this.trucks(0,0);
+    for(const bone of this.looseBones){
+      const item=this.fall.gear[bone.name];
+      bone.position.copy(item.p);
+      bone.quaternion.copy(item.q);
+    }
     const focus=p.hip.clone().lerp(p.shoulder,.49);
-    shade(this.contact,mid,.62,1.43,-Math.atan2(axis.x,-axis.z),.54/(1+mid.y*4));
-    shade(this.shadow,focus,1.22,2.14,-Math.atan2(spine.x,-spine.z),.57/(1+focus.y));
+    shade(this.contact,mid,.62,1.43,-Math.atan2(axis.x,-axis.z),.54/(1+max(0,mid.y)*4));
+    shade(this.shadow,focus,1.22,2.14,-Math.atan2(spine.x,-spine.z),.57/(1+max(0,focus.y)));
     return focus;
   }
 }

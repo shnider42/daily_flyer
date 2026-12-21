@@ -8,6 +8,20 @@ Race four local AI riders by default on any course. Tap **Race · 4 AI** on the 
 
 Follow a rival closely to draft, then pull out to pass. A brush can knock you off line and a hard collision can throw either rider. Other racers can take different routes, miss a turn, crash and get back on. Watch the colored marks on the progress bar or pause to check the running order. Results show the order when you cross the line. Each course saves a best race time for each combination of pace and field size separately from solo records.
 
+## Uphill traffic
+
+Tap the car icon on the main menu, press T or use X on a controller before dropping in. The car button turns gold when traffic is on. Traffic starts off and works on every course in both pack races and solo runs. Change it during a run under **Pause → Setup → Rider → Uphill traffic**. The choice is saved with the rest of your ride settings.
+
+Hatchbacks, sedans and pickups climb at different speeds. They slow on tight curves and queue behind slower cars. Keep right on open roads and look out for drivers heading into the wider blue branch near forks. The green shortcuts stay clear of traffic. With turn cues on, a car symbol and closing distance temporarily replace distance to the finish. Watch for rivals steering around traffic.
+
+## Crashes and practice
+
+Each crash rolls separately for four wheels, a helmet, each shoe, going over the edge and a board explosion. Speed, the direction of travel and the force across the contact affect those chances. Head-on traffic impacts use closing speed. A deck explosion has at most a 1 in 10,000 chance per crash. These are gameplay odds. The game never uses a second roll to cancel a selected effect.
+
+On a launch over the rail the camera follows the rider down the hillside, into the water on Tidebreak and Pelican Bluff or into space on Prism Skyway. The Wilhelm scream fades as the rider falls. Disable auto recovery in Setup to watch the tumble settle. Recovering restores your equipment.
+
+To rehearse a crash, choose a course, tap the small flask on the main menu or press L or the controller View button. Enter the three-digit test code and press the arrow. The code is a local menu shortcut in a public static game. Choose a rail or car, the speed and side, then select the exact effects you want. **None** clears all nine switches and **All** enables them together. Use **Run test**, **½×**, **Replay** or **Edit test**. Tests never write race results, trigger the first-fall tutorial or alter normal odds. Reloading the page locks the lab again.
+
 ## Split routes
 
 Tap the course name and choose **Splits**. Pick a side before the divider. The narrow green line cuts inside the bend to save distance. Blue gives you room to pass or run wide on the outside. Watch for riders coming back across at the merge.
@@ -71,12 +85,12 @@ npm test
 python3 -m http.server 8080 --directory site
 ```
 
-The build copies the pinned Three.js runtime, Barlow typefaces and licenses into the static site. All other graphics are procedural and all sounds are synthesized locally. The build needs no API keys. Publish only the site directory. Use the same build and test sequence on Render.
+The build copies the pinned Three.js runtime, Barlow typefaces and licenses into the static site. Graphics are procedural. The game synthesizes sound locally apart from the [Wilhelm scream](https://commons.wikimedia.org/wiki/File:Wilhelm_Scream.ogg) bundled in wilhelm.js, using the same CC0 clip as Pocket ATV. The build needs no API keys. Publish only the site directory. Use the same build and test sequence on Render.
 
 ## Implementation
 
 - The simulation in physics.js uses a fixed 120 Hz step in metres and seconds. The route survey supplies curvature, grade and banking to both renderers. Wheel compounds affect rolling resistance, corner grip, slide entry, scrub and regrip.
 - The 3D renderer streams 96 m road sections, batches scenery and adjusts drawing resolution separately from CSS layout. The lightweight and WebGL renderers share the same racing and collision simulation.
-- race.js runs the rivals through the same riding physics as the player. impact.js tracks individual body and board contacts against the changing road. The deck can tumble independently of the rider. Impact speed and angle affect spin, sound, debris, vibration and camera movement. Sharp changes of bank can still cause brief clipping.
+- race.js runs the rivals through the same riding physics as the player. traffic.js handles uphill lanes, avoidance and car collisions. wreck.js selects the effects at impact. Both renderers read the same event flags and the same impact.js simulation of loose equipment, ragdoll and deck. Impact speed and angle affect spin, sound, debris, vibration and camera movement. Sharp changes of bank can still cause brief clipping.
 - Auto uses WebGL 2 on supported GPUs. The lightweight renderer uses Canvas 2D with the same physics, poses and ragdoll on devices without WebGL 2 or with a recognized software GPU. With both settings on Auto, several seconds of sustained severe slowdown also switch to lightweight rendering for the session. Force either renderer in Setup under View. The query parameter ?canvas=1 forces lightweight rendering for testing.
 - See [performance notes](PERFORMANCE.md) and the [DFE 3D performance guide](../../docs/3d-game-performance.md).

@@ -1,3 +1,4 @@
+import {rollWreck} from './wreck.js';
 // Road space: s = metres along the centre line, x = metres right of centre.
 // Headings and banking are in radians, and a positive curve turns right.
 const G = 9.81;
@@ -230,6 +231,7 @@ export function recover(r, course) {
 export function crash(r, reason, kind='rail', side=sign(r.x), normal=abs(r.vx)) {
   if(r.crashed||r.finished)return;
   r.impact={speed:r.v,side:side||1,kind,normal:abs(normal)};
+  r.impact.events=rollWreck(r,r.wreckOverride);
   r.crashed = true;
   r.reason = reason;
   r.crashes++;

@@ -1,4 +1,5 @@
-// Procedural Foley. No worklet, downloads, or audio context until a gesture.
+// Procedural Foley plus one bundled scream. Audio starts on a gesture.
+import {wilhelm} from './wilhelm.js';
 const clamp = x => Math.max(0, Math.min(1, x));
 const between = (lo, hi) => lo + (hi - lo) * Math.random();
 const tau = 2 * Math.PI;
@@ -56,6 +57,27 @@ function loop(ctx, out, source, pan = 0) {
   };
 }
 
+// One reusable voice tracks the nearest vehicle. The uneven pulses and
+// harmonic engine orders repeat exactly at the loop boundary.
+function motor(ctx,out,body,grit) {
+  const buf=ctx.createBuffer(1,12000,12000), data=buf.getChannelData(0);
+  for(let i=0;i<data.length;i++){
+    const t=tau*i/data.length;
+    const phase=39*t+.16*Math.sin(4*t)+.06*Math.sin(2*t);
+    data[i]=(.11*Math.sin(phase)+.29*Math.sin(phase*2)+.13*Math.sin(phase*4)+
+      .069*Math.sin(phase*6+.4)+.032*Math.sin(phase*11))*(.95+.05*Math.cos(3*t));
+  }
+  const pan=ctx.createStereoPanner?.();
+  if(pan)pan.connect(out);
+  const engine=loop(ctx,pan||out,buf), tires=loop(ctx,pan||out,grit), air=loop(ctx,pan||out,body);
+  return (t,gain,pitch=1,side=0,speed=0)=>{
+    if(pan)set(pan.pan,side,t,.033);
+    engine(t,gain*.39,pitch);
+    tires(t,gain*(.12+.24*speed),pitch*.77);
+    air(t,gain*(.24+.48*speed),pitch*1.03);
+  };
+}
+
 export class RideSound {
   constructor() {
     this.wind = .65;
@@ -104,7 +126,18 @@ export class RideSound {
     master.ratio.value = 4;
     master.attack.value = .003;
     master.release.value = .18;
-    master.connect(c.destination);
+    // A horn, blast, four wheels and the rest of the pack can all hit on
+    // the same tick. Leave quiet details intact and round off the peaks
+    // that slip through the compressor during its first few milliseconds.
+    const guard=c.createGain(), ceiling=c.createWaveShaper();
+    const curve=new Float32Array(2049);
+    for(let i=0;i<curve.length;i++){
+      const x=(i-1024)/512;
+      curve[i]=Math.abs(x)<.71?x:Math.sign(x)*(.71+.24*Math.tanh((Math.abs(x)-.71)/.24));
+    }
+    guard.gain.value=.5;
+    ceiling.curve=curve;
+    master.connect(guard);guard.connect(ceiling);ceiling.connect(c.destination);
     const bus = this.bus = c.createGain();
     bus.gain.value = 0;
     bus.connect(master);
@@ -124,11 +157,22 @@ export class RideSound {
     this.fx = c.createGain();
     this.fx.connect(bus);
     this.fx.gain.value = this.effects;
+    this.call = wilhelm(c);
+    this.engine = this.tails = this.voice = null;
+    this.carAudible = false;
+    this.horns = new WeakSet();
+    this.gearHits = new WeakMap();
+    this.splashes = new WeakSet();
+    this.impacts = new WeakSet();
   }
   silence() {
     this.active = false;
     if (!this.bus) return;
     set(this.bus.gain, 0, this.ctx.currentTime, .018);
+    this.engine?.(this.ctx.currentTime,0);
+    // A quick restart must not resurrect a delayed horn, scream or blast.
+    if(this.tails)set(this.tails.gain,0,this.ctx.currentTime,.012);
+    this.tails=this.voice=null;
     clearTimeout(this.sleep);
     // Release mobile audio resources after the final chime or pause fade.
     this.sleep = setTimeout(() => {
@@ -156,10 +200,110 @@ export class RideSound {
     else src.start(now);
     src.stop(now + length + .003);
   }
-  knock(delay, level, pitch = 1) {
-    this.hit(this.bus, this.grit, delay, .074, .37 * level, pitch, .44 * pitch);
-    this.hit(this.bus, this.body, delay, .15, .52 * level, pitch * 1.6, pitch * .64);
-    this.hit(this.bus, null, delay, .116, .074 * level, 208 * pitch, 107 * pitch);
+  knock(delay, level, pitch = 1, out=this.bus) {
+    this.hit(out, this.grit, delay, .074, .37 * level, pitch, .44 * pitch);
+    this.hit(out, this.body, delay, .15, .52 * level, pitch * 1.6, pitch * .64);
+    this.hit(out, null, delay, .116, .074 * level, 208 * pitch, 107 * pitch);
+  }
+  // Route an entire impact, including its delayed gear sounds, to the
+  // point of contact. Works in mono when stereo panning isn't available.
+  at(gain=1,side=0){
+    const c=this.ctx;
+    if(!this.tails){
+      this.tails=c.createGain();
+      this.tails.connect(this.fx);
+    }
+    let out=this.tails;
+    if(side&&c.createStereoPanner){
+      const p=c.createStereoPanner();
+      p.pan.value=side;
+      p.connect(out);out=p;
+    }
+    if(gain===1)return out;
+    const g=c.createGain();
+    g.gain.value=gain;
+    g.connect(out);
+    return g;
+  }
+  traffic(t,state){
+    const speed=state.crashed?0:state.v;
+    let best=72*72, car;
+    if(!state.crashed||!state.impact?.events?.eject){
+      for(const other of state.cars||[]){
+        const dx=other.x-state.x,dz=other.s-state.s,d=dx*dx+dz*dz;
+        if(d<best){best=d;car=other}
+      }
+    }
+    if(!car||!this.effects){
+      if(this.carAudible)this.engine(t,0);
+      this.carAudible=false;
+      return;
+    }
+    const dx=car.x-state.x,dz=car.s-state.s,closing=car.v+speed;
+    const pan=dx/Math.sqrt(dx*dx+1.8+.055*dz*dz);
+    const approach=dz/Math.sqrt(best+3);
+    const doppler=343/(343-closing*approach);
+    const pitch=(car.type==='pickup'?.71:car.type==='hatch'?1.2:1)*(.74+car.v*.034)*doppler;
+    this.engine??=motor(this.ctx,this.fx,this.body,this.grit);
+    this.engine(t,1/(1+best/110),pitch,pan,clamp(closing/42));
+    this.carAudible=true;
+    // Horn only on a conflict. Commit once per car, even after a pause.
+    if(state.crashed||car.brake>.1||dz<3||dz>Math.max(10,closing*.79)||
+       Math.abs(dx)>car.width/2+1||this.horns.has(car))return;
+    this.horns.add(car);
+    const out=this.at(.47+.53*clamp(1-dz/38),pan);
+    const root=(car.type==='pickup'?305:car.type==='hatch'?413:358)*doppler;
+    for(const f of [root,root*1.206]){
+      this.hit(out,null,0,.54,.074,f,f*.98,.019);
+      this.hit(out,null,.006,.42,.041,f*2,f*1.96,.018);
+      this.hit(out,null,.009,.34,.019,f*3,f*2.95,.02);
+    }
+  }
+  scream(out,player){
+    const c=this.ctx, t=c.currentTime;
+    if(this.voice&&t<this.voice.until){
+      if(!player)return;
+      const g=this.voice.amp.gain;
+      g.cancelScheduledValues(t);set(g,0,t,.017);
+    }
+    const src=c.createBufferSource(),amp=c.createGain();
+    src.buffer=this.call;
+    const start=t+.145;
+    // Let the first syllable clear the hit, then recede over the drop.
+    src.playbackRate.setValueAtTime(1,start);
+    src.playbackRate.exponentialRampToValueAtTime(.79,start+1.34);
+    amp.gain.setValueAtTime(0,start);
+    amp.gain.linearRampToValueAtTime(.89,start+.019);
+    amp.gain.setValueAtTime(.89,start+.25);
+    amp.gain.exponentialRampToValueAtTime(.15,start+1.08);
+    src.connect(amp);amp.connect(out);
+    src.start(start);
+    this.voice={amp,until:start+1.4};
+  }
+  wreck(out,events,player=false) {
+    if(!events)return;
+    if(events.blast){
+      this.hit(out,this.hiss,0,.34,1.17,1.38,.27);
+      this.hit(out,this.body,.004,1.62,2.2,1.86,.25);
+      this.hit(out,this.grit,.018,1.03,1.16,1.5,.25);
+      this.hit(out,null,.014,.92,.41,153,23,.007);
+      this.hit(out,this.body,.18,2.2,1.04,.72,.16,.029);
+      for(let i=0;i<6;i++)this.knock(.23+.091*i,between(.14,.34),between(.87,2.73),out);
+    }
+    for(const key of ['wheelFL','wheelFR','wheelRL','wheelRR']){
+      if(!events[key])continue;
+      const t=between(.03,.142),f=between(603,1090);
+      this.knock(t,.64,2.42,out);
+      this.hit(out,null,t,.21,.054,f*2,f*1.63);
+    }
+    if(events.helmet){
+      this.hit(out,this.grit,.047,.14,.88,1.75,.73);
+      this.hit(out,null,.056,.35,.091,298,217);
+    }
+    for(const key of ['shoeL','shoeR'])if(events[key]){
+      this.hit(out,this.hiss,key==='shoeL'?.151:.232,.35,.41,.49,1.09,.038);
+    }
+    if(events.eject)this.scream(out,player);
   }
   // Contacts come from the solver. A board can keep rattling after the
   // rider has stopped, or bounce away before the first body strike.
@@ -173,16 +317,37 @@ export class RideSound {
       this.hit(this.fx,null,.006,.2+.18*n,.23*n,127,36);
       this.hit(this.fx,this.grit,0,.14,.43*n,1.13,.42);
     }
-    if(fall.boardStrike>.055&&!(t<this.nextBoard)){
+    if(fall.boardStrike>.055&&!fall.events?.blast&&!(t<this.nextBoard)){
       this.nextBoard=t+.042;
       this.knock(0,this.effects*fall.boardStrike*1.4,between(1.32,1.9));
+    }
+    if(fall.splashAt!=null&&!this.splashes.has(fall)){
+      this.splashes.add(fall);
+      const out=this.at();
+      this.hit(out,this.body,0,.87,1.53,1.3,.46);
+      this.hit(out,this.grit,.01,.84,.94,1.6,.48,.057);
+      this.hit(out,this.hiss,.07,1.47,.64,1.16,.65,.18);
+    }
+    for(const key in fall.gear){
+      const part=fall.gear[key];
+      if(!(part.strike>.08)||t<this.gearHits.get(part))continue;
+      this.gearHits.set(part,t+.094);
+      const hip=fall.points.hip,dx=part.p.x-hip.x;
+      const volume=part.strike/(1+.02*part.p.distanceToSquared(hip));
+      if(volume<.043)continue;
+      const out=this.at(volume,dx/Math.sqrt(4+dx*dx));
+      if(key==='helmet'){
+        this.knock(0,1.24,.96,out);
+        this.hit(out,null,.003,.28,.14,274,198);
+      }else if(key.startsWith('wheel'))this.knock(0,.92,2.6,out);
+      else this.hit(out,this.grit,0,.19,.74,.78,.43);
     }
     if(fall.scrape>.1&&!(t<this.nextScuff)){
       this.nextScuff=t+.093;
       this.hit(this.fx,this.grit,0,.29,.46*fall.scrape,between(.6,.97),.41,.027);
     }
   }
-  cue(name,force=1,kind='rail') {
+  cue(name,force=1,kind='rail',events) {
     if (!this.master) return;
     const fx = this.effects;
     switch (name) {
@@ -198,16 +363,24 @@ export class RideSound {
         this.hit(this.fx,this.body,.023,.18,.49,1.37,.49);
         break;
       case 'crash':
+        if(!fx)return;
         this.hit(this.fx,this.hiss,0,.38,.52*force,1.4,.19,.007);
         this.hit(this.fx,this.body,.014,.51,1.27*force,1.25,.36);
         this.hit(this.fx,null,.017,.39,.26*force,128,34);
         this.knock(.008,fx*force,1.11);
-        if(kind!=='rider'){
+        if(kind==='car'){
+          this.hit(this.fx,this.body,.02,.67,1.15*force,2.5,.46);
+          for(const f of [106,269,575,881,1104])
+            this.hit(this.fx,null,.035,.67,.083*force,f,f*.63);
+          for(let i=0;i<5;i++)
+            this.hit(this.fx,this.hiss,.07+i*.065,.12,.41*force,between(1.14,1.91),.68);
+        }else if(kind!=='rider'){
           // Short inharmonic rail ring, distinct from a soft collision.
           for(const f of [212,478,801,1379]){
             this.hit(this.fx,null,.005,.23+force*.38,.055*force,f,f*.88);
           }
         }
+        this.wreck(this.at(),events,true);
         break;
       case 'recover':
         this.knock(0, .62 * fx);
@@ -256,6 +429,7 @@ export class RideSound {
     this.nextMix = t + 1 / 45;
     set(this.bus.gain, 1, t, .026);
     set(this.fx.gain, this.effects, t);
+    this.traffic(t,state);
     const riding = crashed ? 0 : 1;
     const breeze = (1 + .07 * Math.sin(3.8 * t) + .044 * Math.cos(10 * t)) * (1 - tuck * .23);
     const wind = this.wind * speed * (.24 + .76 * speed) * breeze * riding;
@@ -268,10 +442,14 @@ export class RideSound {
       const loud=range*clamp(rival.v/15)*vol*(.4+.45*Math.abs(rival.slide));
       const pitch=.36+rival.v*.042-.018*(rival.v-v)*Math.sign(dz);
       if(rival.crashed){
-        if(rival.fallTime<.2&&rival.impact!==rival.lastSound){
-          rival.lastSound=rival.impact;
-          this.hit(this.fx,this.body,0,.41,range*.92,1.35,.37);
-          this.hit(this.fx,this.hiss,.04,.34,range*.32,1,.29);
+        if(rival.fallTime<.2&&rival.impact&&!this.impacts.has(rival.impact)){
+          this.impacts.add(rival.impact);
+          const out=this.at(.64/(1+.025*(dx*dx+dz*dz)),dx/Math.sqrt(dx*dx+2+.071*dz*dz));
+          if(!(crashed&&rival.impact.kind==='rider')){
+            this.hit(out,this.body,0,.41,.92,1.35,.37);
+            this.hit(out,this.hiss,.04,.34,.32,1,.29);
+          }
+          this.wreck(out,rival.impact.events);
         }
       }else if(dx<0&&loud>left){left=loud;leftRate=pitch}
       else if(dx>=0&&loud>right){right=loud;rightRate=pitch}

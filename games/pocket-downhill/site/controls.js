@@ -82,7 +82,7 @@ export function controls(prefs,command){
   window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')source('touch')},true);
   function moveSelection(direction){
     const panel=$('panel');
-    if(!['fall','finish','route','options','pause'].includes(panel.dataset.screen))return false;
+    if(!['fall','finish','route','options','pause','lab','pin'].includes(panel.dataset.screen))return false;
     const buttons=[...$('content').querySelectorAll('button')];
     const i=buttons.indexOf(document.activeElement);
     const next=i<0?buttons.find(b=>b.classList.contains('on'))||buttons[0]:
@@ -99,7 +99,7 @@ export function controls(prefs,command){
       return;
     }
     if(mode==='menu'&&document.activeElement?.matches('button')&&['Enter','Space'].includes(e.code))return;
-    const action=mode==='menu'?{ArrowLeft:'prev',ArrowRight:'next',Enter:'ride',Space:'ride',KeyM:'mode',KeyH:'help',KeyO:'setup'}:
+    const action=mode==='menu'?{ArrowLeft:'prev',ArrowRight:'next',Enter:'ride',Space:'ride',KeyM:'mode',KeyH:'help',KeyO:'setup',KeyT:'traffic',KeyL:'lab'}:
       {Escape:'pause',KeyP:'pause',KeyC:'camera',KeyR:'recover',Enter:'recover'};
     if(action[e.code]){
       e.preventDefault();if(!e.repeat)command(action[e.code]);return;
@@ -129,7 +129,7 @@ export function controls(prefs,command){
         else if(edge(12)||edge(14))moveSelection(-1);
         else if(edge(13)||edge(15))moveSelection(1);
       }
-      else if(mode==='menu'){if(edge(0))command('ride');if(edge(14))command('prev');if(edge(15))command('next');if(edge(3))command('mode')}
+      else if(mode==='menu'){if(edge(0))command('ride');if(edge(14))command('prev');if(edge(15))command('next');if(edge(3))command('mode');if(edge(2))command('traffic');if(edge(8))command('lab')}
       else if(crashed&&edge(0))command('recover');
       else if(edge(3))command('camera');
       if(locked){buttons=[];axis=0}

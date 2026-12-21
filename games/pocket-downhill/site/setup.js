@@ -5,7 +5,7 @@ export const defaults={
   steering:'floating',touch:'auto',lefty:false,buttons:1,opacity:.82,lift:0,travel:54,dead:.06,curve:1.28,sensitivity:1,
   camera:'chase',zoom:1,quality:'auto',renderer:'auto',motion:matchMedia('(prefers-reduced-motion: reduce)').matches?0:.6,
   wind:.54,wheelsVolume:.66,effects:.69,muted:false,vibrate:true,
-  hints:true,units:'mi',autoRecover:true,nav:true,hud:true
+  hints:true,units:'mi',autoRecover:true,nav:true,hud:true,traffic:false
 };
 export const modes={
  race:['Pack race','flag','Draft behind AI riders and beat them to the line.'],
@@ -41,6 +41,7 @@ export const length=(m,large=false)=>settings.units==='km'?(large?(m/1000).toFix
 export const turnDistance=m=>settings.units==='mi'?Math.ceil(m*3.28084/10)*10+' ft':length(Math.ceil(m/5)*5);
 const groups={
  Rider:[
+   ['traffic','Uphill traffic'],
    ['stance','Front foot',{regular:'Left · Regular',goofy:'Right · Goofy'}],
    ['suit','Leathers','colors',{'Vermilion':'#ed512d','Bumblebee':'#ffb427','Turquoise':'#17aeae','Plum':'#a560ce','Bone':'#e7e1cf'}],
    ['deck','Deck','colors',{'Deep sea':'#20444e','Cherry':'#e53746','Sky':'#36b0f4','Citrus':'#f8bb28','Orchid':'#ad71db'}],
@@ -125,6 +126,8 @@ export function preferences(tab,changed,backend,done){
 }
 export function instructions(){
   return '<h3>Pack race</h3><p>Tap the ride style by your stance or press M on the keyboard or Y on a controller before you start. Pick two, four or six AI rivals, or ride solo. Follow close behind a rider for less drag. Pull out of their wake to pass. A hard hit can take both riders down.</p>'+
+  '<h3>Uphill traffic</h3><p>Tap the car on the main menu or use Setup under Rider while paused. Cars approach at different speeds. Stay right on straights and watch for cars moving to the blue side of a fork. The green shortcut stays clear of cars.</p>'+
+  '<h3>Crashes</h3><p>The speed and angle of a hit affect what comes loose. A hard hit can send you over the rail. Turn off Auto recovery in Setup to watch the entire fall. Get up when you are ready.</p>'+
   '<h3>Split routes</h3><p>Tap the course name, then <b>Splits</b>. Steer into the green shortcut or the wider blue lane before the divider. Both rejoin farther down. Watch for rivals at the merge.</p>'+
   '<h3>The Plunge</h3><p>The first hill opens at a 50% grade. Brake at the orange poles. Aim for about <b>'+speed(opening.entrySpeed)+' '+unit()+'</b> before the sharp left. Release your slide before turning.</p>'+
   '<p>After your first fall you can go straight to <b>Brienz Pass</b>, retry the drop or get up where you fell. Tap the course name on the main menu to return anytime.</p>'+

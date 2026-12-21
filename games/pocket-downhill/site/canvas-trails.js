@@ -275,7 +275,7 @@ function sign(c,side,short){
   c.scale(side,1);
   polygon(c,accent,-.58,-1.74,.015,-2.3,-.27,-2.59,.62,-2.59,.62,-1.72,.31,-2.01,-.28,-1.44);
 }
-export function routeStrip(c,id,lane,next,near,far,z,i,marker,fork,w){
+export function routeStrip(c,id,lane,next,near,far,z,i,marker,fork,w,exposed=0){
   const t=routeColors[id],sky=id==='prism',city=id==='cable';
   const {k,bank:b}=near,{k:g,bank:a}=far;
   const x=near.x+lane.center*k,y=near.y+lane.center*b*k;
@@ -289,7 +289,7 @@ export function routeStrip(c,id,lane,next,near,far,z,i,marker,fork,w){
     X+q*v*g/u,Y+q*v*g*a/u-.53,X+p*v*g/u,Y+p*v*g*a/u-.53);
   // Place landmarks outside the travelling lanes. The median is open air.
   for(const d of [-1,1]){
-    if(lane.side&&d!==lane.side)continue;
+    if(d===exposed||lane.side&&d!==lane.side)continue;
     if(city)band((u+.11)*d,(u+13)*d,'#a17a75');
     if(z>135||z<-2)continue;
     function prop(dist,scale,fn){
