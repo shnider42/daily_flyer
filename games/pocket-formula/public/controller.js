@@ -10,12 +10,21 @@ const Controller=(()=>{
   const profile=()=>profiles[series()]
   const layoutKey=()=>pad&&pad.mapping!=='standard'?'pad.raw':Input.playstation(pad)?'pad.ps':'pad.xbox'
   const label=button=>Input.keyName(pad,button)
-  let funButton=4,gearButton=8
+  let maps=Input.layouts(),map=maps.auto,editing='auto'
+  let context='auto',message='',captured=null
+  function activity(){
+    if(state==='run'||state==='paused'){
+      if(me.role?.kind==='pitCrew'||me.role?.kind==='commentator')return 'role'
+      if(me.walk?.kart)return 'kart'
+      if(me.walk)return gearOpen&&!me.walk.hit?'gear':'foot'
+    }
+    return typeof ShiftControls!=='undefined'?ShiftControls.layout():'auto'
+  }
   const setting=()=>Garage.sheet==='controllerSetup'
   const tuning={dead:'Stick dead zone',trigger:'Trigger dead zone',sensitivity:'Sensitivity',curve:'Steering curve',speed:'Speed damping',rumble:'Vibration'}
-  let pad=null,map=Input.layout(),sample=null,previous=null,focused=null,binding=null,active=false
+  let pad=null,sample=null,previous=null,focused=null,binding=null,active=false
   let messageTimer,help='',repeatAt=0,failed=false,blocked=false,unlockHint=false
-  const controls={},caps={}
+  const controls={},caps=[]
   let waitingForRelease=false
   function notice(text){
     const box=$('padNotice')
@@ -23,16 +32,31 @@ const Controller=(()=>{
     box.textContent=text;box.hidden=false
     messageTimer=setTimeout(()=>{box.hidden=true},3000)
   }
-  function spareButtons(){
-    // Preserve old bindings outside Chaos. Keep two free buttons for
-    // the ball and Gear even if all ten actions have been customized.
-    const assigned=Object.keys(map).filter(k=>mixedSeries||k!=='weapon'&&k!=='fire').map(k=>map[k])
-    funButton=[4,10,11,8,5,3,2,1,0,7,6,9].find(i=>!assigned.includes(i))
-    gearButton=[8,10,11,4,5,3,2,1,0,7,6,9].find(i=>i!==funButton&&!assigned.includes(i))
-    if(typeof ActionWheel!=='undefined')$('actionKey').textContent=pad?label(gearButton):'Tab'
+  function selectLayout(refresh=false){
+    const next=activity()
+    if(!refresh&&context===next&&map===maps[next])return
+    context=next
+    map=maps[context]
+    if(typeof ShiftControls!=='undefined')ShiftControls.releasePad()
+    callAt=null
+    sample=null
+    endTheftPress('pad')
+    if(typeof ActionWheel!=='undefined')$('actionKey').textContent=pad?label(map.gear):'Tab'
+    const hints={leaveCar:['car','F'],enterCar:['car','F'],pitBtn:['pit','B'],engine:['engine','E'],cycleCam:['camera','C'],pause:['pause','Esc']}
+    for(const [name,[key,kb]] of Object.entries(hints)){
+      const hint=$(name).querySelector('kbd')
+      hint.textContent=pad?label(map[key]).replace('D-pad ',''):kb
+    }
+    $('acknowledge').textContent=pad?'End race · '+label(map.pause):'End race ↗'
+    $('walkingHelp').textContent=pad?(maps.foot.swap?'Right':'Left')+' stick to run':'WASD / Arrows to run'
+    $('kartHelp').textContent=pad?
+      (maps.kart.swap?'Right':'Left')+' stick · '+label(maps.kart.gas)+' gas · '+label(maps.kart.brake)+' brake / reverse':
+      'WASD / Arrows to drive · Hold brake to reverse'
+    const drive=maps[typeof ShiftControls!=='undefined'?ShiftControls.layout():'auto']
+    $('help').textContent=pad?'D-pad  Move   •   '+label(0)+'  Select   •   '+label(drive.gas)+'  Gas   •   '+label(drive.brake)+'  Brake / reverse   •   '+label(drive.camera)+'  Camera   •   '+label(drive.pause)+'  Pause   •   Hold '+label(map.gear)+'  Actions':help
   }
   function status(){
-    spareButtons()
+    selectLayout(true)
     const connected=!!pad,ps=Input.playstation(pad)
     const detected=connected?(ps?'PlayStation':pad.mapping==='standard'?'Xbox layout':'Custom layout'):'Xbox layout'
     $('controllerBtn').hidden=touch&&!connected&&matchMedia('(pointer:coarse)').matches
@@ -47,13 +71,6 @@ const Controller=(()=>{
       (Rumble.supported(pad)?'Vibration available.':'Vibration unavailable.'):
       failed?'Open the game in a browser with gamepad access. Keyboard and touch still work.':
         'Connect by USB or Bluetooth, then press a button with the game in focus.'
-    $('help').textContent=connected?'D-pad  Move   •   '+label(0)+'  Select   •   '+label(map.gas)+'  Gas   •   '+label(map.brake)+'  Brake / reverse   •   '+label(map.camera)+'  Camera   •   '+label(map.pause)+'  Pause   •   Hold '+label(gearButton)+'  Actions':help
-    $('walkingHelp').textContent=connected?(map.swap?'Right':'Left')+' stick to run':'WASD / Arrows to run'
-    $('kartHelp').textContent=connected?
-      (map.swap?'Right':'Left')+' stick · '+label(map.gas)+' gas · '+label(map.brake)+' brake / reverse':
-      'WASD / Arrows to drive · Hold brake to reverse'
-    for(const name of ['leaveCar','enterCar'])$(name).querySelector('kbd').textContent=connected?label(map.car):'F'
-    $('acknowledge').textContent=connected?'End race · '+label(map.pause):'End race ↗'
     if(setting())syncPanel()
     if(typeof ShiftControls!=='undefined')ShiftControls.sync()
   }
@@ -75,31 +92,43 @@ const Controller=(()=>{
       out.textContent=profile()[key]+'%'
     }
     $('padBuzz').disabled=!profile().rumble||!Rumble.supported(pad)
-    for(const [key,{keycap,button}] of Object.entries(caps)){
-      if(key==='fire'||key==='weapon')button.hidden=!mixedSeries
-      const name=key==='swap'?(map.swap?'Right / Left':'Left / Right'):label(map[key])
-      keycap.textContent=binding?.key===key?'…':name
-      keycap.dataset.key=name
+    $('padRestore').disabled=!pad
+    const layout=maps[editing]
+    $('padContext').value=editing
+    const rows=Object.entries({swap:'Steer / look',...Input.contexts[editing].names})
+    for(const [i,{keycap,button,title}] of caps.entries()){
+      button.hidden=!rows[i]
+      if(button.hidden){delete button.dataset.bind;continue}
+      const [key,name]=rows[i]
+      const value=key==='swap'?(layout.swap?'Right / Left':'Left / Right'):label(layout[key])
+      title.textContent=name
+      button.dataset.bind=key
+      button.onclick=()=>capture(key)
+      keycap.textContent=binding?.key===key?'…':value
+      keycap.dataset.key=value
       button.setAttribute('aria-pressed',String(binding?.key===key))
     }
-    $('padMessage').textContent=binding?'Press a new button for '+Input.actions[binding.key]+'. Press the D-pad or Esc to cancel.':
-      'Select a row to change it. An assigned button swaps actions. Menu controls stay fixed.'
+    $('padMessage').classList.toggle('live',!!binding||!!message)
+    $('padMessage').textContent=binding?'Press a button or D-pad direction for '+Input.contexts[editing].names[binding.key]+'. Select the row again or press Esc to cancel.':
+      message||'Choose a row, then press a button. Assignments swap within this layout. Menu buttons stay fixed.'
   }
   function capture(key){
-    if(key==='swap'){
-      map.swap=!map.swap;save(layoutKey(),map);binding=null;status()
-    }else if(!pad){
+    message=''
+    if(!pad){
       $('padMessage').textContent='Connect a controller and press a button before assigning controls.'
+    }else if(key==='swap'){
+      maps[editing].swap=!maps[editing].swap
+      save(layoutKey(),maps);binding=null;status()
     }else{
       binding=binding?.key===key?null:{key,axes:Array.from(pad.axes||[]),end:performance.now()+10000}
       syncPanel()
     }
   }
   function bind(pressed,now){
-    if(pressed.some(i=>i>=12&&i<=15)||now>binding.end){
+    if(now>binding.end){
       binding=null;syncPanel();return
     }
-    let next=pressed.find(i=>typeof i==='number'&&(i<12||i>16))
+    let next=pressed.find(i=>typeof i==='number'&&i!==16)
     // Some unrecognized drivers have two extra axes resting at -1 or +1.
     // Do not guess from stick motion, or turn a centered axis into half gas.
     if(next==null&&['gas','brake'].includes(binding.key)){
@@ -109,8 +138,11 @@ const Controller=(()=>{
       }
     }
     if(next==null)return
-    Input.assign(map,binding.key,next)
-    save(layoutKey(),map);binding=null;status()
+    const layout=maps[editing],names=Input.contexts[editing].names
+    const prior=Input.assign(layout,binding.key,next)
+    message=names[binding.key]+' → '+label(next)+(prior?'   ·   '+names[prior]+' → '+label(layout[prior]):'')
+    captured=next
+    save(layoutKey(),maps);binding=null;status()
   }
   function initPanel(){
     for(const [key,name] of Object.entries(tuning)){
@@ -131,20 +163,27 @@ const Controller=(()=>{
       row.append(slider,out);$('padSliders').append(row)
       controls[key]={slider,out}
     }
-    for(const [key,name] of Object.entries({swap:'Steer / look',...Input.actions})){
-      const button=document.createElement('button'),keycap=document.createElement('kbd')
-      button.textContent=key==='jump'?'Handbrake / jump / boost':name;button.className='padBind';button.append(keycap)
-      button.onclick=()=>capture(key)
-      caps[key]={keycap,button};$('padBindings').append(button)
+    const picker=$('padContext')
+    for(const [id,{title}] of Object.entries(Input.contexts))picker.add(new Option(title,id))
+    picker.onchange=()=>{
+      editing=picker.value;binding=null;message='';syncPanel()
+    }
+    const count=1+Math.max(...Object.values(Input.contexts).map(c=>Object.keys(c.names).length))
+    for(let i=0;i<count;i++){
+      const button=document.createElement('button'),keycap=document.createElement('kbd'),title=document.createElement('span')
+      button.className='padBind';button.append(title,keycap)
+      caps.push({keycap,button,title});$('padBindings').append(button)
     }
     $('controllerBtn').onclick=()=>{
+      editing=activity();message=''
       Garage.modal('controllerSetup');syncPanel();meters(null)
     }
     $('padBuzz').onclick=()=>{
       if(!Rumble.test(pad,profile().rumble/100))$('padMessage').textContent='This device could not start vibration.'
     }
     $('padRestore').onclick=()=>{
-      binding=null;map=Input.layout();save(layoutKey(),map);status()
+      binding=null;maps[editing]=Input.layouts()[editing];message=Input.contexts[editing].title+' defaults restored.'
+      save(layoutKey(),maps);status()
     }
     $('padReset').onclick=()=>{
       profiles[series()]=Input.profile(me.stock)
@@ -175,7 +214,7 @@ const Controller=(()=>{
       else if(state!=='grid')showMenu('grid')
       return
     }
-    if((pressed.includes(9)||state==='paused'&&pressed.includes(map.pause))&&!sheet){
+    if((pressed.includes(9)||state==='paused'&&![0,1,12,13,14,15].includes(map.pause)&&pressed.includes(map.pause))&&!sheet){
       if(state==='paused'||state==='grid')play()
       return
     }
@@ -225,38 +264,37 @@ const Controller=(()=>{
       el.dispatchEvent(new Event('input',{bubbles:true}))
     }
   }
-  // Clockwise from up. The same buttons still call vehicles and rescue
-  // tools when no instrument is equipped.
-  const musicPads=[12,15,13,14]
-  // D-pad left is a photo tap on foot. Give its hold to dispatch only
-  // outside Gear, so the extinguisher and drum pads stay responsive.
+  // A short press takes a photo on foot. A long press dispatches
+  // police once, even when the same button is held for several frames.
+  const musicPads=['comet','rescue','drill','spray']
   let callAt=null
   function radio(pressed,held,now){
-    if(!mixedSeries||gearOpen){callAt=null;return}
-    if(pressed.includes(14))callAt=now+450
+    if(!mixedSeries||gearOpen||map.radio==null){callAt=null;return}
+    if(pressed.includes(map.radio))callAt=now+450
     if(callAt===null)return
     if(now>=callAt){
       requestPolice();callAt=null
-    }else if(!held.includes(14)){
-      if(me.walk&&!me.walk.kart&&!me.walk.hit)requestAction('photo')
+    }else if(!held.includes(map.radio)){
+      if(context==='foot'&&!me.walk.hit)requestAction('photo')
       callAt=null
     }
   }
   function driving(pressed,now){
-    // During a manual race the two face buttons bound to pit and ignition
-    // operate the paddles. Their normal actions move to the D-pad. The mix
-    // remains in the action wheel. On foot all original bindings return.
-    const manual=typeof ShiftControls!=='undefined'&&ShiftControls.driving()
-    if(!manual&&pressed.includes(13)&&!me.walk&&typeof Mixer!=='undefined'){
+    const hit=name=>pressed.includes(map[name])
+    if(hit('mix')&&typeof Mixer!=='undefined'){
       repeatAt=now+340
       Mixer.open()
       focus($('mix-master'))
       return
     }
-    const hit=name=>pressed.includes(manual&&name==='pit'?12:manual&&name==='engine'?13:map[name])
     if(hit('pause')){
       if(!me.d.out)pause()
       else if(!$('acknowledge').hidden)$('acknowledge').click()
+      return
+    }
+    if(context==='role'){
+      for(const key of ['rolePrev','roleNext','roleUse'])if(hit(key))$(key).click()
+      if(hit('camera'))cycleCamera()
       return
     }
     if(mixedSeries&&canUseWeapon()){
@@ -268,50 +306,51 @@ const Controller=(()=>{
         if(hit('jump'))requestAction('medic')
         return
       }
-      if(pressed.includes(gearButton)){toggleGear();return}
+      if(hit('gear')){toggleGear();return}
       if(typeof gearOpen!=='undefined'&&gearOpen){
-        const phrase=me.walk.instrument&&musicPads.find(i=>pressed.includes(i))
+        const phrase=me.walk.instrument&&musicPads.find(hit)
         if(phrase)requestAction('lead'+(musicPads.indexOf(phrase)+1))
-        else if(pressed.includes(12))requestAction('comet')
-        else if(pressed.includes(14))requestAction('spray')
-        else if(pressed.includes(15))requestAction('rescue')
-        else if(pressed.includes(13)&&!Online.active)requestAction('drill')
+        else if(hit('comet'))requestAction('comet')
+        else if(hit('spray'))requestAction('spray')
+        else if(hit('rescue'))requestAction('rescue')
+        else if(hit('drill')&&!Online.active)requestAction('drill')
         else if(hit('gas')&&!me.walk.instrument)requestAction('rocket')
         else if(hit('jump'))requestAction('guitar')
         else if(hit('engine'))requestAction('drums')
-        else if(pressed.includes(funButton)&&me.walk.instrument)requestAction('use')
+        else if(hit('fun')&&me.walk.instrument)requestAction('use')
         return
       }
     }
-    if(pressed.includes(13)&&me.walk){requestAction('kart');return}
+    if(hit('kart')&&me.walk){requestAction('kart');return}
     if(hit('car')&&startTheftPress('pad'))return
     if(me.walk?.kart){
       if(hit('car'))requestAction('kart')
-      else if(me.kart?.comet&&pressed.includes(15))requestAction('eject')
-      else if(me.kart?.comet&&pressed.includes(12))requestAction('park')
+      else if(me.kart?.comet&&hit('eject'))requestAction('eject')
+      else if(me.kart?.comet&&hit('park'))requestAction('park')
       else if(me.kart?.comet&&hit('pit'))requestAction('flip')
       else if(me.kart?.comet&&hit('jump'))requestAction('jump')
-      else if(me.kart?.comet&&pressed.includes(funButton))requestAction('fun')
+      else if(me.kart?.comet&&hit('fun'))requestAction('fun')
+      else if(hit('camera'))cycleCamera()
       else if(!me.kart?.comet&&hit('engine'))requestAction('use')
       return
     }
     if(me.walk&&typeof footballMatch==='function'&&footballMatch()){
-      // LB remains a football control on defense and during dead balls.
-      if(pressed.includes(funButton)){playBall();return}
+      // The ball button remains a football control on defense and during dead balls.
+      if(hit('fun')){playBall();return}
       if(hit('pit')){requestAction('receiver');return}
     }
-    if(me.walk&&pressed.includes(funButton)){
+    if(me.walk&&hit('fun')){
       const pass=typeof Football!=='undefined'&&mixedSeries&&!$('footballPass').hidden
       requestAction(pass?'football':'fun');return
     }
-    if(pressed.includes(15)&&(me.walk||!$('giveRide').hidden)){
+    if(hit('ride')&&(me.walk||!$('giveRide').hidden)){
       // Keep Ride everywhere except beside a patient or while giving aid.
       const help=me.walk&&(me.rescue?.reviving!=null||typeof Recovery!=='undefined'&&Recovery.inReach(me,cars))
       requestAction(help?'rescue':'ride')
       return
     }
-    if(pressed.includes(12)&&me.walk){requestAction('scoot');return}
-    if(pressed.includes(14)&&me.walk&&!mixedSeries){requestAction('photo');return}
+    if(hit('scoot')&&me.walk){requestAction('scoot');return}
+    if(hit('radio')&&me.walk&&!mixedSeries){requestAction('photo');return}
     if(hit('camera')&&!me.walk){cycleCamera();return}
     if(hit('car')){
       if(me.walk)requestAction('enter')
@@ -336,7 +375,7 @@ const Controller=(()=>{
     if(typeof ShiftControls!=='undefined')ShiftControls.releasePad()
     endTheftPress('pad')
     callAt=null
-    sample=null;binding=null;focus(null);Rumble.stop()
+    sample=null;binding=null;captured=null;focus(null);Rumble.stop()
     $('padPedals').hidden=true
   }
   function disconnect(){
@@ -385,10 +424,11 @@ const Controller=(()=>{
     const fresh=!pad
     pad=found
     if(fresh){
-      map=Input.layout(load(layoutKey()))
+      maps=Input.layouts(load(layoutKey()))
       failed=false;status()
       if($('padNotice').textContent.startsWith('Controller disconnected'))$('padNotice').hidden=true
     }
+    selectLayout()
     const held=[]
     for(let i=0;i<Math.min(32,pad.buttons.length);i++)if(Input.value(pad,i)>.5)held.push(i)
     for(const key of Object.values(map))if(typeof key==='string'&&Input.value(pad,key)>.5)held.push(key)
@@ -397,6 +437,10 @@ const Controller=(()=>{
     const pressed=previous?held.filter(i=>!previous.includes(i)):[]
     if(previous?.includes(map.car)&&!held.includes(map.car))endTheftPress('pad',true)
     previous=held
+    if(captured!=null){
+      if(held.includes(captured))return
+      captured=null
+    }
     if(blocked){
       // Guard against stale input after losing focus. A small amount of
       // hardware drift must never lock out a pad with zero configured dead zone.
@@ -408,7 +452,7 @@ const Controller=(()=>{
       }
     }
     if(setting()){
-      meters(Input.read(pad,map,profile()))
+      meters(Input.read(pad,maps[editing],profile()))
       if(binding){bind(pressed,now);return}
     }
     if(typeof Cockpit!=='undefined'&&Cockpit.isOpen){
@@ -435,26 +479,28 @@ const Controller=(()=>{
       if(pressed.includes(map.pause))pause()
       return
     }
-    // Only a fresh racing press can start a slide. A held Select button
-    // from the grid, service screen or action wheel must never lock a wheel.
-    const heldBrake=sample?.handbrake
+    // A menu press or a held control carried into another vehicle cannot
+    // start an action. Keep analog steering and pedal travel continuous.
+    const prior=sample
+    // A digital pedal assigned to a menu key may be held when the menu
+    // closes. Require a racing press before treating it as a pedal.
+    for(const pedal of ['gas','brake']){
+      const key=map[pedal]
+      if([0,1,9,12,13,14,15].includes(key)&&!pressed.includes(key)&&!prior?.[pedal])input[pedal]=0
+    }
     sample=input
-    if(typeof ActionWheel!=='undefined'&&ActionWheel.pad(pressed,held,gearButton,input.look,now)){
+    if(typeof ActionWheel!=='undefined'&&ActionWheel.pad(pressed,held,map.gear,input.look,now)){
       input.look={x:0,y:0}
+      for(const pedal of ['gas','brake'])if(!prior?.[pedal])input[pedal]=0
       if(typeof ShiftControls!=='undefined')ShiftControls.releasePad()
       callAt=null
       return
     }
-    if(me.role?.kind==='pitCrew'||me.role?.kind==='commentator'){
-      if(pressed.includes(14))$('rolePrev').click()
-      if(pressed.includes(15))$('roleNext').click()
-      if(pressed.includes(0))$('roleUse').click()
-      if(pressed.some(b=>[0,14,15].includes(b)))return
-    }
-    if(held.includes(map.jump)&&(pressed.includes(map.jump)||heldBrake)&&
+    input.buttons=held.filter(key=>pressed.includes(key)||prior?.buttons?.includes(key))
+    if(heldAction('jump')&&(pressed.includes(map.jump)||prior?.handbrake)&&
       typeof handbrakeInput==='function'&&handbrakeInput())input.handbrake=true
-    if(typeof ShiftControls!=='undefined'&&ShiftControls.driving())
-      ShiftControls.pad(held.includes(funButton),pressed.includes(map.pit),pressed.includes(map.engine))
+    if(context==='manual'&&ShiftControls.driving())
+      ShiftControls.pad(heldAction('clutch'),pressed.includes(map.down),pressed.includes(map.up))
     radio(pressed,held,now)
     if(input.gas||input.brake||input.turn||input.walkX||input.walkY||input.look.x||input.look.y||pressed.length)active=true
     if(pressed.length)driving(pressed,now)
@@ -487,12 +533,16 @@ const Controller=(()=>{
     window.addEventListener('pointerdown',()=>{focus(null);gesture()},true)
     window.addEventListener('keydown',gesture,true)
   }
-  return {init,clear,poll,feedback,spareButtons,get look(){return sample?.look},
-    get shiftKeys(){return pad?{down:label(map.pit),up:label(map.engine),clutch:label(funButton)}:null},
-    key(name){return pad?label(name==='gear'?gearButton:name==='fun'?funButton:map[name]):''},
+  const heldAction=name=>!!sample?.buttons?.includes(map[name])
+  return {init,clear,poll,feedback,selectLayout,get look(){return sample?.look},
+    get shiftKeys(){
+      if(!pad)return null
+      const {down,up,clutch,engine,pit}=maps.manual
+      return {down:label(down),up:label(up),clutch:label(clutch),engine:label(engine),pit:label(pit)}
+    },
+    key(name,layout=activity()){return pad?label(maps[layout][name]):''},
     get jamHold(){
-      if(!sample||!previous)return false
-      return gearOpen?previous.includes(funButton)||musicPads.some(i=>previous.includes(i)):previous.includes(map.engine)
+      return gearOpen?heldAction('fun')||musicPads.some(heldAction):heldAction('engine')
     },
     // Use both axes of the steering stick for a single dodge, without
     // changing how the triggers control acceleration on ordinary frames.
@@ -500,9 +550,9 @@ const Controller=(()=>{
       if(sample&&Math.hypot(sample.walkX,sample.walkY)>.22)
         return {turn:sample.walkX,throttle:sample.walkY}
     },
-    get jet(){return !!(sample&&previous?.includes(map.engine))},
-    get boost(){return !!(sample&&previous?.includes(map.jump))},
+    get jet(){return heldAction('engine')},
+    get boost(){return heldAction('jump')},
     get handbrake(){return !!sample?.handbrake},
-    get fire(){return !!(sample&&previous?.includes(map.fire))},
+    get fire(){return heldAction('fire')},
     combine:(...args)=>Input.combine(sample,...args)}
 })()

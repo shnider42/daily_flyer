@@ -11,6 +11,8 @@ const PadInput=(()=>{
   const playstation=pad=>/dualshock|dualsense|playstation|sony|054c|wireless controller(?!.*xbox)/i.test(pad?.id||'')&&!/xbox/i.test(pad?.id||'')
   function keyName(pad,key){
     if(typeof key==='string')return 'Axis '+(Number(key.slice(1))+1)+(key[0]==='-'?'−':'+')
+    if(key==null)return ''
+    if(key>=12&&key<=15)return 'D-pad '+'↑↓←→'[key-12]
     return (playstation(pad)?ps:xbox)[key]||'Btn '+(key+1)
   }
   function profile(stock,settings){
@@ -40,10 +42,69 @@ const PadInput=(()=>{
     }
     return clean
   }
+  // A binding has one owner per activity. Previous versions saved just one
+  // map, using the ignition button for shifts, the horn and equipment.
+  const race={gas:'Accelerate',brake:'Brake / reverse'}
+  const tools={weapon:'Next weapon',fire:'Fire / drop'}
+  const driving={engine:'Ignition',pit:'Pit strategy',jump:'Handbrake / boost',camera:'Camera',
+    car:'Get out / resist',gear:'Actions',pause:'Pause',ride:'Accept pickup',radio:'Call police',...tools}
+  const contexts={
+    auto:{title:'Automatic',names:{...race,...driving,mix:'Sound mixer'}},
+    manual:{title:'Manual & sequential',names:{...race,up:'Shift up',down:'Shift down',clutch:'Clutch',...driving}},
+    foot:{title:'On foot',names:{gas:'Dash',brake:'Return to car',jump:'Jump / call medic',engine:'Use item',car:'Enter / steal',
+      pit:'Helmet / receiver',fun:'Play ball',camera:'Wave flag',scoot:'Scooter',kart:'Go-kart',radio:'Photo / police',
+      ride:'Ride / revive',gear:'Gear / Actions',pause:'Pause',...tools}},
+    gear:{title:'Gear & music',names:{comet:'Comet / pad 1',rescue:'Rescue / pad 2',drill:'Practice / pad 3',spray:'Spray / pad 4',
+      gas:'Rocket',jump:'Guitar',engine:'Drums',fun:'Solo / fill',gear:'Close Gear / Actions',pause:'Pause'}},
+    kart:{title:'Kart, Comet & fleet',names:{...race,jump:'Jump / climb',engine:'Jet / horn / use',pit:'Flip',fun:'Serve ball',camera:'Camera',
+      park:'Stunt Park',eject:'Eject',car:'Exit / resist',kart:'Park / leave',radio:'Call police',gear:'Actions',pause:'Pause',...tools}},
+    role:{title:'Crew & commentary',names:{rolePrev:'Previous driver',roleNext:'Next driver',roleUse:'Radio / prep',
+      camera:'Camera',gear:'Actions',pause:'Pause'}}
+  }
+  const validKey=v=>Number.isInteger(v)&&v>=0&&v<32&&v!==16||
+    typeof v==='string'&&/^[+-]([4-9]|1[0-5])$/.test(v)
+  function layouts(saved){
+    const old=layout(saved),used=new Set(Object.values(old))
+    const spare=(...ids)=>{
+      const key=ids.find(id=>!used.has(id))
+      used.add(key)
+      return key
+    }
+    const extra=[10,11,4,8,5,3,2,1,0,7,6,9]
+    const fun=spare(4,...extra),gear=spare(8,...extra)
+    const base={...old,fun,gear,ride:15,radio:14,kart:13,scoot:12,park:12,eject:15,
+      comet:12,rescue:15,drill:13,spray:14,rolePrev:14,roleNext:15,roleUse:0}
+    const defaults={
+      // Keep an explicitly moved automatic ignition. Never inherit the
+      // old B default, even when another button was customized.
+      auto:{...base,engine:old.engine===1?13:old.engine,mix:12},
+      manual:{...base,up:old.engine,down:old.pit,clutch:fun,engine:13,pit:12}
+    }
+    const maps={}
+    for(const [id,{names}] of Object.entries(contexts)){
+      const source=saved?.[id],fallback=defaults[id]||base
+      const map=maps[id]={swap:source?.swap===true||(!source&&old.swap)}
+      const taken=new Set()
+      // Keep valid custom choices, including when a future version adds
+      // a new default that would otherwise overwrite an existing binding.
+      for(const name of Object.keys(names)){
+        const key=source?.[name]
+        if(validKey(key)&&!taken.has(key)){map[name]=key;taken.add(key)}
+      }
+      for(const name of Object.keys(names))if(!(name in map)){
+        const key=[fallback[name],0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].find(k=>!taken.has(k))
+        map[name]=key
+        taken.add(key)
+      }
+    }
+    return maps
+  }
   function assign(map,action,binding){
-    const prior=Object.keys(actions).find(a=>map[a]===binding)
+    if(!Object.hasOwn(map,action)||action==='swap'||!validKey(binding))return
+    const prior=Object.keys(map).find(a=>a!==action&&map[a]===binding)
     if(prior)map[prior]=map[action]
     map[action]=binding
+    return prior
   }
   function axis(pad,i){return clip(pad?.axes?.[i],-1,1)}
   // An analog button's pressed flag can stay false through half its travel.
@@ -93,6 +154,6 @@ const PadInput=(()=>{
     const throttle=brake>0?-brake:Math.max(pedal,sample?.gas||0)
     return {turn:turn||sample?.turn||0,throttle,walkX:0,walkY:0}
   }
-  return {profile,limits,layout,assign,actions,keyName,playstation,value,axis,read,combine}
+  return {profile,limits,layout,layouts,contexts,assign,actions,keyName,playstation,value,axis,read,combine}
 })()
 if(typeof module!=='undefined')module.exports=PadInput

@@ -22,7 +22,7 @@ const ShiftControls=(()=>{
     if(mode==='auto')return ''
     const clutch=mode==='clutch',pad=Controller.shiftKeys
     if(pad)return pad.down+' down · '+pad.up+' up'+(clutch?' · Hold '+pad.clutch+' for clutch':'')+
-      ' · D-pad ↑ pit, ↓ ignition · Sound mix in Actions'
+      ' · '+pad.pit+' pit · '+pad.engine+' ignition'
     if(touch)return clutch?'Slide from Clutch to − or +, then release. You can also hold Clutch and tap a gear.':'Tap − to downshift or + to upshift.'
     return 'Comma (,) down · Period (.) up'+(clutch?' · Hold Shift for clutch':'')
   }
@@ -39,7 +39,7 @@ const ShiftControls=(()=>{
     const canSlide=typeof Drift!=='undefined'&&Drift.supports(me)
     $('driftGuide').hidden=!canSlide
     if(canSlide){
-      const key=Controller.key('jump')||(touch?'Handbrake':'Space')
+      const key=Controller.key('jump',mode==='auto'?'auto':'manual')||(touch?'Handbrake':'Space')
       $('driftGuide').textContent='Hold '+key+' briefly as you turn to start a slide. Release, steer into the skid and ease back onto the gas.'+
         (touch&&Cockpit.prefs.layout!=='wide'?' Slide from the accelerator to Handbrake and back.':'')
     }
@@ -47,9 +47,6 @@ const ShiftControls=(()=>{
       $('roomTransmission').value=modeFor(seat)
       $('roomShiftKeys').textContent=controlsNote(modeFor(seat))
     }
-    const selected=state==='paused'?requested:mode
-    $('padShiftHelp').hidden=!Controller.shiftKeys||selected==='auto'
-    $('padShiftHelp').textContent='Manual driving · '+controlsNote(selected)
   }
   function room(car,available){
     if(!ready)return
@@ -199,7 +196,6 @@ const ShiftControls=(()=>{
       '<p id="shiftLegend"></p><p id="shiftGuide" aria-live="polite"></p><p id="driftGuide" hidden></p></div>')
     $('roomActions').insertAdjacentHTML('beforebegin',
       '<div id="roomShift" hidden><label>Your transmission<select id="roomTransmission"></select></label><p id="roomShiftKeys"></p></div>')
-    $('padBindings').insertAdjacentHTML('afterend','<p id="padShiftHelp" class="padNote" hidden></p>')
     for(const [mode,label] of Object.entries(names)){
       const button=document.createElement('button')
       button.textContent=label
@@ -223,5 +219,11 @@ const ShiftControls=(()=>{
     ready=true
     sync()
   }
-  return {init,sync,room,begin,reset,resume,driving,apply,pad,releasePad,update}
+  // Select the button layout from the locked race preference. Losing
+  // eligibility for a shift must not give the paddle a second meaning.
+  function layout(){
+    const mode=state==='run'||state==='paused'?requested:modeFor(me)
+    return mode==='auto'?'auto':'manual'
+  }
+  return {init,sync,room,begin,reset,resume,driving,apply,pad,releasePad,update,layout}
 })()

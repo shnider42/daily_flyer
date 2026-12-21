@@ -92,7 +92,7 @@ Formula has eight gears, prototypes seven, Rally and Bikes six, and Stock and AT
 | Xbox | X | B | LB |
 | PlayStation | Square | Circle | L1 |
 
-On touch, hold **Clutch** and tap a paddle, or slide one thumb from **Clutch** toward **−** or **+** and release. On a controller, manual shifting moves pit strategy to **D-pad up** and ignition to **D-pad down**. After a remap, the pit and ignition buttons become downshift and upshift. Check the displayed bindings for the clutch. On foot the usual controls return.
+On touch, hold **Clutch** and tap a paddle, or slide one thumb from **Clutch** toward **−** or **+** and release. On a controller, **D-pad down** controls ignition in every transmission by default. **D-pad up** opens pit strategy in either manual mode. Check the gear display for your saved shift and clutch buttons. A missed shift may cut power briefly. The ignition stays on.
 
 - **Sequential** handles the clutch and matches revs on downshifts. Tap up when **Shift now** appears at 88–98% RPM. A clean change cuts power for less time and helps you accelerate in the next gear.
 - **Manual + clutch** rewards a clean start. Hold the clutch, pulse the accelerator to **50–82% RPM** and release the clutch at lights out when the HUD says **Launch ready**. Low revs bog the engine. High revs spin the wheels. You can also start on the accelerator alone at a slower pace.
@@ -114,7 +114,7 @@ A change in surface affects how well each vehicle turns, accelerates and brakes,
 
 ### Handbrake and drifting
 
-In a Formula car, Stock car, prototype or rally car, turn into a tight corner and give the handbrake a short tug. Press **Space**, use **A / Cross** on the controller or hold **Handbrake** on screen. The controller binding follows Jump / Boost if remapped. On touch you can slide from Accelerate to Handbrake and back with one thumb.
+In a Formula car, Stock car, prototype or rally car, turn into a tight corner and give the handbrake a short tug. Press **Space**, use **A / Cross** on the controller or hold **Handbrake** on screen. Choose **Handbrake / boost** in the driving layout to change the controller button. On touch you can slide from Accelerate to Handbrake and back with one thumb.
 
 Release the handbrake before the nose reaches your exit line. The rear keeps swinging even after the wheels unlock. Steer briefly against the slide and ease back onto the accelerator. A quick lift or a dab of brake puts weight on the nose and helps the car rotate. Power can sustain a slide, but with the clutch down it cannot drive the wheels. Hold too long at speed and the car carries its rotation into a spin. Holding the handbrake costs speed and wears the rear tires. A straight pull slows the car to a stop without selecting reverse. Karts and grounded bonus cars can also slide on loose surfaces and keep their normal action buttons.
 
@@ -377,21 +377,25 @@ Connect a controller by USB or Bluetooth. Focus the game and press a button to w
 | Right stick | Right stick | Look around, pull down for rear view | Fixed track view |
 | RT / LT | R2 / L2 | Accelerate / brake | Dash or boost / return to car |
 | RB | R1 | Cycle camera | Wave yellow |
-| B | Circle | Ignition or nearby idling sounds · Upshift in manual modes | Supplies, horn or put camera away |
+| B | Circle | Upshift in manual modes | Supplies, horn or put camera away |
 | X | Square | Pit strategy · Downshift in manual modes | Throw or retrieve helmet |
 | Y | Triangle | Get out once stopped with engine off | Get in near the car |
 | A | Cross | Handbrake in cars, select in menus | Jump the wall or call a medic when down |
-| D-pad up | D-pad up | Pit strategy in manual modes | Ride or dismount stool or cooler |
-| D-pad left | D-pad left | — | Equip camera or take photo |
+| D-pad up | D-pad up | Pit strategy in manual modes, sound mixer in Automatic | Ride or dismount stool or cooler |
+| D-pad left | D-pad left | Hold to call police in Chaos | Tap for photo, hold for police in Chaos |
 | D-pad right | D-pad right | Accept pickup | Revive nearby or cancel aid. Otherwise request, cancel or leave a ride |
-| D-pad down | D-pad down | Sound mixer · Ignition in manual modes | Call, board or park a kart |
+| D-pad down | D-pad down | Ignition or nearby idling sounds | Call, board or park a kart |
 | LB | L1 | Hold for clutch in Manual + clutch | Toss a beach ball or return a pass |
 | View | Share | Hold for Actions | Tap for Gear, hold for Actions |
 | Menu | Options | Pause, resume or acknowledge retirement | Pause or acknowledge retirement |
 
 Use the D-pad to move through controls. Left and right adjust sliders and the driver selector. A selects and B goes back. On track, release both triggers to coast. Brake takes priority when both triggers are held. The bars beneath the tachometer show brake pressure on the left and throttle on the right. The right stick recenters on release and works even after retirement.
 
-The controller page saves steering, trigger and vibration settings separately for each series in this browser. Formula responds more quickly near center. Stock cars have a gentler curve with more damping at speed. Both retain full lock and soften damping during slides. For a linear steering demand, set sensitivity to 100% and curve and damping to zero. Raise the stick dead zone just enough to remove drift. **Reset tuning** restores this series. **Reset layout** restores the buttons and stick assignments for this controller layout. Select a button row and press a replacement to swap assignments. Menu navigation stays fixed.
+The controller page saves steering, trigger and vibration settings separately for each series in this browser. Formula responds more quickly near center. Stock cars have a gentler curve with more damping at speed. Both retain full lock and soften damping during slides. For a linear steering demand, set sensitivity to 100% and curve and damping to zero. Raise the stick dead zone just enough to remove drift. **Reset tuning** restores this series. **Reset layout** restores just the selected activity.
+
+Under **Settings → Controller**, use **Edit controls for** to choose Automatic, Manual & sequential, On foot, Gear & music, Kart, Comet & fleet, or Crew & commentary. Your current activity opens first. Selecting a layout here only edits the bindings. Choose the actual transmission in Race setup or your room. To move a control, select its row and press a new button or D-pad direction. If that button is taken, the two actions swap and the panel shows both changes. Press Escape or click the row again to cancel. Menu navigation stays fixed.
+
+The old shared layout seeds the separate layouts on this device. An old B / Circle ignition assignment moves to D-pad down. Custom paddle choices carry over to the manual layout. Edits are local to the controller type and activity. Room members and AI drivers keep their own controls.
 
 This uses the browser [standard gamepad mapping](https://www.w3.org/TR/gamepad/#remapping). Input quality and vibration depend on the device and browser. A driver that only supplies pressed or released values cannot supply partial pressure. The game can also learn extra full-range trigger axes on some nonstandard layouts. Use **Test vibration** if available. An active pad disconnect pauses a solo drive. Online races continue with neutral controller input. After switching windows, return the sticks and triggers to neutral before driving again.
 
@@ -407,7 +411,7 @@ Pause with P, Escape or the pause button for a close-up of the car, current dama
 
 ## Sound
 
-Open **Settings → Sound** on the grid or pause menu. On track use **M** or the mixer in **Actions**. **D-pad down** also opens the mixer when driving in Automatic. Left and right on the D-pad change a slider by five percentage points. Choose **Mute** or **Sound on** in Actions to switch audio.
+Open **Settings → Sound** on the grid or pause menu. On track use **M**. **D-pad up** also opens the mixer when driving in Automatic. Left and right on the D-pad change a slider by five percentage points. Choose **Mute** or **Sound on** in Actions to switch audio.
 
 **Master** and mute apply across the circuit games. This browser saves the other levels separately for each of the eight vehicle classes. **Driver** emphasizes your car and tires. **Trackside** brings out passing and distant engines. **Night** softens loud effects, especially impacts. Adjust a channel to save a **Custom** mix. **Reset** restores the original channel levels for the current series and keeps your master and voice switches.
 

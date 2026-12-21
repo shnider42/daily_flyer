@@ -44,9 +44,10 @@ const Mixer=(()=>{
   }
   function cue(){
     const playing=SoundDemo.playing
+    const shortcut=typeof Controller!=='undefined'&&Controller.key?.('mix')
     const message=!sfx?'Sound muted':live?'Live race audio':playing?
       RaceAudio.needsGesture?'Click to enable audio':SoundDemo.cue:
-      touch?'Hold SFX to mix':'M or D-pad ↓ on track'
+      shortcut?shortcut+' on track':touch?'Hold SFX to mix':'M on track or open Settings'
     if($('mixCue').textContent!==message)$('mixCue').textContent=message
   }
   function transport(){

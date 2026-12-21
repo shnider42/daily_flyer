@@ -334,11 +334,69 @@ async function handbrakeChecks(browser,base){
   await desktop.waitForFunction(()=>!me.handbrake)
   await desktop.close()
 }
+async function manualPadChecks(browser,base){
+  const page=await browser.newPage({viewport:{width:1280,height:720}})
+  page.on('pageerror',e=>errors.push(String(e)))
+  page.setDefaultTimeout(8000)
+  await page.route('https://**/*',r=>r.abort())
+  await page.addInitScript(()=>{
+    localStorage.setItem('pf.sound','off')
+    window.pad={mapping:'standard',connected:true,id:'Xbox Wireless Controller',index:0,axes:[0,0,0,0],buttons:Array(17).fill(0)}
+    Object.defineProperty(navigator,'getGamepads',{value:()=>[window.pad]})
+  })
+  await page.goto(base+'?series=chaos')
+  const buttons=(...keys)=>page.evaluate(keys=>{
+    pad.buttons.fill(0)
+    for(const key of keys)pad.buttons[key]=1
+    Controller.poll(performance.now())
+  },keys)
+  const tap=async key=>{await buttons(key);await buttons()}
+  const bind=async(name,key)=>{
+    await page.click('[data-bind='+name+']')
+    await tap(key)
+  }
+  await page.waitForFunction(()=>$('controllerBtn').classList.contains('connected'))
+  for(const id of ['#machine','[data-ride="0"]','#vehiclesDone','#configure','[data-transmission=clutch]','#apply','#start'])await page.click(id)
+  await page.evaluate(()=>{count=-1})
+  await buttons(7,4,1)
+  await page.waitForFunction(()=>me.trans?.gear===2&&me.trans.clutch)
+  assert.deepEqual(await page.evaluate(()=>[me.kind,me.engineOff,me.trans.seq,controls().throttle,$('shiftHints').textContent]),
+    ['formula',false,1,1,'X −   B +   LB clutch'])
+  await buttons()
+  await tap(9)
+  await page.click('#optionsBtn')
+  await page.click('#controllerBtn')
+  assert.equal(await page.inputValue('#padContext'),'manual')
+  assert.ok(await page.evaluate(()=>$('padDone').getBoundingClientRect().bottom<=$('controllerSetup').getBoundingClientRect().bottom))
+  await bind('up',5)
+  assert.match(await page.innerText('#padMessage'),/Shift up → RB.*Camera → B/)
+  await bind('clutch',15)
+  await bind('gear',0)
+  await page.selectOption('#padContext','foot')
+  await bind('jump',1)
+  await page.reload()
+  await page.click('#start')
+  await page.evaluate(()=>{count=-1})
+  await buttons(7,15,5)
+  await page.waitForFunction(()=>me.trans?.gear===2&&me.trans.clutch)
+  assert.deepEqual(await page.evaluate(()=>[me.engineOff,me.trans.seq,$('shiftHints').textContent,Controller.key('jump','foot'),Controller.key('gear')]),
+    [false,1,'X −   RB +   D-pad → clutch','B','A'])
+  await buttons()
+  await tap(1)
+  assert.equal(await page.evaluate(()=>me.engineOff),false)
+  await buttons(0)
+  assert.ok(await page.evaluate(()=>ActionWheel.isOpen&&!controls().handbrake))
+  await buttons()
+  await tap(13)
+  assert.equal(await page.evaluate(()=>me.engineOff),true)
+  await page.close()
+}
 async function main(){
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   const base='http://127.0.0.1:'+server.address().port+'/'
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--disable-gpu']})
   try{
+    await manualPadChecks(browser,base)
     await handbrakeChecks(browser,base)
     await quickPitChecks(browser,base)
     await touchChecks(browser,base)

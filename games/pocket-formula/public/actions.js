@@ -3,6 +3,7 @@
 // original controls for sustained input (pedals, jump, fire, music, theft).
 const ActionWheel=(()=>{
   let source='',choices=[],hover=-1,more=false,contact,pick,origin,repeatAt=0,stickMoved=false,keyAt=0,padMenu=false
+  let padOpener=null
   const panel=$('actionWheel'),trigger=$('actionBtn'),ring=$('actionRing')
   const available=()=>state==='run'&&!Garage.sheet&&!Cockpit.isOpen
   function action(id,title,key){
@@ -153,7 +154,7 @@ const ActionWheel=(()=>{
   }
   function close(){
     if(!source)return
-    source='';contact=null;pick=null;hover=-1
+    source='';contact=null;pick=null;hover=-1;padOpener=null
     panel.hidden=true
     trigger.setAttribute('aria-expanded','false')
   }
@@ -198,18 +199,25 @@ const ActionWheel=(()=>{
     if(target)highlight(Number(target.dataset.slot))
   }
   function pad(pressed,held,button,look,now){
-    if(pressed.includes(button)&&source==='tap')source='pad'
-    if(pressed.includes(button)&&!source)open('pad')
+    // The opener owns this press until release, even through a submenu.
+    // Once browsing, fresh A/B/Menu and D-pad presses belong to the wheel.
+    if(pressed.includes(button)){
+      if(!source)open('pad')
+      else if(source==='tap'&&![0,1,9,12,13,14,15].includes(button))source='pad'
+      if(source==='pad')padOpener=button
+    }
     if(!source)return false
-    if(pressed.includes(1)||pressed.includes(9)){back();return true}
-    if(pressed.includes(0)){choose(hover);return true}
-    if(source==='pad'&&!held.includes(button)){
+    if(!held.includes(padOpener))padOpener=null
+    const hit=i=>i!==padOpener&&pressed.includes(i)
+    if(hit(1)||hit(9)){back();return true}
+    if(hit(0)){choose(hover);return true}
+    if(source==='pad'&&padOpener===null){
       if(hover===-1&&!stickMoved&&!more&&me.walk&&!me.walk.kart&&!$('openGear').hidden){
         close();toggleGear()
       }else choose(hover)
       return true
     }
-    const dir=held.find(i=>i>=12&&i<=15)
+    const dir=held.find(i=>i>=12&&i<=15&&i!==padOpener)
     if(dir!=null&&(pressed.includes(dir)||now>=repeatAt)){
       move(dir);repeatAt=now+(pressed.includes(dir)?320:125)
     }

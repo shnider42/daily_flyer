@@ -595,10 +595,10 @@ window.addEventListener('orientationchange',clearInput)
 function beginRace(){
   if(state!=='paused'&&typeof ShiftControls!=='undefined')ShiftControls.begin()
   if(state!=='paused')selectedWeapon=me.combat?.weapon||'pistol'
-  if(typeof Controller!=='undefined')Controller.spareButtons?.()
   if(Garage.sheet==='soundMix')Garage.modal()
   if(typeof Mixer!=='undefined')Mixer.apply()
   clearInput();state='run';menu.hidden=true;$('hud').hidden=false
+  if(typeof Controller!=='undefined')Controller.selectLayout?.()
   $('hud').classList.toggle('retired',!!me.d?.out)
   $('gameRoot').classList.toggle('stock',!!me.stock&&!me.kind)
   $('gameRoot').classList.toggle('chaos',mixedSeries)

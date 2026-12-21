@@ -65,9 +65,11 @@ test('first press only wakes the pad, then a held button toggles exactly once',(
   assert.equal(api.state,'grid')
   tap(0)
   assert.equal(api.state,'run')
-  press(1,1);press(1,1)
+  tap(1)
+  assert.equal(env.me.engineOff,false)
+  press(13,1);press(13,1)
   assert.equal(env.me.engineOff,true)
-  press(1,0);tap(1)
+  press(13,0);tap(13)
   assert.equal(env.me.engineOff,false)
   pad.axes=[.6,0,-1,0]
   press(7,.35)
@@ -189,19 +191,21 @@ test('D-pad down opens the kart on foot, with analog pedals, horn and no unwante
   assert.equal(env.me.walk.kart,false)
   assert.deepEqual(actions,['fun','kart','use','kart'])
   env.me.walk=null
-  tap(13)
+  tap(12)
   assert.equal(mixes,1)
 })
 
-test('custom bumpers keep their existing assignments when throwing a ball',()=>{
+test('custom bumpers on foot exchange use item and play ball independently of ignition',()=>{
   const {env,tick,$,tap}=desktop()
   tick();$('controllerBtn').click()
-  $('padBindings').children[3].click();tap(4)
+  $('padContext').value='foot';$('padContext').onchange()
+  $('padBindings').children.find(b=>b.dataset.bind==='engine').click();tap(4)
   $('padDone').click();tap(0)
+  tap(4);assert.equal(env.me.engineOff,false)
   env.me.walk={}
   const actions=[]
   env.simulate=(dt,turn,throttle,net,cmd)=>{if(cmd.action)actions.push(cmd.action)}
-  tap(4);tap(10)
+  tap(4);tap(1)
   assert.deepEqual(actions,['use','fun'])
 })
 
@@ -484,6 +488,8 @@ test('pods and chariots skip manual controls even with a saved clutch choice',()
     tick();tap(0);tap(1)
     assert.equal(api.controls().transmission,'auto')
     assert.equal(api.controls().shiftSeq,undefined)
+    assert.equal(env.me.engineOff,false)
+    tap(13)
     assert.equal(env.me.engineOff,true)
   }
 })
@@ -574,4 +580,91 @@ test('Space starts and releases the handbrake only while driving a compatible ca
   env.me.kind='atv'
   press()
   assert.ok(!api.controls().boost&&!api.controls().handbrake)
+})
+
+test('Total Chaos Formula keeps B clear of ignition through a missed shift, pits, a swap and retirement',()=>{
+  for(const mode of ['auto','sequential','clutch']){
+    const {env,api,tick,press,tap,$}=desktop(new Map([['pf.transmission.formula',mode]]))
+    env.mixedSeries=true;env.me.kind='formula';env.guestRig=c=>c.kind==='pod'
+    env.Drift={supports:c=>c.kind==='formula'}
+    env.Combat={ready:()=>true}
+    tick();tap(0)
+    const manual=mode!=='auto'
+    assert.equal(api.controls().transmission,mode)
+    press(7,1);press(4,1);press(1,1);tick();tick()
+    assert.equal(api.controls().shiftSeq,manual?1:undefined)
+    assert.equal(api.controls().shiftClutch,manual?mode==='clutch':undefined)
+    assert.equal(api.controls().throttle,1)
+    assert.equal(api.controls().handbrake,false)
+    assert.equal(api.controls().fire,false)
+    press(1,0);press(4,0)
+    tap(1)
+    if(manual)assert.equal(api.controls().shiftClutch,false)
+    assert.equal(env.me.engineOff,false)
+    env.me.pit={phase:'lane'};tap(1);env.me.pit=null
+    env.me.kind='pod';tap(1);env.me.kind='formula'
+    env.me.finished=true;tap(1);env.me.finished=false
+    env.me.d.out='Crash';tap(1);env.me.d.out=''
+    assert.equal(env.me.engineOff,false)
+    assert.equal(api.controls().shiftSeq,manual?2:undefined)
+    tap(13);assert.equal(env.me.engineOff,true)
+    tap(13);assert.equal(env.me.engineOff,false)
+    if(manual)assert.match($('shiftLegend').textContent,/D-pad ↑ pit · D-pad ↓ ignition/)
+  }
+})
+
+test('D-pad and face remaps persist by activity and move the displaced action, including ignition',()=>{
+  const prefs=new Map([['pf.transmission.formula','clutch']])
+  const first=desktop(prefs)
+  first.tick();first.$('controllerBtn').click()
+  const bind=(key,id)=>{
+    first.$('padBindings').children.find(b=>b.dataset.bind===key).click()
+    first.tap(id)
+  }
+  assert.equal(first.$('padContext').value,'manual')
+  bind('up',5)
+  assert.match(first.$('padMessage').textContent,/Shift up → RB.*Camera → B/)
+  bind('clutch',15)
+  bind('engine',14)
+  bind('pit',10)
+  bind('down',12)
+  bind('gear',0)
+  const {env,api,tick,press,tap,$}=desktop(prefs)
+  let boxes=0
+  env.canBox=()=>true;env.Garage.selectPit=()=>boxes++
+  tick();tap(0)
+  press(7,1);press(15,1);tap(5)
+  assert.equal(api.controls().shift,1)
+  assert.equal(api.controls().clutch,true)
+  assert.equal(api.controls().shiftClutch,true)
+  tap(12)
+  assert.equal(api.controls().shift,-1)
+  assert.equal(boxes,0)
+  assert.equal(env.me.engineOff,false)
+  tap(10);assert.equal(boxes,1)
+  tap(14);assert.equal(env.me.engineOff,true)
+  tap(14);tap(1)
+  assert.equal(prefs.get('pf.camera'),'chase')
+  assert.match($('shiftLegend').textContent,/D-pad ↑ down · RB up · Hold D-pad →.*LS pit · D-pad ← ignition/)
+  const saved=JSON.parse(prefs.get('pf.pad.xbox'))
+  assert.equal(saved.auto.engine,13)
+  assert.equal(saved.foot.engine,1)
+  assert.equal(saved.manual.gear,0)
+  assert.equal(saved.manual.jump,8)
+})
+
+test('wheel button presses never trigger held fire, Comet jet or boost when controls return',()=>{
+  const {env,api,tick,press,tap}=desktop()
+  env.mixedSeries=true;env.Combat={ready:()=>true}
+  tick();tap(0)
+  env.me.walk={post:{},kart:true};env.me.kart={comet:true}
+  env.ActionWheel.pad=()=>true
+  press(11,1);press(1,1);press(0,1)
+  for(const open of [true,false]){
+    env.ActionWheel.pad=()=>open
+    tick()
+    assert.ok(!api.controls().fire&&!api.controls().boost&&!api.controls().jet)
+  }
+  press(1,0);press(1,1)
+  assert.ok(api.controls().jet)
 })

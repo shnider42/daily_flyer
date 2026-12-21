@@ -53,7 +53,11 @@
   color:#e1ecf4;background:#ffffff12;border:1px solid var(--rule);border-bottom-width:2px;
   min-width:1.8em;text-align:center;padding:.17em .35em;border-radius:4px
 }
-body:has(#controllerBtn.connected) #hud :is(#tools,#pitBtn) kbd{display:none}
+body:has(#controllerBtn.connected) #hud :is(#tools,#pitBtn) kbd:empty{display:none}
+body:has(#controllerBtn.connected) #hud:not(.touch) :is(#tools,#pitBtn) kbd{white-space:nowrap}
+@media(max-width:1000px){
+  body:has(#controllerBtn.connected) #hud :is(#tools,#pitBtn) kbd{display:none}
+}
 #hud:not(.touch) #actionBtn{width:var(--dock-width);justify-content:space-between}
 #hud:not(.touch) #actionBtn svg{height:1.34em;width:1.34em}
 #hud:not(.touch) button:enabled:hover{filter:brightness(1.23);border-color:#fff}

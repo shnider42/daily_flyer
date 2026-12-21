@@ -767,7 +767,6 @@ function showFlag(){
 }
 function flightHud(k,key,speed){
   const hint=(name,kb,what)=>[key(name)||(touch?'':kb),what].filter(Boolean).join(' · ')
-  const dpad=(dir,kb)=>key('car')?'D-pad '+dir:touch?'':kb
   const park=!!k.park,air=park?!k.grounded:!!(k.z||k.vz),canFlip=k.canFlip&&!k.stopping&&!k.blaze
   const targetLabel=(target,label)=>{
     const s=park?target.s-k.s:roadGap(target,k),t=target.t-k.t
@@ -831,11 +830,11 @@ function flightHud(k,key,speed){
   $('flipComet').disabled=!canFlip
   textAt('flipTip',hint('pit','X',k.flip?'Flipping':air&&!canFlip?'Land first':touch?'Steer or swipe':'Steer to aim'))
   textAt('parkText',park?'To circuit':'Stunt Park')
-  textAt('parkTip',[dpad('↑','G'),park?'Return':'Free drive'].filter(Boolean).join(' · '))
+  textAt('parkTip',hint('park','G',park?'Return':'Free drive'))
   $('stuntPark').disabled=!!k.blaze
-  textAt('ejectTip',[dpad('→','Q'),touch?'Auto respawn':'Respawn'].filter(Boolean).join(' · '))
+  textAt('ejectTip',hint('eject','Q',touch?'Auto respawn':'Respawn'))
   textAt('useText','Honk')
-  textAt('useTip',k.hornWait?'Wait':'E · Beep')
+  textAt('useTip',k.hornWait?'Wait':key('gear')?'Actions → Stunts':touch?'Beep':'E · Beep')
   $('useKit').disabled=!!(k.hornWait||k.blaze)
   textAt('kartText',park?'To circuit':k.stopping?'Cancel exit':Kart.stopped(k)?'Hop out':'Brake & exit')
   textAt('kartTip',hint('car','F / K',park?'Return':k.stopping?'Braking':Kart.stopped(k)?'On foot':'Auto stop'))
@@ -879,10 +878,10 @@ function gearHud(w,key,locked){
     $('fireRocket').disabled=!Rockets.ready(me)
     textAt('rocketTip',label(key('gas'),'L',Rockets.prompt(me)))
   }
-  textAt('cometTip',label('D-pad ↑','1',w.safe?'Jump back':w.kit?'Hands full':waiting?'Wait':'Fly · Stunt Park'))
-  textAt('drillTip',label('D-pad ↓','6','Solo practice'))
-  textAt('sprayTip',label('D-pad ←','2',info.spray))
-  textAt('rescueTip',label('D-pad →','3',reviving?'Stop aid':dragging||helped?'Let go':info.rescue))
+  textAt('cometTip',label(key('comet'),'1',w.safe?'Jump back':w.kit?'Hands full':waiting?'Wait':'Fly · Stunt Park'))
+  textAt('drillTip',label(key('drill'),'6','Solo practice'))
+  textAt('sprayTip',label(key('spray'),'2',info.spray))
+  textAt('rescueTip',label(key('rescue'),'3',reviving?'Stop aid':dragging||helped?'Let go':info.rescue))
   for(const id of ['guitar','drums']){
     const playing=w.instrument===id
     $(id).disabled=!!blocked
@@ -895,12 +894,12 @@ function gearHud(w,key,locked){
   $('playFill').hidden=$('jamPads').hidden=!w.instrument
   if(w.instrument){
     const guitar=w.instrument==='guitar'
-    const styles=Jam.styles[w.instrument],pads=['↑','→','↓','←']
+    const styles=Jam.styles[w.instrument],pads=['comet','rescue','drill','spray']
     const tips=guitar?['Vibrato','Glide','Fast run','Twin lead']:['Around kit','Build','Rapid fire','Cymbals']
     for(let i=0;i<4;i++){
       const id='lead'+(i+1),active=w.phrase===i+1
       textAt('style'+(i+1),styles[i])
-      textAt('leadTip'+(i+1),label('D-pad '+pads[i],'7890'[i],active&&w.chaining?'Looping':tips[i]))
+      textAt('leadTip'+(i+1),label(key(pads[i]),'7890'[i],active&&w.chaining?'Looping':tips[i]))
       $(id).classList.toggle('inUse',active)
     }
     textAt('fillText',guitar?'Guitar solo':'Drum fill')
@@ -946,7 +945,6 @@ function crewHud(w,key,locked,steal){
   }
   const fastest=key=>rivals.reduce((best,b)=>
     b.crew?.[key]&&(!best?.crew?.[key]||b.crew[key]<best.crew[key])?b:best,rivals[0])
-  const binding=(dir,k)=>key('car')?'D-pad '+dir:touch?'':k
   if(typeof Kart!=='undefined'){
     const k=me.kart,exit=w.kart,wait=Kart.waitForKart(me)
     const nearby=k&&!k.comet&&!k.fleet&&!k.d.out&&TrackCrew.distance(w,k)<2.8
@@ -954,7 +952,7 @@ function crewHud(w,key,locked,steal){
     const label=exit?k.stopping?'Cancel exit':still?'Hop out':'Brake & exit':nearby?'Get back in':k?'Call kart':'Go-kart'
     const tip=w.safe?'Jump back':w.kit?'Hands full':wait?Math.ceil(wait)+'s':k&&!still?'Moving':nearby?'Kart':k?'Bring here':'Spawn'
     textAt('kartText',label)
-    if(!exit)textAt('kartTip',[binding('↓','K'),tip].filter(Boolean).join(' · '))
+    if(!exit)textAt('kartTip',hint('kart','K',tip))
     $('getKart').disabled=!exit&&!!(w.safe||w.jump||w.kit||wait||k&&!still)
     if(exit){
       const speed=me.stock?Math.round(k.v/.44704)+' mph':Math.round(k.v*3.6)+' km/h'
@@ -992,7 +990,7 @@ function crewHud(w,key,locked,steal){
         const label=call?call.label:(other.kart.fleet?Fleet.name(other.kart):other.kart.comet?'Comet':'Kart')+' '+other.number
         textAt('carDistance',arrow+' '+label+' · '+Math.ceil(hypot(x,y))+' m')
       }
-      textAt('kartTip',[binding('↓','K'),k.d.out&&!still?'Wait for stop':k.stopping?'Braking':still?'On foot':'Auto stop'].filter(Boolean).join(' · '))
+      textAt('kartTip',hint('kart','K',k.d.out&&!still?'Wait for stop':k.stopping?'Braking':still?'On foot':'Auto stop'))
       textAt('crewTask',k.d.out?k.d.out:k.result?'200 m · '+seconds(k.result):'Kart dash · '+Math.ceil(left)+' m left')
       const rival=fastest('kartBest')
       textAt('crewHint',k.d.out?still?'Hop out to call a spare':'Wait for the kart to stop':
@@ -1014,12 +1012,12 @@ function crewHud(w,key,locked,steal){
     $('goFun').disabled=!fun.ready
   }
   textAt('scootText',w.scoot?'Dismount':me.stock?'Cooler':'Pit stool')
-  textAt('scootTip',[binding('↑','G'),w.scoot?'Stop':w.kit?'Hands full':w.safe?'On track':'60 m'].filter(Boolean).join(' · '))
+  textAt('scootTip',hint('scoot','G',w.scoot?'Stop':w.kit?'Hands full':w.safe?'On track':'60 m'))
   textAt('photoText',w.camera?'Snap!':'Camera')
-  textAt('photoTip',[binding('←','V'),w.shutter?'Reload':w.kit?'Hands full':!w.safe?'Vault first':w.camera?'Shoot':'Equip'].filter(Boolean).join(' · '))
+  textAt('photoTip',hint('radio','V',w.shutter?'Reload':w.kit?'Hands full':!w.safe?'Vault first':w.camera?'Shoot':'Equip'))
   textAt('rideText',w.ride!=null?'Hop off':w.hail?'Cancel ride':'Hail ride')
   const pickup=closest(b=>TrackCrew.vacant(b,cars)&&b),friends=rivals.some(b=>!b.d.out)
-  textAt('rideTip',[binding('→','J'),w.ride!=null?'To rail':pickup?'#'+pickup.number:friends?'Friends':'AI'].filter(Boolean).join(' · '))
+  textAt('rideTip',hint('ride','J',w.ride!=null?'To rail':pickup?'#'+pickup.number:friends?'Friends':'AI'))
   $('getRide').disabled=!!w.jump
   $('goScoot').disabled=!!(w.safe||w.kit||w.jump)
   $('takePhoto').disabled=!!(!w.safe||w.kit||w.jump||w.shutter)
@@ -1153,7 +1151,8 @@ function crewHud(w,key,locked,steal){
     progress=patient?.recovery?.progress||0
   }else if(assist?.revive&&!w.instrument&&!w.theft){
     title=w.ttl&&w.notice==='Revive cancelled'?w.notice:assist.hint
-    detail=key('gear')?'D-pad → · Stay still':touch?'Gear · Revive':'Press 3 · Stay still'
+    const revive=key(typeof gearOpen!=='undefined'&&gearOpen?'rescue':'ride')
+    detail=revive?revive+' · Stay still':touch?'Gear · Revive':'Press 3 · Stay still'
     progress=0
   }
   textAt('crewTask',title)
@@ -1174,7 +1173,7 @@ function trackside(){
   if(rider){
     const d=TrackCrew.distance(rider.walk,me),can=TrackCrew.canCollect(me,rider.walk)
     $('giveRide').disabled=!can
-    const key=Controller.key('car')?'D-pad →':touch?'Tap':'J'
+    const key=Controller.key('ride')||(touch?'Tap':'J')
     textAt('giveRide','#'+rider.number+(can?' · '+key+' to pick up':d>12?' needs a ride · '+Math.ceil(d)+' m':' · Slow for pickup'))
   }
   const option=chaosActive()&&typeof theftOption==='function'&&theftOption()
@@ -1311,7 +1310,7 @@ function footballHud(w,key,locked){
   if(m){
     if(!canHelp&&TrackCrew.distance(w,m)<25&&!w.ttl){
       textAt('crewTask','5v5 · Cyan '+m.score[0]+' – '+m.score[1]+' Orange')
-      textAt('crewHint',touch?'Actions → Activities → Join 5v5':'Join 5v5 · X')
+      textAt('crewHint',touch||key('gear')?'Actions → Activities → Join 5v5':'Join 5v5 · X')
     }
     return
   }
@@ -1347,8 +1346,8 @@ function policeHud(){
   button.hidden=!law||count>0||Online.ended||typeof Police==='undefined'
   if(button.hidden)return
   const stars=law.stars,wait=Math.ceil(law.wait)
-  const pad=typeof Controller!=='undefined'&&Controller.key?.('car')
-  const key=pad?(gearOpen?' · Close Gear':' · Hold ←'):touch?'':' · O'
+  const pad=typeof Controller!=='undefined'&&Controller.key?.(gearOpen?'gear':'radio')
+  const key=pad?(gearOpen?' · Close Gear':' · Hold '+pad):touch?'':' · O'
   const title=wait?'Call again · '+wait+'s':'Call Police'+key
   let active=0,closest=Infinity,role=''
   const self=me.walk?.kart&&me.kart||me.walk||me

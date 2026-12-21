@@ -98,3 +98,36 @@ test('old button profiles retain assigned bumpers when adding a camera binding',
   assert.equal(upgraded.camera,11)
   assert.equal(Pad.keyName({id:'DualSense'},Pad.layout().camera),'R1')
 })
+
+test('every action has one owner per activity after swapping, saving and migrating old pads',()=>{
+  function unique(maps){
+    for(const [id,{names}] of Object.entries(Pad.contexts)){
+      const bindings=Object.keys(names).map(name=>maps[id][name])
+      assert.ok(bindings.every(v=>v!=null&&v!==16),id)
+      assert.equal(new Set(bindings).size,bindings.length,id)
+    }
+  }
+  const maps=Pad.layouts()
+  unique(maps)
+  for(const [id,{names}] of Object.entries(Pad.contexts)){
+    for(const action of Object.keys(names)){
+      for(const key of [0,1,4,7,9,12,13,14,15,17,31]){
+        Pad.assign(maps[id],action,key)
+        assert.equal(maps[id][action],key)
+        unique(maps)
+      }
+    }
+  }
+  assert.deepEqual(Pad.layouts(JSON.parse(JSON.stringify(maps))),maps)
+  const old=Pad.layouts({...standard,engine:5,camera:1,gas:'+4',swap:true})
+  unique(old)
+  assert.equal(old.auto.engine,5)
+  assert.equal(old.manual.up,5)
+  assert.equal(old.manual.engine,13)
+  assert.equal(old.foot.engine,5)
+  assert.equal(old.kart.gas,'+4')
+  assert.equal(old.gear.swap,true)
+  assert.equal(Pad.keyName({},12),'D-pad ↑')
+  assert.equal(Pad.keyName({id:'DualSense'},old.manual.up),'R1')
+  unique(Pad.layouts({manual:{up:1,engine:1,pit:16,down:'bad',gear:-1}}))
+})

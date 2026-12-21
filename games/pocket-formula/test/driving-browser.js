@@ -56,12 +56,39 @@ module.exports=async function drivingChecks(browser,base,errors){
   await p.keyboard.press('Tab')
   await p.keyboard.press('KeyC')
   assert.equal(await p.isVisible('#actionWheel'),false)
+  // A binding used to open the wheel must not also select, back out, or
+  // step through actions as it repeats. Release still commits stick aim.
+  for(const opener of [0,1,9,12,13,14,15]){
+    const result=await p.evaluate(button=>{
+      const pad=(pressed,held,now,y=0)=>ActionWheel.pad(pressed,held,button,{x:0,y},now)
+      const before=cameraMode
+      pad([button],[button],1000)
+      pad([],[button],1600)
+      const idle=ActionWheel.isOpen&&!document.querySelector('#actionRing .aimed')
+      pad([],[button],1700,-1)
+      pad([],[],1800)
+      return idle&&!ActionWheel.isOpen&&cameraMode!==before
+    },opener)
+    assert.ok(result,'wheel opener '+opener)
+  }
   await start('chaos')
   await p.evaluate(()=>{cameraMode='onboard';cameraLabel()})
   await p.waitForSelector('#hud.mounted')
   await instruments([...driving,'status','leaveCar','nextWeapon','useWeapon'])
   await start('chaos','foot')
   await instruments([...shared,'openGear','dashFoot','enterCar','footStatus','nextWeapon','useWeapon'])
+  // In the second-level menu, fresh presses go back to fixed navigation.
+  assert.ok(await p.evaluate(()=>{
+    const pad=(pressed,held,x=0)=>ActionWheel.pad(pressed,held,1,{x,y:0},performance.now())
+    pad([1],[1],1)
+    pad([],[])
+    const submenu=ActionWheel.isOpen&&$('actionRing').textContent.includes('Wave flag')
+    pad([1],[1])
+    const back=ActionWheel.isOpen&&$('actionRing').textContent.includes('Activities')
+    pad([],[])
+    pad([1],[1])
+    return submenu&&back&&!ActionWheel.isOpen
+  }))
   assert.equal(await p.isVisible('#engine'),false)
   assert.equal(await p.isVisible('#guitar'),false)
   await p.click('#actionBtn')
