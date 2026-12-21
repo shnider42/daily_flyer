@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0b0e13">
+  <meta name="description" content="Explore stock forecasts, check them against historical closes, and practice managing a paper portfolio. A DailyFlyer visualization.">
+  <title>Stock Lab · DFE Visual</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="brands.js"></script>
+  <script defer src="model.js"></script>
+  <script defer src="ledger.js"></script>
+  <script defer src="equity.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap head">
+      <a href="#forecast" class="brand"><img width="35" height="35" alt="" src="mark.svg">Stock Lab <span>DFE</span></a>
+      <nav aria-label="Workspace">
+        <a href="#forecast" data-icon="chart">Forecast</a>
+        <a href="#backtest" data-icon="history">Backtest</a>
+        <a href="#portfolio" data-icon="pie">Portfolio</a>
+      </nav>
+      <div class="righttools">
+        <button class="btn sub" data-act="import" data-icon="upload">Import CSV</button>
+        <button class="iconbtn" data-act="help" data-icon="help" aria-label="Method and data sources" title="Method and data sources"></button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="warning" role="status" hidden></div>
+    <div id="workspace">
+      <section id="primary" aria-label="Stock Lab"><div class="card pad">Loading daily closes…</div></section>
+      <aside id="sidebar" aria-label="Watchlist and account"></aside>
+    </div>
+    <footer>
+      <span>DFE Visual &nbsp; / &nbsp; Stock Lab</span>
+      <span>Historical closes in USD. Simulated trades only.</span>
+      <button class="link" data-act="help">Method &amp; sources</button>
+    </footer>
+  </main>
+  <dialog id="dialog" aria-labelledby="dialogTitle"></dialog>
+  <div id="toast" role="status" hidden></div>
+  <noscript>Enable JavaScript to run Stock Lab and view the charts.</noscript>
+</body>
+</html>
