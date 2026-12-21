@@ -1,8 +1,46 @@
 <!doctype html>
-<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#171e1b"><title>DSL · Tactical Command</title><script src="/assets/appearance.js"></script><link rel="stylesheet" href="/assets/game.css"><link rel="stylesheet" href="/assets/expanded.css"><link rel="stylesheet" href="/assets/desktop.css"><script src="/assets/editions.js" defer></script><script src="/assets/desktop.js" defer></script><script src="/assets/mechanics.js" defer></script><script src="/assets/playback.js" defer></script><script src="/assets/effects.js" defer></script><script src="/assets/game.js" defer></script><link rel="stylesheet" href="/assets/play-ui.css"><script src="/assets/play-ui.js" defer></script><link rel="stylesheet" href="/assets/terrain.css"><script src="/assets/terrain.js" defer></script><link rel="stylesheet" href="/assets/unit-art.css"><script src="/assets/unit-art-illustrations.js" defer></script><script src="/assets/unit-art.js" defer></script></head>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style id="dfe-page-gestures">
+/* DFE page gestures v1. Keep each game's drag and scrolling rules. */
+html:root { touch-action: manipulation !important }
+:where(body,button,button *,[role="button"],a,summary,canvas) { touch-action: manipulation }
+html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: manipulation !important }
+@supports (-webkit-touch-callout: none) {
+  @media (any-pointer: coarse) {
+    input:not([type]),input:is([type=text],[type=email],[type=password],[type=search],[type=tel],[type=url],[type=number]),textarea,select { font-size: max(16px, 1em) !important }
+  }
+}
+</style>
+<script>
+// DFE page gestures v1. Only pointer-driven controls consume native touches.
+(() => {
+  const doc = document, root = doc.documentElement, viewport = window.visualViewport;
+  const controls = '';
+  const enlarged = () => !!viewport && viewport.scale > 1.01;
+  function syncScale() {
+    root.toggleAttribute('data-dfe-enlarged', enlarged());
+  }
+  syncScale();
+  if (viewport) viewport.addEventListener('resize', syncScale);
+  window.addEventListener('pageshow', syncScale);
+  if (!('ontouchstart' in window) && !navigator.maxTouchPoints) return;
+  const native = 'input,textarea,select,option,label,a,[contenteditable]';
+  const capture = {capture:true, passive:false};
+  let lastTouch = -Infinity;
+  doc.addEventListener('touchstart', event => {
+    lastTouch = performance.now();
+    if (!controls || enlarged() || !event.cancelable || event.target.closest(native)) return;
+    if (event.target.closest(controls)) event.preventDefault();
+  }, capture);
+  doc.addEventListener('dblclick', event => {
+    if (event.cancelable && performance.now() - lastTouch < 600 && !event.target.closest(native)) event.preventDefault();
+  }, capture);
+})();
+</script>
+<meta name="theme-color" content="#171e1b"><title>DSL · Tactical Command</title><script src="/assets/appearance.js"></script><link rel="stylesheet" href="/assets/game.css"><link rel="stylesheet" href="/assets/expanded.css"><link rel="stylesheet" href="/assets/desktop.css"><script src="/assets/editions.js" defer></script><script src="/assets/desktop.js" defer></script><script src="/assets/mechanics.js" defer></script><script src="/assets/playback.js" defer></script><script src="/assets/effects.js" defer></script><script src="/assets/game.js" defer></script><link rel="stylesheet" href="/assets/play-ui.css"><script src="/assets/play-ui.js" defer></script><link rel="stylesheet" href="/assets/terrain.css"><script src="/assets/terrain.js" defer></script><link rel="stylesheet" href="/assets/unit-art.css"><script src="/assets/unit-art-illustrations.js" defer></script><script src="/assets/unit-art.js" defer></script></head>
 <body class="home-screen">
 <link rel="stylesheet" href="/assets/naval.css"><script src="/assets/naval.js" defer></script>
-<link rel="stylesheet" href="/assets/map-touch.css"><script src="/assets/map-touch.js" defer></script>
+<link rel="stylesheet" href="/assets/map-touch.css"><script src="/assets/map-touch.js?v=2" defer></script>
 <link rel="stylesheet" href="/assets/combined.css"><script src="/assets/combined.js" defer></script>
 <link rel="stylesheet" href="/assets/mobile-battle.css">
 <link rel="stylesheet" href="/assets/home.css"><script src="/assets/home.js" defer></script>

@@ -2,6 +2,8 @@
 'use strict';
 (()=>{
  const wrap=document.getElementById('mapWrap');
+ // A zoomed browser page needs to take precedence over the in-game camera.
+ const pageZoomed=()=>window.visualViewport?.scale>1.01;
  let gesture=null,blockedUntil=0,battle=null;
  const svg=()=>document.getElementById('playbackMap')||document.getElementById('map');
  const midpoint=touches=>({x:(touches[0].clientX+touches[1].clientX)/2,y:(touches[0].clientY+touches[1].clientY)/2});
@@ -31,10 +33,12 @@
   wrap.scrollLeft+=screen.x-point.x;wrap.scrollTop+=screen.y-point.y;
  }
  wrap.addEventListener('touchstart',event=>{
+  if(pageZoomed()){gesture=null;return;}
   if(event.touches.length>=2){event.preventDefault();begin(event.touches);}
   else{blockedUntil=0;begin(event.touches);}
  },{passive:false});
  wrap.addEventListener('touchmove',event=>{
+  if(pageZoomed()){gesture=null;return;}
   if(!gesture)return;
   if(event.touches.length>=2){
    event.preventDefault();if(gesture.type!=='pinch')begin(event.touches);
@@ -55,6 +59,7 @@
   }
  },{passive:false});
  function finish(event){
+  if(pageZoomed()){gesture=null;return;}
   const moved=!!gesture?.moved;
   if(moved){event.preventDefault();blockedUntil=performance.now()+700;}
   if(event.touches.length){begin(event.touches);if(gesture)gesture.moved=moved;}else gesture=null;
@@ -62,7 +67,7 @@
  wrap.addEventListener('touchend',finish,{passive:false});
  wrap.addEventListener('touchcancel',()=>{gesture=null;blockedUntil=performance.now()+700;},{passive:true});
  // Safari's gesture events also need local cancellation, without disabling page zoom.
- for(const name of ['gesturestart','gesturechange','gestureend'])wrap.addEventListener(name,event=>event.preventDefault(),{passive:false});
+ for(const name of ['gesturestart','gesturechange','gestureend'])wrap.addEventListener(name,event=>{if(!pageZoomed())event.preventDefault();},{passive:false});
  wrap.addEventListener('click',event=>{if(performance.now()<blockedUntil){event.preventDefault();event.stopImmediatePropagation();}},true);
  $('zoom').addEventListener('click',clearCamera,true);
  document.addEventListener('ww2:before-layout',clearCamera);
