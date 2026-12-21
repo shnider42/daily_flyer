@@ -11,6 +11,16 @@ function make(night=1){
  g.wait=(s,dir=0)=>{for(let t=0;t<Math.round(120*s);t++)g.step(1/120,dir)};
  return g
 }
+// Tapping Zzz during the first animation must not erase the next paw tap.
+for(const gap of [0,.02,.06,.13,.19,.26]){
+ const g=make();g.input('swat');g.wait(gap);g.input('swat');g.input('nap');g.wait(1.5);
+ assert.ok(g.p.nap);assert.equal(g.broken,1);assert.equal(g.score,15);
+ g.wait(13);assert.equal(g.fooled,1);assert.equal(g.score,40)
+}
+{
+ const g=make();g.input('swat');g.input('nap');g.wait(1);
+ assert.ok(g.p.nap);assert.equal(g.broken,0)
+}
 for (let d of [.02,.06,.13,.2,.3,.5]){
  const g=make();g.input('swat');g.wait(d);assert.equal(g.broken,0);assert.ok(g.items[1].x>378);
  g.input('swat');g.wait(1.5);assert.equal(g.broken,1);assert.equal(g.score,15);

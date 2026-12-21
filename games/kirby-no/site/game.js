@@ -92,16 +92,22 @@ const Apartment=(()=>{
       if(g.ended)return;
       if(action==='nap'){
         if(p.nap||p.napping){p.nap=p.napping=false;return}
-        p.napping=true;p.buffer=p.queued=p.paw=0;p.reach=0;p.vx*=.18;
+        p.napping=true;p.buffer=0;
+        // Keep the short follow-through when a second paw tap is already queued.
+        if(p.queued<=0){p.paw=p.reach=0;p.vx*=.18}
       }else if(action==='jump'){
         p.nap=p.napping=false;p.buffer=.15;p.reach=0
       }else if(action==='swat')swat();
       else if(action==='left'||action==='right')p.nap=p.napping=false;
     }
     function player(dt,dir,sprint){
-      if(p.napping&&p.on){p.nap=true;p.napping=false;p.vx=0;p.purr=0}
       p.squish=max(0,p.squish-dt*5);p.paw=max(0,p.paw-dt*4.4);p.queued-=dt;
-      if(p.queued>0&&p.paw<=.27)swat();
+      if(p.queued>0&&p.paw<=.27){
+        const sleepAfter=p.napping;
+        swat();
+        if(sleepAfter){p.napping=true;p.reach=0}
+      }
+      if(p.napping&&p.on&&p.queued<=0){p.nap=true;p.napping=false;p.vx=p.paw=p.purr=0}
       if(p.nap){p.purr-=dt;if(p.purr<=0){fx('purr');p.purr=1.24}}
       if(p.nap||p.napping)dir=0;
       p.reach=max(0,p.reach-dt);if(!dir||dir!==p.dir)p.hold=0;else p.hold+=dt;
