@@ -1,10 +1,12 @@
+import {circuits,buildCircuit} from './circuits.js'
 import {backcountry} from './backcountry.js'
 import {createYard} from './yard.js'
 // Shared by simulation, minimap, server and renderer. All lengths in metres.
 export const tracks = [
   {name: 'Red Mesa', region: 'Arizona'},
   {name: 'Timberline', region: 'Colorado'},
-  {name: 'Train Yard', region: 'Open range', open:true}
+  {name: 'Train Yard', region: 'Open range', open:true},
+  ...circuits.map(({name,region})=>({name,region}))
 ];
 
 const controls = [
@@ -78,9 +80,8 @@ export function isRace(index,mode){
 }
 export function createWorld(index = 0) {
   if(index===2)return Object.assign(createYard(),{open:true})
-  index = index === 1 ? 1 : 0;
-  const spot=backcountry(index);
-  const {length, route} = spline(controls[index]);
+  index = Number.isInteger(index)&&tracks[index]?index:0;
+  const {length, route} = spline(index>=3?circuits[index-3].path:controls[index]);
   const limit = 440, random = randomStream(index ? 43207 : 8809);
   function at(s) {
     const pos = ((s%length)+length)%length;
@@ -106,6 +107,8 @@ export function createWorld(index = 0) {
   }
   const gates = Array.from({length:34}, (_,i) => at(i*length/34));
   gates[0].yaw = 0;
+  if(index>=3)return buildCircuit({index,gates,limit,length,route,at,roadDistance},randomStream(819*index),buckets);
+  const spot=backcountry(index);
   const ramps = [];
   function ramp(x,z,yaw,h,run=20,width=11) {
     ramps.push({x,z,yaw,h,run,width, sin: Math.sin(yaw), cos: Math.cos(yaw)});
@@ -201,7 +204,7 @@ export function makeRings(w){
   if(w.open)return []
   const extras=w.ramps.filter(r=>r.h>=8)
   const perimeter=extras.slice(-8)
-  return [...extras.slice(0,5),perimeter[0],perimeter[2],perimeter[4]].map(r=>({
+  return (w.ringRamps||[...extras.slice(0,5),perimeter[0],perimeter[2],perimeter[4]]).map(r=>({
     x:r.x+r.sin*9,z:r.z-r.cos*9,y:w.height(r.x,r.z)+5.2,yaw:r.yaw,found:false
   }))
 }

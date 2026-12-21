@@ -11,6 +11,40 @@ const tricks = ['', 'nac', 'superman', 'nohands'];
 for (const [id] of moves) if(!tricks.includes(id))tricks.push(id);
 const angles = new Set(['yaw','pitch','roll','hitYaw']);
 const lerpKeys = keys.filter(k => k !== 'score' && k !== 'launched');
+const walker = ['x','y','z','yaw','vx','vy','vz','speed','air','tumble','dive'];
+const rounded = n => Math.round(n * 100) / 100;
+
+// Only changed quads or detached riders need this tail. On the way back the
+// server moves it after the brake column so legacy clients still see the ATV.
+function extraState(s) {
+  const hp=s.hp??100, f=s.foot;
+  if (!f && !s.down && !s.fire && !s.boom) return hp===100 ? null : [rounded(hp)];
+  const data=[rounded(hp),rounded(s.fire??0),rounded(s.boom??0),s.down?1:0];
+  if (f) {
+    // Runner velocities already include moving platforms.
+    for (const k of walker) data.push(rounded(f[k]??0));
+    data.push(f.down?1:0);
+  }
+  return data;
+}
+function readExtra(s,a) {
+  if (!Array.isArray(a) || ![1,4,5+walker.length].includes(a.length) ||
+      !a.every(Number.isFinite) || a[0]<0 || a[0]>100) return false;
+  s.hp=a[0];
+  if (a.length===1) return true;
+  if (a[1]<0 || a[1]>60 || a[2]<0 || a[2]>1.8 || (a[3]!==0 && a[3]!==1)) return false;
+  s.fire=a[1]; s.boom=a[2]; s.down=!!a[3];
+  if (a.length===4) return true;
+  const f={};
+  for (let i=0;i<walker.length;i++) f[walker[i]]=a[i+4];
+  const down=a.at(-1);
+  if ((down!==0 && down!==1) || Math.abs(f.yaw)>1e6 ||
+      Math.max(Math.abs(f.vx),Math.abs(f.vy),Math.abs(f.vz),Math.abs(f.speed))>150 ||
+      Math.min(f.air,f.tumble,f.dive)<0 || Math.max(f.air,f.tumble,f.dive)>60) return false;
+  f.down=!!down;
+  s.foot=f;
+  return true;
+}
 
 export function packState(s) {
   // A rider on a freight car uses deck-relative physics. Other clients
@@ -25,13 +59,22 @@ export function packState(s) {
     const value = s[k] ?? (k === 'ragX' ? s.x : k === 'ragY' ? s.y : k === 'ragZ' ? s.z : 0);
     data.push(Math.round(value * scale) / scale);
   }
+  const extra=extraState(s);
+  if (extra) data.push(extra);
   return data;
 }
-export function readState(data) {
-  if (!Array.isArray(data) || (data.length !== core.length+1 && data.length !== core.length+rag.length+1 && data.length !== keys.length+1)
-    || !data.every(Number.isFinite) || !Number.isInteger(data[0]) || tricks[data[0]] === undefined) return null;
-  const state = {trick:tricks[data[0]]};
-  for (let i = 1; i < data.length; i++) state[keys[i-1]] = data[i];
+export function readState(data,extra) {
+  if (!Array.isArray(data)) return null;
+  let n=data.length;
+  if (Array.isArray(data[n-1]) && extra===undefined) extra=data[--n];
+  if ((n!==core.length+1 && n!==core.length+rag.length+1 && n!==keys.length+1) ||
+      !Number.isInteger(data[0]) || tricks[data[0]]===undefined) return null;
+  const state={trick:tricks[data[0]],hp:100,fire:0,boom:0,down:false,foot:null};
+  for (let i=1;i<n;i++) {
+    if (!Number.isFinite(data[i])) return null;
+    state[keys[i-1]]=data[i];
+  }
+  if (extra!==undefined && !readExtra(state,extra)) return null;
   state.crossUp = state.air && !state.trick ? state.steer : 0;
   return state;
 }
@@ -41,13 +84,33 @@ const cleanCode = code => String(code || '').trim().toUpperCase();
 // Keep a short interpolation buffer to absorb uneven packet spacing, then
 // project the smoothed pose forward. Using the buffered pose directly would
 // put another quad several metres behind its real position at race speed.
-function project(s,ms) {
-  if (s.crash || ms<=0) return s;
-  const dt=Math.min(.16,ms/1000);
+function advance(s,dt) {
   s.x+=s.vx*dt;
   s.y+=s.vy*dt;
   s.z+=s.vz*dt;
+}
+function project(s,ms) {
+  if (ms<=0) return s;
+  const dt=Math.min(.16,ms/1000);
+  if (!s.crash && !s.down) advance(s,dt);
+  if (s.foot && !s.foot.down) advance(s.foot,dt);
   return s;
+}
+function copyPose(s) {
+  return s.foot ? {...s,foot:{...s.foot}} : {...s};
+}
+function discontinuity(a,b) {
+  if (a.down!==b.down || !!a.foot!==!!b.foot || Math.hypot(a.x-b.x,a.z-b.z)>16) return true;
+  if (!a.foot) return false;
+  return a.foot.down!==b.foot.down || Math.hypot(a.foot.x-b.foot.x,a.foot.z-b.foot.z)>16;
+}
+function interpolate(result,a,b,fields,t) {
+  for (const k of fields) {
+    if (a[k]===undefined || b[k]===undefined) continue;
+    let d=b[k]-a[k];
+    if (angles.has(k)) d=Math.atan2(Math.sin(d),Math.cos(d));
+    result[k]=a[k]+d*t;
+  }
 }
 
 export class Network {
@@ -182,7 +245,7 @@ export class Network {
     }
   }
   _rows(rows) {
-    for (const [id,at,pose,next,lap,rank,finish,score,braking=0] of rows) {
+    for (const [id,at,pose,next,lap,rank,finish,score,braking=0,extra] of rows) {
       const rider = this.room.players.find(x => x.id === id);
       if (!rider) continue;
       Object.assign(rider,{next,lap,rank,finish,score});
@@ -191,11 +254,11 @@ export class Network {
       if (!buffer) this._poses.set(id,buffer=[]);
       const last = buffer[buffer.length - 1];
       if (last && last.at >= at) continue;
-      const s = readState(pose);
+      const s = readState(pose,extra);
       if (!s) continue;
       s.braking=braking/100;
       // Never interpolate across a reset or connection gap.
-      if (last && (at - last.at > 500 || Math.hypot(last.s.x-s.x,last.s.z-s.z)>16)) buffer.length=0;
+      if (last && (at - last.at > 500 || discontinuity(last.s,s))) buffer.length=0;
       buffer.push({at,s});
       if (buffer.length > 10) buffer.shift();
     }
@@ -209,17 +272,13 @@ export class Network {
     const a = b[i], end = b[i+1];
     if (!end) {
       // Brief prediction hides an occasional late update. Freeze on long stalls.
-      return project({...a.s},current-a.at-16);
+      return project(copyPose(a.s),current-a.at-16);
     }
     const t = Math.max(0,(time-a.at)/(end.at-a.at));
-    const result = {...(t<0.5?a.s:end.s)};
+    const result = copyPose(t<0.5?a.s:end.s);
     if (!!a.s.crash !== !!end.s.crash || !!a.s.launched !== !!end.s.launched) return result;
-    for (const k of lerpKeys) {
-      if (a.s[k] === undefined || end.s[k] === undefined) continue;
-      let d = end.s[k]-a.s[k];
-      if (angles.has(k)) d = Math.atan2(Math.sin(d),Math.cos(d));
-      result[k] = a.s[k] + d*t;
-    }
+    interpolate(result,a.s,end.s,lerpKeys,t);
+    if (result.foot) interpolate(result.foot,a.s.foot,end.s.foot,walker,t);
     return project(result,current-Math.max(time,a.at)-16);
   }
   _post(data) {
@@ -237,9 +296,9 @@ export class Network {
     if (this._post({type:'rider',sample:Math.round(this._time()),s:packState(s),brake:s.braking?Math.round(s.braking*100):undefined})) this._lastSend = at;
   }
   mine({x,y,z}) { return this._post({type:'mine',x,y,z}); }
-  hit(id) {
+  hit(id,target) {
     if (now() - (this._hits.get(id) ?? -Infinity) < 400) return false;
-    if (!this._post({type:'hit',id})) return false;
+    if (!this._post({type:'hit',id,target})) return false;
     this._hits.set(id,now());
     return true;
   }

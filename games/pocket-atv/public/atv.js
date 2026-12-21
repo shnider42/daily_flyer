@@ -9,6 +9,7 @@ const ink = 0x161927, rubber = 0x252935, grip = 0x323646, metal = 0x84919d,
       hot = 0xff3839, blue = 0x18233a;
 const paint = new T.MeshLambertMaterial({vertexColors:true, side:T.DoubleSide});
 const light = new T.MeshBasicMaterial({vertexColors:true, side:T.DoubleSide});
+const cinder = new T.MeshLambertMaterial({color:0x2b2930,side:T.DoubleSide});
 const up = new V(0,1,0);
 function batch() {
   const pos = [], rgb = [], palette = new Map();
@@ -138,6 +139,60 @@ function wheel(parent,color,rear) {
   return b.mesh(parent);
 }
 
+// Re-shape only when a damage threshold changes. Keep a pristine copy
+// lazily, so a repair restores the same frame without a new draw call.
+function bodyDamage(shell,lamps,bars,number){
+  const side=number%2?1:-1;
+  let original=null,last=0;
+  const snapshot=m=>{
+    const {position,color}=m.geometry.attributes;
+    return {mesh:m,vertices:position.array.slice(),tones:color.array.slice()};
+  };
+  return function damage(hp,dead){
+    const level=dead?11:Math.ceil(clamp(100-hp,0,100)*.1);
+    if(last===level)return;
+    last=level;
+    if(!original)original=[shell,lamps,bars].map(snapshot);
+    const dent=Math.min(level/10,1), fold=dent*dent;
+    lamps.visible=!dead;
+    for(const {mesh,vertices,tones} of original){
+      const {position,color}=mesh.geometry.attributes;
+      if(!level){
+        position.array.set(vertices);
+        color.array.set(tones);
+      }else for(let i=0;i<vertices.length;i+=3){
+        const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
+        // One fender buckles near the tyre, the opposite one curls up.
+        // Fold the tubular bumpers and their attached lamps together.
+        const corner=clamp((Math.abs(z)-.52)*2,0,1),wing=clamp((y-.45)*3.2,0,1);
+        const sideHit=clamp(.54+x*side,0,1),nose=z<0?sideHit:1-sideHit;
+        const crush=corner*dent*(.20+.80*nose);
+        if(mesh!==bars){
+          const crease=wing*clamp((Math.abs(x)-.17)*2.1,0,1)*dent;
+          position.array[i]=x*(1-.25*crease)-side*.135*crush;
+          position.array[i+1]=y+crease*(.29-.53*nose)-.12*fold*wing-.06*crush;
+          position.array[i+2]=z*(1-.26*crush)-.06*fold*x;
+        }
+        // Dirt covers the lower frame first. Fire leaves scorched metal
+        // and a mottled, desaturated remnant of the original paint.
+        if(mesh===lamps)continue;
+        const grime=clamp(.66-.37*y+.18*sin(x*31+y*7+z*13),.08,.75);
+        const scorch=dead?.96:clamp(grime*dent+.29*fold+.27*crush,0,.86);
+        const ash=dead?.017+.034*grime:.071+.05*grime;
+        color.array[i]=mix(tones[i],ash,scorch);
+        color.array[i+1]=mix(tones[i+1],ash*(dead?.86:.58),scorch);
+        color.array[i+2]=mix(tones[i+2],ash*(dead?.83:.34),scorch);
+      }
+      if(mesh!==bars){
+        position.needsUpdate=true;
+        mesh.geometry.computeVertexNormals();
+        mesh.geometry.boundingSphere=null;
+      }
+      if(mesh!==lamps)color.needsUpdate=true;
+    }
+  };
+}
+
 function frame(parent,C,num) {
   const b=batch(), {box,rod,hood,face}=b;
   box(ink,0,.35,0,.42,.19,1.35);
@@ -237,7 +292,7 @@ function frame(parent,C,num) {
   box(ink,0,.704,-1.041,.193,.151,.019);
   digits(b,num,.705,-1.053,.109,bone,-1);
   rod(dark,[0,.686,-.602],[0,1.042,-.403],.052);
-  b.mesh(parent);
+  const shell=b.mesh(parent);
   const lights=batch();
   for(const s of sides) {
     lights.box(0xffeeae,s*.224,.703,-1.001,.178,.07,.105,.17,-.28*s,-.19*s);
@@ -257,7 +312,8 @@ function frame(parent,C,num) {
     lights.face(0xff5344,[s*.151,.779,1.02],[s*.214,.793,1.0],[s*.214,.806,1.0],[s*.151,.8,1.02]);
     lights.face(0xff5344,[s*.368,.851,.954],[s*.538,.851,.954],[s*.518,.857,.93],[s*.388,.857,.93]);
   }
-  const colors=lights.mesh(parent,light).geometry.attributes.color;
+  const lamps=lights.mesh(parent,light);
+  const colors=lamps.geometry.attributes.color;
   colors.setUsage(T.DynamicDrawUsage);
   let lastBrake=-1;
   function brake(force){
@@ -288,7 +344,7 @@ function frame(parent,C,num) {
   flame.rod(0xfffcdb,[0,0,.029],[0,0,.159],.089,.009,5);
   const jet=flame.mesh(parent,light);
   jet.position.set(.263,.646,1.025);
-  return {bars,jet,brake};
+  return {bars,jet,brake,damage:bodyDamage(shell,lamps,bars,num)};
 }
 
 function gear(parent,C,num) {
@@ -455,7 +511,7 @@ export function makeATV(color='#ff5b24',number=27) {
     body=new T.Group(), rider=new T.Group();
   root.add(pivot,rider); pivot.add(axle); axle.add(body);
   axle.position.y=-.53;
-  const {bars,jet,brake}=frame(body,color,number), {torso,head}=gear(rider,color,number);
+  const {bars,jet,brake,damage}=frame(body,color,number), {torso,head}=gear(rider,color,number);
   const arms=sides.map(s=>limbs(rider,color,s));
   const wheels=[];
   for(const rear of [false,true]){
@@ -479,10 +535,169 @@ export function makeATV(color='#ff5b24',number=27) {
   const hold=new V(), knee=new V();
   let cross=0,clutch=0;
   let spin=0,clock=0,lean=0,travel=0,brace=0;
+  // The same suit and two-bone IK chains serve the rider on and off the
+  // quad. Hip, boots and hands are solved in the runner's heading frame.
+  let phase=0, gait=0, float=0, standTime=0, fallen=false;
+  // Carry the pelvis over the seat during a dismount or a remount.
+  // The simulation has already split the two bodies when this starts.
+  let walking=false,ready=false,vault=0;
+  const transfer=new V(),previousHip=new V(),targetRotation=new T.Quaternion();
+  function transferSeat(s,dt){
+    const change=walking!==!!s.foot;
+    walking=!!s.foot;
+    if(change){
+      vault=0;
+      if(ready&&!s.crash&&!s.down&&!s.foot?.down&&!s.foot?.tumble){
+        previousHip.copy(torso.position).applyQuaternion(rider.quaternion).add(rider.position).add(root.position);
+        vault=1;
+      }
+    }
+    ready=true;
+    if(vault<=0)return;
+    if(s.crash||s.foot?.down||s.foot?.tumble){vault=0;return}
+    vault=Math.max(0,vault-dt/.205);
+  }
+  function vaultSeat(){
+    if(!vault)return;
+    transfer.copy(torso.position).applyQuaternion(rider.quaternion).add(rider.position).add(root.position);
+    transfer.subVectors(previousHip,transfer);
+    if(transfer.lengthSq()>25){vault=0;return}
+    rider.position.addScaledVector(transfer,smooth(vault));
+    rider.position.y+=.31*sin(pi*vault);
+  }
+  const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
+  // A knee or elbow intersecting the ground can usually swivel around
+  // the hip-to-ankle / shoulder-to-wrist axis without shortening a bone.
+  function jointFloor(v,r){
+    if(floorNormal.dot(v)+gap>=r)return;
+    const axis=tiltAxis.copy(floorNormal).addScaledVector(normal,-normal.dot(floorNormal));
+    const factor=axis.length();
+    if(factor<.001){floor(v,r);return}
+    axis.divideScalar(factor);
+    const centre=target.copy(start).addScaledVector(normal,normal.dot(v)-normal.dot(start));
+    const radius=v.distanceTo(centre);
+    const height=clamp((r-gap-floorNormal.dot(centre))/factor,-radius,radius);
+    const tangent=kneeTangent.crossVectors(normal,axis);
+    const side=pole.dot(tangent)<0?-1:1;
+    v.copy(centre).addScaledVector(axis,height)
+      .addScaledVector(tangent,side*Math.sqrt(Math.max(0,radius*radius-height*height)));
+    floor(v,r);
+  }
+  const tiltAxis=new V(),kneeTangent=new V();
+  function walk(f,dt,x,y,z){
+    const yaw=f.yaw||0,speed=Math.abs(f.speed||0),heading=f.speed<0?-1:1;
+    const ground=f.ground??(f.y-(f.air?.78:0));
+    const height=Math.max(0,f.y-ground);
+    const tumble=f.tumble||0,down=!!f.down;
+    if(fallen&&!down&&!tumble)standTime=.33;
+    fallen=down||tumble>0;
+    standTime=fallen?0:Math.max(0,standTime-dt);
+    const rising=smooth(standTime/.33);
+    const dive=f.dive?clamp(1-f.dive/.78,0,1):0;
+    const reach=smooth(dive/.22)*(1-smooth((dive-.44)/.31));
+    const tuck=smooth((dive-.43)/.18)*(1-smooth((dive-.78)/.20));
+    const pitchDive=-1.37*reach-2*pi*smooth((dive-.43)/.57);
+    const kick=tumble?Math.min(1,tumble*2):0;
+    // End a tumble in a stable pose even when a game is left idle.
+    const sprawl=fallen?1:rising;
+    const turn=number%2?1:-1;
+    const roll=tumble?turn*(1.9*tumble+.31*sin(tumble*8)*kick):0;
+    const pitch=sprawl*(-pi*.5+tumble*5.3)+pitchDive;
+    const blend=1-Math.exp(-dt*17);
+    const running=clamp(speed/6.8,0,1);
+    const sprint=clamp((speed-6.8)/4,0,1);
+    gait+=((fallen?0:clamp(speed/2.5,0,1))-gait)*blend;
+    float+=((!fallen&&!dive&&f.air>0?1:0)-float)*blend;
+    if(vault)float=Math.max(float,sin(pi*vault)*.54);
+    // Each cycle is a left and a right step. Increase stride length and
+    // shorten ground contact at a sprint instead of scaling the walk.
+    const cadence=2*pi*(.71+running*1.31+.36*sprint)*gait*(1-.76*float);
+    phase=(phase+dt*cadence)%(2*pi);
+    const stride=gait*(1-float)*(1-sprawl)*(1-reach)*(1-tuck);
+    const wave=sin(phase), sway=cos(phase);
+    const stretch=(.215+.21*running)*stride;
+    const contact=clamp(stretch*cadence/Math.max(.01,speed),.47,1.45);
+    // Resolve standing boots against the local ground plane. A body at
+    // rest on a bank lies flush with the slope rather than across it.
+    const grade=clamp(f.grade||0,-.75,.75),bank=clamp(f.bank||0,-.75,.75);
+    const align=sprawl*(1-kick);
+    const steep=Math.max(Math.abs(grade),Math.abs(bank));
+    let hip=.887+.006*sin(3.7*clock)-.031*stride+.06*stride*(1-2*sway*sway);
+    hip-=.13*steep*(1-float);
+    hip=mix(hip,.78,float);
+    hip=mix(hip,.24+.45*kick,sprawl);
+    hip=mix(hip,.44,reach);
+    hip=mix(hip,.49,tuck);
+    floorNormal.set(bank*cos(yaw)-grade*sin(yaw),1,bank*sin(yaw)+grade*cos(yaw)).normalize();
+    gap=(hip+height)*floorNormal.y;
+    if(align)gap+=align*(1-floorNormal.y)*hip;
+    rider.position.set(f.x-x,f.y-y+hip,f.z-z);
+    rider.rotation.set(pitch,-yaw+sprawl*turn*.54,roll,'YXZ');
+    if(align){
+      tilt.setFromUnitVectors(up,floorNormal);
+      rider.quaternion.premultiply(tilt.slerp(targetRotation,1-align));
+      rider.position.addScaledVector(floorNormal,align*hip);
+      rider.position.y-=align*hip;
+    }
+    floorNormal.applyQuaternion(tilt.copy(rider.quaternion).invert());
+    torso.position.set(.024*sway*stride,0,0);
+    torso.rotation.set(-.03-.24*running*stride-.29*float-.62*tuck+.084*sprawl,
+      -.24*wave*stride*heading+turn*sprawl*(.14+.22*kick*sin(tumble*11)),.052*sway*stride+.14*kick);
+    const local=(v,x,y,z)=>v.set(x,y,z).applyQuaternion(torso.quaternion).add(torso.position);
+    local(head.position,0,.675,-.017);
+    floor(head.position,.19);
+    head.rotation.set(-.065-.08*running*stride+.46*reach-.98*tuck-.15*float,
+      turn*sprawl*1.46-.075*wave*stride,.04*stride*sway+.12*sprawl);
+    for(const limb of arms){
+      const {s:i,upper,lower,glove,thigh,shin,boot}=limb;
+      const swing=i*wave*heading;
+      local(start,.204*i,.424,0);
+      end.set(i*(.267+.052*stride),-.105+.014*sway*i,-.09);
+      end.lerp(target.set(i*.255,.142+.164*running-.116*swing,-.24+.335*swing),stride);
+      end.lerp(target.set(i*.65,.51+i*.16,-.14),float);
+      end.lerp(target.set(i*.277,.985,-.091),reach);
+      end.lerp(target.set(i*.22,-.25,-.18),tuck);
+      end.lerp(target.set(i*(.504+.151*kick),.5+i*.31+.24*kick*sin(8*tumble+i),
+        -.047+.47*kick*sin(7*tumble+i)),sprawl);
+      floor(end,.082);
+      if(end.distanceToSquared(start)>.595**2)end.sub(start).setLength(.595).add(start);
+      bend(start,end,i*(.25+.64*sprawl),-.63,.88,.294,.301,upper,lower,jointFloor);
+      glove.position.copy(end);
+      glove.rotation.set(-.2-stride+.11*swing,.27*i,-i*(.21+.87*float));
+      local(start,.102*i,0,0);
+      // Move the planted ankle backwards at running speed to keep the
+      // sole stationary in world space. Pull the heel up on the return.
+      const leg=Math.atan2(-i*wave,-i*sway);
+      const transferPhase=Math.max(0,(Math.abs(leg)-contact)/(pi-contact));
+      const lift=sin(.5*pi*transferPhase);
+      const footZ=transferPhase?Math.sign(leg)*cos(.5*pi*transferPhase)+.43*lift*lift:leg/contact;
+      const heel=lift*stride*(leg>0?1:lift);
+      let toe=-heel*(.55+.52*running);
+      end.set(i*(.153-.056*stride),.116-hip+stride*(.12+.28*running)*lift,heading*stretch*footZ);
+      end.y-=grade*end.z+bank*end.x;
+      end.lerp(target.set(i*.206,i>0?-.47:-.59,i>0?-.314:.297),float);
+      end.lerp(target.set(i*.22,-.747,.124*i),reach);
+      end.lerp(target.set(i*.19,.029,-.332),tuck);
+      end.lerp(target.set(i*(.315+.08*kick),-.66+.081*i+.156*kick*cos(9*tumble+i),
+        .051+.35*kick*sin(10*tumble-i)),sprawl);
+      const plant=(1-float)*(1-sprawl)*(1-reach)*(1-tuck);
+      toe-=.52*float+.89*reach+.67*sprawl+.44*tuck;
+      toe+=Math.atan(grade)*plant;
+      floor(end,.114+.048*(tuck+sprawl));
+      if(end.distanceToSquared(start)>.809**2)end.sub(start).setLength(.809).add(start);
+      bend(start,end,i*(.146+.73*sprawl),.25,-1,.402,.407,thigh,shin,jointFloor);
+      boot.position.copy(end);
+      boot.rotation.set(toe,-.107*i,.84*i*sprawl-Math.atan(bank)*plant);
+    }
+  }
   function update(s,dt=0) {
     const {x=0,y=0,z=0,yaw=0,pitch=0,roll=0,speed=0,steer=0,air=0,compression=0,
       hitYaw=yaw,impact=17}=s;
     const fall=s.crash>0, t=fall?(s.crashAge||0):0;
+    const hp=s.hp??100,dead=hp<=0&&!s.fire,side=number%2?1:-1;
+    const wear=clamp(1-hp/100,0,1);
+    damage(hp,dead);
+    transferSeat(s,dt);
     brake(fall?0:(s.braking||0));
     const blend=1-Math.exp(-15*dt);
     const load=clamp(Math.abs(speed)*.045,0,1);
@@ -518,7 +733,7 @@ export function makeATV(color='#ff5b24',number=27) {
       const upY=up.dot(start.copy(up).applyQuaternion(pivot.quaternion));
       pivot.position.y+=.26*(1-Math.abs(upY))+.087*Math.max(0,-upY);
     }
-    body.position.y=-.058*travel+.002*sin(clock*33);
+    body.position.y=-.058*travel+(dead?0:.002*sin(clock*33));
     // Project wheel travel onto the slope. Solve a common lift first to
     // maintain rear contact when pulling up, then apply individual travel.
     const grounded=!fall&&!air&&Number.isFinite(s.grade)&&Number.isFinite(s.bank);
@@ -535,15 +750,36 @@ export function makeATV(color='#ff5b24',number=27) {
     }
     for(const {rear,tire} of wheels) {
       if(!grounded)tire.position.y=.349;
-      tire.rotation.set(spin,rear?0:turn,0,'YXZ');
+      const hit=side*tire.scale.x>0?!rear:rear;
+      const bent=hit?wear*wear:0;
+      // A damaged spindle wobbles and toes in. The worst corner loses its
+      // wheel in a fireball, exposing the control arms and steering knuckle.
+      tire.visible=!(dead&&hit&&!rear);
+      tire.material=dead?cinder:paint;
+      tire.rotation.set(spin,(rear?0:turn)+side*bent*(.19+.068*cos(spin)),tire.scale.x*bent*(rear?.54:-.32),'YXZ');
+      tire.position.x=tire.scale.x*((rear?.566:.568)-.064*bent);
+      tire.position.z=(rear?.66:-.682)*(1-.18*bent);
+      tire.scale.y=1-.11*bent;
     }
-    bars.rotation.y=turn;
-    jet.visible=s.boost>0&&!fall;
+    if(dead&&!fall){
+      pivot.rotation.z-=side*.155;
+      pivot.rotation.x-=.165;
+    }
+    bars.rotation.set(-wear*.15,turn+side*wear*.11,side*wear*wear*.29);
+    bars.position.y=1.015-.12*wear*wear;
+    jet.visible=s.boost>0&&!fall&&hp>0;
     jet.scale.z=.81+.19*sin(clock*47);
+    if(s.foot){
+      walk(s.foot,dt,x,y,z);
+      vaultSeat();
+      return;
+    }
+    gait=float=standTime=0;
+    fallen=!!s.down;
     const bob=.005*sin(clock*4)+.003*cos(clock*21)*Math.min(1,Math.abs(speed)*.05);
     const crouch=clamp(air*4,0,1);
     const split=fall&&!!s.launched
-    const resting=split?clamp((.95-s.crash)/.6,0,1):clamp((t-.81)/.8,0,1);
+    const resting=s.down?1:split?clamp((.95-s.crash)/.6,0,1):clamp((t-.81)/.8,0,1);
     let kick=0;
     if(split) {
       // The detached pelvis has a world-space trajectory of its own. The
@@ -597,6 +833,7 @@ export function makeATV(color='#ff5b24',number=27) {
       torso.rotation.set(rx,ry,rz,'YXZ');
       head.rotation.set(hx,hy,hz,'YXZ');
     }
+    vaultSeat();
     const local=(v,x,y,z)=>v.set(x,y,z).applyQuaternion(torso.quaternion).add(torso.position);
     local(head.position,0,.675,-.017);
     if(fall) {
@@ -682,7 +919,7 @@ export function makeATV(color='#ff5b24',number=27) {
     }
   }
   update({},0);
-  return {root,update};
+  return {root,update,person:rider,quad:pivot};
 }
 
 // One low-detail mesh for rivals past the useful range of hand and tire motion.

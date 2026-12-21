@@ -36,6 +36,7 @@ function grid(w,slot,gateIndex) {
     air:0, trick:'', pose:0, stunts:0, spin:0, startPitch:0, launched:false,
     crash:0, crashAge:0, hitYaw:0, impact:0, ragX:x, ragY:0, ragZ:z,
     ragSpin:0, ragRoll:0, flight:null, deck:null, offDeckUntil:0,
+    hp:100,fire:0,boom:0,down:false,foot:null,ghost:0,service:0,delivery:0,repairWait:0,
     score:0, brakeTime:0, braking:0, safety:0, contact:0, surface:w.surface(x,z),
     aiGate:-1, aiDistance:Infinity, aiStuck:0
   }
@@ -58,6 +59,18 @@ function velocity(s) {
   s.slip=s.vx*cos(s.yaw)+s.vz*sin(s.yaw)
 }
 
+// A cracked frame cuts power. Once the tank lights, there is a short
+// window to bail before the shockwave. The fire clock also runs when down.
+export function damage(s,amount,emit=quiet){
+  if(!s.hp||amount<=0)return
+  s.hp=max(0,s.hp-Math.ceil(amount*(s.chaos?1.22:1)))
+  if(s.hp===0){
+    s.fire=2.8
+    s.service=0
+    emit('ignite','Bail out!')
+  }else emit('damage','ATV '+s.hp+'%')
+}
+
 function wipeout(s,why,emit,lift=5,side=0) {
   if(s.crash) return
   const v=hypot(s.vx,s.vz)
@@ -76,12 +89,23 @@ function wipeout(s,why,emit,lift=5,side=0) {
   s.air=s.spin=s.stunts=s.turn=s.rate=s.charge=s.boost=s.compression=0
   s.trick=''; s.launched=s.drifting=false
   velocity(s)
+  if(why!=='Tank burst'&&why!=='Shunted'&&why!=='Mine blast'&&why!=='Blast wave')
+    damage(s,why==='Hard landing'?37:why==='Held too long'?10:12+v*.55,emit)
   emit('crash',why,0)
 }
 
 export function blast(s,emit=quiet) {
   if(s.crash || s.safety>0) return
+  damage(s,44,emit)
   wipeout(s,'Mine blast',emit,12,cos(s.x+s.z)>0?13:-13)
+}
+
+export function blastWave(s,force,yaw,emit=quiet,own=false){
+  if(s.crash||(!own&&s.safety>0))return
+  s.vx+=sin(yaw)*force
+  s.vz-=cos(yaw)*force
+  s.ghost=0
+  wipeout(s,own?'Tank burst':'Blast wave',emit,7+force*.54,force*.52)
 }
 
 function tumble(s,w,dt) {
@@ -108,6 +132,12 @@ function tumble(s,w,dt) {
   s.pitch=s.hitPitch*(1-f)-(s.impact>17?TAU*f:1.2*sin(f*PI))
   velocity(s)
   if(!s.crash) {
+    if(s.human&&!s.foot) {
+      // A timer can finish the slide, but only the rider can end the crash.
+      s.crash=.1;s.down=true
+      s.speed=s.slip=s.vx=s.vy=s.vz=0
+      return
+    }
     s.y=h; s.yaw=s.recoverYaw
     slope(s,w)
     s.pitch=atan(s.grade); s.roll=atan(s.bank)
@@ -164,7 +194,7 @@ function slingshot(s,w,emit) {
     if(cost<1) break
   }
   eject(s,yaw,speed,lift,s.slip<0?-1:1,true)
-  emit('launch','Out of bounds',0)
+  if(!s.foot)emit('launch','Out of bounds',0)
 }
 
 export function trainHit(s,car,emit=quiet) {
@@ -175,6 +205,7 @@ export function trainHit(s,car,emit=quiet) {
   const along=clamp(abs(car.speed)*.92+6,16,43), across=clamp(9+relative*.15,10,19)
   const lift=clamp(12+relative*.27+(car.height || 4)*.4,16,28)
   eject(s,wrap(yaw+side*atan2(across,along)),hypot(along,across),lift,side,false)
+  damage(s,38+min(50,relative),emit)
   emit('crash','Train strike',0)
 }
 
@@ -214,6 +245,26 @@ function limitSeparation(s,r,w) {
   r.y=r.rest?h:max(h,r.y)
 }
 
+export function recover(s,w,walk=false) {
+  if(!s.down)return false
+  const {ragX:x,ragZ:z}=s
+  if(!s.launched)s.yaw=s.recoverYaw
+  remount(s,w)
+  s.down=false
+  s.trick='';s.stunts=s.pose=s.charge=s.turn=s.rate=s.lean=s.steer=0
+  if(walk||!s.hp){
+    const f=s.foot={x,y:w.height(x,z),z,yaw:s.yaw,vx:0,vy:0,vz:0,speed:0,air:0,tumble:0,dive:0,down:true}
+    for(let i=0;i<120;i++){
+      const d=1.4*Math.sqrt(i),a=i*2.39996323
+      const px=clamp(x+sin(a)*d,1-w.limit,w.limit-1),pz=clamp(z+cos(a)*d,1-w.limit,w.limit-1)
+      if(hypot(px-s.x,pz-s.z)<1.5||objects(w,px,pz)?.some(o=>hypot(o.x-px,o.z-pz)<o.r+.55))continue
+      Object.assign(f,{x:px,y:w.height(px,pz),z:pz,yaw:atan2(s.x-px,pz-s.z)})
+      break
+    }
+  }
+  return true
+}
+
 function remount(s,w) {
   // A projectile can come down inside a solid prop. Search outward from its
   // resting spot for a clear patch with room for all four wheels.
@@ -248,7 +299,10 @@ function ejectionStep(s,w,dt,emit) {
   velocity(s)
   if(!hits && q.bounces && f.boundary) emit('crash','Return to sender',0)
   if(q.rest && r.rest) f.still+=dt
-  if(f.still>=.62) remount(s,w)
+  if(f.still>=.62){
+    if(s.human&&!s.foot){s.down=true;s.speed=s.vx=s.vy=s.vz=0}
+    else remount(s,w)
+  }
 }
 
 // Load the suspension with a backward pull. Neutral is allowed briefly
@@ -312,7 +366,7 @@ function ground(s,c,w,dt,emit) {
     s.speed=toward(s.speed,reverse?-9*brake:0,dt*(s.speed>0?21:9)*brake)
   } else if(!c.clutch && (c.gas || s.boost)) {
     if(clutchKick)s.speed+=clutchKick*clamp((29-s.speed)*.11,0,3.4)
-    const thrust=power*15.9*(1-.28*clamp(s.speed/35,0,1))
+    const thrust=(.48+.52*s.hp/100)*power*15.9*(1-.28*clamp(s.speed/35,0,1))
     s.speed+=(thrust*(s.boost?1:throttle)+(s.boost?18:0))*dt
   }
   if(((c.classic&&!c.reverse)||(c.analogBrake&&s.brakeTime<.55))&&av<.35&&brake>.1)s.speed=0
@@ -378,7 +432,7 @@ function land(s,w,emit) {
   }
   const n=tricks.length
   if(s.air>.7) pts+=round(60*s.air)
-  if(pts && s.air>.22 && hypot(s.vx,s.vz)>6) {
+  if(pts && !s.foot && s.air>.22 && hypot(s.vx,s.vz)>6) {
     pts=5*round(pts*(1+.24*max(0,n-1))/5)
     s.score+=pts
     s.nitro=min(1,s.nitro+pts/1050)
@@ -466,6 +520,7 @@ function obstacles(s,w,emit) {
     if(approach<=0) continue
     s.vx+=1.28*approach*nx; s.vz+=1.28*approach*nz
     velocity(s)
+    if(approach>6&&!s.safety&&!s.contact)damage(s,(approach-6)*1.65,emit)
     if(approach>11 && !s.safety) {
       // Stop the quad at the wall and turn it out so recovery isn't a loop.
       s.yaw=atan2(nx,-nz)
@@ -503,12 +558,14 @@ export function bump(s,other,chaos=false,emit=quiet) {
   const impulse=min(chaos?26:15,approach*(chaos?.83:.52)+.8)
   s.vx+=nx*impulse; s.vz+=nz*impulse
   velocity(s)
+  if(approach>6)damage(s,(approach-5)*(chaos?1.9:1.24),emit)
   if(approach>(chaos?11:24)) return wipeout(s,'Shunted',emit,chaos?9:5)
   if(approach>3.5) emit('bump','Shunt',0)
 }
 
 export function step(s,control,w,dt,emit=quiet) {
   impacts.delete(s)
+  if(s.down)return
   if(s.crash||s.air||!control.analogBrake)s.brakeTime=0
   if(s.crash||s.air)s.braking=0
   if(s.crash)s.crossUp=s.kick=s.preload=s.flickTime=s.spring=s.clutch=0

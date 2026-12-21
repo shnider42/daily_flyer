@@ -18,7 +18,7 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
 // DFE page gestures v1. Only pointer-driven controls consume native touches.
 (() => {
   const doc = document, root = doc.documentElement, viewport = window.visualViewport;
-  const controls = '#steerZone,#pedals [data-key]';
+  const controls = '#steerZone,#pedals button';
   const enlarged = () => !!viewport && viewport.scale > 1.01;
   function syncScale() {
     root.toggleAttribute('data-dfe-enlarged', enlarged());
@@ -74,12 +74,14 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
 </div>
 <section id="play" hidden>
   <div id="hud">
-    <div id="telemetry"><div><b id="padReverse"></b><b id="speed">0</b><span>MPH</span></div><div class="fuel"><i id="nitro"></i></div><div id="loadBar" hidden><i></i></div><div id="padPedals"><i id="padBrake"></i><i id="padGas"></i></div></div>
+    <div id="telemetry"><div><b id="padReverse"></b><b id="speed">0</b><span>MPH</span></div><div class="fuel"><i id="nitro"></i></div><div id="condition" hidden><i></i></div><div id="loadBar" hidden><i></i></div><div id="padPedals"><i id="padBrake"></i><i id="padGas"></i></div></div>
     <div id="info"><div id="stat"></div><div id="clock"></div></div>
     <div id="tools"><button data-act="camera" data-icon="camera" aria-label="Camera"></button><button data-act="pause" data-icon="pause" aria-label="Pause"></button></div>
     <canvas id="map" data-act="overview" aria-label="Minimap" width="256" height="256"></canvas>
     <div id="gate" hidden><i data-icon="arrow"></i><span></span></div>
     <div id="notice"></div><div id="count"></div><div id="float"></div><div id="link"></div>
+    <div id="locate" hidden><i data-icon="arrow"></i><span></span></div>
+    <div id="stateHint" hidden></div>
     <div id="preloadTip" hidden>↓ Load &nbsp; ↑ Snap</div>
     <div id="riders"></div><div id="padHints"></div>
   </div>
@@ -88,6 +90,8 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
       <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M10 50l7-5v10zm80 0-7-5v10zM50 10l5 7H45zm0 80 5-7H45z" fill="currentColor"/></svg><i></i>
     </div></div>
     <div id="pedals">
+      <button id="exit" data-act="interact"><i data-icon="leave"></i><span>Bail</span></button>
+      <button id="arm" data-act="arm" hidden><i data-icon="fire"></i><span>Fuse</span></button>
       <button id="bomb" data-act="mine"><i data-icon="mine"></i><span>Drop</span></button>
       <button id="pop" data-key="action"><i data-icon="pop"></i><span>Pop</span></button>
       <button id="boost" data-key="boost"><i data-icon="bolt"></i><span>Nitro</span></button>

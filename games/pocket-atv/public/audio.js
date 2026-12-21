@@ -1,4 +1,5 @@
-// Original effects and instrumental music synthesized on-device. No samples to download.
+// On-device effects and instrumental music, plus the CC0 Wilhelm recording.
+import {wilhelm} from './wilhelm.js'
 const TAU = Math.PI * 2;
 const clamp = x => Math.min(1, Math.max(0, Number(x) || 0));
 const pitch = semitones => 2 ** (semitones / 12);
@@ -392,6 +393,45 @@ class Band {
   }
 }
 
+const damage = s => clamp(1 - (s.hp ?? 100) / 100);
+const distanceTo = (s,ear) => Math.hypot(s.x-ear.x,s.z-ear.z,(s.y||0)-(ear.y||0));
+const bearing = (s,ear,d) => clamp(.5 + .46 * ((s.x - ear.x) * Math.cos(ear.yaw || 0) +
+  (s.z - ear.z) * Math.sin(ear.yaw || 0)) / Math.max(3, d)) * 2 - 1;
+
+// Keep the original attack audible over the launch. The pitch slides away
+// under the rider, followed by reflections from progressively farther hills.
+function airMix(launched, flight) {
+  if (!launched || flight > 4.4) return 1;
+  return .065 + .935 * (1 - clamp(flight / .24) + clamp((flight - 3.28) / 1.12));
+}
+function shout(ctx, send, buffer) {
+  const start = ctx.currentTime + .085;
+  const nodes = [];
+  for (const [delay,level,tone,side] of [
+    [0,1.58,9900,0],[.17,.38,6100,-.24],[.42,.31,4320,.28],
+    [.81,.225,3200,-.35],[1.28,.14,2250,.38],[1.89,.087,1770,-.33],[2.53,.046,1280,.22]
+  ]) {
+    const at = start + delay, pan = side && ctx.createStereoPanner?.();
+    if (pan) { pan.pan.value = side; pan.connect(send); }
+    const volume = gain(ctx, pan || send, level);
+    const air = filter(ctx, volume, 'lowpass', tone);
+    const cry = source(ctx, air, buffer);
+    const rate = 1 - delay * .095;
+    cry.playbackRate.setValueAtTime(rate, at);
+    cry.playbackRate.linearRampToValueAtTime(rate * .83, at + 1.33);
+    air.frequency.setValueAtTime(tone, at);
+    air.frequency.exponentialRampToValueAtTime(tone * .34, at + 1.5);
+    volume.gain.setValueAtTime(level, at);
+    volume.gain.exponentialRampToValueAtTime(level * .37, at + 1.5);
+    cry.start(at);
+    nodes.push(cry);
+  }
+  return () => {
+    target(send.gain, 0, ctx.currentTime, .012);
+    for (const node of nodes) node.stop(ctx.currentTime + .07);
+  };
+}
+
 export class AudioEngine {
   constructor() {
     this.sfx = .8;
@@ -402,6 +442,9 @@ export class AudioEngine {
     this.onPower = false;
     this.load = 0;
     this.last = {};
+    this.blasts = new Map();
+    this.stride = this.knockAt = this.crackleAt = 0;
+    this.launchedAt = -Infinity;
     this.stopped = true;
   }
 
@@ -461,6 +504,11 @@ export class AudioEngine {
     this.noise = ctx.createBuffer(1, RATE * 2, RATE);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; ++i) data[i] = Math.random() * 2 - 1;
+    const firePan = ctx.createStereoPanner?.();
+    if (firePan) firePan.connect(this.effects);
+    const fire = gain(ctx, firePan || this.effects, 0);
+    this.fire = {level: fire.gain, pan: firePan?.pan};
+    source(ctx, filter(ctx, fire, 'bandpass', 295, .75), this.noise, true).start(0, .21);
     const wind = gain(ctx, this.effects, 0);
     this.wind = wind.gain;
     const gravel = gain(ctx, this.effects, 0);
@@ -487,7 +535,7 @@ export class AudioEngine {
     this.sfx = clamp(sfx);
     this.music = clamp(music);
     if (!this.ctx) return;
-    if (!this.sfx) this.train(null, null);
+    if (!this.sfx) this.frame(null);
     const t = this.ctx.currentTime;
     target(this.effects.gain, this.sfx, t);
     target(this.soundtrack.gain, this.music, t);
@@ -500,11 +548,18 @@ export class AudioEngine {
     const speed = Math.abs(s.speed || 0);
     const reverse = s.speed < -.1;
     const brake = clamp(control.brake);
-    const throttle = s.crash ? 0 : reverse ? brake : clamp(control.gas);
+    const parked = !!(s.foot || s.down || s.hp <= 0);
+    const throttle = s.crash || parked ? 0 : reverse ? brake : clamp(control.gas);
     const old = this.gear;
     this.shift = Math.max(0, this.shift - dt);
     const surface = s.deck ? 'deck' : s.surface;
     const road = surfaces[surface] || surfaces.dirt;
+    if (parked) {
+      this.onPower = false;
+      this.gear = this.shift = this.load = 0;
+      this.rpm = 1400;
+      return road;
+    }
     const boost = s.boost > 0 ? 1 : 0;
     if (s.crash || reverse) this.gear = this.shift = 0;
     else if (this.stopped) {
@@ -532,9 +587,41 @@ export class AudioEngine {
     const slip = s.drifting ? 810 : 0;
     const revs = s.crash ? 1400 : s.air || control.clutch ? 1820 + power * 7640 :
       1580 + drive * 5810 + power * (2040 - drive * 770) + boost * 930 + slip;
-    const ceiling = Math.min(9640, revs);
+    const ceiling = Math.min(9640, revs) * (1 - .22 * damage(s) * power);
     this.rpm += (ceiling - this.rpm) * (1 - Math.exp(-dt * (this.shift ? 22 : s.air ? 6 : 12)));
     return road;
+  }
+
+  // The nearest fire has a continuous roar plus sparse, irregular pops.
+  // The room sends the remaining life of a blast on successive snapshots.
+  // Track that countdown so each remote explosion plays exactly once.
+  wrecks(s, opponents, ear, t) {
+    let fire, nearest = 62;
+    if (s.fire > 0 && distanceTo(s,ear) < nearest) {
+      fire = s; nearest = distanceTo(s,ear);
+    }
+    for (const other of opponents) {
+      if (!other || other === s || !(other.fire > 0 || other.boom > 0)) continue;
+      const d = distanceTo(other,ear);
+      if (other.fire > 0 && d < nearest) { fire = other; nearest = d; }
+      if (other.boom > 0) {
+        const old = this.blasts.get(other.uid);
+        if ((!old || other.boom > old.life + .4) && d < 170 && other.boom > .9)
+          this.event('explode', other, 'remote', (1 - d / 170) / (1 + d / 28), bearing(other,ear,d));
+        this.blasts.set(other.uid, {life: other.boom, until:t+2});
+      }
+    }
+    for (const [id,b] of this.blasts) if (b.until < t) this.blasts.delete(id);
+    const near = (1 - nearest / 62) / (1 + nearest / 9);
+    target(this.fire.level, near * (.82 + .14 * Math.sin(19 * t) + .12 * Math.sin(31 * t)), t);
+    if (fire) {
+      const pan = bearing(fire,ear,nearest);
+      if (this.fire.pan) target(this.fire.pan, pan, t);
+      if (t >= this.crackleAt) {
+        this.crackleAt = t + .089 + Math.random() * .21;
+        this.event('crackle', fire, '', near, pan);
+      }
+    }
   }
 
   frame(s, control = {}, opponents = [], dt = 1 / 60) {
@@ -543,58 +630,82 @@ export class AudioEngine {
     const m = this.engine, r = this.rival;
     if (!s || !this.sfx || document.hidden) {
       this.train(null, null);
+      if (this.cancelCry) { this.cancelCry(); this.cancelCry = null; }
+      this.launchedAt = -Infinity;
       if (!this.stopped) {
-        for (const v of [m.level, r.level, this.intake.level, this.wind, this.gravel, this.tread.level])
+        for (const v of [m.level, r.level, this.intake.level, this.wind, this.gravel, this.tread.level, this.fire.level])
           target(v, 0, t);
         this.previous = this.surface = null;
+        this.stride = 0;
+        this.blasts.clear();
         this.onPower = false;
         this.shift = 0;
         this.stopped = true;
       }
       return;
     }
-    const speed = Math.abs(s.speed || 0);
-    const boost = s.boost > 0 ? 1 : 0;
-    const air = s.air > 0;
+    const foot = s.foot, ear = foot || s;
+    const speed = Math.abs(ear.speed || 0);
+    const muted = foot || s.down || s.hp <= 0;
+    // Leave space for the distant reflections, then bring back rushing wind
+    // as the rider approaches the ground again.
+    const flight = t - this.launchedAt;
+    const bed = airMix(foot?.tumble || s.launched, flight);
+    const boost = s.boost > 0 && !muted ? 1 : 0;
+    const air = ear.air > 0;
     const step = Math.max(.001, Math.min(.15, dt));
     const [hiss, grit, rolls, volume] = this.drive(s, control, step);
     this.stopped = false;
     const power = this.load, rpm = this.rpm / 9600;
-    const flutter = 1 + .009 * Math.sin(t * 27) + .005 * Math.sin(t * 38);
-    const limiter = this.rpm > 9280 ? .79 + .21 * Math.sin(t * 86) : 1;
+    this.wrecks(s, opponents, ear, t);
+    if (foot && !air && !foot.tumble && !foot.dive && !foot.down && speed > .35) {
+      this.stride += step * Math.min(5, 1.2 + speed * .33);
+      if (this.stride >= 1) { this.stride %= 1; this.event('step', foot); }
+    } else this.stride = 0;
+    const wear = muted || s.crash ? 0 : damage(s);
+    if (wear > .32 && t > this.knockAt) {
+      this.knockAt = t + (.24 + Math.random() * .35) / (.37 + rpm + wear * 1.25);
+      this.event('knock', s);
+    }
+    const wobble = wear ** 2 * (.031 * Math.sin(39*t) + .047 * Math.cos(17*t));
+    const flutter = 1 + wobble + .009 * Math.sin(t * 27) + .005 * Math.sin(t * 38);
+    const misfire = wear ** 2 * clamp(3 * (Math.sin(t * 29) + Math.cos(t * 10) - .85));
+    const limiter = muted ? 0 : bed * (1 - misfire) * (this.rpm > 9280 ? .79 + .21 * Math.sin(t * 86) : 1);
     const rate = this.rpm * flutter / 4800;
     target(m.rate, rate, t, .025);
     target(this.intake.rate, rate, t, .025);
     target(this.intake.tone, 680 + 1710 * rpm + 1060 * power, t);
     target(this.intake.level, (.038 + .34 * power + .065 * rpm) * limiter, t, .018);
     target(m.tone, 530 + rpm * 1150 + power * 1820 + boost * 550, t);
-    target(m.level, s.crash ? .11 : (.25 + power * .27 + rpm * .12 + boost * .05) * limiter, t, .022);
-    const fall = clamp(-(s.vy || 0) / 35);
-    const wind = clamp(Math.hypot(speed, air ? s.vy || 0 : 0) / 44);
-    target(this.wind, wind ** 2 * .45 + boost * .21 + (air ? fall * .19 : 0), t);
+    target(m.level, muted ? 0 : s.crash ? .11 * bed : (.25 + power * .27 + rpm * .12 + boost * .05) * limiter, t, .022);
+    const fall = clamp(-(ear.vy || 0) / 35);
+    const wind = clamp(Math.hypot(speed, air ? ear.vy || 0 : 0) / 44);
+    target(this.wind, bed * (wind ** 2 * .45 + boost * .21 + (air ? fall * .19 : 0)), t);
     target(this.windTone, 410 + wind * 660 + fall * 510, t);
     const skid = clamp(Math.abs(s.slip || 0) / 8 + (s.speed > 4 ? .64 * clamp(control.brake) : 0));
-    const contact = air ? 0 : clamp(speed / 8);
+    const contact = air || foot || s.down ? 0 : clamp(speed / 8);
     target(this.gravel, contact * (.048 + .038 * wind + .25 * skid), t, .025);
     target(this.road, hiss + 1270 * skid, t);
     target(this.tread.tone, grit + skid * 530, t);
     target(this.tread.rate, (.45 + 1.12 * wind) * rolls, t);
     target(this.tread.level, contact * volume * (.69 + .56 * skid + .4 * power), t, .022);
-    if (!air && s.surface === 'mud' && this.surface !== 'mud' && speed > 4) this.event('splash');
+    if (!foot && !air && s.surface === 'mud' && this.surface !== 'mud' && speed > 4) this.event('splash');
     this.surface = air ? null : s.surface;
     // Both projectiles rebound independently. The initial boundary impact
     // already has a dedicated crash event from the physics simulation.
     const quad = s.flight?.quad.bounces || 0, rider = s.flight?.rider.bounces || 0;
-    if (quad > this.quadHits && (quad > 1 || !s.flight.boundary)) this.event('roll', s);
-    if (rider > this.riderHits) this.event('body', s);
+    if (!foot && quad > this.quadHits && (quad > 1 || !s.flight.boundary)) this.event('roll', s);
+    if (!foot && rider > this.riderHits) this.event('body', s);
     this.quadHits = quad;
     this.riderHits = rider;
 
     // One shared channel for the nearest rival, with distance loss and Doppler.
-    let other, distance = 66;
+    // A runaway quad briefly keeps the throttle open after its rider bails.
+    let distance = s.ghost && foot && s.hp > 0 && !s.crash ? Math.min(66, distanceTo(s,ear)) : 66;
+    let other = distance < 66 ? s : null;
     for (const rider of opponents) {
-      if (!rider || rider === s) continue;
-      const d = Math.hypot(rider.x - s.x, rider.z - s.z, (rider.y || 0) - (s.y || 0));
+      if (!rider || rider === s || (rider.foot && Math.abs(rider.speed) < 5) || rider.down || rider.hp <= 0) continue;
+      const d = distanceTo(rider,ear);
       if (d < distance) { distance = d; other = rider; }
     }
     if (!other) {
@@ -610,16 +721,14 @@ export class AudioEngine {
     target(r.rate, (.42 + 1.36 * Math.sqrt(pace)) * (1 + closing / 345), t, .09);
     target(r.tone, 660 + 2700 * attenuation, t);
     target(r.level, (.16 + pace * .29) * attenuation, t);
-    if (r.pan) {
-      const a = s.yaw || 0;
-      const x = (other.x - s.x) * Math.cos(a) + (other.z - s.z) * Math.sin(a);
-      target(r.pan.pan, x / Math.max(distance, 2) * .88, t);
-    }
+    if (r.pan) target(r.pan.pan, bearing(other,ear,distance), t);
   }
 
   train(cars, rider) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
+    const onFoot = rider?.foot;
+    rider = onFoot || rider;
     const loco = cars?.[0];
     let f = this.freight;
     let distance = Infinity, side = 0, cab = Infinity, cabSide = 0, approach = 0, rolling = 0;
@@ -628,7 +737,7 @@ export class AudioEngine {
       const ear = (rider.y || 0) + 1.4;
       let vx = rider.vx ?? (rider.speed || 0) * sin;
       let vz = rider.vz ?? -(rider.speed || 0) * cos;
-      if (rider.deck) {
+      if (rider.deck && !onFoot) {
         vx += rider.deck.speed * Math.sin(rider.deck.yaw);
         vz -= rider.deck.speed * Math.cos(rider.deck.yaw);
       }
@@ -688,18 +797,27 @@ export class AudioEngine {
     moveVoice(f.wheels, now, distance, side, rolling, .83, loco.speed / 23);
   }
 
-  event(type, s = {}, reason = '') {
+  event(type, s = {}, reason = '', level = 1, side = 0) {
     if (!this.ctx || !this.sfx || document.hidden) return;
     const ctx = this.ctx, now = ctx.currentTime;
     const cooldown = type === 'splash' || type === 'overrun' ? .38 : .052;
     if (now - (this.last[type] ?? -10) < cooldown) return;
     this.last[type] = now;
+    if (s.foot && reason !== 'remote' && (type === 'explode' || type === 'ignite' ||
+        type === 'crash' || type === 'land' || type === 'damage')) {
+      const d = distanceTo(s,s.foot);
+      level *= 1 / (1 + d / 28);
+      side = bearing(s,s.foot,d);
+    }
+    const bus = type === 'launch' ? gain(ctx, this.effects) : this.effects;
+    const pan = side && ctx.createStereoPanner?.();
+    if (pan) { pan.pan.value = side; pan.connect(bus); }
     const voice = (shape, from, to, volume, seconds, delay = 0) => {
       const at = now + delay;
-      const envelope = gain(ctx, this.effects, 0);
+      const envelope = gain(ctx, pan || bus, 0);
       const amp = envelope.gain;
       amp.setValueAtTime(0, at);
-      amp.linearRampToValueAtTime(volume, at + Math.min(.012, seconds * .08));
+      amp.linearRampToValueAtTime(volume * level, at + Math.min(.012, seconds * .08));
       amp.exponentialRampToValueAtTime(.0001, at + seconds);
       let sound, freq;
       if (shape === 'noise') {
@@ -763,9 +881,75 @@ export class AudioEngine {
       case 'launch':
         voice('sine', 180, 31, .75, .75);
         voice('noise', 2490, 290, .89, .59);
-        voice('noise', 420, 4180, .72, 1.86, .05);
-        voice('sine', 440, 1820, .223, 1.32, .05);
-        metal(.37); break;
+        voice('noise', 420, 4180, .42, 1.86, .05);
+        metal(.37);
+        this.cancelCry?.();
+        this.launchedAt = now;
+        this.cancelCry = shout(ctx, bus, this.cry ??= wilhelm(ctx));
+        break;
+      case 'step': {
+        const force = .14 + .21 * clamp(Math.abs(s.speed) / 9);
+        const tone = s.surface === 'mud' ? 550 : s.surface === 'sand' ? 2500 :
+          s.surface === 'grass' ? 1090 : 1650;
+        if (s.deck) metal(force * .61);
+        voice('sine', 139 + Math.random()*28, 56, force, .14);
+        voice('noise', tone, tone * .47, force, .18, .018);
+        break;
+      }
+      case 'footjump':
+        voice('noise', 630, 2940, .43, .19);
+        voice('triangle', 107, 61, .3, .12); break;
+      case 'dive':
+      case 'bail':
+        voice('noise', 420, 2600, .56, .46);
+        if (type === 'bail') metal(.29);
+        break;
+      case 'fall':
+        hit(.56); voice('noise', 2300, 670, .36, .63, .042); break;
+      case 'stand':
+        voice('noise', 390, 1370, .32, .38); break;
+      case 'work':
+        if (reason === 'ATV inbound') {
+          voice('sine', 810, 862, .21, .14);
+          voice('sine', 1120, 1200, .22, .21, .096);
+        } else {
+          for (let i = 0; i < 6; ++i) metal(.27, .059 * i);
+          voice('noise', 1870, 1210, .29, .53, .076);
+        }
+        break;
+      case 'blocked':
+        voice('triangle', 198, 85, .23, .24); break;
+      case 'mount':
+        metal(.36);
+        voice('triangle', 42, 157, .28, .28, .09);
+        voice('noise', 230, 660, .42, .24, .13); break;
+      case 'ignite':
+        voice('noise', 280, 2100, .64, .45);
+        voice('sine', 118, 53, .42, .31);
+        metal(.27, .08); break;
+      case 'damage':
+        metal(.61);
+        voice('noise', 1500, 390, .5, .24, .03); break;
+      case 'knock':
+        metal(.25 * damage(s));
+        voice('noise', 810, 117, .43 * damage(s), .19); break;
+      case 'repair':
+        if (reason === 'Incoming!') {
+          voice('noise', 470, 2360, .65, 1.2);
+          voice('sine', 1510, 250, .16, 1.3); break;
+        }
+        for (let i = 0; i < 4; ++i) metal(.28, .077 * i);
+        voice('sine', 594, 790, .21, .25, .32); break;
+      case 'crackle':
+        voice('noise', 2700 + Math.random() * 1640, 680, .18, .093);
+        voice('triangle', 310, 92, .13, .054); break;
+      case 'explode':
+        voice('noise', 4700, 370, 1.5, .79);
+        voice('triangle', 153, 39, .97, .84);
+        voice('sine', 102, 31, .93, 1.36, .05);
+        voice('noise', 370, 130, 1.4, 1.85, .093);
+        for (let i = 0; i < 5; ++i) metal(.47 / (1+i*.52), .13 + i*.13 + Math.random()*.048);
+        break;
       case 'mine':
         voice('noise', 3200, 140, 1.28, 1.25);
         voice('sine', 157, 36, .88, .88);

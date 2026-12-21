@@ -1,6 +1,8 @@
 import {railAt,railLength,trainAt} from './rail.js'
 export const $=s=>document.querySelector(s)
 const glyphs={
+ fire:'M13 2q1 6 5 9l1-5q7 15-7 16Q1 22 4 11l3 3q0-6 6-12M9 21q-2-4 3-8 5 4 3 8',
+ leave:'M12 5V2H4v20h8v-3M9 12h12l-5-5m5 5-5 5',
  pad:'M8 5h8q4 0 5 5l1 7q-1 5-6-1H8q-5 6-6 1l1-7q1-5 5-5M6 11h4M8 9v4m7-2h.1m2-2h.1',
  pin:'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0 M15 10a3 3 0 1 0-6 0 3 3 0 0 0 6 0',
  music:'M9 18V5l12-3v13M9 9l12-3M9 18a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0M21 15a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0',
@@ -33,6 +35,8 @@ export function icons(root=document) {
 export const control={steer:0,lean:0,gas:false,brake:false,action:false,boost:false,flick:false,look:null,clutch:false,trick1:false,trick2:false}
 const held=new Map(), keys=new Set()
 let activeId=null,orbit=null
+const walking=()=>$('#play').classList.contains('onFoot')
+const prone=()=>$('#play').classList.contains('fallen')
 function lean(value){
   if(value>.48&&control.lean<=.48)control.flick=true
   control.lean=value
@@ -53,7 +57,7 @@ function buttons(){
 }
 export function release(){
   orbit=null;control.flick=false;control.look=null
-  keys.clear();held.clear();center();buttons()
+  keys.clear();held.clear();control.sprint=false;center();buttons()
 }
 export function controls(action,classic) {
   const zone=$('#steerZone'),stick=$('#stick')
@@ -68,6 +72,7 @@ export function controls(action,classic) {
   }
   zone.onpointerdown=e=>{
     if(activeId!==null)return
+    if(prone())action('up')
     activeId=e.pointerId;zone.setPointerCapture(activeId)
     const b=stick.getBoundingClientRect();r=b.width*.33
     x=b.x+b.width/2;y=b.y+b.height/2
@@ -76,10 +81,17 @@ export function controls(action,classic) {
   }
   zone.onpointermove=move
   for(const b of document.querySelectorAll('[data-key]')){
-    b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held.set(e.pointerId,b.dataset.key);buttons()}
+    b.onpointerdown=e=>{
+      if(prone()){action('up');return}
+      if(walking()){
+        const task={trick1:'jump',trick2:'dive',clutch:'service'}[b.dataset.key]
+        if(task){action(task);return}
+      }
+      b.setPointerCapture(e.pointerId);held.set(e.pointerId,b.dataset.key);buttons()
+    }
     // Slide between face buttons without lifting the throttle thumb.
     b.onpointermove=e=>{
-      if(!classic()||!held.has(e.pointerId))return
+      if(walking()||!classic()||!held.has(e.pointerId))return
       const k=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-key]:enabled')?.dataset.key
       if(!k||k===held.get(e.pointerId))return
       const origin=b.dataset.key
@@ -88,8 +100,18 @@ export function controls(action,classic) {
     }
   }
   const play=$('#play')
+  // A second thumb on Bail or a mine must work while Gas is still held.
+  // Mobile browsers may suppress the click for secondary touches.
+  for(const b of play.querySelectorAll('#pedals [data-act]')){
+    b.onpointerdown=e=>{
+      if(b.disabled||e.button!==0)return
+      action(b.dataset.act,b)
+    }
+  }
   play.onpointerdown=e=>{
-    if(e.target!==play||orbit||!classic())return
+    if(e.target!==play||orbit)return
+    if(prone()){action('up');return}
+    if(!classic())return
     play.setPointerCapture(e.pointerId)
     orbit={id:e.pointerId,x:e.clientX,y:e.clientY,zoom:e.clientX>innerWidth*.82}
     control.look={thrill:!orbit.zoom}
@@ -111,7 +133,15 @@ export function controls(action,classic) {
   const key=e=>{
     if(e.key==='Escape'&&e.type==='keydown'){action($('#overlay').hidden?'pause':'back');return}
     if(!$('#overlay').hidden||$('#play').hidden)return
-    const k=(classic()&&classicKeys[e.code])||({KeyW:'gas',ArrowUp:'gas',KeyS:'brake',ArrowDown:'brake',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',Space:'action',ShiftLeft:'boost',KeyE:'forward',KeyQ:'back',KeyC:'camera',KeyM:'mine',KeyR:'reset'})[e.code]
+    const trigger=({KeyB:'interact',KeyG:'arm',KeyT:'service'})[e.code]||(walking()&&({Space:'jump',KeyZ:'jump',KeyX:'dive'})[e.code])
+    if(e.type==='keydown'&&!e.repeat&&prone()&&!trigger){action('up');e.preventDefault();return}
+    if(trigger){
+      e.preventDefault()
+      if(e.type==='keydown'&&!e.repeat)action(trigger)
+      if(e.type==='keydown')return
+    }
+    if(e.code==='ShiftLeft'||e.code==='ShiftRight')control.sprint=e.type==='keydown'&&walking()
+    const k=((classic()||walking())&&classicKeys[e.code])||({KeyW:'gas',ArrowUp:'gas',KeyS:'brake',ArrowDown:'brake',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',Space:'action',ShiftLeft:'boost',KeyE:'forward',KeyQ:'back',KeyC:'camera',KeyM:'mine',KeyR:'reset'})[e.code]
     if(!k)return
     e.preventDefault()
     if(e.type==='keydown'){keys.add(k);if(!e.repeat&&['mine','camera','reset'].includes(k))action(k)}
@@ -127,7 +157,10 @@ export function controls(action,classic) {
   window.addEventListener('keydown',key);window.addEventListener('keyup',key)
   window.addEventListener('blur',release);window.addEventListener('resize',release)
   document.addEventListener('contextmenu',e=>{if(e.target.tagName!=='INPUT')e.preventDefault()})
-  document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)action(b.dataset.act,b)})
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('[data-act]')
+    if(b&&(!b.closest('#pedals')||e.detail===0))action(b.dataset.act,b)
+  })
 }
 export function map(canvas,w,players=[],me=null,next=-1,rings=[],cars=null) {
   if(w.open)return yardMap(canvas,w,players,me,cars)
@@ -146,8 +179,9 @@ export function map(canvas,w,players=[],me=null,next=-1,rings=[],cars=null) {
   }
   for(const ring of rings)if(!ring.found)marker(ring,'#33ffef',5.4)
   if(next>=0)marker(w.gates[next],'#ffdc00',13)
-  for(const p of players)if(p.s&&p.s!==me)marker(p.s,p.color,8)
+  for(const p of players)if(p.s&&p.s!==me)marker(p.s.foot||p.s,p.color,8)
   if(me){
+    if(me.foot){marker(me,"#ff9138",11);me=me.foot}
     c.translate(me.x*scale,me.z*scale);c.rotate(me.yaw)
     c.beginPath();c.moveTo(0,-18);c.lineTo(12,13);c.lineTo(0,7);c.lineTo(-12,13);c.closePath()
     c.fillStyle='#61eaff';c.fill();c.lineWidth=4;c.strokeStyle='#021821';c.stroke()
@@ -200,8 +234,9 @@ function yardMap(canvas,w,players,me,cars){
   }
   const train=cars||trainAt(6)
   for(const wagon of train.slice(1))dot(wagon,large?2.4:4.5,'#ffac2d')
-  for(const p of players)if(p.s&&p.s!==me)dot(p.s,large?4:8,p.color)
-  if(me)pointer(me,'#5eeaff',large?6.2:14)
+  for(const p of players)if(p.s&&p.s!==me)dot(p.s.foot||p.s,large?4:8,p.color)
+  if(me?.foot)dot(me,large?4:8,'#ff9138')
+  if(me)pointer(me.foot||me,'#5eeaff',large?6.2:14)
   pointer(train[0],'#ffdb24',large?5.6:me?11:16)
   c.restore()
 }

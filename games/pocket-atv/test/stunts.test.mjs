@@ -122,7 +122,7 @@ test('holding the second trick through touchdown loses the entire combo',()=>{
   const {rider,hold,events}=jump()
   hold(heel,11)
   hold(heart)
-  assert.deepEqual(events,[['crash','Held too long',0]])
+  assert.deepEqual(events,[['damage','ATV 90%'],['crash','Held too long',0]])
   assert.ok(rider.crash>0)
   assert.equal(rider.score,0)
   assert.equal(rider.stunts,0)

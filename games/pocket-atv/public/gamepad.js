@@ -1,9 +1,9 @@
 // Pocket Racing's standard layout and response curve, adapted for ATV steering.
 // The quad takes steering demand directly, without a second physics curve.
 export const actions={gas:'Throttle',brake:'Brake / reverse',action:'Pop / trick',boost:'Nitro',
-  drift:'Drift',camera:'Cycle camera',mine:'Drop mine',map:'Train Yard map',reset:'Reset · hold',pause:'Pause'}
+  drift:'Drift',camera:'Cycle camera',mine:'Bail / ride',map:'Train Yard map',reset:'Reset · hold',pause:'Pause'}
 export const classicActions={gas:'Throttle',brake:'Brake',trick1:'Stunts 1',trick2:'Stunts 2',clutch:'Clutch / dolly',
-  zoom:'Zoom modifier',rear:'Rear view',thrill:'Air camera',camera:'Cycle camera',boost:'Nitro',mine:'Drop mine',pause:'Pause'}
+  zoom:'Zoom modifier',rear:'Rear view',thrill:'Air camera',camera:'Cycle camera',boost:'Nitro',mine:'Bail / ride',pause:'Pause'}
 const original={gas:0,brake:2,trick1:3,trick2:1,clutch:4,zoom:5,rear:6,thrill:7,camera:8,boost:10,mine:11,pause:9}
 export const limits={dead:[0,30],trigger:[0,25],sensitivity:[55,150],curve:[0,80],speed:[0,60],rumble:[0,100]}
 const standard={gas:7,brake:6,action:0,boost:2,drift:4,camera:5,mine:11,map:8,reset:3,pause:9}

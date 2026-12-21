@@ -1,3 +1,4 @@
+import {palette,paintVenue,paintRun,venue,prop,city} from './circuit-scene.js';
 import {gravel} from './gravel.js';
 import * as T from 'three';
 import {randomStream} from './world.js';
@@ -18,7 +19,8 @@ function canvas(size) {
 function paintClearing(c,w) {
   const {x,z,d}=w.spots[0];
   c.save(); c.translate(x,z); c.scale(d,d);
-  if(w.index) {
+  if(w.index>=3) paintRun(c,w);
+  else if(w.index) {
     for(const [start,end] of [[32,96],[126,156],[168,216],[246,278]]){
       c.fillStyle='#604232';c.fillRect(start,-6,end-start,12);
       for(let u=start;u<end;u+=2) {
@@ -52,7 +54,7 @@ function paintClearing(c,w) {
     }
   }
   // Two orange chevrons for compression, lime at the release point.
-  for(const u of w.index?[72,76,92,152,212]:[72,76,92]){
+  for(const u of w.index>=3?[72,76,92]:w.index?[72,76,92,152,212]:[72,76,92]){
     const facing=u<90?-1:1;
     c.beginPath(); c.moveTo(u-facing,-3.5); c.lineTo(u+facing,0); c.lineTo(u-facing,3.5);
     c.strokeStyle=ink;c.lineWidth=2.8;c.stroke();
@@ -63,7 +65,7 @@ function paintClearing(c,w) {
 
 function clearingFlags(b,w) {
   const {point,d}=w.spots[0];
-  for(const u of w.index?[72,94,154,214]:[72,94,162,236]){
+  for(const u of w.index>=3?[72,94,166,210]:w.index?[72,94,154,214]:[72,94,162,236]){
     for(const side of [-1,1]){
       const {x,z}=point(u,(w.index?6:8)*side);
       const y=w.height(x,z), offset=d*side*1.8;
@@ -84,7 +86,8 @@ function clearingFlags(b,w) {
 function groundMaps(w, rand, shadows) {
   const alpine=w.index, c = canvas(2048), scale=2048/960;
   c.setTransform(scale,0,0,-scale,1024,1024);
-  c.fillStyle = alpine ? '#88a859' : '#ffbd75';
+  const theme=palette[w.index];
+  c.fillStyle = theme?.[0] || (alpine ? '#88a859' : '#ffbd75');
   c.fillRect(-480,-480,960,960);
   const blotch = (x,z,rx,rz,rot,color) => {
     c.beginPath(); c.ellipse(x,z,rx,rz,rot,0,tau);
@@ -93,8 +96,9 @@ function groundMaps(w, rand, shadows) {
   for(let i=0;i<2200;i++){
     const x=rand()*960-480,z=rand()*960-480;
     blotch(x,z,rand()*30+2,rand()*16+1,rand()*PI,
-      alpine ? (i%2?'#3f60421e':'#f6db741d') : (i%2?'#c3613321':'#ffeb991d'));
+      theme?theme[1+i%2]:alpine ? (i%2?'#3f60421e':'#f6db741d') : (i%2?'#c3613321':'#ffeb991d'));
   }
+  if(theme)paintVenue(c,w,rand);
   c.lineJoin = c.lineCap = 'round';
   function stripe(offset,width,color,wiggle=0,phase=0,chop=0) {
     c.beginPath();
@@ -105,11 +109,11 @@ function groundMaps(w, rand, shadows) {
     c.closePath();
     c.strokeStyle=color; c.lineWidth=width; c.stroke();
   }
-  stripe(0,25,alpine?'#bba77190':'#fcd8927c',0,0,2.5);
-  stripe(0,21.3,alpine?'#857244':'#a95836',0,0,1.8);
-  stripe(0,19.6,alpine?'#af7847':'#cd6f40',0,0,.8);
-  stripe(0,17.7,alpine?'#c6955d':'#de8650',0,0,.6);
-  stripe(0,13.8,alpine?'#d3a66e':'#ef995d',1.1,0,.5);
+  stripe(0,25,theme?theme[3]:alpine?'#bba77190':'#fcd8927c',0,0,2.5);
+  stripe(0,21.3,theme?theme[4]:alpine?'#857244':'#a95836',0,0,1.8);
+  stripe(0,19.6,theme?theme[5]:alpine?'#af7847':'#cd6f40',0,0,.8);
+  stripe(0,17.7,theme?theme[6]:alpine?'#c6955d':'#de8650',0,0,.6);
+  stripe(0,13.8,theme?theme[7]:alpine?'#d3a66e':'#ef995d',1.1,0,.5);
   for (const d of [-8.2,-5.4,-2.3,.8,3.4,6.5]) {
     const a = rand()*5;
     stripe(d,.83,'#75402624',1.7,a,.5);
@@ -141,7 +145,7 @@ function groundMaps(w, rand, shadows) {
     if(w.roadDistance(p.x,p.z)<20) continue;
     c.save(); c.translate(p.x,p.z); c.rotate(p.yaw);
     const h=p.run;
-    c.fillStyle=alpine?'#957253bd':'#c16c3bb8';
+    c.fillStyle=theme?theme[8]:alpine?'#957253bd':'#c16c3bb8';
     c.fillRect(-p.width,0,p.width*2,h+8);
     for(const side of [-1,1]) {
       c.fillStyle='#332933ae'; c.fillRect(side*(p.width-1)-.55,0,1.1,h+8);
@@ -335,6 +339,7 @@ function fir(b,w,x,z,h,rand) {
   const y=w.height(x,z), shift=rand()*.2;
   b.tube(x,y-.65,z,h*.041,h*.42,'#5e4534',5,h*.029);
   for(let i=0;i<3;i++){
+    if(w.index===5)b.tube(x,y+h*(.264+i*.185),z,h*(.19-i*.032),h*(.35+i*.026),'#eaf8ff',7,0,shift,.03);
     b.tube(x,y+h*(.17+i*.185),z,h*(.23-i*.041+shift*.12),
       h*(.42+i*.026),['#174a42','#23604c','#397355'][i],7,0,shift,.03);
   }
@@ -356,22 +361,23 @@ function brush(b,w,rand,x,z,h) {
   for(let j=0;j<6;j++){
     const t=j*tau/6, d=.4*h, f=h*(.48+rand()*.65);
     b.tri([x-sin(t)*d,y-.17,z-cos(t)*d],[x+sin(t)*d,y-.17,z+cos(t)*d],
-      [x+cos(t)*d*1.73,y+f,z-sin(t)*d*1.73],w.index?'#84a248':j%2?'#c1863c':'#eaaa51');
+      [x+cos(t)*d*1.73,y+f,z-sin(t)*d*1.73],w.index===5?'#c8d2e7':w.index?'#84a248':j%2?'#c1863c':'#eaaa51');
   }
 }
 
 function skyline(scene,w,rand) {
   const b=new Batch(), alpine=w.index;
-  for(let layer=0;layer<2;layer++) {
+  if(w.index===3)city(b,rand);
+  for(let layer=0;layer<(w.index===3?0:2);layer++) {
     const n=96,r=640-65*layer;
     const rows=[];
     for(let i=0;i<n;i++){
       const t=tau*i/n;
-      const h=(alpine ? 95:76)+rand()*(alpine?83:45)+45*sin(6*t+layer)*sin(3*t+layer)-layer*46;
+      const h=w.index===4?6+12*sin(7*t)+24*sin(2*t)+rand()*5:(alpine ? 95:76)+rand()*(alpine?83:45)+45*sin(6*t+layer)*sin(3*t+layer)-layer*46;
       const px=r*sin(t),pz=r*cos(t);
       rows.push([[px,-160,pz],[px,h*.51+rand()*h*.26,pz],[px,h,pz]]);
     }
-    const fog=alpine?[['#aabfd1','#b4c6d3','#f2f7fa'],['#7697ac','#8faabc','#cbdbe3']]:
+    const fog=w.index===4?[['#7ecbcc','#6ebfbd','#70a49f'],['#3fb6bf','#5eb4ba','#b1ecdc']]:alpine?[['#aabfd1','#b4c6d3','#f2f7fa'],['#7697ac','#8faabc','#cbdbe3']]:
         [['#dda18b','#e8ae91','#f4c392'],['#d27d62','#e9956f','#f6b881']];
     for(let i=0;i<n;i++){
       const a=rows[i], c=rows[(i+1)%n], colors=fog[layer];
@@ -522,24 +528,27 @@ export function buildScenery(scene,w) {
     if(!batches.has(id)) batches.set(id,new Batch());
     return batches.get(id);
   };
+  if(w.index>=3)venue(batch(0,0),badges,w);
   for(const o of w.obstacles) {
     const b=batch(o.x,o.z);
+    if(w.index>=3&&prop(b,badges,w,o,rand))continue;
     if(o.type==='fir') fir(b,w,o.x,o.z,o.h,rand);
     else mesas(b,w,rand,o);
   }
   // Landmarks stay on the horizon. Cull small roadside details beyond the riding area.
   const landmarks=Array.from(batches.values())
   batches.clear()
-  for(let i=0;i<1900;i++) {
+  for(let i=0;i<(w.index===3?0:w.index===4?880:1900);i++) {
     const x=rand()*906-453,z=rand()*906-453;
-    if(w.spots[0].contains(x,z) || w.roadDistance(x,z)<14 || w.ramps.some(p=>{
+    if((w.index===4&&x>350)||w.spots[0].contains(x,z) || w.roadDistance(x,z)<14 || w.ramps.some(p=>{
       const dx=x-p.x,dz=z-p.z,offset=dx*p.sin-dz*p.cos;
       return offset>-p.run-10 && offset<19 && Math.abs(dx*p.cos+dz*p.sin)<p.width+1;
     })) continue;
     const b=batch(x,z);
     if(i%5===0) shadows.push([x,z,w.index?2:3.5,w.index?.78:.7]);
     else shadows.push([x,z,.9,1.35]);
-    if(i%5===0) {
+    if(w.index===4)brush(b,w,rand,x,z,.5+rand());
+    else if(i%5===0) {
       if(w.index) fir(b,w,x,z,1.2+rand()*1.5,rand);
       else cactus(b,w,x,z,2+rand()*3,rand);
     } else if(i%3===0) brush(b,w,rand,x,z,.55+rand());
@@ -549,12 +558,14 @@ export function buildScenery(scene,w) {
     const p=w.route[i];
     const g=w.at(p.s+22),curvature=sin(g.yaw-p.yaw);
     if(i%4===0 && Math.abs(curvature)>.26) arrows(badges,w,p,Math.sign(curvature));
+    if(w.index===3)continue;
     for(let j=0;j<3;j++) {
       const side=(j%2===1?-1:1)*(i%2===0?-1:1),d=(12.6+rand()*8)*side;
       const x=p.x+cos(p.yaw)*d,z=p.z+sin(p.yaw)*d;
       const b=batch(x,z);
       shadows.push([x,z,j===1?.5:1,.95]);
-      if(i%8===0 && !j && Math.hypot(x,z)>32) {
+      if(w.index===4)brush(b,w,rand,x,z,.34+rand()*.63);
+      else if(i%8===0 && !j && Math.hypot(x,z)>32) {
         if(w.index) fir(b,w,x,z,1.9+rand()*.9,rand);
         else cactus(b,w,x,z,2.8+rand()*2,rand);
       } else if(j===1) brush(b,w,rand,x,z,.34+rand()*.63);

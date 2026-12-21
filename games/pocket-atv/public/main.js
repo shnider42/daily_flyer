@@ -1,3 +1,5 @@
+import {arm,chaseBot,explosive,fallen,job,riderless,rise,runOver,service,shock,swap,upkeep} from './mayhem.js'
+import {runFoot,hitFoot} from './foot.js'
 import {controller} from './controller.js'
 import {combine} from './gamepad.js'
 import {banks,titles} from './stunts.js'
@@ -16,13 +18,16 @@ const modes={
  free:['Free ride','Hunt eight hidden jump rings or ride beyond the boundary for a surprise.','free'],
  race:['Circuit','Two laps through the gold gates. Race five rivals solo or your friends online.','flag'],
  style:['Freestyle','Land as many tricks as you can in two minutes. Chain moves for a bonus.','style'],
+ mayhem:['Total Chaos','Unlimited free roam. Ride with three unruly rivals solo, or start a room with friends. Mines and remote fuses enabled.','bolt'],
  chaos:['Chaos','Two laps with hard contact and explosive mines. Drop one to shake off a rival.','mine']
 }
 const prefs={classic:true,sfx:.74,music:0,mute:false,track:0,mode:'free',color:paints[0],name:'',quality:'auto',cam:0,opacity:.85,auto:false,bests:{}}
 function save(){try{localStorage.setItem('pocket-atv-1',JSON.stringify(prefs))}catch{}}
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('pocket-atv-1')))}catch{}
-if(new URLSearchParams(location.search).get('map')==='train-yard'){
-  prefs.track=2;prefs.mode='free'
+const query=new URLSearchParams(location.search)
+const destination=tracks.findIndex(t=>t.name.toLowerCase().replaceAll(' ','-')===query.get('map'))
+if(destination>=0){
+  prefs.track=destination;prefs.mode=query.get('mode')==='mayhem'?'mayhem':'free'
 }
 const audio=new AudioEngine()
 function mix(){
@@ -163,24 +168,30 @@ function classicHelp(){
     <table><thead><tr><th>Stick</th><th>△ / Y · 1</th><th>○ / B · 2</th></tr></thead><tbody>${rows}</tbody></table>
     <h3>Touch</h3><p>Use the same stick motion. Slide from Gas to a stunt. Slide from Brake to Gas for reverse, or from Clutch to Gas to rev. Drag the open view to look around, pull down to look back or hold still for the air camera. Drag vertically at the right edge to zoom, or hold Clutch and drag to change distance.</p>
     <h3>Controller</h3><p>Pan with the right stick. Hold R1 / RB and move it vertically to zoom, or L1 / LB to change distance. Hold L2 / LT for rear view or R2 / RT for the air camera. Select / View cycles cameras. Start / Menu pauses.</p>
-    <p>Click the left stick for nitro or the right for a mine in Chaos. Adjust the layout in Settings → Controller. Choose Pocket Racing in Settings for trigger throttle.</p>
+    <p>Click the left stick for nitro, the right to bail or ride. Adjust the layout in Settings → Controller. Choose Pocket Racing in Settings for trigger throttle.</p>
     <h3>Keyboard</h3><p>W / S for gas and brake. Use the arrow keys for the stick, including ↓ then ↑. A / D also steer. Z / X choose stunts. Shift holds the clutch, Space fires nitro, M drops a mine, R resets and Esc pauses.</p>
     <p>C cycles cameras, V looks back, F follows a jump. I / J / K / L pan. Hold U or Shift with I / K for zoom or distance.</p>`
 }
 function help(){
   panel('help','How to ride',`
+    <h3>Bail &amp; ride</h3><p>Tap <strong>Bail</strong>, click the right stick or press B on the keyboard. Bail under throttle at speed to send the ATV ahead. Follow the orange arrow back and use the same control to ride.</p>
+    <p>After a crash, stay down as long as you want. Press Gas to ride again or choose Walk to get up on foot. If the ATV burns out, you’ll get up on foot either way.</p>
+    <h3>On foot</h3><p>Use the left stick or WASD. Move close to a damaged ATV to <strong>Repair</strong> it. If it’s wrecked or far away, <strong>Call</strong> for a replacement. Stand still until it arrives.</p>
+    <p>${prefs.classic?'Y / △ jumps, B / ○ dives, LS / L3 sprints and LB / L1 repairs or calls.':'A / × jumps, LB / L1 dives, X / □ sprints and D-pad right repairs or calls.'} On keyboard use Space, X, Shift and T.</p>
+    <h3>Total Chaos</h3><p>No clock, no laps. Dodge three rivals solo or start a room with friends. Tap <strong>Mine</strong> to set a trap. Tap <strong>Fuse</strong> twice to blow up your own ATV and get clear before the blast. Both tools also work in Chaos races.</p>
+    <p>${prefs.classic?'Hold RB / R1 and click the right stick for a mine or click the left stick twice for the fuse.':'D-pad up drops a mine. Tap D-pad left twice for the fuse.'} On keyboard use M or double-tap G.</p>
     ${prefs.classic?classicHelp():`
     <h3>Steer & slide</h3><p>Hold <strong>Gas</strong> and drag the left stick sideways to steer. Pull down for a wheelie. Hold <strong>Brake</strong> to reverse. Press both pedals to drift.</p>
     <h3>Jumps & tricks</h3><p>Hold <strong>Pop</strong> to compress the suspension. Release at the lip. In the air, hold <strong>Trick</strong> for no hands, add left or right for a nac, or pull down for a Superman.</p>
     <p>For a flip, move the stick up or down in the air without holding Trick. <strong>Release before touchdown</strong> to level out. Land tricks to refill nitro.</p>
     <h3>Controller</h3><p>Connect a controller and press a button to wake it. Open <strong>Settings → Controller</strong> to test the sticks, tune steering or change buttons.</p>
     <p>Steer and lean with the left stick. Look with the right stick, or pull it down for rear view. RT / R2 accelerates. LT / L2 brakes and reverses after a short hold. LB / L1 drifts. RB / R1 changes the camera.</p>
-    <p>A / × controls Pop and Trick. X / □ fires nitro. Click the right stick to drop a mine in Chaos. Hold Y / △ to reset. View / Share opens the Train Yard map. D-pad down opens Music. Menu / Options pauses.</p>
+    <p>A / × controls Pop and Trick. X / □ fires nitro. Click the right stick to bail or ride. Hold Y / △ to reset. View / Share opens the Train Yard map. D-pad down opens Music. Menu / Options pauses.</p>
     <p>Keyboard · W/S pedals, A/D steer, Q/E lean, Space pop, Shift nitro. Change to Classic in Settings for all 16 stunts.</p>`}
     <h3>Train Yard</h3><p>Follow the yellow engine on the map. Run straight ahead to beat it or use the ramps on either side. Pause and select <strong>Meet the train</strong> to move near its next pass. Tap the minimap to see the whole yard.</p><p>To ride a flatbed, match its speed at about 51 mph and ${prefs.classic?'preload alongside it':'release a charged Pop alongside it'}. Aim slightly toward the train.</p>
     <p>For a rolling start, choose <strong>Chase the train</strong>. You have two seconds to get set. Hold gas and pull down together, then flick up after a short beat. Line up the yellow arrows to make the next roof.</p>
     <p>Choose <strong>Coyote Keep</strong> for a run at the castle. Start charging after the first landing and flick on cyan near the second lip. Look for another way through the arches.</p>
-    <h3>Find your line</h3><p>Outside races, open Pause for a run at Needle Gap or Sawtooth Trestle. Pull down on orange, flick up on lime.</p><p>On Red Mesa and Timberline in Free Ride or Freestyle, fly through the cyan rings for 500 points and a full nitro tank. Find all eight in one ride.</p><p>In a race, hit each gold gate in order. The arrow points to the next one. In Chaos, tap <strong>Drop</strong> to leave an explosive mine. Your own mines are safe.</p>
+    <h3>Find your line</h3><p>Outside races, open Pause to line up a signature jump. Look for Press Box at Midnight Nationals, Runway 09 at Breaker Dunes or Ski Flying at Frostbite Pass. Pull down on orange, flick up on lime.</p><p>On each circuit in Free Ride or Freestyle, fly through all eight cyan rings for 500 points and a full nitro tank per ring. In a race, hit each gold gate in order. The arrow points to the next one.</p>
     <p>Use the camera icon for a closer or wider view. Cross the outer boundary to send your ATV and rider flying back separately. Pause to reset your position or turn on automatic throttle.</p>
     <h3>With friends</h3><p>Choose terrain and mode, then open <strong>Multiplayer</strong>. Create a room and send the link. The host starts the ride for everyone.</p>
     `+cta('back','Got it',true))
@@ -234,6 +245,7 @@ function travel(k){
   respawn(s,world)
   // Give the rider time to move a thumb back from the menu. The train
   // keeps moving in room time, and the very first ride input ends pacing.
+  game.armed=0
   game.pacing=k==='chase'?2.25:0
   Object.assign(s,spot,{y:world.height(spot.x,spot.z),grade:0,bank:0,pitch:0,roll:0,railTime:clock})
   view.snap=true;close()
@@ -311,11 +323,34 @@ function action(k,b){
     case 'meet':case 'chase':case 'keep':case 'spot':travel(k);break
     case 'reset':if(game){
       const g=game,p=g.players[0],next=g.online?net.me.next:p.next
-      g.pacing=0
+      g.pacing=g.armed=0
       respawn(p.s,world,g.race?(next+world.gates.length-1)%world.gates.length:0)
       view.snap=true;close()
     }break
-    case 'mine':if(game?.mode==='chaos')drop(game.players[0]);break
+    case 'mine':if(game&&explosive(game.mode))drop(game.players[0]);break
+    case 'interact':case 'up':case 'jump':case 'dive':case 'service':case 'arm':{
+      if(!game||game.ended||dialog)return
+      const s=game.players[0].s
+      if(fallen(s)){
+        rise(s,world,k==='interact',emit)
+        view.snap=true
+        break
+      }
+      if(k==='up')break
+      if(k==='interact'){
+        game.pacing=0
+        if(!swap(s,world,control.gas||pad.sample?.gas||game.throttle,emit)){
+          if(s.foot&&!s.foot.tumble)message(s.fire?'Get clear!':!s.hp?'Call a new ATV':'Move closer to ride',.86)
+        }
+      }
+      if((k==='jump'||k==='dive')&&s.foot&&!s.foot.tumble)game[k]=true
+      if(k==='service'&&s.foot&&!service(s,emit))message(s.repairWait?'Ready in '+Math.ceil(s.repairWait)+'s':'Stand on firm ground',.9)
+      if(k==='arm'&&explosive(game.mode)&&s.hp&&game.elapsed>=0){
+        if(game.armed>game.elapsed){game.armed=0;arm(s,emit)}
+        else{game.armed=game.elapsed+2;message('Again to light fuse',1.8)}
+      }
+      break
+    }
   }
 }
 document.addEventListener('input',e=>{
@@ -349,8 +384,8 @@ function onNetwork(event,data){
     toast(data)
   }
   if(event==='blast'&&game?.online){
-    if(data.victim===net.id)blast(game.players[0].s,emit)
-    if(dist(game.players[0].s,data)<42){view.event('mine',data);audio.event('mine')}
+    if(data.victim===net.id)mineImpact(game.players[0].s,data.target,emit)
+    if(dist(game.players[0].s.foot||game.players[0].s,data)<42){view.event('mine',data);audio.event('mine')}
   }
 }
 
@@ -367,17 +402,21 @@ function startRide(online){
   world=courses[track];view.load(world);view.reset()
   const race=isRace(track,mode),me=online?net.me:null
   const players=[player(me?.slot||0,me)]
-  if(!online&&race)for(let i=1;i<6;i++)players.push(player(i))
-  game={players,track,mode,online,race,elapsed:online?net.elapsed:mode==='free'?0:-3,ended:false,mines:[],next:1,count:'',mapTime:0}
+  if(!online&&(race||mode==='mayhem'))for(let i=1;i<(race?6:4);i++)players.push(player(i))
+  for(const p of players){p.s.human=p===players[0];p.s.chaos=explosive(mode)}
+  document.body.classList.toggle('classic',prefs.classic)
+  $('#play').classList.remove('onFoot','fallen')
+  game={players,track,mode,online,race,elapsed:online?net.elapsed:mode==='free'||mode==='mayhem'?0:-3,ended:false,mines:[],next:1,count:'',mapTime:0}
   game.rings=race?[]:makeRings(world);game.found=0
   game.cars=world.open?trainAt(game.elapsed):null
   $('#map').classList.toggle('yard',!!world.open)
   view.setRings(game.rings)
-  $('#home').hidden=true;$('#play').hidden=false;$('#bomb').hidden=mode!=='chaos'
+  $('#home').hidden=true;$('#play').hidden=false;$('#bomb').hidden=$('#arm').hidden=!explosive(mode)
   $('#play').style.setProperty('--alpha',prefs.opacity)
   $('#riders').replaceChildren();$('#gate').hidden=!race
   for(const id of ['notice','count','float','stat','clock','link'])$('#'+id).textContent=''
   if(mode==='free'&&!online)message(world.open?'Train Yard':'Free ride',1.3)
+  if(mode==='mayhem'&&!online)message('Total Chaos',1.3)
   if(online)syncRiders()
   view.draw(players,players[0].s,[],race?1:-1,0,false,game.elapsed)
   previous=performance.now();acc=0
@@ -401,6 +440,8 @@ function emit(type,label,pts=0){
   audio.event(type,game.players[0].s,label)
   pad.feedback(type,game.players[0].s)
   view.event(type,game.players[0].s)
+  if(['bail','stand','mount','repair','blocked','fall','work','explode'].includes(type))message(label,1.1)
+  if(type==='ignite')message(game.players[0].s.foot?'Run!':'Bail out!',1.15)
   if(type==='crash')message('Wipeout · '+label,1.8)
   if(type==='launch')message('Out of bounds!',1.1)
   if(type==='preload')message(label,.55)
@@ -408,7 +449,8 @@ function emit(type,label,pts=0){
   if(type==='land'&&pts)message((label.length>28?label.split(' + ').length+'-move combo':label)+'  +'+pts,1.4)
 }
 function drop(p){
-  const g=game,s=p.s
+  const g=game,s=p.s.foot||p.s
+  if(s.tumble||s.down||s.hp===0)return
   if(g.elapsed<0||g.elapsed-p.mineAt<5.1||s.crash||s.air||s.deck||g.ended)return
   const x=s.x-Math.sin(s.yaw)*1.9,z=s.z+Math.cos(s.yaw)*1.9
   const m={owner:p.id,x,z,y:world.height(x,z),expires:g.elapsed+15}
@@ -417,6 +459,10 @@ function drop(p){
   p.mineAt=g.elapsed
   if(p===g.players[0])message('Mine armed',.7)
 }
+function mineImpact(s,target,send){
+  if(target==='foot'&&s.foot)hitFoot(s,s.foot.vx*.65,s.foot.vz*.65,17,send)
+  else blast(s,send)
+}
 function hazards(g){
   const local=g.players[0]
   for(let i=g.mines.length-1;i>=0;i--){
@@ -424,11 +470,14 @@ function hazards(g){
     if(!g.online&&m.expires<=g.elapsed){g.mines.splice(i,1);continue}
     for(const p of g.players){
       const s=p.s
-      if(p.finish!=null||m.owner===p.id||(g.online&&p!==local)||s.safety||s.crash||Math.abs(s.y-m.y)>2||dist(s,m)>2.25)continue
-      if(g.online)net.hit(m.id)
+      if(p.finish!=null||m.owner===p.id||g.online&&p!==local)continue
+      const close=b=>b&&!b.safety&&!b.crash&&!b.tumble&&!b.down&&b.hp!==0&&Math.abs(b.y-m.y)<2.2&&dist(b,m)<2.25
+      const foot=close(s.foot)
+      if(!foot&&!close(s))continue
+      if(g.online)net.hit(m.id,foot?'foot':'quad')
       else{
-        if(dist(local.s,m)<48){audio.event('mine');view.event('mine',m)}
-        blast(s,p===local?emit:undefined)
+        if(dist(local.s.foot||local.s,m)<48){audio.event('mine');view.event('mine',m)}
+        mineImpact(s,foot?'foot':'quad',p===local?emit:undefined)
         if(m.owner===local.id)message('Caught '+p.name+'!',1)
         g.mines.splice(i,1)
       }
@@ -437,7 +486,7 @@ function hazards(g){
   }
 }
 function progress(g,p){
-  if(!g.race||p.s.crash||p.finish!=null||dist(p.s,world.gates[p.next])>10)return
+  if(!g.race||p.s.crash||p.s.foot||!p.s.hp||p.finish!=null||dist(p.s,world.gates[p.next])>10)return
   p.passed++
   if(p.passed===world.gates.length*2){p.finish=g.elapsed;return}
   p.next=(p.next+1)%world.gates.length
@@ -453,13 +502,23 @@ function finish(){
   }
   results()
 }
+function emptyEvents(k,label,pts){
+  if(k==='damage'||k==='ignite'||k==='bump')emit(k,label,pts)
+}
 const tick=1/60
 function simulate(g,input){
   if(!g.online)g.elapsed+=tick
-  if(g.elapsed<0)return
-  const list=g.players,local=list[0],chaos=g.mode==='chaos'
+  const list=g.players,local=list[0],chaos=explosive(g.mode),me=local.s
+  const t=g.elapsed-(g.online?Math.max(0,acc-tick):0)
+  if(g.elapsed<0){
+    if(me.foot)runFoot(me,input,world,tick,emit,t)
+    return
+  }
+  upkeep(me,world,tick,emit)
+  const drive=me.foot||!me.hp&&!me.fire?riderless(me):input
+  const events=me.foot?emptyEvents:emit
   if(world.open){
-    const t=g.elapsed-(g.online?Math.max(0,acc-tick):0),s=local.s
+    const s=local.s
     if(g.pacing){
       g.pacing=Math.max(0,g.pacing-tick)
       if(!g.pacing||s.crash||s.contact||input.brake||input.boost||input.action||input.clutch||
@@ -469,9 +528,10 @@ function simulate(g,input){
       }
     }
     if(g.pacing)Object.assign(s,chaseTrain(t,s.slot),{railTime:t})
-    else yardStep(s,input,world,tick,emit,t)
-  }else step(local.s,input,world,tick,emit)
-  for(const r of g.rings){
+    else yardStep(s,drive,world,tick,events,t)
+  }else step(me,drive,world,tick,events)
+  if(me.foot)runFoot(me,input,world,tick,emit,t)
+  if(!me.foot&&me.hp)for(const r of g.rings){
     if(!throughRing(local.s,r))continue
     r.found=true;g.found++;local.s.nitro=1;local.s.empty=false;local.s.score+=500
     message(g.found===8?'All rings!  +500':'Ring '+g.found+'/8  +500',1.35)
@@ -482,7 +542,15 @@ function simulate(g,input){
     const p=list[i],s=p.s
     if(p.finish!=null)continue
     if(!g.online){
-      step(s,botControl(s,world,p.next,p.slot),world,tick)
+      upkeep(s,world,tick)
+      if(!s.hp&&!s.fire&&!s.boom&&!s.crash){
+        respawn(s,world,g.race?(p.next+world.gates.length-1)%world.gates.length:0)
+      }
+      const goal=me.foot||me
+      const ai=g.mode==='mayhem'?chaseBot(s,goal,world,g.elapsed,p.slot):botControl(s,world,p.next,p.slot)
+      if(world.open)yardStep(s,ai,world,tick,()=>{},t)
+      else step(s,ai,world,tick)
+
       if(chaos&&g.elapsed>6&&s.speed>16&&g.elapsed-p.mineAt>12+p.slot*2&&
           list.some(q=>q!==p&&q.finish==null&&dist(s,q.s)<22&&
             (s.x-q.s.x)*Math.sin(s.yaw)-(s.z-q.s.z)*Math.cos(s.yaw)>5))drop(p)
@@ -490,9 +558,17 @@ function simulate(g,input){
     for(let j=0;j<(g.online?1:i);j++){
       const q=list[j]
       if(q.finish!=null)continue
-      bump(q.s,s,chaos,j===0?emit:undefined)
+      if(q.s.foot)runOver(q.s,s,emit)
+      bump(q.s,s,chaos,j===0?(q.s.foot?emptyEvents:emit):undefined)
       if(!g.online)bump(s,q.s,chaos)
     }
+  }
+  // A boom lasts long enough to reach remote riders across a dropped snapshot.
+  for(const source of list){
+    if(source.s.boom>0&&!source.burst){
+      for(const target of g.online?[local]:list)shock(source.s,target.s,target===local?emit:undefined)
+    }
+    source.burst=source.s.boom>0
   }
   if(chaos)hazards(g)
   if(!g.online&&g.race){
@@ -501,11 +577,56 @@ function simulate(g,input){
     list.slice().sort((a,b)=>(a.finish??Infinity)-(b.finish??Infinity)||b.passed-a.passed||gap(a)-gap(b)).forEach((p,i)=>p.rank=i+1)
   }
 }
-const hud=Object.fromEntries('speed nitro stat clock map gate link riders count notice float pop bomb boost loadBar padReverse preloadTip'.split(' ').map(k=>[k,$('#'+k)]))
+const hud=Object.fromEntries('speed nitro stat clock map gate link riders count notice float pop bomb boost loadBar padReverse preloadTip arm exit locate condition stateHint clutch gas brake stunt1 stunt2 play'.split(' ').map(k=>[k,$('#'+k)]))
 const set=(el,text)=>{if(el.textContent!==text)el.textContent=text}
 function drawAtlas(){
   const el=$('#atlas')
   if(el&&game)map(el,world,game.players,game.players[0].s,-1,[],game.cars)
+}
+function statusHud(g,s){
+  const f=s.foot,down=fallen(s),burn=s.fire>0,chaos=explosive(g.mode)
+  if(g.walking!==!!f||g.scheme!==prefs.classic){
+    g.walking=!!f;g.scheme=prefs.classic
+    document.body.classList.toggle('classic',prefs.classic||!!f)
+    hud.play.classList.toggle('onFoot',!!f)
+    for(const [k,ride,walk] of [['stunt1','Stunt 1','Jump'],['stunt2','Stunt 2','Dive'],['boost','Nitro','Sprint'],['brake','Brake','Back'],['gas','Gas','Run']]){
+      set(hud[k].lastElementChild,f?walk:ride)
+    }
+  }
+  hud.play.classList.toggle('fallen',down)
+  hud.condition.hidden=s.hp===100
+  hud.condition.firstElementChild.style.transform='scaleX('+s.hp/100+')'
+  hud.condition.classList.toggle('bad',s.hp<35)
+  hud.arm.disabled=!s.hp||down||g.elapsed<0
+  const confirmFuse=!hud.arm.disabled&&g.armed>g.elapsed
+  set(hud.arm.lastElementChild,confirmFuse?'Again':'Fuse')
+  hud.arm.classList.toggle('hot',confirmFuse)
+  set(hud.exit.lastElementChild,down?(s.down&&s.hp?'Walk':'Get up'):f?'Ride':'Bail')
+  hud.exit.classList.toggle('hot',burn&&!f)
+  hud.exit.disabled=!!(!down&&(f?f.tumble:s.crash))
+  const task=job(s)
+  hud.clutch.disabled=!!f&&(!task||!!s.service||!!s.repairWait)
+  set(hud.clutch.lastElementChild,f?s.repairWait?Math.ceil(s.repairWait)+'s':task||'Repair':'Clutch')
+  hud.locate.hidden=!f||down
+  hud.gate.hidden=!g.race||!!f
+  if(f){
+    const d=Math.hypot(f.x-s.x,f.y-s.y,f.z-s.z)
+    const a=Math.atan2(s.x-f.x,f.z-s.z)-view.yaw
+    hud.locate.firstElementChild.style.transform='rotate('+a+'rad)'
+    set(hud.locate.lastElementChild,(s.hp?'ATV ':'Wreck ')+Math.ceil(d)+' m')
+  }
+  const label=down?(s.down&&s.hp?'Gas to ride':'Press to get up'):
+    burn?(f?'Get clear':'Bail')+' · '+s.fire.toFixed(1)+'s':
+    s.service?(s.delivery?'Delivery':'Repair')+' · '+s.service.toFixed(1)+'s':
+    f&&!s.hp&&!s.boom?'Call a new ATV':s.ghost>0?'Ghost ride':s.hp<100&&s.hp>0?'ATV '+s.hp+'%':''
+  set(hud.stateHint,label)
+  hud.stateHint.hidden=!label
+  hud.stateHint.classList.toggle('danger',burn||down)
+  if(chaos){
+    const b=f||s,wait=Math.ceil(5.1-(g.elapsed-g.players[0].mineAt))
+    hud.bomb.disabled=wait>0||!!b.deck||!!b.air||g.elapsed<0||!!b.crash||!!b.tumble||down
+    set(hud.bomb.lastElementChild,wait>0?wait+'s':'Mine')
+  }
 }
 function updateHud(g,p,s,now){
   const {race,mode,elapsed}=g,c=Math.ceil(-elapsed)
@@ -514,30 +635,27 @@ function updateHud(g,p,s,now){
     set(hud.count,n);g.count=n
     if(n)audio.event(c>0?'count':'go')
   }
-  set(hud.padReverse,s.speed<-.5?'R':'')
-  set(hud.speed,String(Math.round(Math.abs(s.speed)*2.237)))
+  statusHud(g,s)
+  const body=s.foot||s
+  set(hud.padReverse,body.speed<-.5?'R':'')
+  set(hud.speed,String(Math.round(Math.abs(body.speed)*2.237)))
   hud.nitro.style.transform='scaleX('+s.nitro+')'
   set(hud.stat,race?'P'+p.rank+'/'+(net.room?.players.length||g.players.length)+'   ·   LAP '+p.lap+'/2':s.score.toLocaleString('en-US')+' PTS')
-  set(hud.clock,mode==='style'?fmt(120-Math.max(0,elapsed)):world.open?(s.deck?'On board':'Train '+Math.round(dist(g.cars[0],s))+' m'):mode==='free'?'Rings '+g.found+'/8':fmt(elapsed))
+  set(hud.clock,mode==='style'?fmt(120-Math.max(0,elapsed)):world.open?(body.deck?'On board':'Train '+Math.round(dist(g.cars[0],body))+' m'):mode==='mayhem'?'Total Chaos':mode==='free'?'Rings '+g.found+'/8':fmt(elapsed))
   if(now>noticeUntil)set(hud.notice,'')
   const loading=s.preload>0&&!s.kick&&!s.crash
-  hud.preloadTip.hidden=!prefs.classic||s.air>0||s.crash>0||loading||elapsed>11||elapsed<0||g.pacing||g.learned
+  hud.preloadTip.hidden=!!s.foot||!prefs.classic||s.air>0||s.crash>0||loading||elapsed>11||elapsed<0||g.pacing||g.learned
   if(s.kick)g.learned=true
   hud.loadBar.hidden=!loading
   if(loading){
     hud.loadBar.firstElementChild.style.transform='scaleX('+s.preload+')'
     hud.loadBar.classList.toggle('full',s.preload>.9)
   }
-  set(hud.float,s.launched||n?'':loading?(s.spring?'Loaded':'↑ Snap  '+Math.round(s.preload*100)+'%'):
+  set(hud.float,s.foot||s.launched||n?'':loading?(s.spring?'Loaded':'↑ Snap  '+Math.round(s.preload*100)+'%'):
     s.air>.19?((s.trick?titles[s.trick]+' · ':'')+s.air.toFixed(1)+'s'):s.clutch?'Clutch':s.charge>.1?'Pop '+Math.round(s.charge*100)+'%':s.drifting?'Drift':'')
   set(hud.pop.lastElementChild,s.air>.06?'Trick':'Pop')
   hud.pop.classList.toggle('charging',s.charge>.85)
-  hud.boost.disabled=s.empty||!s.nitro
-  if(mode==='chaos'){
-    const wait=Math.ceil(5.1-(elapsed-p.mineAt))
-    hud.bomb.disabled=wait>0||!!s.deck||!!s.air||elapsed<0||!!s.crash
-    set(hud.bomb.lastElementChild,wait>0?wait+'s':'Drop')
-  }
+  hud.boost.disabled=!s.foot&&(s.empty||!s.nitro)
   if(g.online){
     const lead=!race&&g.players.length>1?'P'+p.rank+'/'+g.players.length+' · ':''
     set(hud.link,net.status==='online'?lead+net.room.code+' · '+net.ping+' ms':'Reconnecting…')
@@ -560,8 +678,9 @@ function updateHud(g,p,s,now){
     const q=g.players[i]
     let tag=hud.riders.children[i-1]
     if(!tag){tag=document.createElement('span');hud.riders.append(tag)}
-    const ahead=(q.s.x-s.x)*Math.sin(view.yaw)-(q.s.z-s.z)*Math.cos(view.yaw)
-    const xy=ahead>-2.3&&dist(q.s,s)<78&&view.project(q.s)
+    const other=q.s.foot||q.s
+    const ahead=(other.x-body.x)*Math.sin(view.yaw)-(other.z-body.z)*Math.cos(view.yaw)
+    const xy=ahead>-2.3&&dist(other,body)<78&&view.project(q.s)
     tag.hidden=!xy||q.finish!=null
     if(!tag.hidden){
       set(tag,q.name);tag.style.setProperty('--paint',q.color)
@@ -585,9 +704,15 @@ function runFrame(dt,ms){
   if(g.online&&net.status!=='online')return
   if(g.online){g.elapsed=net.elapsed;syncRiders()}
   const p=g.players[0],s=p.s
-  const input=combine(control,dialog?null:pad.sample,!dialog&&prefs.auto&&pad.allowAuto,prefs.classic)
+  const input=combine(control,dialog?null:pad.sample,!dialog&&!s.foot&&!s.down&&prefs.auto&&pad.allowAuto,prefs.classic)
+  if(!dialog&&s.foot){
+    input.boost=input.boost||control.sprint
+    input.jump=g.jump
+    input.dive=g.dive
+  }
+  g.throttle=input.gas
   acc=Math.min(.2,acc+dt)
-  while(acc>=tick){simulate(g,input);input.flick=control.flick=false;acc-=tick}
+  while(acc>=tick){simulate(g,input);input.flick=control.flick=input.jump=input.dive=g.jump=g.dive=false;acc-=tick}
   if(g.online&&p.finish==null)net.send(s)
   if(p.finish!=null||(!g.online&&g.mode==='style'&&g.elapsed>=120)){finish();return}
   if(!document.hidden&&!dialog)view.adapt(ms)
@@ -595,6 +720,7 @@ function runFrame(dt,ms){
   view.draw(g.players.filter(q=>q.finish==null),s,g.mines,g.race?p.next:-1,dt,false,g.elapsed,input.look)
   updateHud(g,p,s,performance.now())
   pad.hud(s,g,input)
+  for(const rider of g.players)rider.s.uid=rider.id
   audio.frame(s,input,g.players.slice(1).map(p=>p.s),dt)
   if(world.open)audio.train(g.cars,s)
 }

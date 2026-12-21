@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {Wrecks} from './wrecks.js'
 import {makeATV,makeDistantATV} from './atv.js'
 import {buildScenery} from './scenery.js'
 import {buildYard} from './yard-scene.js'
@@ -62,35 +63,50 @@ function cameraClearance(w,cells,s,dx,dz,length,seconds){
 function dispose(group) {
   const assets=new Set()
   group.traverse(o=>{
+    if(o.isInstancedMesh)o.dispose()
     if(o.geometry)assets.add(o.geometry)
     if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material]){
       assets.add(m)
+      if(m.uniforms?.map?.value?.isTexture)assets.add(m.uniforms.map.value)
       for(const tex of Object.values(m))if(tex?.isTexture)assets.add(tex)
     }
   })
   for(const asset of assets)asset.dispose()
   group.removeFromParent()
 }
+// The sky shader writes display values directly. Fog and the lighting rig
+// use the same horizon colour via Three's sRGB conversion.
+const climates={
+  3:{fog:0x493d68,sky:0x242254,zenith:0x070e25,sun:0xa5e7ff,ground:0xda6fb5,ambient:0xc2eaff,
+    light:1.85,fill:1.49,cloudBase:0x433b6e,cloudTop:0x7771a0,opacity:.29},
+  4:{fog:0xb6ebef,sky:0x30bddf,zenith:0x064795,sun:0xffebba,ground:0xffcf90,ambient:0xe4fffc,
+    light:2.45,fill:1.69,cloudBase:0xb8dfef,cloudTop:0xfffcf0,opacity:.88},
+  5:{fog:0xd7e3f8,sky:0xaebed8,zenith:0x6d86ac,sun:0xf7f8ff,ground:0xa3c9eb,ambient:0xebf8ff,
+    light:1.65,fill:1.84,cloudBase:0x97abc6,cloudTop:0xf9fdff,opacity:.77}
+}
 function makeSky(world) {
-  const alpine=world.index===1
+  const alpine=world.index===1,climate=climates[world.index]
+  const display=k=>new T.Vector3((k>>16)/255,(k>>8&255)/255,(k&255)/255)
   const mat=new T.ShaderMaterial({
     uniforms:{
-      haze:{value:alpine?new T.Vector3(.804,.875,.957):new T.Vector3(1,.871,.706)},
-      sky:{value:alpine?new T.Vector3(.27,.69,.94):world.open?new T.Vector3(.35,.69,.84):new T.Vector3(.18,.71,.91)},
-      sunDir:{value:new T.Vector3(-.49,world.open?.215:.265,.79).normalize()}
+      haze:{value:climate?display(climate.fog):alpine?new T.Vector3(.804,.875,.957):new T.Vector3(1,.871,.706)},
+      sky:{value:climate?display(climate.sky):alpine?new T.Vector3(.27,.69,.94):world.open?new T.Vector3(.35,.69,.84):new T.Vector3(.18,.71,.91)},
+      zenith:{value:climate?display(climate.zenith):new T.Vector3(.045,.245,.57)},
+      radiance:{value:world.index===3?new T.Vector3(.055,.076,.16):world.index===5?new T.Vector3(.14,.14,.13):new T.Vector3(.44,.29,.08)},
+      sunDir:{value:new T.Vector3(-.49,world.index===3?.42:world.open?.215:.265,.79).normalize()}
     },
     side:T.BackSide,depthWrite:false,
     vertexShader:'varying vec3 dir; void main(){ dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:`varying vec3 dir;
-    uniform vec3 haze,sky,sunDir;
+    uniform vec3 haze,sky,zenith,radiance,sunDir;
     void main(){
       vec3 d=normalize(dir);
       float h=max(0.,d.y);
       float sun=distance(d,sunDir);
       vec3 c=mix(haze,sky,smoothstep(.045,.29,h));
-      c=mix(c,vec3(.045,.245,.57),smoothstep(.25,.72,h));
+      c=mix(c,zenith,smoothstep(.25,.72,h));
       float glow=max(0.,1.-sun*1.32);
-      c+=vec3(.44,.29,.08)*glow*glow+vec3(.14,.13,.12)*max(0.,1.-sun*6.);
+      c+=radiance*glow*glow+vec3(.14,.13,.12)*max(0.,1.-sun*6.);
       c=mix(c,vec3(1.,1.,.88),1.-smoothstep(.045,.048,sun));
       gl_FragColor=vec4(c,1.);
     }`
@@ -99,8 +115,8 @@ function makeSky(world) {
   // Draw sky after opaque terrain. Occluded pixels can skip the sky shader.
   sky.renderOrder=10
   const pts=[],colors=[]
-  const cool=new T.Color(alpine?0xb0daef:0xf4c099)
-  const warm=new T.Color(alpine?0xfbffff:0xfff5df)
+  const cool=new T.Color(climate?climate.cloudBase:alpine?0xb0daef:0xf4c099)
+  const warm=new T.Color(climate?climate.cloudTop:alpine?0xfbffff:0xfff5df)
   function face(a,b,c,ca,cb,cc){
     pts.push(...a,...b,...c)
     for(const k of [ca,cb,cc])colors.push(k.r,k.g,k.b)
@@ -124,9 +140,49 @@ function makeSky(world) {
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(pts,3))
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  const clouds=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.78,side:T.DoubleSide,depthWrite:false,fog:false,forceSinglePass:true}))
+  const clouds=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:climate?.opacity??.78,side:T.DoubleSide,depthWrite:false,fog:false,forceSinglePass:true}))
   clouds.renderOrder=-9;sky.add(clouds)
+  if(world.index===3){
+    const stars=[]
+    for(let i=0;i<610;i++){
+      const a=i*2.4,y=.11+random()*.86,d=Math.sqrt(1-y*y)
+      stars.push(540*d*sin(a),540*y,540*d*cos(a))
+    }
+    const geom=new T.BufferGeometry()
+    geom.setAttribute('position',new T.Float32BufferAttribute(stars,3))
+    const dots=new T.Points(geom,new T.PointsMaterial({size:1.2,sizeAttenuation:false,
+      color:0xd1eaff,fog:false,transparent:true,opacity:.62,depthWrite:false}))
+    dots.renderOrder=-10
+    sky.add(dots)
+  }
   return sky
+}
+// A camera-sized volume tiled in world space, with the motion on the GPU.
+// Fade at the seam and around the near plane to avoid flashes at speed.
+function flurries(sky){
+  const g=new T.BufferGeometry(),points=new Float32Array(3*1120)
+  for(let i=0;i<points.length;i++)points[i]=random()*32
+  g.setAttribute('position',new T.BufferAttribute(points,3))
+  const time={value:0}
+  const material=new T.ShaderMaterial({
+    uniforms:{time},transparent:true,depthWrite:false,
+    vertexShader:`uniform float time; varying float opacity;
+      void main(){
+        vec3 p=position+time*vec3(-1.05,-1.5-position.y*.028,.4);
+        p.x+=sin(position.z+time)*.36;
+        p=mod(p-cameraPosition+16.,32.)-16.;
+        float d=length(p);
+        opacity=smoothstep(.95,3.35,d)*(1.-smoothstep(9.,16.,d))*.81;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        gl_PointSize=clamp((15.+position.x*.32)/max(1.,d),1.,5.);
+      }`,
+    fragmentShader:`varying float opacity;
+      void main(){vec2 p=gl_PointCoord-.5;gl_FragColor=vec4(.98,1.,1.,opacity*(1.-smoothstep(.015,.25,dot(p,p))));}`
+  })
+  const flakes=new T.Points(g,material)
+  flakes.frustumCulled=false;flakes.renderOrder=5
+  sky.add(flakes)
+  return time
 }
 function shadow(contact=true){
   const c=document.createElement('canvas');c.width=c.height=128
@@ -148,6 +204,7 @@ function shadow(contact=true){
 // Per-surface roost colors in display space. Close riders share a bounded
 // point pool so filling a room doesn't add any particle draw calls.
 const debris={
+  snow:[[.92,.97,1],[.79,.86,.95],.76,.46],
   sand:[[1,.86,.62],[.75,.41,.19],.75,.35],
   dirt:[[.98,.74,.49],[.47,.24,.14],.57,.29],
   grass:[[.82,.81,.45],[.32,.41,.13],.46,.21],
@@ -251,12 +308,27 @@ class Tracks {
     this.pos.needsUpdate=this.uv.needsUpdate=true
   }
 }
+// World position belongs to the quad. During a crash the rider can land
+// well away from the vehicle, then choose when to get up.
+function subject(s){
+  if(s.foot)return s.foot
+  if(s.down&&s.ragX!=null)return {x:s.ragX,y:s.ragY,z:s.ragZ,yaw:s.hitYaw??s.yaw,speed:0,air:0,down:true}
+  return s
+}
+function inView(p,focus,ax,az){
+  const x=p.x-focus.x,z=p.z-focus.z
+  const along=x*ax-z*az
+  return x*x+z*z<22500&&along>-10&&!(along< -2.4&&abs(x*az+z*ax)<1.18)
+}
 export class View{
   constructor(canvas,prefs){
     this.prefs=prefs
     this.renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false})
     this.camera=new T.PerspectiveCamera(59,1,.13,1000)
     this.vec=new T.Vector3()
+    this.target=new T.Vector3()
+    this.panFrom=new T.Vector3()
+    this.aimFrom=new T.Vector3()
     this.budget=850000;this.samples=[];this.resize()
     window.addEventListener('resize',()=>this.resize())
     canvas.addEventListener('webglcontextrestored',()=>this.resize())
@@ -298,13 +370,16 @@ export class View{
     this.world=world
     this.cameraCells=buildCameraGrid(world)
     const sc=this.scene=new T.Scene()
-    sc.fog=new T.Fog(world.open?0xffdfb6:world.index?0xcddff4:0xffdeb4,45,world.open?530:560)
+    const climate=climates[world.index]
+    sc.fog=new T.Fog(climate?climate.fog:world.open?0xffdfb6:world.index?0xcddff4:0xffdeb4,45,world.open?530:560)
     this.sky=makeSky(world)
-    const sun=new T.DirectionalLight(world.index===1?0xfff7e2:0xffefcc,2.4);sun.position.set(70,100,40)
-    sc.add(this.sky,new T.HemisphereLight(0xe9f5ff,world.index===1?0x96ac9b:0xf1b58c,1.68),sun)
+    this.snow=world.index===5?flurries(this.sky):null
+    const sun=new T.DirectionalLight(climate?climate.sun:world.index===1?0xfff7e2:0xffefcc,climate?.light??2.4);sun.position.set(70,100,40)
+    sc.add(this.sky,new T.HemisphereLight(climate?.ambient??0xe9f5ff,climate?climate.ground:world.index===1?0x96ac9b:0xf1b58c,climate?.fill??1.68),sun)
     this.scenery=world.open?buildYard(sc,world):buildScenery(sc,world)
     this.train=world.open?buildTrain(sc):null
     this.rigs=new Map()
+    this.wrecks=null
     this.particles=new Particles(sc)
     this.tracks=new Tracks(sc)
     this.mines=[]
@@ -329,12 +404,20 @@ export class View{
   }
   reset(){
     this.snap=true;this.split=false;this.menuTime=0
-    this.viewMode=null
+    this.viewMode=null;this.transition=0
     this.tracks.pos.array.fill(0);this.tracks.pos.needsUpdate=true
     for(const p of this.particles.pool)p.life=0
-    for(const rig of this.rigs.values())rig.prev=null
+    this.wrecks?.reset()
+    for(const rig of this.rigs.values()){rig.prev=null;rig.burst=false;rig.fumes=0}
   }
   event(type,s){
+    if(type==='damage'||type==='bail'||type==='explode'){
+      const distance=s.foot?Math.hypot(s.foot.x-s.x,s.foot.z-s.z):0
+      const impulse=type==='explode'?.48:type==='damage'?.17:.06
+      this.shake=max(this.shake,impulse*max(0,1-distance/32))
+      if(type==='damage')for(let i=0;i<6;i++)this.particles.add(s,2,true)
+      return
+    }
     if(type==='launch'||type==='land'||type==='crash'||type==='bump'||type==='mine'){
       this.shake=type==='land'?.085:type==='bump'?.13:.27
       const count=type==='mine'?58:type==='land'?25:16
@@ -343,6 +426,7 @@ export class View{
   }
   setCamera(x,y,z,tx,ty,tz,fov,u=.5,v=.5){
     const cam=this.camera
+    this.target.set(tx,ty,tz)
     cam.position.set(x,y,z)
     cam.lookAt(tx,ty,tz)
     cam.fov=fov;cam.updateProjectionMatrix()
@@ -385,14 +469,27 @@ export class View{
     this.cy=cy;this.fov=fov;this.snap=false;this.split=true;this.shake=0
     this.setCamera(cx,cy,cz,x,y,z,fov,.5,.5)
   }
-  follow(s,dt,grid,look,seconds=0){
-    const w=this.world,view=this.prefs.cam
+  follow(quad,dt,grid,look,seconds=0){
+    const w=this.world,view=this.prefs.cam,s=subject(quad),onFoot=s!==quad
+    const down=!!s.down,activity=down?'down':onFoot?'run':'ride'
     if(this.viewMode!==view){
       this.viewMode=view
       this.zoomOffset=this.dollyOffset=0
     }
-    if(s.launched&&s.crash)return this.splitCamera(s,dt)
-    if(this.split){this.split=false;this.snap=true}
+    if(s.crash&&s.launched)return this.splitCamera(s,dt)
+    // A short moving handoff keeps a bail or remount legible. The target
+    // keeps its own momentum so the handoff never drags behind a fast jump.
+    if(this.snap)this.transition=0
+    else if(this.activity!==activity||this.split){
+      this.transition=1
+      this.panFrom.copy(this.camera.position).sub(this.target)
+      this.aimFrom.copy(this.target).sub(this.vec.set(s.x,s.y+.86,s.z))
+      if(this.aimFrom.length()>9)this.transition=0
+    }
+    this.activity=activity
+    if(this.split){
+      this.split=false;this.heading=this.yaw;this.orbit=this.lift=this.thrill=this.blocked=0
+    }
     // Optical zoom and moving the camera are independent, latched controls.
     this.zoomOffset=clamp(this.zoomOffset+clamp(look?.zoom||0,-1,1)*dt*24,-19,16)
     this.dollyOffset=clamp(this.dollyOffset+clamp(look?.dolly||0,-1,1)*dt*.65,-.42,.62)
@@ -406,7 +503,7 @@ export class View{
     const air=s.air>.12,crash=!!s.crash,ground=w.height(s.x,s.z)
     // Follow the flight path through a spin. Choose a shoulder once, then
     // sweep past the side of the quad and ease out as the landing approaches.
-    const stunt=look?.thrill&&air&&!crash&&!weight&&yLook>=0
+    const stunt=!onFoot&&look?.thrill&&air&&!crash&&!weight&&yLook>=0
     if(stunt&&this.thrill<.01)this.shoulder=Math.sign(s.crossUp||s.steer||this.orbit)||1
     const blend=stunt?(s.vy<0?clamp((s.y-ground)/max(2,-s.vy*.32),0,1):1):0
     this.thrill=mix(this.thrill,blend,1-Math.exp(-dt*(stunt?7:12)))
@@ -418,15 +515,16 @@ export class View{
     this.orbit=angle(this.orbit+angle(aim-this.orbit)*rate)
     this.lift=mix(this.lift,max(0,-yLook),rate)
     const a=this.yaw=this.heading+this.orbit
-    const distance=(view===1?9.7:view===2?4.3:6.55)+(this.wide?0:1.65)+min(1,abs(s.speed)/33)*.64
+    const base=onFoot?(view===1?7.1:view===2?3.05:4.9):(view===1?9.7:view===2?4.3:6.55)
+    const distance=base+(this.wide?0:onFoot?.92:1.65)+min(1,abs(s.speed)/33)*.64
     // Pull back at low speed on narrow screens to show the riders in adjacent lanes.
-    const groupOffset=(!this.wide&&grid&&view!==2)?clamp(1-abs(s.speed)/18,0,1)*4.9:0
+    const groupOffset=(!onFoot&&!this.wide&&grid&&view!==2)?clamp(1-abs(s.speed)/18,0,1)*4.9:0
     const fov=(this.wide?56:67)+min(6,abs(s.speed)*.15)+(s.boost?5:0)+this.zoomOffset
     this.fov=mix(this.fov||57,mix(fov,this.wide?48:58,this.thrill),f)
     // Keep the entire bike inside the tighter viewport dimension at maximum
     // zoom. If a wall shortens the arm, the missing distance becomes lift.
     const half=this.fov*PI/360
-    const fit=max(1.76/sin(half),1.48/(this.camera.aspect*Math.tan(half)))
+    const fit=max((onFoot?1.45:1.76)/sin(half),(onFoot?.93:1.48)/(this.camera.aspect*Math.tan(half)))
     const desired=max(fit*.86,mix(distance*(1+this.dollyOffset)+groupOffset+(crash?min(4,s.crashAge*6):0),this.wide?5.3:7.6,this.thrill))
     const dx=-sin(a),dz=cos(a)
     const clear=cameraClearance(w,this.cameraCells,s,dx,dz,desired,seconds)
@@ -435,7 +533,8 @@ export class View{
     const far=max(.25,desired-this.blocked)
     const x=s.x+dx*far,z=s.z+dz*far
     const floor=w.height(x,z)
-    const chase=this.lift*far*.38+groupOffset*.32+(view===1?4.9:view===2?2.1:3.17)+min(2.2,max(0,s.y-ground)*.23)+clamp((floor-ground)*.68,-1.9,2.8)
+    const elevation=onFoot?(view===1?4.1:view===2?1.88:2.56):(view===1?4.9:view===2?2.1:3.17)
+    const chase=this.lift*far*.38+groupOffset*.32+elevation+min(2.2,max(0,s.y-ground)*.23)+clamp((floor-ground)*.68,-1.9,2.8)
     const h=max(floor+1.5,s.y+mix(chase,1.75+min(1.5,s.air*.75),this.thrill))
     let low=max(floor+1.15,s.y+.86+Math.sqrt(max(0,fit*fit-far*far)))
     for(let i=1;i<5;i++){
@@ -444,21 +543,29 @@ export class View{
     }
     this.cy=max(low,this.snap?h:mix(this.cy,h,1-Math.exp(-dt*(air?11:16))))
     const close=clamp((1.18-far/fit)*3.4,0,1)
-    const v=mix(this.wide?(this.h<490?.63:.665):.576,.504,max(this.thrill,close))
+    const v=mix(this.wide?(this.h<490?.63:.665):.576,.504,max(this.thrill,close,down?.82:0))
     const roll=(random()-.5)*this.shake
     this.shake*=Math.exp(-dt*8)
-    this.setCamera(x+roll,this.cy+roll,z,s.x,s.y+.86,s.z,this.fov,.5,v)
+    if(this.transition>0){
+      this.transition=max(0,this.transition-dt*3)
+      const k=this.transition*this.transition*(3-2*this.transition)
+      const tx=s.x+this.aimFrom.x*k,ty=s.y+.86+this.aimFrom.y*k,tz=s.z+this.aimFrom.z*k
+      const cx=mix(x,tx+this.panFrom.x,k),cz=mix(z,tz+this.panFrom.z,k)
+      const cy=max(w.height(cx,cz)+1.2,mix(this.cy,ty+this.panFrom.y,k))
+      this.setCamera(cx+roll,cy+roll,cz,tx,ty,tz,this.fov,.5,v)
+    }else this.setCamera(x+roll,this.cy+roll,z,s.x,s.y+.86,s.z,this.fov,.5,v)
     this.snap=false
   }
   draw(players,local,mines,next,dt,inMenu=false,seconds=0,look=null){
     this.t+=dt
+    if(this.snow)this.snow.value=this.t
     if(inMenu)this.hero(local,dt);else this.follow(local,dt,players.length>1,look,seconds)
-    const w=this.world
+    const w=this.world,focus=subject(local),ax=sin(this.yaw),az=cos(this.yaw)
     for(const ring of this.rings.children)ring.visible=!ring.userData.goal.found
-    this.scenery.update(local.x,local.z,next,this.camera.position)
+    this.scenery.update(focus.x,focus.z,next,this.camera.position)
     if(this.train){
       if(inMenu)this.menuTime+=dt
-      this.train.update(local.x,local.z,inMenu?6.2+this.menuTime*.085:seconds)
+      this.train.update(focus.x,focus.z,inMenu?6.2+this.menuTime*.085:seconds)
     }
     for(const [id,r] of this.rigs)if(!players.some(p=>p.id===id&&p.color===r.color)){
       dispose(r.obj.root);if(r.lite)dispose(r.lite.root);dispose(r.sha);if(r.ragShadow)dispose(r.ragShadow);this.rigs.delete(id)
@@ -470,31 +577,50 @@ export class View{
         r={obj:makeATV(p.color,p.slot+1),sha:shadow(),color:p.color,prev:null}
         this.rigs.set(p.id,r);this.scene.add(r.obj.root,r.sha)
       }
-      const dist=Math.hypot(s.x-local.x,s.z-local.z)
-      // Cut away a trailing rival only when it would sit between camera and rider.
-      const along=(s.x-local.x)*sin(this.yaw)-(s.z-local.z)*cos(this.yaw)
-      const across=(s.x-local.x)*cos(this.yaw)+(s.z-local.z)*sin(this.yaw)
-      const visible=s===local||(dist<150&&along>-10&&!(along<-2.4&&abs(across)<1.18))
-      const lite=visible&&dist>(r.lite?.root.visible?31:36)&&!s.crash&&!s.trick
+      const dist=Math.hypot(s.x-focus.x,s.z-focus.z)
+      if(!inMenu&&(s.hp<=60||s.fire>0||s.boom>0||r.burst)){
+        if(!this.wrecks)this.wrecks=new Wrecks(this.scene)
+        this.wrecks.update(s,r,dist,dt,w)
+      }
+      // A player and their quad can be at opposite ends of the map.
+      // Cull them independently, even when the runner is the local player.
+      const separate=!!s.foot||!!s.down
+      const bike=s===local?(!separate||dist<150):inView(s,focus,ax,az)
+      const body=separate?(s===local||inView(subject(s),focus,ax,az)):bike
+      const visible=bike||body
+      const lite=visible&&!separate&&dist>(r.lite?.root.visible?31:36)&&!s.crash&&!s.trick&&!(s.hp<=35)
       if(lite&&!r.lite){r.lite=makeDistantATV(p.color);this.scene.add(r.lite.root)}
       r.obj.root.visible=visible&&!lite
       if(r.lite)r.lite.root.visible=lite
-      r.sha.visible=visible
+      r.sha.visible=bike
+      r.obj.person.visible=body
+      r.obj.quad.visible=bike
       if(r.ragShadow)r.ragShadow.visible=false
       if(!visible){r.prev=null;continue}
-      if(s.launched&&s.crash){
+      if(body&&(s.foot||s.crash&&s.ragX!=null)){
         if(!r.ragShadow){
           r.ragShadow=shadow(false)
-          r.ragShadow.scale.set(.53,1,.61)
           this.scene.add(r.ragShadow)
         }
-        const h=s.ragGround=w.height(s.ragX,s.ragZ)
+        const f=s.foot,x=f?.x??s.ragX,y=f?.y??s.ragY,z=f?.z??s.ragZ
+        const ground=f?.deck?(x,z)=>deckHeight(f.deck,x,z):w.height,h=ground(x,z)
+        const slopeX=ground(x+.5,z)-ground(x-.5,z),slopeZ=ground(x,z+.5)-ground(x,z-.5)
+        if(f){
+          f.ground=h
+          f.grade=slopeX*sin(f.yaw)-slopeZ*cos(f.yaw)
+          f.bank=-slopeX*cos(f.yaw)-slopeZ*sin(f.yaw)
+        }else s.ragGround=h
+        const upright=f&&!f.down&&!f.tumble&&!f.dive
+        r.ragShadow.scale.set(upright?.37:.54,1,upright?.31:.6)
         r.ragShadow.visible=true
-        r.ragShadow.position.set(s.ragX,h+.067,s.ragZ)
-        r.ragShadow.material.opacity=clamp(1-(s.ragY-h)*.06,.15,1)
+        r.ragShadow.position.set(x,h+.061,z)
+        r.ragShadow.rotation.set(-Math.atan(slopeZ),0,Math.atan(slopeX),'ZXY')
+        r.ragShadow.rotateY(-(f?.yaw??s.hitYaw))
+        r.ragShadow.material.opacity=clamp(1-(y-h)*.16,.14,1)
       }
       if(lite)r.lite.update(s)
       else r.obj.update(s,dt)
+      if(!bike){r.prev=null;continue}
       const surfaceHeight=s.deck?(x,z)=>deckHeight(s.deck,x,z):w.height
       const y=surfaceHeight(s.x,s.z)
       r.sha.position.set(s.x-.042,y+.043,s.z-.027)
@@ -505,9 +631,10 @@ export class View{
         this.tracks.add(r,s,w)
         if(!s.air&&!s.crash&&abs(s.speed)>3){
           const surface=s.surface||w.surface(s.x,s.z)
+          const spray=w.index===5&&surface==='grass'?'snow':surface
           const rate=s.drifting?4.2:2.5
           const count=min(5,Math.floor(dt*abs(s.speed)*rate+random()))
-          for(let i=0;i<count;i++)this.particles.add(s,random()<(surface==='mud'?.24:.63)?0:1,false,surface)
+          for(let i=0;i<count;i++)this.particles.add(s,random()<(surface==='mud'?.24:.63)?0:1,false,spray)
         }
         if(s.boost)this.particles.add(s,3)
       }
@@ -525,11 +652,13 @@ export class View{
       if(!m)return
       o.position.set(m.x,m.y+.21,m.z);o.children[2].position.y=.53+.13*sin(12*this.t)
     })
+    this.wrecks?.frame(dt,w)
     this.particles.frame(dt,this.renderer.domElement.height)
     this.renderer.render(this.scene,this.camera)
   }
-  project(s){
-    const p=this.vec.set(s.x,s.y+2.6,s.z).project(this.camera)
+  project(state,bike=false){
+    const s=bike?state:subject(state)
+    const p=this.vec.set(s.x,s.y+(bike?1.6:s.down?1:2.6),s.z).project(this.camera)
     if(abs(p.x)>.95||abs(p.y)>.95||abs(p.z)>=1)return null
     return [(1+p.x)*this.w*.5,(1-p.y)*this.h*.5]
   }

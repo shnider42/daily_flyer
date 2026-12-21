@@ -76,9 +76,9 @@ export function controller({classic,game,dialog,action,panel,toast,wake}){
   const storage=()=>(classic()?'classic.':'')+family(pad)
   const getMap=()=>layout(load(storage()),classic())
   let map=getMap(),tune=profile(load('tuning')),binding=null
-  let menuHold=null
+  let menuHold=null,stickMoved=false
   let nextRepeat=0,resetAt=0,lastDirection=0,lastScreen='',rumbling=0,autoLock=false
-  const name=k=>label(pad,map[k])
+  const name=k=>k==='right'?'→':k==='up'?'↑':label(pad,map[k])
   const mode=()=>sony(pad)?'PlayStation':family(pad)==='raw'?'Custom':'Xbox'
   // Room invitations and rider names can be entered from the couch.
   function enterText(input){
@@ -159,7 +159,7 @@ export function controller({classic,game,dialog,action,panel,toast,wake}){
     }catch{fail()}
   }
   function feedback(type,s){
-    if(type==='launch'||type==='crash')vibrate(320,.94,.8)
+    if(type==='launch'||type==='crash'||type==='explode'||type==='fall')vibrate(320,.94,.8)
     else if(type==='land')vibrate(105,Math.min(.75,Math.abs(s.vy)/32+.09),.2)
     else if(type==='preload')vibrate(85,.28,.63)
     else if(type==='boost')vibrate(160,.26,.53)
@@ -265,6 +265,9 @@ export function controller({classic,game,dialog,action,panel,toast,wake}){
     for(let i=0;i<Math.min(32,pad.buttons.length);i++)if(heldButton(pad,i))held.push(i)
     for(const k of Object.values(map))if(typeof k==='string'&&heldButton(pad,k))held.push(k)
     const pressed=previous?held.filter(k=>!previous.includes(k)):[]
+    const moved=Math.max(Math.abs(raw.steer),Math.abs(raw.lean),raw.gas,raw.brake)
+    const tapStick=!stickMoved&&moved>.35
+    stickMoved=moved>.22
     const motion=Math.max(raw.gas,raw.brake,Math.abs(raw.steer),Math.abs(raw.lean),Math.hypot(raw.look.x,raw.look.y))
     if(previous===null)blocked=motion>.06||!!held.length
     previous=held
@@ -304,6 +307,10 @@ export function controller({classic,game,dialog,action,panel,toast,wake}){
     }
     lastScreen='';lastDirection=0
     if(hit('pause')){action('pause');return}
+    if((s.down||s.foot?.down)&&(pressed.length||tapStick)){
+      action(hit('mine')?'interact':'up')
+      return
+    }
     if(classic()&&held.includes(map.clutch)&&held.includes(map.zoom)){
       if(hit('clutch')||hit('zoom')){action('reset');vibrate(100,.4,.3)}
       return
@@ -314,7 +321,19 @@ export function controller({classic,game,dialog,action,panel,toast,wake}){
     if(!held.includes(map.reset))resetAt=0
     if(resetAt&&now>=resetAt){resetAt=0;action('reset');vibrate(100,.4,.3);return}
     if(hit('camera'))action('camera')
-    if(hit('mine'))action('mine')
+    const chaos=['mayhem','chaos'].includes(game().mode)
+    const modified=chaos&&classic()&&held.includes(map.zoom)
+    if(hit('mine')){action(modified?'mine':'interact');return}
+    if(chaos){
+      if(modified&&hit('boost')||!classic()&&pressed.includes(14))action('arm')
+      if(!classic()&&pressed.includes(12))action('mine')
+      if(modified)raw.boost=false
+    }
+    if(s.foot){
+      if(hit(classic()?'trick1':'action'))action('jump')
+      if(hit(classic()?'trick2':'drift'))action('dive')
+      if(classic()?hit('clutch'):pressed.includes(15))action('service')
+    }
     if(menuHold?.length){
       menuHold=menuHold.filter(k=>held.includes(k))
       for(const k of ['gas','brake','action','boost','drift','clutch','trick1','trick2'])if(menuHold.includes(map[k]))raw[k]=0
@@ -327,8 +346,17 @@ export function controller({classic,game,dialog,action,panel,toast,wake}){
     if(!active)return
     const hints=$('#padHints')
     const entries=classic()?[['gas','Gas'],['brake','Brake'],['clutch','Clutch'],['trick1','Stunt 1'],['trick2','Stunt 2']]:[['action',s.air?'Trick':s.charge?'Release':'Pop'],['boost','Nitro'],['drift','Drift']]
-    if(g.mode==='chaos')entries.push(['mine',$('#bomb span').textContent||'Drop'])
-    if(!classic()&&g.track===2)entries.push(['map','Map'])
+    const f=s.foot,chaos=['mayhem','chaos'].includes(g.mode)
+    if(f)entries.splice(0,entries.length,['gas','Run'],[classic()?'trick1':'action','Jump'],[classic()?'trick2':'drift','Dive'],['boost','Sprint'])
+    if(chaos&&classic()&&previous?.includes(map.zoom)){
+      entries.splice(0,entries.length,['mine','Mine'],['boost','Fuse ×2'])
+    }else{
+      entries.push(['mine',f?'Ride':'Bail'])
+      if(f&&!$('#clutch').disabled)entries.push([classic()?'clutch':'right',$('#clutch span').textContent])
+      else if(chaos)entries.push([classic()?'zoom':'up',classic()?'Tools':'Mine'])
+    }
+    if(s.down||f?.down)entries.splice(0,entries.length,['gas','Get up'],['mine',s.down?'On foot':'Stand'])
+
     if(resetAt)entries.splice(0,entries.length,['reset','Hold to reset'])
     const html=entries.map(([k,v])=>'<span class="'+(input[k]?'lit':'')+'"><kbd>'+name(k)+'</kbd>'+v+'</span>').join('')
     if(hints.last!==html){hints.innerHTML=html;hints.last=html}

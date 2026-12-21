@@ -1,6 +1,6 @@
 # Pocket ATV
 
-A mobile-first Daily Flyer off-road game. Terrain, bikes, riders and sound are built locally in the browser. Requires a browser with WebGL 2 and import maps.
+A mobile-first Daily Flyer off-road game. The browser generates the terrain, ATVs, riders and most sounds locally. Requires WebGL 2 and import maps.
 
 ## Start
 
@@ -10,14 +10,33 @@ For Render use a single Node web service rooted at `games/pocket-atv`. Build wit
 
 ## Riding
 
-- Pick Red Mesa or Timberline and tap the adjacent mode selector. Free Ride has eight optional cyan aerial rings on each map. Freestyle scores stunts over two minutes. Circuit and Chaos use two laps of 34 gates. Solo racers face five simulated rivals.
+- Choose Red Mesa, Timberline, Midnight Nationals, Breaker Dunes or Frostbite Pass. Free Ride has eight optional cyan aerial rings on each circuit. Freestyle scores stunts over two minutes. Circuit and Chaos use two laps of 34 gates. Solo racers face five simulated rivals.
 - Choose Train Yard or open `/?map=train-yard` for 2.6 km × 2.6 km of open terrain. Free Ride and Chaos have no finish line or timer. Freestyle is a timed option. One locomotive pulls eight wagons around the map, with its position set by the room clock. There are no lap gates or collectible rings here.
 - Tap the Train Yard minimap or pause for shortcuts. **Meet the train** moves your quad to a crossing. **Chase the train** gives you just over two seconds alongside a flatbed to get your thumbs ready. Start accelerating and pull back together, flick forward when the bar fills, then center. Square up with the roof and use the arrows for a transfer. A properly timed preload can clear an entire car. Approaches work anywhere along the loop.
 - At **Coyote Keep**, take the center ramp, start loading after touchdown, and flick forward on the cyan end of the next ramp. Try the western arch for a much narrower landing.
-- On **Red Mesa** and **Timberline** outside races, Pause offers a shortcut to Needle Gap or Sawtooth Trestle. Load at the orange markers, flick at the lime marker. A miss can feed a different line. You can also ride to these places directly.
+- Outside races, open Pause to line up Needle Gap, Sawtooth Trestle, Press Box, Runway 09 or Ski Flying. Load at the orange markers, flick at the lime marker. A miss can feed a different line. You can also ride to these places directly.
 - All shortcuts move only the requesting rider. Race gates stay in their original order. Crossing the world boundary or hitting a freight car can throw the quad and rider separately.
-- In Chaos, Drop plants a mine. A rider is immune to their own mines.
+- The fading boundary call uses the [Wilhelm Scream](https://commons.wikimedia.org/wiki/File:Wilhelm_Scream.ogg) from the Sunset Editorial collection at USC Cinema, transferred by Craig Smith and trimmed by Ruxnor. The [CC0](https://creativecommons.org/publicdomain/zero/1.0/) recording is stored as mono 22.05 kHz µ-law audio in `public/wilhelm.js`.
 - The note icon opens an original synthesized instrumental and links to external listening services. Audio from those services is never fetched by the game. Playback and track versions depend on the service, territory and device.
+
+## Total Chaos and riding on foot
+
+Start an untimed free-for-all on any map, for example `/?map=breaker-dunes&mode=mayhem`. Solo play adds three roving rivals. Online rooms use human riders. Mine traps and the two-tap Fuse work in both Chaos modes. Your own mines are safe to cross. Your own exploding ATV can still send you flying.
+
+In every mode you can bail at any speed, even in midair. Keep the throttle down as you bail at speed to send the empty quad ahead. On foot, follow the arrow back and use Ride within 3.8 m. Sprint off the top of a parked ATV for a little more height, or try jumping between moving train cars. Gates count only while riding.
+
+After a fall, wait for the slide to finish. Held controls do not get you up. Press Gas to ride or Walk to stand. A destroyed quad leaves you on foot. Stay still beside a damaged quad to repair it, or call for an airdrop if the ATV is lost or wrecked.
+
+| Touch | Classic Xbox | Pocket Racing Xbox | Keyboard |
+| --- | --- | --- | --- |
+| Bail / Ride / Walk | RS click | RS click | B |
+| Move | Left stick | Left stick | WASD |
+| Jump | Y | A | Space or Z |
+| Dive | B | LB | X |
+| Sprint | LS click | X | Shift |
+| Repair / Call | LB | D-pad right | T |
+| Mine | RB + RS click | D-pad up | M |
+| Fuse twice | Hold RB and click LS twice | D-pad left twice | G twice |
 
 ## Controller
 
@@ -39,7 +58,7 @@ This is the default on all devices. Charge by pulling down for about 0.4 seconds
 | Zoom / dolly | RB / LB + right stick vertically | R1 / L1 + right stick vertically | U / Shift + I or K |
 | Look back / air camera | LT / RT | L2 / R2 | V / F |
 | Cycle camera | View | Select or Share | C |
-| Nitro / drop mine | LS / RS clicks | L3 / R3 | Space / M |
+| Nitro / bail | LS / RS clicks | L3 / R3 | Space / B |
 | Pause | Menu | Start or Options | Escape |
 
 On touch, drag the left stick and slide a thumb from Gas to a stunt. Hold both pedals or slide from Brake to Gas for reverse. Drag the open view for the camera, hold still in flight for the air camera or use the right edge to zoom. Hold Clutch while dragging for distance.
@@ -57,7 +76,7 @@ Choose **Settings → Controls → Pocket Racing** for the previous preset. Save
 | A | Cross | Hold to preload, release to pop, hold again in the air for a trick |
 | X | Square | Nitro |
 | Y | Triangle | Hold for 0.65 seconds to reset |
-| Right stick click | R3 | Drop a mine in Chaos |
+| Right stick click | R3 | Bail or ride |
 | View | Share | Open Train Yard map |
 | D-pad down | D-pad down | Music |
 | Menu | Options | Pause or resume |

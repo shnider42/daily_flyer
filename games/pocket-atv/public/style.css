@@ -273,3 +273,31 @@ body:not(.classic) #pedals :is(#clutch,#stunt1,#stunt2),.classic #pedals #pop{di
 @media(orientation:landscape) and (max-height:370px){
   #preloadTip{bottom:calc(var(--bottom) + var(--wheel) + 1vh);font-size:13px}
 }
+/* The top row stays clear of the throttle arc in either preset. */
+#pedals #exit,#pedals #arm{width:36%;height:auto;aspect-ratio:1;top:-44%;font-size:max(11px,calc(var(--size)*.17))}
+#pedals #exit{left:-18%;background:#183844e8;border-color:#b9f6ff}
+#pedals #arm{right:41%;background:#733717eb;border-color:#ffba76}
+.classic #pedals :is(#exit,#arm){width:30%;top:-32%;font-size:max(11px,calc(var(--d)*.17))}
+.classic #pedals #exit{left:0}
+.classic #pedals #arm{right:35%}
+#pedals #arm.hot,#pedals #exit.hot{background:#ef4019;color:white;border-color:#ffdd94}
+#play.fallen #pedals #exit{background:var(--gold);color:var(--ink);opacity:1}
+#play.onFoot #clutch:enabled{background:var(--gold);color:var(--ink)}
+#condition{height:5px;margin-top:4px;background:#60392a}
+#condition i{background:#ffbd5c;transform-origin:left;height:100%}
+#condition.bad i{background:#ff552f}
+#play:has(#condition:not([hidden])) #map{margin-top:13px}
+#stateHint,#locate{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--top) + clamp(55px,6vh,76px));white-space:nowrap;background:#091b2be6;border-radius:6px;padding:5px 9px;color:var(--gold);font-size:clamp(14px,2.1vh,20px)}
+#stateHint.danger{background:#912c16eb;color:#fff}
+#play:has(#gate:not([hidden])) #stateHint{left:auto;right:var(--right);transform:none;top:calc(var(--top) + 49px)}
+#locate{color:#ffdf99;display:flex;align-items:center;gap:5px}
+#locate i{width:21px;height:21px}
+#play.onFoot #stateHint{left:auto;right:var(--right);transform:none;font-size:15px}
+#play.onFoot.fallen #stateHint{left:50%;transform:translateX(-50%);right:auto}
+@media(max-width:530px){
+  #play.onFoot:not(.fallen) #stateHint{top:calc(var(--top) + 95px);right:var(--right)}
+  #play:has(#gate:not([hidden])) #stateHint{font-size:13px}
+  #play.fallen:has(#gate:not([hidden])) #stateHint{top:calc(var(--top) + 109px);left:50%;right:auto;transform:translateX(-50%)}
+  .padActive #padHints{gap:6px;padding:6px}
+  #padHints span{font-size:clamp(11px,3.25vw,14px)}
+}

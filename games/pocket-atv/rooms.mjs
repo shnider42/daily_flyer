@@ -4,7 +4,7 @@ import { createWorld, tracks, rideMode, isRace } from './public/world.js';
 import { readState } from './public/net.js';
 
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const MODES = ['free','race','chaos','style'];
+const MODES = ['free','race','chaos','style','mayhem'];
 const REJOIN_MS = 90_000, SEATS = 6;
 const worlds = new Map();
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
@@ -24,7 +24,8 @@ function rows(r) {
   return r.players.map(p => {
     const row=[p.id,p.sample,p.pose,p.next,p.lap,p.rank,p.finish,p.score];
     // Optional tail preserves the compact motion format and older clients.
-    if(p.state?.brake)row.push(p.state.brake);
+    if(p.state?.brake || p.extra)row.push(p.state.brake);
+    if(p.extra)row.push(p.extra);
     return row;
   });
 }
@@ -45,7 +46,7 @@ function announce(r, except) {
 }
 function clearRider(r,p,at) {
   Object.assign(p,{passed:0,next:r.world.open?0:1,lap:1,finish:null,rank:1,score:0,pose:null,
-    state:null,at:0,sample:0,lastGateAt:Math.max(at,r.startAt),mineAt:0});
+    state:null,extra:null,at:0,sample:0,lastGateAt:Math.max(at,r.startAt),mineAt:0});
 }
 function rank(r) {
   const gates = r.world.gates;
@@ -80,15 +81,18 @@ function throughGate(a,b,g) {
   const t = Math.max(0,Math.min(1, ((g.x-a.x)*dx+(g.z-a.z)*dz)/(dx*dx+dz*dz || 1)));
   return Math.hypot(g.x-a.x-dx*t,g.z-a.z-dz*t)<=10;
 }
+function riding(s) {
+  return s && !s.foot && !s.down && !s.crash && s.hp>0;
+}
 function progress(r,p,s,now) {
-  if (!racing(r) || p.finish != null || now < r.startAt || s.crash > 0) return;
+  if (!racing(r) || p.finish != null || now < r.startAt || !riding(s)) return;
   const gates = r.world.gates;
   const target = gates[p.next], prev = gates[(p.next+gates.length-1)%gates.length];
   // Both checkpoints have a 10m radius. A respawn can move the quad across
   // the map but must never skip a gate, or give credit for the reset itself.
   if ((now-p.lastGateAt)*.065 + 20 < distance(prev,target)) return;
   const dt = now-p.at;
-  const swept = p.state && dt>0 && dt<500 && distance(p.state,s) <= dt*.065 + 5;
+  const swept = riding(p.state) && dt>0 && dt<500 && distance(p.state,s) <= dt*.065 + 5;
   if (distance(s,target)>10 && !(swept && throughGate(p.state,s,target))) return;
   p.lastGateAt = now;
   p.passed++;
@@ -99,29 +103,44 @@ function progress(r,p,s,now) {
   p.next = (p.next+1)%gates.length;
   if (p.next === 1) p.lap++;
 }
+function inBounds(r,s) {
+  return Math.abs(s.x)<=r.world.limit+120 && Math.abs(s.z)<=r.world.limit+120 &&
+    Math.abs(s.y)<600 && Math.abs(s.speed)<150;
+}
 function validPose(r,s) {
-  return s && Math.abs(s.x)<=r.world.limit+120 && Math.abs(s.z)<=r.world.limit+120 &&
-    Math.abs(s.y)<600 && Math.abs(s.speed)<150 && s.score>=0 && s.score<=1e9 &&
+  return s && inBounds(r,s) && (!s.foot || inBounds(r,s.foot)) && s.score>=0 && s.score<=1e9 &&
     Number.isInteger(s.score) && s.crash>=0 && s.crash<60 &&
     Object.values(s).every(n => typeof n!=='number' || Math.abs(n)<=1e9);
 }
 function putMine(r,p,m,now) {
-  if (!p.state || p.state.crash>0 || now-p.mineAt<3000 || now-p.at>1000 ||
-      ![m.x,m.y,m.z].every(Number.isFinite) || distance(m,p.state)>10 ||
-      Math.abs(p.state.y-m.y)>12 || r.mines.filter(m=>m.owner===p.id).length>=3) return;
+  const carrier=p.state?.foot || p.state;
+  if (!carrier || carrier.crash || carrier.tumble || carrier.down || carrier.hp===0 ||
+      now-p.mineAt<3000 || now-p.at>1000 || ![m.x,m.y,m.z].every(Number.isFinite) ||
+      distance(m,carrier)>10 || Math.abs(carrier.y-m.y)>12 ||
+      r.mines.filter(m=>m.owner===p.id).length>=3) return;
   p.mineAt = now;
   r.mines.push({id:uid(5),owner:p.id,x:m.x,y:m.y,z:m.z,expires:now+15000});
   broadcast(r,{type:'mines',mines:r.mines,round:r.round});
 }
 function hitMine(r,p,m,now) {
   const i = r.mines.findIndex(a=>a.id===m.id && a.owner!==p.id && a.expires>now);
-  if (i<0 || !p.state || p.state.crash>0 || now-p.at>1000) return;
+  if (i<0 || !p.state || now-p.at>1000) return;
   const mine = r.mines[i];
   // Include a short travel allowance for the last packet still in flight.
-  const radius = 3 + Math.min(5,Math.abs(p.state.speed)*.095);
-  if (distance(p.state,mine)>radius || Math.abs(p.state.y-mine.y)>5) return;
+  const touches = body => body && !body.down && !body.crash && !body.tumble &&
+    Math.abs(body.y-mine.y)<=5 && distance(body,mine)<=3+Math.min(5,Math.abs(body.speed)*.095);
+  const {foot}=p.state;
+  const quad=p.state.hp>0 && touches(p.state), runner=touches(foot);
+  if (!quad && !runner) return;
+  // Use the client's precise point of contact only when both bodies are
+  // plausible within the last packet's travel allowance.
+  let target=runner?'foot':'quad';
+  if (runner && quad) {
+    const nearest=distance(foot,mine)<=distance(p.state,mine)?'foot':'quad';
+    target=m.target==='foot'||m.target==='quad' ? m.target : nearest;
+  }
   r.mines.splice(i,1);
-  broadcast(r,{type:'blast',blast:{...mine,victim:p.id},mines:r.mines,round:r.round});
+  broadcast(r,{type:'blast',blast:{...mine,victim:p.id,target},mines:r.mines,round:r.round});
 }
 
 // One in-memory authority per invitation code. The local device simulates its
@@ -238,6 +257,9 @@ export function attachRooms(server,{clock=Date.now}={}) {
         if (!validPose(r,s)) return;
         progress(r,p,s,now);
         if (now>=r.startAt) p.score=Math.max(p.score,s.score);
+        // Forward the legacy pose untouched and append optional rider data
+        // once, after the brake column. Older peers ignore unknown columns.
+        p.extra=Array.isArray(m.s.at(-1)) ? m.s.pop() : null;
         p.pose=m.s;
         s.brake=Number.isInteger(m.brake)&&m.brake>0&&m.brake<=100?m.brake:0;
         p.state=s;
@@ -248,7 +270,7 @@ export function attachRooms(server,{clock=Date.now}={}) {
           ? Math.min(now,Math.max(now-140,p.sample+1,m.sample)) : now;
         r.dirty=true;
         if (p.finish!=null) endIfDone(r,now);
-      } else if (r.mode==='chaos' && now>=r.startAt && p.finish==null) {
+      } else if ((r.mode==='chaos' || r.mode==='mayhem') && now>=r.startAt && p.finish==null) {
         if (m.type==='mine') putMine(r,p,m,now);
         if (m.type==='hit') hitMine(r,p,m,now);
       }
