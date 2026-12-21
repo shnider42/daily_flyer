@@ -349,3 +349,29 @@ test('Pocket Skate opens the public game from mobile sports searches',()=>{
   assert.equal(results[0].featureEligible,false);
   assert.equal(catalog.filter(p=>p.url===results[0].url).length,1);
 });
+
+test('new standalone games launch from the Games library on mobile and desktop',()=>{
+  for(const [id,query] of [['kirby-no','Kirby No'],['you-are-traffic','Charles Circle'],['allston-christmas','moving day']]){
+    const game=catalog.find(p=>p.id===id);
+    assert.equal(game.art,id);
+    assert.ok(!game.pocket);
+    assert.equal(projectLink(game),'https://dfe-'+id+'.onrender.com/');
+    assert.equal(catalog.filter(p=>p.url===game.url).length,1);
+    for(const device of ['mobile','desktop']){
+      const found=selectProjects(catalog,{query,type:'games',device});
+      assert.deepEqual(featureIds(found),[id]);
+    }
+    assert.deepEqual(featureIds(selectProjects(catalog,{favoritesOnly:true},new Set([id]))),[id]);
+  }
+  assert.deepEqual(sortedFeatureIds(selectProjects(catalog,{query:'Allston'})),['allston-christmas','you-are-traffic']);
+});
+test('release time breaks same-day ties in Recently updated without changing title sort',()=>{
+  const sample=['kirby-no','you-are-traffic','allston-christmas'].map(id=>catalog.find(p=>p.id===id));
+  assert.deepEqual(featureIds(selectProjects([...sample].reverse())),featureIds(sample));
+  assert.deepEqual(featureIds(selectProjects(sample,{sort:'name'})),['allston-christmas','kirby-no','you-are-traffic']);
+  assert.throws(()=>validateCatalog([{...sample[0],updatedTime:'25:34:12'}]),/release time/);
+});
+test('standalone ATV jumps and controller layouts are searchable in the right groups',()=>{
+  assert.deepEqual(featureIds(selectProjects(catalog,{query:'Coyote Keep'})),['pocket-atv']);
+  assert.deepEqual(sortedFeatureIds(selectProjects(catalog,{query:'controller layout',type:'pocket',group:'racing'})),sortedFeatureIds(catalog.filter(p=>p.pocket==='racing')));
+});

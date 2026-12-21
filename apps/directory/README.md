@@ -19,6 +19,12 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.8.0 · December 20, 2026
+
+The directory lists **88 themes** across **57 games, 20 tools, 7 catch-ups and 4 stories**. [Kirby, NO.](https://dfe-kirby-no.onrender.com/), [You Are Traffic](https://dfe-you-are-traffic.onrender.com/) and [Allston Christmas](https://dfe-allston-christmas.onrender.com/) join Games. Pocket ATV now describes Classic controls, preload and freight car jumps. All nine Pocket Racing series reflect the new controller layouts.
+
+For releases on the same day, Recently updated sorts by the optional `updatedTime` in New York local time (24-hour HH:MM:SS) and then by title. Entries with only a date follow timed releases that day. Use the verified live deployment time and refresh or remove it when changing the release date.
+
 ### Version 2.7.0 · December 20, 2026
 
 The directory has **85 themes** across **54 games, 20 tools, 7 catch-ups and 4 stories**. [Pocket](https://dfe-directory.onrender.com/?type=pocket) brings together 21 of those games. All themes and Games show three Pocket shortcuts in the default grid at the most recently updated Pocket game's position. Use **Show individually** for the full grid. List view, title searches, favorites and other sort orders keep individual results. The Pocket collection and its groups have shareable links, and Back returns to the previous group.

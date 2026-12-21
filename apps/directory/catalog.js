@@ -141,7 +141,10 @@ export function selectProjects(projects, {query='',type='all',sort='updated',fav
     if(!da && !db) return byName(a,b);
     if(!da) return 1;
     if(!db) return -1;
-    return (sort==='oldest'?da.localeCompare(db):db.localeCompare(da)) || byName(a,b);
+    // Break same-day ties with the verified New York release time when available.
+    const dateOrder=sort==='oldest'?da.localeCompare(db):db.localeCompare(da);
+    const timeOrder=sort==='updated'?(b.updatedTime??'').localeCompare(a.updatedTime??''):0;
+    return dateOrder || timeOrder || byName(a,b);
   });
 }
 export function formatAddedDate(project) {
@@ -182,6 +185,7 @@ export function validateCatalog(projects) {
     }
     if(!['day','month','unknown'].includes(p.datePrecision)) throw new Error('A project has an invalid date precision.');
     if(p.datePrecision!=='unknown' && (!/^\d{4}-\d{2}-\d{2}$/.test(p.createdAt??'') || Number.isNaN(Date.parse(p.createdAt)))) throw new Error('A project has an invalid date.');
+    if(p.updatedTime!==undefined && (!p.updatedAt || !/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(p.updatedTime))) throw new Error('Invalid release time for '+p.id);
     if(p.updatedAt || p.updateSummary || p.updateSource) {
       if(!/^\d{4}-\d{2}-\d{2}$/.test(p.updatedAt??'') || Number.isNaN(Date.parse(p.updatedAt))) throw new Error('A project has an invalid update date.');
       if(p.createdAt && p.updatedAt<p.createdAt) throw new Error('A project update predates its creation.');

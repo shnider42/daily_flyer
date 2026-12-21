@@ -1,5 +1,145 @@
 [
   {
+    "id": "kirby-no",
+    "featureEligible": false,
+    "title": "Kirby, NO.",
+    "subtitle": "Cause trouble before sunrise.",
+    "description": "You’re a black cat on the loose at 3 a.m. Smack valuables off shelves, then pretend to sleep when your human wakes up.",
+    "type": "games",
+    "subtype": "Arcade",
+    "tags": [
+      "Stealth",
+      "Platformer",
+      "Physics",
+      "Solo",
+      "Touch",
+      "Keyboard",
+      "Gamepad",
+      "Xbox"
+    ],
+    "art": "kirby-no",
+    "url": "https://dfe-kirby-no.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/kirby-no/games/kirby-no",
+    "createdAt": "2026-12-20",
+    "datePrecision": "day",
+    "dateSource": "First public Render deployment for dfe-kirby-no (983de03), New York time.",
+    "aliases": [
+      "Kirby No",
+      "KirbyNo",
+      "Cat game",
+      "Paw swat",
+      "Fake sleep"
+    ],
+    "updatedAt": "2026-12-20",
+    "updatedTime": "21:39:38",
+    "updateSummary": "Each night gives you 90 seconds to wreck three rooms. Watch out for foil, putty and night lights on later nights.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/983de03f6321aa58c84580a634af585beb1fde85",
+    "device": {
+      "best": "both",
+      "note": "Tap jump twice to double jump. On a keyboard, press X to swat and Z to fake sleep. Xbox controllers work too."
+    },
+    "featureWeight": 2
+  },
+  {
+    "id": "you-are-traffic",
+    "featureEligible": false,
+    "title": "You Are Traffic",
+    "subtitle": "Every driver you dodge is you.",
+    "description": "Cross one Boston intersection 15 times. Each trip replays exactly as you drove it. That last-second left turn is now your problem.",
+    "type": "games",
+    "subtype": "Driving",
+    "tags": [
+      "Traffic jam",
+      "Puzzle",
+      "Replay",
+      "Rewind",
+      "Rotary",
+      "Ambulance",
+      "Tractor-trailer",
+      "Cyclist",
+      "Pedestrian",
+      "Solo",
+      "Touch",
+      "Keyboard",
+      "Gamepad",
+      "Xbox"
+    ],
+    "art": "you-are-traffic",
+    "url": "https://dfe-you-are-traffic.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/you-are-traffic/games/you-are-traffic",
+    "createdAt": "2026-12-20",
+    "datePrecision": "day",
+    "dateSource": "First public Render deployment for dfe-you-are-traffic (528e1fb), New York time.",
+    "aliases": [
+      "YouAreTraffic",
+      "Boston traffic",
+      "Allston",
+      "Back Bay",
+      "Charles Circle",
+      "Snow day",
+      "Time loop",
+      "Snowstorm",
+      "Intersection"
+    ],
+    "updatedAt": "2026-12-20",
+    "updatedTime": "21:36:44",
+    "updateSummary": "Try four maps, including a snowstorm and a rotary. Rewind a crash or watch all 15 drives play out together.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/528e1fbb3a4e5aaf4cd0aa8d6dfdd8915ba0619a",
+    "device": {
+      "best": "both",
+      "note": "Hold Gas to follow the line or Brake to wait. Steer with the arrows, WASD or a controller."
+    },
+    "featureWeight": 2
+  },
+  {
+    "id": "allston-christmas",
+    "featureEligible": false,
+    "title": "Allston Christmas",
+    "subtitle": "Get the couch home in one piece.",
+    "description": "Pack a truck with curbside finds on Boston’s moving day. You get three stops and two straps. Take the exit before the low bridge on Storrow Drive.",
+    "type": "games",
+    "subtype": "Arcade",
+    "tags": [
+      "Furniture",
+      "Packing",
+      "Driving",
+      "Solo",
+      "Online multiplayer",
+      "Two players",
+      "Physics",
+      "Touch",
+      "Keyboard",
+      "Mouse"
+    ],
+    "art": "allston-christmas",
+    "url": "https://dfe-allston-christmas.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/allston-christmas/games/allston-christmas",
+    "createdAt": "2026-12-20",
+    "datePrecision": "day",
+    "dateSource": "First public Render deployment for dfe-allston-christmas (14a5b36), New York time.",
+    "aliases": [
+      "AllstonChristmas",
+      "Storrowed",
+      "September 1",
+      "Moving day",
+      "Oak Square",
+      "Harvard Ave",
+      "2 player"
+    ],
+    "updatedAt": "2026-12-20",
+    "updatedTime": "21:26:26",
+    "updateSummary": "Go solo or challenge a friend to bring home the most valuable haul. Anything you drop is theirs to pick up.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/14a5b363de848cf0c50d714c346adc6d35f4958f",
+    "device": {
+      "best": "both",
+      "note": "Drag furniture into the truck and secure it with straps. Use the pedals or W and S to accelerate and brake."
+    },
+    "featureWeight": 2
+  },
+  {
     "id": "pocket-downhill",
     "featureEligible": false,
     "title": "Pocket Downhill",
@@ -59,7 +199,8 @@
         "label": "Olympus",
         "url": "https://dfe-pocket-downhill.onrender.com/?course=olympus"
       }
-    ]
+    ],
+    "updatedTime": "19:11:13"
   },
   {
     "id": "pocket-prototypes",
@@ -83,7 +224,9 @@
       "Multiplayer",
       "Touch",
       "Keyboard",
-      "Gamepad"
+      "Gamepad",
+      "Controller layout",
+      "Remap buttons"
     ],
     "art": "pocket-prototypes",
     "url": "https://dfe-pocket-formula.onrender.com/?series=prototype",
@@ -102,8 +245,8 @@
       "DFE Pocket Racing"
     ],
     "updatedAt": "2026-12-20",
-    "updateSummary": "Choose a 6, 12 or 22-car grid. Shift with paddles or work the clutch and time your own changes.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/534be5fb326aaa58b24eac148134495c401837c7",
+    "updateSummary": "Choose a 6, 12 or 22-car grid. Save separate controls for automatic and manual driving in Settings → Controller.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/18a5481770e3bd5ff2d2e6a240025e2aa118a148",
     "device": {
       "best": "mobile",
       "note": "Steer with your left thumb and work the pedals with your right. Choose automatic or manual in Race setup."
@@ -118,7 +261,8 @@
         "label": "Le Mans",
         "url": "https://dfe-pocket-formula.onrender.com/?series=prototype&track=lemans"
       }
-    ]
+    ],
+    "updatedTime": "20:38:57"
   },
   {
     "id": "pocket-atvs",
@@ -143,7 +287,9 @@
       "Multiplayer",
       "Touch",
       "Keyboard",
-      "Gamepad"
+      "Gamepad",
+      "Controller layout",
+      "Remap buttons"
     ],
     "art": "pocket-atvs",
     "url": "https://dfe-pocket-formula.onrender.com/?series=atv",
@@ -162,8 +308,8 @@
       "DFE Pocket Racing"
     ],
     "updatedAt": "2026-12-20",
-    "updateSummary": "Choose a five-speed manual or automatic gearbox. Line up straight for the jumps and let the tires settle before turning.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/534be5fb326aaa58b24eac148134495c401837c7",
+    "updateSummary": "Race a five-speed quad. Set separate controller buttons for automatic and manual driving without losing your other layout.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/18a5481770e3bd5ff2d2e6a240025e2aa118a148",
     "device": {
       "best": "mobile",
       "note": "Use the steering slider and pedals, or connect a controller. Keyboard controls work too."
@@ -174,7 +320,8 @@
         "label": "Red Mesa",
         "url": "https://dfe-pocket-formula.onrender.com/?series=atv&track=mesa"
       }
-    ]
+    ],
+    "updatedTime": "20:38:57"
   },
   {
     "id": "pocket-rally",
@@ -201,7 +348,9 @@
       "Multiplayer",
       "Touch",
       "Keyboard",
-      "Gamepad"
+      "Gamepad",
+      "Controller layout",
+      "Remap buttons"
     ],
     "art": "pocket-rally",
     "url": "https://dfe-pocket-formula.onrender.com/?series=rally",
@@ -222,8 +371,8 @@
       "DFE Pocket Racing"
     ],
     "updatedAt": "2026-12-20",
-    "updateSummary": "Compare split times on Spruce Run, Copper Wash and North Sound. Up to four drivers can start together without colliding on stages.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/40cfee47c8994bd6dbefbec2fbf0907c741b0f2a",
+    "updateSummary": "Compare split times on three stages with up to four drivers. Set your handbrake button under Settings → Controller.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/18a5481770e3bd5ff2d2e6a240025e2aa118a148",
     "device": {
       "best": "mobile",
       "note": "Tap Handbrake to rotate into a hairpin. Use Voice + notes or Notes only in Race setup."
@@ -246,7 +395,8 @@
         "label": "Pine Ridge",
         "url": "https://dfe-pocket-formula.onrender.com/?series=rally&track=forest"
       }
-    ]
+    ],
+    "updatedTime": "20:38:57"
   },
   {
     "id": "pocket-atv",
@@ -278,7 +428,12 @@
       "Controller",
       "Xbox",
       "PlayStation",
-      "Vibration"
+      "Vibration",
+      "Preload",
+      "Classic controls",
+      "Chase the train",
+      "Castle",
+      "Directional stunts"
     ],
     "art": "pocket-atv",
     "url": "https://dfe-pocket-atv.onrender.com/",
@@ -301,11 +456,11 @@
       "https://dfe-pocket-atv.onrender.com/?map=train-yard"
     ],
     "updatedAt": "2026-12-20",
-    "updateSummary": "Remap the sticks, triggers and buttons for your controller. Terrain details and engine sounds now change as you ride.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6e66acd67678ca4dd3476b5645a8b48b1f4a2b3e",
+    "updateSummary": "Land on a moving freight car in Train Yard, jump the walls of Coyote Keep or find the hidden lines at Needle Gap and Sawtooth Trestle.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/88c92cfdc7e7626030c74403fa815a00a9c38af0",
     "device": {
       "best": "mobile",
-      "note": "Hold Pop and release at the ramp’s lip. On Xbox, use RT for gas, LT to brake and A to jump. Keyboard controls work too."
+      "note": "In Classic, pull down to load the suspension and flick up at takeoff. Xbox uses A for gas and X to brake. Switch presets in Settings → Controls."
     },
     "featureWeight": 2,
     "starts": [
@@ -313,7 +468,8 @@
         "label": "Train Yard",
         "url": "https://dfe-pocket-atv.onrender.com/?map=train-yard"
       }
-    ]
+    ],
+    "updatedTime": "21:24:58"
   },
   {
     "id": "pocket-pow",
@@ -414,7 +570,9 @@
       "Repair stripe",
       "Manual gearbox",
       "Handbrake",
-      "Drift"
+      "Drift",
+      "Controller layout",
+      "Remap buttons"
     ],
     "art": "pocket-stock",
     "url": "https://dfe-pocket-formula.onrender.com/?series=stock",
@@ -436,8 +594,8 @@
       "DFE Pocket Racing"
     ],
     "updatedAt": "2026-12-20",
-    "updateSummary": "Try the five-speed manual gearbox, steer into the pit lane for an unplanned stop or use the handbrake to slide on loose surfaces.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/95a5d153192f8a34160cacc8fb411ecda62fb5d7",
+    "updateSummary": "Use the five-speed manual with its own controller layout. D-pad up opens pit strategy in manual mode, even without a planned stop.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/18a5481770e3bd5ff2d2e6a240025e2aa118a148",
     "device": {
       "best": "mobile",
       "note": "Thumb steering and pedals keep both hands on the phone. Try the onboard view with a controller or keyboard."
@@ -448,7 +606,8 @@
         "label": "Junkyard Grand Prix",
         "url": "https://dfe-pocket-formula.onrender.com/?series=stock&mode=race&event=junkyard"
       }
-    ]
+    ],
+    "updatedTime": "20:38:57"
   },
   {
     "id": "pocket-chariots",
@@ -481,7 +640,9 @@
       "Feed",
       "Endurance",
       "Pit stops",
-      "Horse replacement"
+      "Horse replacement",
+      "Controller layout",
+      "Remap buttons"
     ],
     "art": "pocket-chariots",
     "url": "https://dfe-pocket-formula.onrender.com/?series=chariot",
@@ -502,8 +663,8 @@
       "DFE Pocket Racing"
     ],
     "updatedAt": "2026-12-20",
-    "updateSummary": "Drive into the pits to rest your team, replace missing horses and repair the cart. Up to four can race on a circuit or eight in the arena.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/534be5fb326aaa58b24eac148134495c401837c7",
+    "updateSummary": "Remap the controller for driving and moving on foot separately. Race with up to four on a circuit or eight in the arena.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/18a5481770e3bd5ff2d2e6a240025e2aa118a148",
     "device": {
       "best": "mobile",
       "note": "Use touch controls to steer, surge and rein in. The arena and circuits also support a keyboard or controller."
@@ -514,7 +675,8 @@
         "label": "Circus Aurelia",
         "url": "https://dfe-pocket-formula.onrender.com/chariot.html"
       }
-    ]
+    ],
+    "updatedTime": "20:38:57"
   },
   {
     "id": "total-chaos",
@@ -554,7 +716,9 @@
       "Helicopter",
       "Moto",
       "Bike wobble",
-      "Lowside"
+      "Lowside",
+      "Controller layout",
+      "Remap buttons"
     ],
     "art": "total-chaos",
     "url": "https://dfe-pocket-formula.onrender.com/?series=chaos",
@@ -582,8 +746,8 @@
       "football snap"
     ],
     "updatedAt": "2026-12-20",
-    "updateSummary": "Rally cars, quads and prototypes join the grid. Bikes can now slide out from under their riders. For football, go on foot and choose Actions → Activities → Start 5v5.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/bc0447380cf7d4f2ba779f9efd0b7e824615e5a8",
+    "updateSummary": "Save separate controls for driving, walking and the Comet. For football, go on foot and choose Actions → Activities → Start 5v5.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/18a5481770e3bd5ff2d2e6a240025e2aa118a148",
     "device": {
       "best": "mobile",
       "note": "Tap Actions or drag to a choice on the wheel. On desktop, use Tab or hold the controller’s View button."
@@ -598,7 +762,8 @@
         "label": "The Great Escape",
         "url": "https://dfe-pocket-formula.onrender.com/?series=chaos&event=escape"
       }
-    ]
+    ],
+    "updatedTime": "20:38:57"
   },
   {
     "id": "pocket-bikes",
@@ -637,7 +802,9 @@
       "Motorcycle physics",
       "Grip",
       "Remount",
-      "Manual gearbox"
+      "Manual gearbox",
+      "Controller layout",
+      "Remap buttons"
     ],
     "art": "pocket-bikes",
     "url": "https://dfe-pocket-formula.onrender.com/?series=bike",
@@ -657,13 +824,14 @@
       "DFE Pocket Racing"
     ],
     "updatedAt": "2026-12-20",
-    "updateSummary": "Watch the lean and grip indicators. A wobble can turn into a lowside or highside on gravel. Recover the slide or remount after a fall.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/bc0447380cf7d4f2ba779f9efd0b7e824615e5a8",
+    "updateSummary": "Watch the lean and grip indicators to catch a slide. You can now remap riding and on-foot controls separately for the next remount.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/18a5481770e3bd5ff2d2e6a240025e2aa118a148",
     "device": {
       "best": "mobile",
       "note": "Hold Wheelie on a straight and release before turning. Use Space on a keyboard or the jump button on a gamepad."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "updatedTime": "20:38:57"
   },
   {
     "id": "pocket-pods",
@@ -697,7 +865,9 @@
       "Leaderboard",
       "Pit stops",
       "Turbine",
-      "Recharge"
+      "Recharge",
+      "Controller layout",
+      "Remap buttons"
     ],
     "art": "pocket-pods",
     "url": "https://dfe-pocket-formula.onrender.com/?series=pod",
@@ -721,13 +891,14 @@
       "DFE Pocket Racing"
     ],
     "updatedAt": "2026-12-20",
-    "updateSummary": "Recharge and repair a damaged turbine in the pit lane. All four chassis share a leaderboard across 17 circuits.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/534be5fb326aaa58b24eac148134495c401837c7",
+    "updateSummary": "Give Boost its own button in Settings → Controller. Pit to recharge and repair a damaged turbine.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/18a5481770e3bd5ff2d2e6a240025e2aa118a148",
     "device": {
       "best": "mobile",
       "note": "Hold Boost on a straight and brake to recharge faster. Keyboard and gamepad controls are available too."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "updatedTime": "20:38:57"
   },
   {
     "id": "throwscope",
@@ -894,7 +1065,9 @@
       "Handbrake",
       "Transmission",
       "Manual gearbox",
-      "Drift"
+      "Drift",
+      "Controller layout",
+      "Remap buttons"
     ],
     "art": "pocket-formula",
     "url": "https://dfe-pocket-formula.onrender.com/?series=formula",
@@ -924,8 +1097,8 @@
       "DFE Pocket Racing"
     ],
     "updatedAt": "2026-12-20",
-    "updateSummary": "Choose automatic, sequential or eight-speed manual shifting. A quick handbrake tap rotates the car on dirt. Drive into your pit box for service on any race lap.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/95a5d153192f8a34160cacc8fb411ecda62fb5d7",
+    "updateSummary": "In manual mode, B or Circle shifts up. D-pad down switches the engine on or off. On touch, slide from Clutch to a paddle and release.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/18a5481770e3bd5ff2d2e6a240025e2aa118a148",
     "device": {
       "best": "mobile",
       "note": "Steer with your left thumb and work the pedals with your right. Keyboard and controller support included."
@@ -940,7 +1113,8 @@
         "label": "Championship",
         "url": "https://dfe-pocket-formula.onrender.com/?series=formula&mode=race&event=championship"
       }
-    ]
+    ],
+    "updatedTime": "20:38:57"
   },
   {
     "id": "moneyboard",
