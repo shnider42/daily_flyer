@@ -43,10 +43,10 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
 
 <meta name="theme-color" content="#171430">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="description" content="It's 3 a.m. Break everything, run across the bed, and look innocent when the human comes downstairs. A DailyFlyer cat game.">
+<meta name="description" content="Play as Kirby or Panda. Wake Tom or Krista, raid seven midnight hideouts, and get away with it before dawn. A DailyFlyer cat game.">
 <link rel="icon" href="kirby.svg?v=2" type="image/svg+xml">
 <link rel="preload" href="nunito.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 <title>Kirby, NO. • DailyFlyer</title>
 </head>
 <body>
@@ -58,6 +58,13 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
 <symbol id="pauseIcon" viewBox="0 0 24 24"><path stroke-width="5" d="M8 5V19M16 5V19"/></symbol>
 <symbol id="left" viewBox="0 0 24 24"><path stroke-width="3.7" d="M20 12H4 M12 4L4 12L12 20"/></symbol>
 <symbol id="jump" viewBox="0 0 24 24"><path stroke-width="3.4" d="M12 16V4 M5 11L12 4L19 11"/><path d="M6 21H18"/></symbol>
+<symbol id="yowl" viewBox="0 0 36 36">
+  <path d="M25 11Q29 17 26 23M30 6Q37 16 32 26"/>
+  <path d="M3 17L3 7L10 12Q13 10 15 12L21 7L22 19Q22 28 13 28Q4 28 3 21Z"/>
+  <path d="M7 17H9M16 17H18"/><circle cx="12.5" cy="22" r="1.8"/>
+</symbol>
+<symbol id="fish" viewBox="0 0 32 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M7 11Q19 -6 31 12Q19 29 7 13L0 20L2 12L0 4ZM25 10a2 2 0 1 1-4 0a2 2 0 1 1 4 0"/></symbol>
+<symbol id="star" viewBox="0 0 32 32"><path fill="currentColor" stroke="none" d="M16 1L21 11L32 12L24 20L26 31L16 26L6 31L8 20L0 12L11 11Z"/></symbol>
 <symbol id="moon" viewBox="0 0 24 24"><path d="M11 2A10 10 0 1 0 22 14A9 9 0 0 1 11 2M18 2L19 5L22 6L19 7L18 10L17 7L14 6L17 5Z" stroke="none" fill="currentColor"/></symbol>
 <symbol id="cup" viewBox="0 0 24 24"><path d="M7 4H17V9Q17 15 12 15Q7 15 7 9ZM7 6H3Q3 13 8 12M17 6H21Q21 13 16 12M12 15V20M8 21H16"/></symbol>
 </defs></svg>
@@ -71,20 +78,45 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
   </div>
   <div id="record" hidden><svg><use href="#cup"/></svg>Best night <b id="best"></b></div>
 </main>
+<section id="setup" hidden aria-label="Choose a cat, a human and a level">
+  <div id="sheet">
+    <div id="choose">
+      <div class="sheetHead"><button id="cancel" aria-label="Back to title"><svg><use href="#left"/></svg></button><h2>Pick your crew</h2><b id="medals"></b></div>
+      <div class="teams">
+        <fieldset><legend>Play as</legend><div id="cats" class="team"></div></fieldset>
+        <fieldset><legend>Wake up</legend><div id="humans" class="team"></div></fieldset>
+      </div>
+    </div>
+    <div id="location">
+      <div id="levelButtons" role="group" aria-label="Level"></div>
+      <div id="postcard">
+        <canvas id="preview" width="1040" height="320" aria-hidden="true"></canvas>
+        <div aria-live="polite"><div id="stageInfo"></div><h3 id="stageName"></h3><div id="stageBest"></div></div>
+        <button id="prev" aria-label="Previous level"><svg><use href="#left"/></svg></button>
+        <button id="next" aria-label="Next level"><svg><use href="#left"/></svg></button>
+      </div>
+      <div id="mission"><b></b><span></span></div>
+      <button id="launch" class="primary"><svg><use href="#paw"/></svg>Start night</button>
+    </div>
+  </div>
+</section>
 <button id="sound" class="round" aria-label="Mute"><svg><use href="#speaker"/></svg></button>
 <section id="hud" hidden aria-label="Playing">
   <div id="score" class="bubble"><svg><use href="#paw"/></svg><b id="amount">$0</b></div>
   <div id="clock" class="bubble"><svg><use href="#moon"/></svg><span id="night"></span><b id="time"></b></div>
   <button class="round" id="pause" aria-label="Pause game"><svg><use href="#pauseIcon"/></svg></button>
   <div id="sense"><span id="status"></span><div id="meter"><div id="danger"></div></div></div>
+  <button id="map" aria-label="Pause and see the map"><svg><use href="#fish"/></svg><span id="fishCount">0/3</span></button>
   <div id="tip"></div>
   <div id="keyboard"></div>
   <div id="touch" aria-label="Touch controls">
+    <button data-act="drop" aria-label="Drop down"><svg style="transform:rotate(180deg)"><use href="#jump"/></svg></button>
     <div id="move">
       <button data-act="left" aria-label="Move left"><svg><use href="#left"/></svg></button>
       <button data-act="right" aria-label="Move right"><svg style="transform:rotate(180deg)"><use href="#left"/></svg></button>
     </div>
     <div id="tricks">
+      <button data-act="meow" aria-label="Meow"><svg><use href="#yowl"/></svg><small>Meow</small></button>
       <button data-act="nap" aria-label="Fake sleep">Z<sup>z</sup></button>
       <button data-act="jump" aria-label="Jump"><svg><use href="#jump"/></svg></button>
       <button data-act="swat" aria-label="Swat"><svg><use href="#paw"/></svg></button>
@@ -99,12 +131,15 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
   </section>
 </div>
 <noscript>Enable JavaScript to play Kirby, NO.</noscript>
-<script src="art.js?v=2"></script>
-<script src="rooms.js?v=2"></script>
-<script src="human.js"></script>
-<script src="props.js"></script>
-<script src="audio.js"></script>
-<script src="game.js?v=2"></script>
-<script src="view.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="art.js?v=3"></script>
+<script src="rooms.js?v=3"></script>
+<script src="venues.js?v=3"></script>
+<script src="towers.js?v=3"></script>
+<script src="levels.js?v=3"></script>
+<script src="human.js?v=3"></script>
+<script src="props.js?v=3"></script>
+<script src="audio.js?v=3"></script>
+<script src="game.js?v=3"></script>
+<script src="view.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body></html>

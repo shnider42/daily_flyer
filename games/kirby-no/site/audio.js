@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   let ctx, master, music, timer, next, beat = 0, danger = 0, silent = false, mode = 'menu';
+  let level = 1, panda = false, krista = false;
   const bank = new Map(), last = Object.create(null);
   const sr = 24000, tau = 2 * Math.PI;
   const rnd = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -101,11 +102,129 @@
     [0, 0, 0, 0, 0, 67, 75, 77], [79, 0, 0, 0, 0, 0, 75, 0],
     [0, 74, 0, 72, 0, 68, 0, 0], [67, 0, 0, 0, 0, 0, 0, 0]
   ];
+  // One playable sample per instrument keeps the extra scores small on phones.
+  // The two detuned voices in the pads drift past one another over a long note.
+  function voice(kind, key, when, volume) {
+    const pad = kind === 'choir' || kind === 'tide';
+    const root = pad || kind === 'reed' || kind === 'velvet' ? 60 : 72;
+    const tone = cached(kind, pad ? 3.1 : 1.54, (r,h) => {
+      const f = hz(root);
+      switch (kind) {
+        case 'harp':
+          r(0,1.42,f,.67); r(.001,1.05,2*f,.28); r(.002,.28,3.01*f,.15);
+          r(0,.29,4*f,.095); h(0,.045,4100,.17); break;
+        case 'velvet':
+          r(0,1.51,f,.72,f,.009,4.1); r(0,.98,1.994*f,.22);
+          r(0,.42,4.02*f,.12); r(.009,.22,5.91*f,.085); break;
+        case 'reed':
+          r(0,.96,f,.65,f,.066,2.9); r(0,.63,2.998*f,.16,2.998*f,.043,2.7);
+          h(0,.56,3200,.08,.08,3,1020); break;
+        case 'tide': case 'choir':
+          for (const offset of [-.75,.75]) {
+            r(0,3,f+offset,.46,f+offset,.44,2.35);
+            if (kind === 'choir') r(.06,2.95,f*2-offset,.16,f*2-offset,.59,2.64);
+          }
+          h(.1,2.78,1100,.08,.52,3,450); break;
+        case 'star':
+          r(0,1.49,f,.7,f,.008,3.8); r(0,1.41,2.004*f,.19);
+          r(0,.36,3.12*f,.16); r(0,.75,5.08*f,.06); break;
+        case 'bronze':
+          for (let [ratio,v] of [[.5,.16],[1,.52],[1.19,.15],[1.51,.12],[2.02,.13],[3.04,.08]])
+            r(0,1.52,f*ratio,v,f*ratio,.004,3.3);
+          h(0,.07,1700,.19); break;
+      }
+    });
+    play(tone,when,volume,2**((key-root)/12),music);
+  }
+  // Time signature in eighth notes, pulse, swing, tonic and four bass/chord voicings.
+  const scores = {
+    2: [6,98,.51,2,[[38,57,60,65],[43,59,62,65],[41,57,60,64],[45,55,61,64]]],
+    3: [8,105,.55,-3,[[33,55,60,64],[38,54,60,64],[41,57,60,64],[40,56,62,65]]],
+    4: [8,72,.5,5,[[41,57,60,67],[45,55,60,64],[46,57,62,65],[36,55,62,65]]],
+    5: [6,85,.61,0,[[36,55,60,63],[37,56,61,65],[41,56,60,65],[43,59,62,65]]],
+    6: [8,81,.5,4,[[40,55,59,66],[36,55,59,64],[45,55,60,64],[38,54,57,64]]],
+    7: [10,110,.5,2,[[38,54,57,64],[33,55,57,61],[35,54,57,62],[43,55,59,62]]]
+  };
+  // Four bars of call and response. Leave space for the cat and human sounds
+  // on the next pass. The last pass answers just the end of each phrase.
+  const replies = {
+    2: ['reed',   [0,0,69,0,72,74], [71,0,0,69,0,67], [0,0,69,72,0,76], [0,73,0,69]],
+    3: ['velvet', [0,0,76,0,79,81,0,79], [78,0,0,74,0,72,69], [0,0,76,0,77,81,0,84], [83,0,0,80,0,76]],
+    4: ['harp',   [72,0,0,0,0,69], [67,0,0,0,0,64], [65,0,0,0,0,69], [62,0,0,0,67]],
+    5: ['star',   [0,0,75,0,0,79], [0,0,80,0,77], [0,0,77,0,0,72], [0,74,0,71]],
+    6: ['harp',   [64,0,0,66,0,0,67], [71,0,0,67,0,0,64], [60,0,0,64,0,0,67], [62,0,0,0,0,66]],
+    7: ['star',   [0,0,69,0,74,0,0,76,0,78], [0,0,76,0,73,0,0,69], [0,0,71,0,74,0,0,78,0,81], [79,0,0,74,0,0,71]]
+  };
+  function venueScore() {
+    const [count,bpm,swing] = scores[level], i = beat%count, bar = Math.floor(beat/count);
+    const [bass,a,b,c] = scores[level][4][bar%4], answer = bar%8>=4;
+    const note = (type,n,v,delay=0) => voice(type,n,next+delay,v);
+    const low = (n=bass,v=.123) => pluck(n,next,v,true);
+    const texture = (type,d,v,rate,draw) => play(cached(type,d,draw),next,v,rate,music);
+    if (!i) low();
+    switch (level) {
+      case 2: // Raindrop harp in three, with a high bird call every other phrase.
+        note('harp',(answer?[c,b,a,b,c,b+12]:[a,b,c,b,a,c])[i],i%2?.063:.086);
+        if (i===3 && bar%2) note('harp',c+12,.048,.035);
+        if (i===4 && bar%8===2) texture('trill',.53,.075,rnd(.91,1.1),r=>{
+          r(0,.12,1630,.7,2520,.02,2); r(.148,.12,2160,.55,1740,.01,2);
+          r(.29,.21,1790,.45,1310,.03,2);
+        });
+        break;
+      case 3: // Muted electric keys, backbeat and off-beat bass.
+        if (i===3 || i===5 || i===7) low(bass+(i===5?7:12),i===7?.07:.102);
+        if (i===1 || i===4 || (answer && i===7)) [a,b,c].forEach((n,j)=>note('velvet',n,.054,j*.009));
+        if (i===0 || i===5) texture('kick',.25,.17,1,r=>{r(0,.21,131,.91,46,.002,4);r(0,.11,73,.63)});
+        if (i===2 || i===6) texture('snare',.21,.15,1,(r,h)=>{h(0,.19,6200,.82,.002,5,600);r(0,.15,182,.5)});
+        if (i%2) texture('hat',.1,.055,rnd(.85,1.1),(_,h)=>h(0,.09,9300,.74,.002,4,5600));
+        if (bar%4===3 && i===6) note('velvet',b+12,.08,.12);
+        break;
+      case 4: // Suspended chords, distant refrains and short ascending bubbles.
+        if (!i) [a,b,c].forEach((n,j)=>note('tide',n,.09,.11*j));
+        if (i===4) low(bass+7,.08);
+        if (i===3 || (i===6 && bar%2)) note('star',(answer?b:c)+12,.052);
+        if (i===5 && bar%3===0) texture('bubbles',.65,.1,rnd(.75,1.12),r=>{
+          r(0,.13,410,.73,745);r(.173,.08,629,.65,923);r(.31,.16,733,.44,1193);
+        });
+        break;
+      case 5: // Pizzicato steps and a woodwind reply in the vaulted gallery.
+        if (i===3) low(bass+7,.103);
+        if (i===1 || i===4) pluck(i===1?a:b,next,.067);
+        if (i===2 || (i===5 && bar%2)) note('harp',c,.077);
+        if (i===0 || i===3 && bar%2) note('reed',answer?b+12:c,.09,.012);
+        break;
+      case 6: // Long choir swells under a high orbiting echo.
+        if (!i) [a,b,c].forEach((n,j)=>note('choir',n,.086,.09*j));
+        if (i===1 || i===4 || (i===6 && bar%2)) {
+          const n = i===4?c+12:answer?a+12:b+12;
+          note('star',n,.058); note('star',n,.022,.255);
+        }
+        break;
+      case 7: // Five clock ticks, grouped in three and two, with bronze bells.
+        if (!(i%2)) texture('clockTick',.11,.084,i%4?1.18:.89,(r,h)=>{
+          r(0,.05,1340,.28);r(.012,.085,672,.39);h(0,.037,4400,.54);
+        });
+        if (i===6) low(bass+7,.104);
+        if (i===0 || i===6) note('bronze',i?c:a,.117);
+        if (i===3 || i===8) note('harp',answer?b+12:b,.086);
+        break;
+    }
+    const reply = replies[level], n = reply[1+bar%4][i];
+    if (n && (bar<4 || (bar>=12 && i>=count/2))) note(reply[0],n,.089*(1-.55*danger));
+    if (danger>.03 && !(i%2)) {
+      texture('heartbeat',.23,.18*danger,1,r=>{
+        r(0,.18,123,.83,63); r(.092,.14,157,.45,89);
+      });
+    }
+    next += (i%2?1-swing:swing)*60/(bpm+21*danger);
+    beat = (beat+1)%(count*16);
+  }
   function score() {
     if (!active() || mode === 'end') return;
     const now = ctx.currentTime;
     if (next < now) next = now + .015;
     while (next <= now + .14) {
+      if (level!==1 && mode==='play') { venueScore(); continue; }
       const i = beat % 8, bar = (beat >> 3) % 8, [a, b, ...chord] = bars[bar];
       const risk = mode === 'play' ? danger : 0;
       if (i === 0 || i === 4) pluck(i ? b : a, next, i ? .108 : .135, true);
@@ -214,6 +333,57 @@
         r(.03, .24, 1310, .072, 1290);
         break;
       case 'jump': r(0, .21, 254, .24, 676, .013, 3.1); h(0, .12, 1800, .21); break;
+      case 'drop':
+        h(0,.28,3100,.37,.06,3,540); r(.018,.2,481,.16,177,.016,3.2); break;
+      case 'spring': {
+        let phase=0;
+        h(0,.15,1750,.32);
+        layer(0,.55,.34,.009,3.3,(t,p)=>{
+          const f = 205+536*p+133*Math.sin(47*t)*Math.exp(-5*p);
+          phase += tau*f/sr;
+          return Math.sin(phase)+.23*Math.sin(2*phase);
+        });
+        break;
+      }
+      case 'collect':
+        r(0,.26,784,.31); r(0,.1,1569,.13);
+        r(.066,.52,1175,.32); r(.066,.24,2353,.11);
+        h(.063,.089,7800,.12,.008,7,3900); break;
+      case 'strings':
+        for (const [i,key] of [40,47,54,55,59,64].entries()) {
+          const t=.011*i, f=hz(key);
+          r(t,.98,f,.18,f*.95,.003,4.5); r(t,.73,f*2,.14,f*2.09,.001,4.5);
+          r(t,.26,3*f,.081); h(t,.091,2800,.19);
+        }
+        r(.054,.36,179,.28,66);
+        h(.121,.23,3520,.43); break;
+      case 'vinyl': {
+        let phase=0;
+        r(0,.29,162,.41,63);
+        layer(.02,.57,.25,.014,2.45,(t,p)=>{
+          const turn = Math.sin(tau*(1.7*p+p*p*.56));
+          phase += tau*(245+730*Math.abs(turn))/sr;
+          return Math.sin(phase)+.48*Math.sin(phase*1.93)+.13*Math.sin(phase*5.5);
+        });
+        h(0,.54,4500,.5,.022,3.4,1740);
+        for (let i=0;i<13;i++) h(rnd(.01,.56),.014,7900,.4);
+        break;
+      }
+      case 'splash':
+        r(0,.27,198,.63,69);h(0,.63,2900,.94,.016,3.8);
+        h(.11,.69,6200,.67,.093,4,1900);
+        for (let i=0;i<28;i++) {
+          const t=rnd(.017,.61), f=rnd(340,2450);
+          r(t,.092,f,.083,1.86*f,.004,4);
+        }
+        break;
+      case 'chime':
+        h(0,.22,5700,.48); r(0,.2,209,.54,62);
+        for(let i=0;i<3;i++) {
+          const t=[0,.113,.334][i], f=[613,798,499][i];
+          for(const q of [.51,1,1.18,2.03,3.15]) r(t,1.04,q*f,.20/(1+.45*i),q*f,.002,5.6);
+        }
+        break;
       case 'zoom':
         h(0, .49, 2800, .42, .14, 1.6, 190);
         r(.03, .41, 259, .16, 960, .061, 2.5);
@@ -225,10 +395,24 @@
         h(.041, .114, 720, .24);
         if (name === 'thud') { r(.18, .17, 209, .29, 118); h(.18, .09, 1850, .22); }
         break;
+      case 'yowl': {
+        let phase=0;
+        h(0,.16,2650,.17,.025);
+        layer(0,.94,.48,.047,1.12,(t,p)=>{
+          const bend=panda?Math.sin(p*4.81):Math.sin(p*4.26);
+          const f=(panda?564:423)+237*bend+29*Math.sin(41*t)+74*Math.sin(13*p);
+          phase+=tau*f/sr;
+          const open=Math.sin(Math.PI*p);
+          return .58*Math.sin(phase)+(.47-.23*open)*Math.sin(2*phase)+
+            open*(.49*Math.sin(3*phase)+.19*Math.sin(4*phase)+.17*Math.sin(5*phase));
+        });
+        h(.73,.26,1300,.12,.046); break;
+      }
       case 'meow': {
         let phase = 0;
-        layer(0, .62, .42, .073, 1.45, (t, p) => {
-          const f = 433 + 228 * Math.sin(4 * p) + 13 * Math.sin(43 * t);
+        layer(0, panda?.47:.62, .42, .073, 1.45, (t, p) => {
+          const f = panda ? 551+152*Math.sin(5.2*p)+19*Math.sin(54*t)
+            : 433 + 228 * Math.sin(4 * p) + 13 * Math.sin(43 * t);
           phase += tau * f / sr;
           const open = Math.sin(Math.PI * p);
           return Math.sin(phase) * .69 + Math.sin(2 * phase) * (.47 - .25 * open) +
@@ -238,13 +422,16 @@
       }
       case 'snore': case 'purr': {
         const sleep = name === 'snore';
+        const soft=sleep && krista;
         let air = 0;
-        layer(0, sleep ? 1.85 : 1.23, sleep ? .26 : .2, .16, .82, (t, p) => {
+        layer(0, sleep ? 1.85 : 1.23, soft ? .22 : sleep ? .26 : .2, .16, .82, (t, p) => {
           air += (rnd(-1, 1) - air) * (sleep ? .31 : .16);
           const breath = Math.sin(Math.PI * p) ** 2;
-          const pulse = .56 + .44 * Math.sin(tau * (sleep ? 46 : 24) * t);
-          return breath * pulse * (air * 2 + .75 * Math.sin(tau * (sleep ? 98 + 16 * p : 74) * t));
+          const pulse = .56 + .44 * Math.sin(tau * (soft?57:sleep?46:panda?28:24) * t);
+          const pitch = soft?164+11*p:sleep?98+16*p:panda?86:74;
+          return breath * pulse * (air * 2 + (soft?.42:.75) * Math.sin(tau * pitch * t));
         });
+        if (soft) r(1.19,.48,446,.06,559,.09,1.6);
         if (sleep) h(1.26, .59, 2200, .22, .19, 1.5, 700);
         break;
       }
@@ -258,28 +445,44 @@
   }
   const notes = {
     win: [60, 63, 67, 70, 72, 75, 79, 84], bonus: [74, 79, 86],
+    lift: [60,67,72], goal: [67,72,74,79,84],
     safe: [75, 72, 79], caught: [67, 66, 62, 51]
   };
-  const sizes = {purr: 1.24, snore: 1.86, glass: .99, ceramic: .99, plant: .99};
-  const cooldown = {step: .09, paw: .04, snore: 2.05, purr: 1.11, meow: .31, alert: .5, alarm: .61, zoom: .31};
-  const trim = {glass: .72, ceramic: .79, plant: .85, land: .55, step: .45, thud: .88};
+  const sizes = {purr: 1.24, snore: 1.86, glass: .99, ceramic: .99, plant: .99,
+    yowl:1, chime:1.39, strings:1.06, splash:.82};
+  const cooldown = {step: .09, paw: .04, snore: 2.05, purr: 1.11, meow: .31, alert: .5, alarm: .61, zoom: .31,
+    yowl:.55, goal:.4, lift:.19, spring:.11};
+  const trim = {glass: .72, ceramic: .79, plant: .85, land: .55, step: .45, thud: .88,
+    chime:.74, strings:.78, splash:.84, collect:.72, vinyl:.9, spring:.8};
   function fx(name, variant) {
     if (!ctx || silent || mode === 'pause' || document.hidden) return;
     const t = ctx.currentTime;
     if (t - last[name] < (cooldown[name] || .025)) return;
     last[name] = t;
     if (notes[name]) {
-      const step = name === 'caught' ? .175 : name === 'bonus' ? .052 : .099;
-      notes[name].forEach((n, j) => pluck(n, t + step * j, .235, false, master));
+      const step = name === 'caught' ? .175 : name === 'bonus' ? .052 : name === 'lift' ? .068 : .099;
+      const offset = scores[level]?.[3] || 0;
+      notes[name].forEach((n, j) => pluck(n+offset, t + step * j, name==='lift'?.17:.235, false, master));
       return;
     }
     const side = variant === 'left' || variant === -1 ? .94 : 1;
-    const key = ['glass','plant','ceramic'].includes(name) ? name + Math.floor(Math.random() * 3) : name;
+    let key = ['glass','plant','ceramic'].includes(name) ? name + Math.floor(Math.random() * 3) : name;
+    if (panda && (name==='meow'||name==='yowl'||name==='purr')) key+='Panda';
+    if (krista && name==='snore') key+='Krista';
     const buffer = cached(key, sizes[name] || .67, (...args) => effect(name, ...args));
-    play(buffer, ctx.currentTime, trim[name] || 1, rnd(.93, 1.065) * side);
+    const rate = name==='collect' ? 2**((scores[level]?.[3]||0)/12) : rnd(.93, 1.065);
+    play(buffer, ctx.currentTime, trim[name] || 1, rate * side);
   }
   window.KirbySound = {
     unlock, fx,
+    select(stage,cat,human) {
+      level = Number.isInteger(stage) && scores[stage] ? stage : 1;
+      panda = cat==='Panda'; krista = human==='Krista';
+      beat = 0;
+      danger = 0;
+      for (const key in last) delete last[key];
+      if (ctx) next = ctx.currentTime + .06;
+    },
     mute(value) { silent = !!value; volume(); },
     mode(value) { if (mode !== value) { mode = value; volume(); } },
     alert(value) { danger = Math.min(1, Math.max(0, Number(value) || 0)); }

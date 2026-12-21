@@ -1,15 +1,18 @@
 'use strict';
 (()=>{
-const $=s=>document.getElementById(s), audio=KirbySound;
+const $=s=>document.getElementById(s),audio=KirbySound;
 const load=k=>{try{return Number(localStorage.getItem('dfe-kirby-'+k))||0}catch(e){return 0}};
 const save=(k,v)=>{try{localStorage.setItem('dfe-kirby-'+k,v)}catch(e){}};
+const cats=['Kirby','Panda'],humans=['Tom','Krista'],stages=Nights.stages;
+let cat=cats[load('cat')]||cats[0],human=humans[load('human')]||humans[0],level=stages[load('level')-1]?.id||1;
 let muted=!!load('muted'),best=load('best'),device=matchMedia('(pointer: coarse)').matches?'touch':'keys',mode='menu',game,
-    frozen=0,acc=0,prevTime=0,t=0,coverTime=0,controls={},keys=new Set(),pointers=new Map(),actions={};
-const keymap={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',Space:'jump',KeyW:'jump',KeyX:'swat',KeyJ:'swat',KeyZ:'nap',KeyK:'nap',ShiftLeft:'run',ShiftRight:'run'};
+    frozen=0,acc=0,prevTime=0,t=0,coverTime=0,controls={},keys=new Set(),pointers=new Map(),row=2;
+const keymap={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',Space:'jump',KeyW:'jump',ArrowDown:'drop',KeyS:'drop',KeyE:'meow',KeyX:'swat',KeyJ:'swat',KeyZ:'nap',KeyK:'nap',ShiftLeft:'run',ShiftRight:'run'};
 const txt=(el,s)=>{if($(el).textContent!==s)$(el).textContent=s};
+const paw=document.querySelector('[data-act=nap]'),call=document.querySelector('[data-act=meow]');
 function setDevice(d){
   device=d;document.body.classList.toggle('touch',device==='touch');
-  const pairs=device==='pad'?[['LS','Move'],['A','Jump'],['X','Swat'],['B','Fake sleep'],['RT','Sprint']]:[['A D','Move'],['Space','Jump'],['X','Swat'],['Z','Fake sleep'],['Shift','Sprint']];
+  const pairs=device==='pad'?[['LS','Move'],['A','Jump'],['↓','Drop'],['X','Swat'],['Y','Meow'],['B','Fake sleep'],['RT','Sprint']]:[['A D','Move'],['Space','Jump'],['S','Drop'],['X','Swat'],['E','Meow'],['Z','Fake sleep'],['Shift','Sprint']];
   $('keyboard').innerHTML=pairs.map(([keys,desc])=>'<span>'+keys.split(' ').map(v=>'<kbd>'+v+'</kbd>').join('')+' '+desc+'</span>').join('');
 }
 function unlock(){audio.unlock()}
@@ -19,91 +22,195 @@ function sound(){
 function toggleSound(){muted=!muted;sound();save('muted',+muted);if(!muted){unlock();audio.fx('meow')}}
 $('sound').onclick=toggleSound;
 function clear(){
-  pointers.clear();keys.clear();controls={};acc=0;
+  pointers.clear();keys.clear();acc=0;
   document.querySelectorAll('#touch .hit').forEach(b=>b.classList.remove('hit'))
 }
 function screen(next){
   clear();mode=next;
-  const play=next==='play',title=next==='menu';
-  $('menu').hidden=!title;$('sound').hidden=!(title||play);$('hud').hidden=!play;$('modal').hidden=title||play;
+  const play=next==='play',title=next==='menu',setup=next==='setup';
+  $('menu').hidden=!title;$('sound').hidden=!(title||play);$('hud').hidden=!play;$('modal').hidden=title||play||setup;
+  $('setup').hidden=!setup;
   document.body.classList.toggle('play',play);
   audio.mode(play?'play':next==='end'?'end':title?'menu':'pause');
   if(!play)audio.alert(0);
-  if(title){$('record').hidden=!best;txt('best','$'+best);View.menu(coverTime)}
+  if(title||setup){
+    game=null;View.release();txt('best','$'+best);$('record').hidden=!best;View.menu(coverTime,cat)
+  }
   if(play){View.render(game,0,device==='touch');hud()}
-  if(!title&&!play)$('card').scrollTop=0;
-  document.activeElement?.blur();
+  if(!title&&!play){$('card').scrollTop=0;$('detail').scrollTop=0}
+  document.activeElement?.blur()
 }
-function start(night=1){
-  unlock();game=Apartment.game(night,audio.fx);frozen=0;screen('play');audio.fx('meow')
+function starCount(n){return (n&1)+((n>>1)&1)+((n>>2)&1)}
+function starLine(count){return '★'.repeat(count)+'☆'.repeat(3-count)}
+function selectStage(id){
+  level=(id+stages.length-1)%stages.length+1;
+  const s=stages[level-1],stageBest=load('score'+level),medals=load('stars'+level);
+  $('sheet').style.setProperty('--accent',s.color);
+  txt('stageInfo','Level '+level+'  ·  '+s.limit+' sec');
+  txt('stageName',s.name);
+  txt('stageBest',starLine(starCount(medals))+(stageBest?'  $'+stageBest:''));
+  $('mission').querySelector('b').textContent=(medals&4?'✓ ':'★ ')+s.mission;
+  $('mission').querySelector('span').textContent=s.hint;
+  for(let b of $('levelButtons').children){
+    const n=+b.dataset.level;
+    b.setAttribute('aria-pressed',level===n);
+    b.querySelector('svg').style.display=load('stars'+n)?'':'none'
+  }
+  View.postcard($('preview'),level);
+  save('level',level)
+}
+function selectActor(value){
+  if(cats.includes(value))cat=value;
+  if(humans.includes(value))human=value;
+  for(let el of document.querySelectorAll('.team button'))el.setAttribute('aria-pressed',el.dataset.name===cat||el.dataset.name===human);
+  save('cat',cats.indexOf(cat));save('human',humans.indexOf(human));
+  audio.select(level,cat,human);
+  if(value){
+    audio.fx(cats.includes(value)?'meow':'tap');
+    View.menu(coverTime,cat)
+  }
+}
+function buildPicker(){
+  for(const [i,name] of [...cats,...humans].entries()){
+    const b=document.createElement('button'),isCat=i<2;
+    b.dataset.name=name;b.id='pick'+name;
+    b.setAttribute('aria-label',name+', '+['black cat, strong paws','tuxedo cat, high jump','fast chase','black hair, looks up'][i]);
+    b.innerHTML='<canvas width="256" height="248" aria-hidden="true"></canvas><b>'+name+'</b><small>'+['Strong paws','High jump','Fast chase','Looks up'][i]+'</small>';
+    const ctx=b.querySelector('canvas').getContext('2d');ctx.scale(2,2);
+    (isCat?CatArt.portrait:humanPortrait)(ctx,name,0);
+    $(isCat?'cats':'humans').append(b);b.onclick=()=>{row=isCat?0:1;selectActor(name)}
+  }
+  for(const s of stages){
+    const b=document.createElement('button');
+    b.dataset.level=s.id;b.id='level'+s.id;
+    b.setAttribute('aria-label','Level '+s.id+', '+s.name);
+    b.innerHTML=s.id+'<svg class="complete"><use href="#star"/></svg>';
+    b.onclick=()=>{row=2;audio.fx('tap');selectStage(s.id)};
+    $('levelButtons').append(b)
+  }
+  $('prev').onclick=()=>{row=2;audio.fx('tap');selectStage(level-1)};
+  $('next').onclick=()=>{row=2;audio.fx('tap');selectStage(level+1)};
+  $('launch').onclick=()=>start();
+  $('cancel').onclick=()=>screen('menu')
+}
+function setup(){
+  unlock();row=2;screen('setup');selectActor();selectStage(level);
+  $('setup').scrollTop=0;
+  $('medals').innerHTML='<svg><use href="#star"/></svg>'+stages.reduce((n,s)=>n+starCount(load('stars'+s.id)),0)+'/21';
+  if(device==='pad')focusRow()
+}
+function focusRow(){
+  $([ 'pick'+cat, 'pick'+human, 'level'+level, 'launch'][row]).focus()
+}
+function change(direction){
+  if(direction==='up')row=(row+3)%4;
+  else if(direction==='down')row=(row+1)%4;
+  else if(row===0)selectActor(cats[+(cat==='Kirby')]);
+  else if(row===1)selectActor(humans[+(human==='Tom')]);
+  else {row=2;selectStage(level+(direction==='left'?-1:1));audio.fx('tap')}
+  focusRow()
+}
+function start(n=level){
+  level=n;save('level',level);unlock();audio.select(level,cat,human);
+  game=Apartment.game(level,audio.fx,cat,human);frozen=0;screen('play');audio.fx('meow');
+  prevTime=0
 }
 function dialog(state,over,title,body,primary,secondary,home){
   txt('overline',over);txt('heading',title);$('detail').innerHTML=body;
-  for(let [id,opt] of [['go',primary],['more',secondary],['home',home?['Main menu',()=>screen('menu')]:null]]){
+  for(let [id,opt] of [['go',primary],['more',secondary],['home',home]]){
     $(id).hidden=!opt;if(opt){txt(id,opt[0]);$(id).onclick=()=>{unlock();audio.fx('tap');opt[1]()}}
   }
-  screen(state);
+  screen(state)
 }
 function rows(list){return list.map(([k,v])=>'<div class="row"><strong>'+k+'</strong><span>'+v+'</span></div>').join('')}
-function help(back=false){
+function help(inGame=false){
   const touch=device==='touch',pad=device==='pad';
   const list=[
     ['Move',touch?'Hold an arrow to sprint':pad?'Left stick · RT to sprint':'A / D or arrows · Hold to sprint'],
     ['Jump',(touch?'Up arrow':pad?'A':'Space')+' · Twice for high shelves'],
-    ['Swat',(touch?'Paw':pad?'X':'X')+' · Tap for each nudge'],
+    ['Drop',touch?'Down arrow':pad?'D-pad down':'S or down arrow'],
+    ['Swat',(touch?'Paw':'X')+' · Tap for each nudge'],
+    ['Meow',(touch?'Cat face':pad?'Y':'E')+' · Call the human over'],
     ['Fake sleep',(touch?'Zzz':pad?'B':'Z')+' · Move to wake up']
   ];
-  dialog('help',back?'On pause':'3 AM  /  The apartment','How to play',
-    '<p>Break as much as you can before <b>6 AM</b>. A crash wakes the human. Get out of sight or play asleep until they leave.</p>'+rows(list)+
-    '<p>Land on the bed and sprint over the sleeper for <b>+$150</b>. Watch for foil and sticky putty as the human wises up.</p>',
-    back?['Resume',resume]:['Play',()=>start()],back?['Back',pause]:['Back',()=>screen('menu')],false)
+  dialog('help',cat+' vs '+human,'How to play',
+    '<p>Break something, pull a prank or grab a goldfish. Stay out of trouble until <b>6 AM</b>. Fake sleep until the human leaves or climb out of sight.</p>'+rows(list)+
+    '<p>'+(cat==='Panda'?'Panda, the tuxedo cat, jumps higher.':'Kirby, the black cat, swats harder.')+' '+(human==='Krista'?'Krista wakes faster and checks high shelves.':'Tom is fast on the floor. Climb to lose him.')+'</p>'+
+    '<p><b>Pranks</b> · Meow and escape for an extra $75. Swat ankles for $90, bounce on a head for $110, tug a blanket for $125 or sprint over the sleeper for $150.</p>'+
+    '<p>Use a new trick in each room. Smashing something or finding a fish resets the payouts.</p>'+
+    '<p class="muted">Earn a star for surviving with points, one for all three fish and one for the level challenge. Tap the fish counter to see the map.</p>',
+    inGame?['Resume',resume]:['Choose level',setup],inGame?['Back',pause]:['Back',()=>screen('menu')],null)
 }
-const defenses=['No defenses yet','Foil rattles underfoot','Foil and museum putty','Foil, putty and night lights'];
+const defenses=['No defenses yet','Foil rattles underfoot','Foil and sticky valuables','Foil, sticky valuables and spotlights'];
 function pause(){
   if(!game||game.ended)return;
-  dialog('pause','Night '+game.night+'  /  '+Apartment.rooms[Apartment.room(game.p.x)],'Paused',
-    rows([['Damage','$'+game.score],['Broken',game.broken+' / '+game.items.length],['Human fooled',game.fooled===1?'Once':game.fooled+' times'],['Bed sprints',game.zoom]])+
-    '<p>'+defenses[game.defense]+'</p>',['Resume',resume],['How to play',()=>help(true)],true)
+  const g=game;
+  dialog('pause',cat+' vs '+human+'  /  Level '+level,g.stage.name,
+    '<canvas id="mapCanvas" width="850" height="324" aria-label="Map showing your cat, the human in red, platforms and remaining fish"></canvas>'+
+    '<div class="rooms">'+g.stage.rooms.map((r,i)=>'<span class="'+(Apartment.room(g.p.x)===i?'here':'')+'">'+r+'</span>').join('')+'</div>'+
+    '<p><b>'+(g.goals?'✓':'★')+' '+g.stage.mission+'</b><br>'+g.stage.hint+'</p>'+
+    rows([['Score','$'+g.score],['Pranks',g.pranks+' · $'+g.prankPoints],['Broken',g.broken+' / '+g.items.length],['Goldfish',g.caughtFish+' / 3']])+
+    '<p class="muted">'+defenses[g.defense]+'</p>',
+    ['Resume',resume],['How to play',()=>help(true)],['Change level',setup]);
+  View.map($('mapCanvas'),g)
 }
 function resume(){unlock();screen('play')}
 function finish(){
-  let g=game,won=g.ended==='dawn',caught=g.ended==='caught',record=won&&g.score>best;
-  if(record){best=g.score;save('best',best)}
-  const title=caught?'Kirby, NO.':won?(g.broken===g.items.length?'Total wreck!':'Got away with it!'):'Too well behaved.';
-  const comment=caught?'Caught in the act. Try faking sleep as soon as the human gets close.':won? (record?'New best night! ':'')+'Next up, '+['foil on the floor.','sticky valuables.','brighter night lights.','a faster human.'][Math.min(3,g.night-1)]:'Even one broken glass counts. Swat twice near the first one.';
-  dialog('end','Night '+g.night+'  /  '+(caught?'Busted':g.broken===g.items.length?'All clear':'6 AM'),title,
-    '<div class="total">$'+g.score+'</div>'+rows([['Broken',g.broken+' / '+g.items.length],['Best chain','×'+g.topChain],['Human fooled',g.fooled===1?'Once':g.fooled+' times'],['Bed sprints',String(g.zoom)]])+'<p>'+comment+'</p>',
-    [won?'Night '+(g.night+1):'Try again',()=>start(g.night+(won?1:0))],null,true);
+  const g=game,won=g.ended==='dawn',caught=g.ended==='caught',record=won&&g.score>load('score'+level);
+  if(record)save('score'+level,g.score);
+  if(won&&g.score>best){best=g.score;save('best',best)}
+  const stars=won?1+(g.caughtFish===3?2:0)+(g.goals?4:0):0;
+  if(won)save('stars'+level,stars|load('stars'+level));
+  const count=starCount(stars),last=level===stages.length;
+  const title=caught?cat+', NO.':won?(count===3?'Purrfect night!':last?'Clocked out!':'Got away with it!'):'Too well behaved.';
+  const comment=caught?human+' caught you. '+(human==='Krista'?'She checks high shelves. Try faking sleep.':'Get above his line of sight or play asleep.'):won? (record?'New level record! ':'')+(last?'Try to earn all 21 stars.':'Next stop · '+stages[level].name):'Even one meow counts. Try calling '+human+' over.';
+  dialog('end',g.stage.name+'  /  '+(caught?'Busted':g.broken===g.items.length?'All clear':'6 AM'),title,
+    '<div class="total">$'+g.score+'</div><div class="stars"><b>'+'★'.repeat(count)+'</b>'+'★'.repeat(3-count)+'</div>'+
+    rows([['Pranks',g.pranks+' · $'+g.prankPoints],['Broken',g.broken+' / '+g.items.length+' · ×'+g.topChain],['Goldfish',g.caughtFish+' / 3'],['Challenge',g.goals?'Complete':g.stage.mission]])+
+    '<p>'+comment+'</p>',
+    won&&!last?['Level '+(level+1),()=>start(level+1)]:[won?'Play again':'Try again',()=>start()],
+    ['Choose level',setup],['Main menu',()=>screen('menu')]);
   audio.fx(won?'win':'caught')
 }
-$('start').onclick=()=>start();$('help').onclick=()=>{unlock();help()};$('pause').onclick=pause;
+$('start').onclick=setup;$('help').onclick=()=>{unlock();help()};$('pause').onclick=pause;$('map').onclick=pause;
 function hud(){
   const g=game,{p,h}=g;
   let minutes=180+Math.floor(Math.min(1,g.t/g.limit)*180);
-  txt('night','Night '+g.night);txt('time',Math.floor(minutes/60)+':'+String(minutes%60).padStart(2,'0')+' AM');
+  txt('night','Level '+g.level);txt('time',Math.floor(minutes/60)+':'+String(minutes%60).padStart(2,'0')+' AM');
+  txt('fishCount',g.caughtFish+'/3');
   if($('amount').textContent!=='$'+g.score){txt('amount','$'+g.score);$('score').classList.remove('pop');void $('score').offsetWidth;$('score').classList.add('pop')}
-  let dir=p.x>h.x?'← ':'',end=p.x<h.x?' →':'';
-  let status=Apartment.rooms[Apartment.room(p.x)]+'  ·  Human asleep',kind='',progress=h.notice;
-  if(h.state==='doubt'){status='Stay asleep…';kind='safe check';progress=Math.min(1,h.timer/(1.85+Math.min(.9,(g.night-1)*.16)))}
-  else if(h.notice>.001){status='Spotted!  Fake sleep'+(device==='touch'?' · Zzz':device==='pad'?' · B':' · Z');kind='danger'}
-  else if(h.state==='rise'){status=dir+'Waking up!'+end;kind='warn'}
-  else if(h.state==='return'){status='Going back to bed';kind='safe'}
-  else if(h.state!=='sleep'){status=dir+(h.state==='search'?'Looking around':Math.abs(p.x-h.x)<520?'Human nearby!':'Investigating')+end;kind='warn'}
+  const dir=p.x>h.x?'← ':'',end=p.x<h.x?' →':'',touch=device==='touch',pad=device==='pad';
+  let status=g.stage.rooms[Apartment.room(p.x)]+' · '+human+' asleep',kind='',progress=h.notice;
+  if(h.state==='doubt'){status='Stay asleep…';kind='safe check';progress=Math.min(1,h.timer/g.checkTime)}
+  else if(h.notice>.001){status=human+' spotted you! '+(touch?'Zzz':pad?'B':'Z');kind='danger'}
+  else if(h.state==='rise'){status=dir+human+' is waking up!'+end;kind='warn'}
+  else if(h.state==='return'){status=human+' going to bed';kind='safe'}
+  else if(h.state!=='sleep'){
+    status=dir+human+(h.state==='search'?' searching':Math.abs(p.x-h.x)<520?' nearby!':' investigating')+end;kind='warn';
+    if(p.y<570-h.reach){status='Above '+human+'’s view';kind='safe'}
+  }
   if(g.ended==='caught'){status='Caught!';kind='danger'}
   txt('status',status);if($('sense').className!==kind)$('sense').className=kind;
   $('danger').style.transform='scaleX('+progress+')';
-  const touch=device==='touch',pad=device==='pad',swat=touch?'the paw':'X',jmp=touch?'Jump':pad?'A':'Space';
+  const swat=touch?'the paw':'X',jmp=touch?'Jump':pad?'A':'Space';
   let hint='';
   if(g.ended)hint='';
+  else if(h.state==='doubt')hint=g.swatHuman&&!g.paidSwat?'Stay still or tap '+swat+' for a $90 ankle swat':'Don’t move…';
   else if(g.tipTime>0)hint=g.tip;
-  else if(p.nap)hint=h.state==='doubt'?'Don’t move…':'Move to wake up';
-  else if(g.showHelp&&g.target&&g.target.i===1)hint='Tap '+swat+' to nudge the glass';
-  else if(g.showHelp&&g.target)hint='Tap '+swat+' to push it off';
+  else if(p.nap)hint='Move to wake up';
+  else if(g.swatHuman)hint='Tap '+swat+' to '+(h.state==='sleep'?'steal the blanket':'swat '+human+'’s ankles');
+  else if(g.showHelp&&g.target&&g.t<5)hint='Tap '+swat+' to nudge the '+g.target.name.toLowerCase();
+  else if(g.t<9&&h.state==='sleep'&&!g.paidMeow)hint='Try '+(touch?'Meow':pad?'Y':'E')+' to wake '+human+' for $35';
   else if(p.y>=570&&g.t<24)hint='Tap '+jmp+' twice to reach high shelves';
   else if(p.x>2110&&h.state==='sleep'&&!g.zoom)hint='Sprint across the bed for +$150';
-  else if(g.t<25&&h.state==='sleep'&&!g.target)hint='Hold '+(touch?'an arrow':'a direction')+' to sprint';
+  else if(g.t<20&&h.state==='sleep')hint=g.stage.hint;
+  else if(g.chainLeft>0&&g.chain>1)hint='×'+g.chain+' chain · '+g.chainLeft.toFixed(1)+'s';
+  else if(h.state==='walk'&&Math.abs(h.x-p.x)<315)hint='Jump on '+human+' or fake sleep';
   txt('tip',hint);
-  document.querySelector('[data-act=nap]').classList.toggle('sleep',p.nap||p.napping);
+  paw.classList.toggle('sleep',p.nap||p.napping);
+  call.classList.toggle('cool',g.meowCooldown>0);
+  const word=g.meowCooldown>0?Math.ceil(g.meowCooldown)+'s':'Meow';
+  if(call.lastChild.textContent!==word)call.lastChild.textContent=word;
   audio.alert(h.state==='sleep'?0:h.state==='return'?.14:.51+.48*h.notice)
 }
 function press(a){
@@ -113,26 +220,37 @@ function press(a){
 function padNav(){
   const p=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected);
   if(!p){controls={};return}
-  const b=i=>p.buttons[i]?.pressed,now={left:p.axes[0]<-.29||b(14),right:p.axes[0]>.29||b(15),jump:b(0),swat:b(2),nap:b(1),run:b(7)||b(5),pause:b(9)};
+  const b=i=>p.buttons[i]?.pressed,now={left:p.axes[0]<-.29||b(14),right:p.axes[0]>.29||b(15),jump:b(0),swat:b(2),nap:b(1),meow:b(3),run:b(7)||b(5),pause:b(9),drop:b(13),up:b(12)||p.axes[1]<-.55,down:p.axes[1]>.55,menu:b(8)};
   for(let a in now)if(now[a]&&!controls[a]&&a!=='run'){
     if(device!=='pad')setDevice('pad');
-    if(mode==='play'){if(a==='pause')pause();else press(a)}
-    else if(mode==='menu'){if(a==='jump'||a==='pause')start();else if(a==='swat')help()}
+    if(mode==='play'){if(a==='pause'||a==='menu')pause();else press(a)}
+    else if(mode==='setup'){
+      if(a==='jump'||a==='pause')start();
+      else if(a==='nap')screen('menu');
+      else if(['left','right','up','down','drop'].includes(a))change(a==='drop'?'down':a)
+    }else if(mode==='menu'){if(a==='jump'||a==='pause')setup();else if(a==='swat')help()}
     else if(a==='jump'||a==='pause')$('go').click();
+    else if(a==='menu'&&!$('home').hidden)$('home').click();
     else if(a==='nap')($('more').hidden?$('home'):$('more')).click();
   }
   controls=now
 }
 function back(){
-  if(mode==='play')pause();else if(mode==='pause')resume();else if(mode==='help')$('more').click();else if(mode==='end')screen('menu')
+  if(mode==='play')pause();else if(mode==='pause')resume();else if(mode==='help')$('more').click();else if(mode==='end'||mode==='setup')screen('menu')
 }
 window.addEventListener('keydown',e=>{
   if(e.altKey||e.ctrlKey||e.metaKey)return;
   if(e.code==='Escape'){if(!e.repeat)back();return}
   if(e.code==='KeyM'){if(!e.repeat)toggleSound();return}
+  if(mode==='setup'&&e.code.startsWith('Arrow')){
+    e.preventDefault();if(!e.repeat)change(e.code.slice(5).toLowerCase());return
+  }
+  if(mode==='setup'&&e.code==='Enter'&&document.activeElement.id!=='cancel'){
+    e.preventDefault();if(!e.repeat)start();return
+  }
   if(mode!=='play'){
     if((e.code==='Enter'||e.code==='Space')&&!e.repeat&&document.activeElement.tagName!=='BUTTON'){
-      e.preventDefault();if(device!=='keys')setDevice('keys');(mode==='menu'?$('start'):$('go')).click()
+      e.preventDefault();if(device!=='keys')setDevice('keys');(mode==='menu'?$('start'):mode==='setup'?$('launch'):$('go')).click()
     }
     return
   }
@@ -172,7 +290,7 @@ function held(a){
 }
 function loseFocus(){if(mode==='play'){if(game.ended)finish();else pause()}clear();prevTime=0}
 window.addEventListener('blur',loseFocus);document.addEventListener('visibilitychange',()=>{if(document.hidden)loseFocus()});
-function resize(){View.resize();if(mode==='menu'||!game)View.menu(coverTime);else View.render(game,0,device==='touch')}
+function resize(){View.resize();if(mode==='menu'||!game)View.menu(coverTime,cat);else View.render(game,0,device==='touch')}
 window.addEventListener('resize',resize);
 window.addEventListener('orientationchange',clear);
 function frame(time){
@@ -180,7 +298,7 @@ function frame(time){
   if(!document.hidden){
     padNav();
     if(mode==='menu'){
-      if(time-t>=1000/36){coverTime+=Math.min(.08,(time-t)/1000);t=time;View.menu(coverTime)}
+      if(time-t>=1000/36){coverTime+=Math.min(.08,(time-t)/1000);t=time;View.menu(coverTime,cat)}
     }else if(mode==='play'){
       if(!game.ended){
         const dir=Number(held('right'))-Number(held('left')),sprint=held('run');
@@ -192,5 +310,5 @@ function frame(time){
   }
   requestAnimationFrame(frame)
 }
-sound();setDevice(device);View.resize();screen('menu');requestAnimationFrame(frame)
+buildPicker();sound();setDevice(device);View.resize();screen('menu');requestAnimationFrame(frame)
 })();

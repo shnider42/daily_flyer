@@ -3,11 +3,11 @@
 const Apartment=(()=>{
   const {abs,sign,min,max,sin,cos,PI,random}=Math;
   const floor={x:0,right:3120,y:570,kind:'floor'},bedX=2644;
-  const platforms=[[55,445,394,'counter'],[480,710,265,'shelf'],[750,1000,430,'table'],
+  const classic=[[55,445,394,'counter'],[480,710,265,'shelf'],[750,1000,430,'table'],
     [1120,1355,438,'cabinet'],[1380,1700,296,'shelf'],[1760,1985,416,'console'],
     [2140,2338,410,'nightstand'],[2400,2888,418,'bed'],[2840,3090,268,'shelf']].map(([x,right,y,kind])=>({x,right,y,kind}));
-  const surfaces=[...platforms,floor];
-  const types={
+
+  const types={...Nights.types,
     glass:['Water glass',18,49,15,'glass','#abedff',38], mug:['Coffee mug',21,38,24,'ceramic','#fff6c5',44],
     plant:['Succulent',29,72,45,'plant','#7ac990',42],bowl:['Salad bowl',27,30,30,'ceramic','#72d9f0',45],
     vase:['Heirloom',26,72,210,'ceramic','#fff3c1',43],stereo:['Radio',35,46,95,'electronics','#ff8471',40],
@@ -21,18 +21,32 @@ const Apartment=(()=>{
   const traps=[617,1040,1510,2080,2760];
   const clamp=(v,a,b)=>max(a,min(b,v)),room=x=>clamp(Math.floor(x/1040),0,2);
   const rooms=['Kitchen','Living room','Bedroom'];
-  function game(night,fx) {
-    const p={x:303,y:394,dir:1,vx:0,vy:0,phase:0,on:platforms[0],squish:0,paw:0,nap:false,jumps:0,hold:0,coyote:0,run:false,
-      purr:0,buffer:0,napping:false,reach:0,queued:0};
-    const h={x:bedX,state:'sleep',aim:1,phase:0,timer:0,goal:bedX,step:0,check:false,notice:0,range:370,forgive:0,watch:0,snore:0};
-    const items=placements.map(([id,x,kind],i)=>{
-      const [name,r,height,value,sound,color,push]=types[kind],base=platforms[id];
+  function game(night=1,fx=()=>{},cat='Kirby',human='Tom') {
+    const level=clamp(night,1,Nights.stages.length);
+    const {platforms,items:layout,stage,fish,lasers}=Nights.make(level,classic,placements);
+    const surfaces=[...platforms,floor],bed=platforms.find(v=>v.kind==='bed');
+    const panda=cat==='Panda',krista=human==='Krista',gravity=level===6?1190:1680;
+    const checkTime=1.85+min(.9,(night-1)*.16)+(krista?.5:0);
+    const highShelf=min(...platforms.map(v=>v.y));
+    const p={cat,level,x:level===1?303:platforms[0].mid+26,y:394,dir:1,vx:0,vy:0,phase:0,on:platforms[0],squish:0,paw:0,nap:false,jumps:0,hold:0,coyote:0,run:false,
+      purr:0,buffer:0,second:false,napping:false,reach:0,queued:0};
+    const h={name:human,lookUp:false,reach:480,stun:0,reaction:'',line:"",talk:0,x:bedX,state:'sleep',aim:1,phase:0,timer:0,goal:bedX,step:0,check:false,notice:0,range:370,forgive:0,watch:0,snore:0};
+    const items=layout.map(([id,x,kind],i)=>{
+      const [name,r,height,value,sound,color,push=46]=types[kind],base=platforms[id];
       return {i,x,y:base.y,base,name,r,height,value,sound,color,push,kind,vx:0,vy:0,a:0,fall:false,broken:false,putty:false,rock:0};
     });
-    const g={night,p,h,items,t:0,limit:90,score:0,broken:0,fooled:0,zoom:0,chain:0,topChain:0,chainLeft:0,particles:[],marks:[],popups:[],
+    const g={night,level,stage,p,h,items,platforms,fish,lasers,checkTime,highShelf,t:0,limit:stage.limit,
+      goals:0,pranks:0,prankPoints:0,meowCooldown:0,pawCooldown:0,yowl:0,bait:false,caughtFish:0,peak:0,score:0,broken:0,fooled:0,zoom:0,chain:0,topChain:0,chainLeft:0,particles:[],marks:[],popups:[],
       shake:0,flash:0,defense:0,tip:'',tipTime:0,ended:'',spent:0,showHelp:true,trapTimer:0,target:items[1],fx};
     const pop=(x,y,text,color='#ffefad',life=1.24)=>g.popups.push({x,y,text,color,life,max:life});
     const tip=(s,time=3)=>{g.tip=s;g.tipTime=time};
+    function progress(){
+      if(g.goals)return;
+      const goal=stage.goal;
+      if(goal==='zoom'?g.zoom:goal==='chain'?g.topChain>=3:goal==='pranks'?g.pranks>=2:items.some(o=>o.kind===goal&&o.broken)){
+        g.goals=1;fx('goal');tip('★ '+stage.mission+'  •  Done!',2.2)
+      }
+    }
     function defend(n,announce=true){
       if(n<=g.defense)return;
       if(g.defense<2&&n>=2)for(let a of items)if(!a.broken&&!a.fall&&a.value>=80)a.putty=true;
@@ -49,8 +63,51 @@ const Apartment=(()=>{
     function award(n,x,y,what=''){
       g.score+=n;pop(x,y,(what?what+'  ':'')+'+$'+n)
     }
+    function say(line,duration=1.65){h.line=line;h.talk=duration}
+    // Credit a trick once per room. More damage or finding a fish resets the payout.
+    const antics=new Set();
+    const used=kind=>antics.has(kind+room(p.x));
+    function prank(n,label,reply,kind='zoom'){
+      say(reply);
+      if(used(kind)){
+        tip('Try a new prank, room or breakable!',2.25);
+        return false
+      }
+      antics.add(kind+room(p.x));
+      g.pranks++;g.prankPoints+=n;award(n,p.x,p.y-107,label);fx('bonus');
+      return true
+    }
     function fleeBed(){
-      g.zoom++;award(150,p.x,p.y-95,'Zoomies!');fx('zoom');fx('meow');noise(p.x)
+      g.zoom++;prank(150,'Zoomies!',krista?'My RIBS!':'Oof!');fx('zoom');fx('meow');noise(p.x)
+    }
+    function meow(){
+      if(g.meowCooldown>0)return;
+      p.nap=p.napping=false;
+      const wake=h.state==='sleep';
+      g.meowCooldown=6;g.yowl=1.05;fx('yowl');
+      if(!g.bait){
+        g.bait=prank(wake?35:20,wake?'Wake-up call!':'Pest!',wake?(krista?'It’s still dark!':'Five more minutes…'):'I heard that!','meow');
+        if(g.bait)tip('Hide or fake sleep to earn another $75',2.6)
+      }
+      noise(p.x)
+    }
+    function tricked(){
+      if(!g.bait)return;
+      g.bait=false;g.prankPoints+=75;award(75,p.x,p.y-112,'Decoy!');
+      say(krista?'How did you…?':'Must be the pipes.');fx('safe')
+    }
+    function canSwatHuman(){
+      if(g.pawCooldown>0||h.state==='rise')return false;
+      if(h.state==='sleep')return p.on===bed&&abs(p.x-bedX)<194;
+      return abs(p.x-h.x)<104&&p.y>=402
+    }
+    function annoy(kind){
+      const bedPull=kind==='blanket',bounce=kind==='pounce';
+      p.dir=sign(h.x-p.x)||p.dir;
+      prank(bedPull?125:bounce?110:90,bedPull?'Blanket heist!':bounce?'Head hop!':'Ankle ambush!',
+        bedPull?'Hey, that’s mine!':bounce?'I’m not a shelf!':krista?'My slippers!':'Hey!',kind);
+      noise(p.x);h.reaction=kind;h.stun=bedPull?.2:.72;h.notice=min(h.notice,.22);
+      g.pawCooldown=4.5;g.shake=4;fx(bounce?'spring':'paw');burst(h.x,bounce?385:p.y-25,'#ffe576',9,.55)
     }
     function burst(x,y,color,n,power=1){
       for(let i=0;i<n;i++){
@@ -60,13 +117,14 @@ const Apartment=(()=>{
       }
     }
     function smash(o){
-      o.broken=true;g.broken++;
+      o.broken=true;g.broken++;antics.clear();
       g.chain=g.chainLeft>0?g.chain+1:1;g.chainLeft=4.5;g.topChain=max(g.topChain,g.chain);
-      award(o.value+min(5,g.chain-1)*10,o.x,floor.y-46,g.chain>1?'×'+g.chain:'');
+      const air=max(0,Math.floor((300-o.base.y)/200))*15;
+      award(o.value+air+min(5,g.chain-1)*10,o.x,min(floor.y-46,p.y-105),g.chain>1?'×'+g.chain:air?'High drop!':'');
       g.shake=o.value>100?9:5;g.flash=.16;fx(o.sound);burst(o.x,floor.y-13,o.color,24);
       for(let j=0;j<9;j++)g.marks.push({x:o.x+(random()-.5)*100,y:floor.y+random()*10,r:2+random()*6,color:o.color,a:random()*PI});
       noise(o.x);defend(min(3,night-1+Math.floor(g.broken/3)));
-      if(g.broken===1&&g.defense===0)tip('Here they come! Fake sleep or get out of sight.',3.6);
+      if(g.broken===1&&g.defense===0)tip(human+' is coming! Fake sleep or climb.',3.6);
       g.showHelp=false;
     }
     function findTarget(){
@@ -80,22 +138,33 @@ const Apartment=(()=>{
     function swat(){
       if(p.paw>.27){p.queued=.22;return}
       p.nap=p.napping=false;p.paw=1;p.queued=0;
+      if(canSwatHuman()){annoy(h.state==='sleep'?'blanket':'ankle');return}
       const o=findTarget();if(!o){fx('paw');return}
       p.dir=sign(o.x-p.x)||p.dir;fx('paw',p.dir);
       if(o.putty){o.putty=false;fx('tap');pop(o.x,o.y-o.height-18,'Loose!','#85ffef');burst(o.x,o.y-4,'#83efd5',5,.42);return}
-      let amount=o.push+(p.run?46:0);
+      let amount=o.push+(p.run?46:0)+(panda?0:5);
       o.vx=p.dir*amount*12;o.rock=1;fx('slide');
       // Follow a nudge by a small step so several distinct taps can move a glass.
       p.reach=.17;
     }
     function input(action){
       if(g.ended)return;
+      if(action==='meow'){meow();return}
+      if(action==='drop'){
+        p.napping=p.nap=p.second=false;p.buffer=p.reach=0;
+        if(p.on&&p.on!==floor){
+          p.y+=3;p.vy=105;p.on=null;p.coyote=0;p.jumps=1;fx('drop')
+        }else if(!p.on)p.vy=max(p.vy,570);
+        return
+      }
       if(action==='nap'){
         if(p.nap||p.napping){p.nap=p.napping=false;return}
-        p.napping=true;p.buffer=0;
+        p.napping=true;p.second=false;p.buffer=0;
         // Keep the short follow-through when a second paw tap is already queued.
         if(p.queued<=0){p.paw=p.reach=0;p.vx*=.18}
       }else if(action==='jump'){
+        // A low frame rate can deliver both taps before the next physics tick.
+        p.second=p.buffer>0&&!!(p.on||p.coyote);
         p.nap=p.napping=false;p.buffer=.15;p.reach=0
       }else if(action==='swat')swat();
       else if(action==='left'||action==='right')p.nap=p.napping=false;
@@ -117,25 +186,58 @@ const Apartment=(()=>{
       if(!dir&&p.reach>0&&p.on&&p.x+p.dir*32>p.on.x&&p.x+p.dir*32<p.on.right)speed=p.dir*184;
       p.vx+=clamp(speed-p.vx,-dt*2300,dt*2300);p.coyote=max(0,p.coyote-dt);
       // Preserve the first leap's height when a player double-taps very quickly.
-      if(p.buffer>0&&!p.on&&p.jumps===1&&p.vy < -408)p.buffer=.15;
+      if(p.buffer>0&&!p.on&&p.jumps===1&&p.vy < -365)p.buffer=.15;
       else if(p.buffer>0&&(p.on||p.coyote>0||p.jumps<2)){
         const air=!p.on&&!p.coyote;
         if(air)burst(p.x,p.y,'#fff1d3',6,.4);
-        p.vy=air?-750:-842;p.jumps=air?2:1;p.buffer=p.coyote=0;p.on=null;fx('jump');
+        p.vy=(air?-750:-842)*(panda?1.058:1);p.jumps=air?2:1;p.buffer=p.second?.15:0;p.coyote=0;p.second=false;p.on=null;fx('jump');
       }
       p.buffer-=dt;p.x=clamp(p.x+p.vx*dt,40,3080);
       if(p.on&&(p.x<p.on.x-5||p.x>p.on.right+5)){p.on=null;p.coyote=.11;p.jumps=1}
       if(!p.on){
-        let from=p.y;p.vy+=1680*dt;p.y+=p.vy*dt;
-        if(p.vy>0)for(let b of surfaces)if(from<=b.y&&p.y>=b.y&&p.x>=b.x-5&&p.x<=b.right+5){
-          p.y=b.y;p.vy=0;p.on=b;p.squish=1;p.jumps=0;fx('land');break
+        let from=p.y;p.vy+=gravity*dt;p.y+=p.vy*dt;
+        if(p.vy>0){
+          let landing=null;
+          for(let b of surfaces)if(from<=(b.prevY??b.y)&&p.y>=b.y&&p.x>=b.x-5&&p.x<=b.right+5&&(!landing||b.y<landing.y))landing=b;
+          if(g.pawCooldown<=0&&h.state!=='sleep'&&h.state!=='rise'&&abs(p.x-h.x)<51&&from<=371&&p.y>=371&&(!landing||landing.y>371)){
+            p.y=371;p.vy=-925;p.jumps=1;annoy('pounce')
+          }else if(landing){
+            p.y=landing.y;p.vy=0;p.on=landing;p.squish=1;p.jumps=0;fx('land');
+            if(landing.motion==='spring'&&abs(p.x-landing.mid)<65&&!p.napping){
+              p.vy=-1220;p.jumps=1;p.on=null;p.buffer=0;fx('spring');burst(p.x,p.y,'#8affda',12,.52)
+            }
+          }
         }
       }else if(abs(p.vx)>30)p.phase+=dt*abs(p.vx)*.061;
-      if(p.run&&abs(p.vx)>300&&p.on===platforms[7]&&abs(p.x-bedX+60)<100&&h.state==='sleep'&&!g.zoom)fleeBed();
+      if(p.run&&abs(p.vx)>300&&p.on===bed&&abs(p.x-bedX+60)<100&&h.state==='sleep'&&!g.zoom)fleeBed();
       g.trapTimer-=dt;
       if(g.defense&&p.on===floor&&!p.nap&&abs(p.vx)>35&&g.trapTimer<=0&&traps.some(x=>abs(p.x-x)<49)){
         fx('alarm');pop(p.x,p.y-95,'Crinkle!','#ffd993');noise(p.x);g.trapTimer=3
       }
+    }
+    function machinery(dt){
+      for(const a of platforms){
+        if(!a.motion)continue;
+        let ox=a.x;a.prevY=a.y;
+        if(a.motion==='slide')a.x=a.homeX+sin(g.t*1.58+a.phase)*90;
+        if(a.motion==='lift')a.y=a.homeY+sin(g.t*1.86+a.phase)*108;
+        a.right=a.x+a.w;
+        if(p.on===a){p.x+=a.x-ox;p.y=a.y}
+      }
+      for(const a of lasers){
+        a.x=a.base.mid+sin(g.t*1.45+a.phase)*141;a.cool-=dt;
+        if(!p.nap&&a.cool<=0&&abs(p.x-a.x)<32&&p.y>a.y-127&&p.y<a.y+51){
+          noise(p.x);h.notice=min(.82,h.notice+.32);a.cool=4;fx('alarm');tip('Alarm! Jump the beam or fake sleep.',2.2)
+        }
+      }
+    }
+    function collect(){
+      for(const f of fish)if(!f.taken&&abs(f.x-p.x)<54&&abs(f.y-(p.y-36))<52){
+        f.taken=true;g.caughtFish++;antics.clear();fx('collect');burst(f.x,f.y,'#ffcc49',16,.75);
+        award(g.caughtFish===3?300:100,f.x,f.y-60,g.caughtFish===3?'Full set!':'Goldfish!');
+        if(g.caughtFish===3)tip('All three fish! Make it to dawn.',2.6)
+      }
+      if(p.on&&p.y<g.peak){g.peak=p.y;if(p.y===highShelf&&!g.caughtFish)fx('lift')}
     }
     function objects(dt){
       for(const o of items){
@@ -164,29 +266,34 @@ const Apartment=(()=>{
       }
     }
     function person(dt){
-      h.timer+=dt;h.forgive=max(0,h.forgive-dt);h.range=(g.defense>=3?485:335)+min(night-1,5)*15;
-      const dx=p.x-h.x,dist=abs(dx),speed=253+min(120,(night-1)*23+g.broken*4);
+      h.talk=max(0,h.talk-dt);h.forgive=max(0,h.forgive-dt);h.range=(g.defense>=3?445:335)+min(night-1,5)*12+(krista?38:0);
+      h.lookUp=p.y<260&&abs(p.x-h.x)<h.range+80&&h.state!=='sleep'&&h.state!=='rise';
+      h.reach=(krista?790:490)+(g.defense>=3?95:0);
+      if(h.stun>0){h.stun=max(0,h.stun-dt);return}
+      h.timer+=dt;
+      const dx=p.x-h.x,dist=abs(dx),speed=(krista?228:253)+min(105,(night-1)*18+g.broken*4+g.pranks*3);
       if(h.state==='sleep'){
         h.snore-=dt;if(h.snore<=0&&dist<650){fx('snore');h.snore=2.7}
         h.notice=max(0,h.notice-dt);return
       }
       if(h.state==='rise'){
-        if(h.timer>1.15){setHuman('walk');h.aim=sign(h.goal-h.x)||1}
+        if(h.timer>(krista?.77:1.15)){setHuman('walk');h.aim=sign(h.goal-h.x)||1}
         return
       }
       if(h.state==='doubt'){
         if(!p.nap){
           h.notice=min(.9,h.notice+.42);h.goal=p.x;h.aim=sign(dx)||1;setHuman('walk');h.check=true
-        }else if(h.timer>1.85+min(.9,(night-1)*.16)){
-          h.check=true;h.forgive=1.35;h.notice=0;g.fooled++;award(25,p.x,p.y-72,'Fooled!');fx('safe');setHuman('return');h.aim=sign(bedX-h.x)||1;
+        }else if(h.timer>checkTime){
+          h.check=true;h.forgive=1.35;h.notice=0;g.fooled++;if(!used('bluff')){award(25,p.x,p.y-78,'Fooled!');antics.add('bluff'+room(p.x))}if(g.bait)tricked();else fx('safe');setHuman('return');h.aim=sign(bedX-h.x)||1;
           g.tipTime=0;
         }else {h.notice=max(0,h.notice-dt*.93);return}
       }
       const near=dist<107||dx*h.aim>=0&&dist<h.range;
-      const seen=near&&h.forgive<=0;
+      const seen=near&&h.forgive<=0&&p.y>=570-h.reach;
+      if(h.notice>.35&&g.bait&&!p.nap&&seen&&h.talk<=0)say(cat+'!',1.1);
       if(seen&&p.nap&&!h.check){
         h.aim=sign(dx)||1;
-        if(dist<130){setHuman('doubt');fx('tap');return}
+        if(dist<94){setHuman('doubt');fx('tap');return}
         h.goal=p.x;if(h.state!=='walk')setHuman('walk')
       }
       if(seen&&!p.nap){
@@ -205,14 +312,16 @@ const Apartment=(()=>{
         else if(!seen||p.nap)setHuman('search');
       }else if(h.state==='search'){
         if(h.timer>.76&&!h.turned){h.aim*=-1;h.turned=true}
-        if(h.timer>2.22){setHuman('return');h.aim=sign(bedX-h.x)||1}
+        if(h.timer>(krista?3.15:2.22)){tricked();setHuman('return');h.aim=sign(bedX-h.x)||1}
       }
       if(h.state!=='search')h.turned=false
     }
     function step(dt,dir=0,sprint=false){
       if(g.ended)return;
       g.t+=dt;g.tipTime-=dt;g.chainLeft-=dt;g.flash=max(0,g.flash-dt);g.shake=max(0,g.shake-dt*38);
-      player(dt,dir,sprint);objects(dt);g.target=findTarget();person(dt);
+      g.pawCooldown=max(0,g.pawCooldown-dt);g.meowCooldown=max(0,g.meowCooldown-dt);g.yowl=max(0,g.yowl-dt);
+      machinery(dt);player(dt,dir,sprint);collect();objects(dt);g.target=findTarget();person(dt);progress();
+      g.swatHuman=canSwatHuman();g.paidSwat=used(h.state==='sleep'?'blanket':'ankle');g.paidMeow=used('meow');
       for(let o of g.particles){
         o.vy+=dt*920;o.x+=o.vx*dt;o.y+=o.vy*dt;o.a+=o.spin*dt;o.life-=dt;
         if(o.y>575){o.y=575;o.vy=-abs(o.vy)*.44;o.vx*=.7}
@@ -220,9 +329,9 @@ const Apartment=(()=>{
       for(let o of g.popups){o.life-=dt;o.y-=dt*50}
       if(g.particles.length)g.particles=g.particles.filter(o=>o.life>0);
       if(g.popups.length)g.popups=g.popups.filter(o=>o.life>0);
-      if(!g.ended&&(g.t>=g.limit||g.broken===items.length))g.ended=g.broken||g.zoom?'dawn':'quiet'
+      if(!g.ended&&(g.t>=g.limit||g.broken===items.length))g.ended=g.broken||g.pranks||g.caughtFish?'dawn':'quiet'
     }
     return Object.assign(g,{input,step})
   }
-  return {game,platforms,traps,room,rooms,clamp,bedX}
+  return {game,traps,room,rooms,clamp,bedX}
 })();
