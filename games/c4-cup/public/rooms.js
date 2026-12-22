@@ -16,18 +16,19 @@ const selector=(id,label,val,choices,locked=false,unavailable=[])=>'<label>'+lab
 const numbered=(len,base=0)=>Array.from({length:len},(_,i)=>[base+i,base+i]);
 export function roomForms({open,cfg,load,store,connect,leave}){
  function entry(code='',error=''){
-  open('online','Multiplayer',
-   '<div class="online"><p>Race with 2–4 drivers. Add AI opponents in the lobby.</p>'+
+  const invited=valid(code);
+  open('online',invited?'Join room '+code:'Multiplayer',
+   '<div class="online"><p>'+(invited?'Join the host’s race and pick your livery in the lobby.':'Race with 2–4 drivers. Add AI opponents in the lobby.')+'</p>'+
    '<label>Driver name<input id="alias" aria-label="Driver name" maxlength="16" value="'+safe(load('alias','Driver'))+'" autocomplete="off" enterkeyhint="done"></label>'+
-   '<p class="chosen">'+named(liveries[cfg.car])+' · '+tracks[cfg.track].name+' · '+cfg.laps+' lap'+(cfg.laps===1?'':'s')+'</p>'+
-   '<button class="go" id="hostRoom">Create room</button>'+
-   '<form class="join" id="joinRoom"><input id="joinCode" aria-label="Room code" value="'+safe(code)+'" autocomplete="off" placeholder="Room code" maxlength="5" autocapitalize="characters" spellcheck="false"><button class="secondary">Join room</button></form>'+
+   (invited?'':'<p class="chosen">'+named(liveries[cfg.car])+' · '+tracks[cfg.track].name+' · '+cfg.laps+' lap'+(cfg.laps===1?'':'s')+'</p>'+
+   '<button class="go" id="hostRoom">Create room</button>')+
+   '<form class="join" id="joinRoom"><input id="joinCode" aria-label="Room code" value="'+safe(code)+'" autocomplete="off" placeholder="Room code" maxlength="5" autocapitalize="characters" spellcheck="false"><button class="'+(invited?'go':'secondary')+'">Join room</button></form>'+
    '<p class="roomError" role="alert" id="roomError">'+safe(error)+'</p></div>');
   const driver=()=>{
    const name=$('alias').value.trim()||'Driver';store('alias',name);
    return {name,car:cfg.car,manual:cfg.manual,assist:cfg.assist}
   };
-  $('hostRoom').onclick=()=>connect({type:'create',...driver(),settings:{track:cfg.track,laps:cfg.laps,ai:0,difficulty:cfg.difficulty,damage:cfg.damage}});
+  if(!invited)$('hostRoom').onclick=()=>connect({type:'create',...driver(),settings:{track:cfg.track,laps:cfg.laps,ai:0,difficulty:cfg.difficulty,damage:cfg.damage}});
   $('joinRoom').onsubmit=e=>{
    e.preventDefault();
    const code=$('joinCode').value.trim().toUpperCase();
@@ -45,7 +46,7 @@ export function roomForms({open,cfg,load,store,connect,leave}){
   const room=client.room,{players,settings:s,host,code}=room,locked=!client.host;
   const me=players.find(p=>p.id===client.id),taken=players.filter(p=>p!==me).map(p=>p.car);
   if(!me)return;
-  const count=players.filter(p=>p.connected).length,ready=count>=2&&count===players.length;
+  const count=players.filter(p=>p.connected).length,ready=count>=2;
   const scroll=$('modal').scrollTop;
   const lobbyWasOpen=!!$('copyLink');
   const roster=players.map(p=>{

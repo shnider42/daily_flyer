@@ -140,3 +140,30 @@ test('Client keeps resume credentials out of controls, skips stale rounds and cl
   assert.equal(socket.sent.at(-1).type,'leave');
   assert.equal(savedRoom(),null);
 });
+
+test('An invite carries only a room code and the join screen does not show local track settings',async t=>{
+  const {inviteCode,roomForms}=await import('../public/rooms.js');
+  const els={alias:{value:'Driver'},joinCode:{value:'47LQ3'},joinRoom:{querySelector:()=>({focus(){}})}};
+  let clean,markup,title,packet;
+  for(const [key,value] of Object.entries({
+    document:{getElementById:id=>els[id]},
+    location:{href:'https://dfe-c4-cup.onrender.com/?room=47lq3'},
+    history:{replaceState(a,b,url){clean=url.href}}
+  })){
+    const old=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,value});
+    t.after(()=>old?Object.defineProperty(globalThis,key,old):delete globalThis[key]);
+  }
+  const code=inviteCode();
+  assert.equal(code,'47LQ3');
+  assert.equal(clean,'https://dfe-c4-cup.onrender.com/');
+  const forms=roomForms({cfg:{car:2,track:1,laps:3,manual:false,assist:true},
+    open:(which,heading,body)=>{title=heading;markup=body},load:()=>'<unsafe>',store(){},connect:m=>packet=m});
+  forms.entry(code);
+  assert.match(title,/47LQ3/);
+  assert.doesNotMatch(markup,/Laguna Seca|Create room|<unsafe>/);
+  els.joinRoom.onsubmit({preventDefault(){}});
+  assert.deepEqual(packet,{type:'join',code,name:'Driver',car:2,manual:false,assist:true});
+  els.hostRoom={};forms.entry();
+  assert.match(markup,/Laguna Seca/);
+});

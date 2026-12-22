@@ -134,7 +134,7 @@ function action(a){
    if(showing==='pause')resume();
    else if(showing==='finish')$('again')?.click();
    else if(showing==='lobby')$('launch')?.click();
-   else if(showing==='online')($('joinCode').value?$('joinRoom').requestSubmit():$('hostRoom').click());
+   else if(showing==='online')($('joinCode').value||!$('hostRoom')?$('joinRoom').requestSubmit():$('hostRoom').click());
    else if(showing!=='pending')dismiss();
   }
   return
@@ -236,7 +236,8 @@ function onlineTable(){
   race.order.map(c=>{
    const entry=roster[c.id],l=liveries[entry.car];
    const name=c.id===0?'You':entry.bot?l.name+' · AI':entry.name;
-   const result=c.dnf?'DNF':c.finishTime?fmt(c.finishTime):c.serviceTime?'Repair':'Lap '+c.lap;
+   const online=client.room.players.find(p=>p.id===entry.id);
+   const result=c.dnf?'DNF':c.finishTime?fmt(c.finishTime):c.serviceTime?'Repair '+Math.ceil(c.serviceTime)+'s':online&&!online.connected?'Rejoining':'Lap '+c.lap;
    return '<tr class="'+(!c.id?'me':'')+'"><td>'+c.position+'</td><td>#'+l.number+' '+safe(name)+'</td><td>'+result+'</td></tr>'
   }).join('')+'</table>'
 }
@@ -282,20 +283,35 @@ function pause(){
  if(phase!=='race')return;
  client?.controls({},true,true);pausedAt=race.time;phase='paused';input.clear();sound.quiet();pauseMenu()
 }
+let nextStandings=0;
+function updatePause(){
+ const service=canService(car)&&race.damage&&countdown<=0;
+ const time=client?race.time:pausedAt;
+ write('pausedTime',time?fmt(time):'Grid');
+ if(race.damage){
+  const report=damageReport(car),panel=$('repairReport');
+  if(panel.dataset.last!==report){panel.innerHTML=report;panel.dataset.last=report}
+ }
+ $('service').hidden=!service;
+ if(service)write('service','Repair · '+repairSeconds(car)+'s');
+ if(client){
+  $('standings').innerHTML=onlineTable();
+  nextStandings=performance.now()+500
+ }
+}
 function pauseMenu(){
  const tag=client?'Room '+client.code:cup()?'Round '+series.round+' of 4':choices[cfg.mode];
- const service=canService(car)&&race.damage&&countdown<=0;
- openSheet('pause',client?'Race in progress':'Paused','<p>'+track.name+' · '+tag+' · '+(pausedAt?fmt(pausedAt):'Grid')+'</p>'+
+ openSheet('pause',client?'Race in progress':'Paused','<p>'+track.name+' · '+tag+' · <span id="pausedTime"></span></p>'+
   (client?'<p>The race continues. AI drives for you while this menu is open.</p>':'')+
-  (race.damage?damageReport(car):'')+
-  '<button class="go" id="resume">Resume</button>'+
-  (service?'<button class="secondary" id="service">Repair · '+repairSeconds(car)+'s</button>':'')+
+  '<div id="repairReport"></div><button class="go" id="resume">Resume</button>'+
+  '<button class="secondary" id="service" hidden>Repair</button>'+
   (!client?'<button class="secondary" id="retry">Restart race</button>':'')+
   '<button class="secondary" id="tune">Settings</button><button class="secondary" id="help">Controls</button><button class="secondary" id="quit">'+(client?'Leave room':'Return to garage')+'</button>'+
-  (client?onlineTable():''));
+  '<div id="standings"></div>');
+ updatePause();
  click('resume',resume);
  if(!client)click('retry',()=>begin(false));
- if(service)click('service',()=>{resume();action('service')});
+ click('service',()=>{resume();action('service')});
  click('quit',client?leaveRoom:garage);click('tune',settings);click('help',controls)
 }
 function resume(){
@@ -420,7 +436,11 @@ function loop(now){
  const raw=lastFrame?(now-lastFrame)/1000:0;lastFrame=now;
  const dt=Math.min(raw,view.software?.26:.1);input.poll();
  if(phase==='menu')view.showroom(dt);
- else if(phase==='paused'&&feed)feed.sample(now,client.ping);
+ else if(phase==='paused'&&feed){
+  const frame=feed.sample(now,client.ping);
+  if(frame)countdown=frame.countdown;
+  if(showing==='pause'&&now>=nextStandings)updatePause()
+ }
  else if(phase==='race'){
   const controls=input.read();
   if(client){
