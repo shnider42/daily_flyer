@@ -1,0 +1,20 @@
+# C4 Cup graphics checks
+
+See the [DFE 3D performance guide](../../docs/3d-game-performance.md).
+
+## Rendering policy
+
+The simulation integrates at 120 Hz with bounded catch-up. Rendering, touch coordinates and HUD layout have separate budgets. Auto starts near 1.76 million pixels for hardware WebGL and reduces the budget after sustained slow frames. High allows up to 4.6 million pixels. Performance caps hardware WebGL at 530,000 pixels. Classic 3D projects geometry onto Canvas 2D with a separate cap of 425,000 pixels. Auto can select Classic 3D under severe frame starvation. The quality selector can also force either WebGL preset when available. The garage only draws on changes or while the camera moves.
+
+## Measurements
+
+The managed Chrome test browser presented a highly constrained animation clock. A visible blank control page with only a requestAnimationFrame counter had a median frame interval of 1,016 ms. The data below describe that environment only. A hardware frame rate remains unverified. Each race sample covered at least 30 seconds of foreground browser time after warm-up, with an eight-car field at Lime Rock, the chase camera, and scripted driver inputs. DPR was 1. CSS sizes were set inside the test frame.
+
+| CSS viewport | Renderer | Buffer | Average FPS | p50 / p95 / worst (ms) |
+| --- | --- | --- | ---: | --- |
+| 2560 × 1440 | WebGL, ANGLE reporting NVIDIA RTX 3060, early build | 1768 × 994 | 0.46 | 2033 / 3066 / 3066 |
+| 2560 × 1440 | Auto after switching to Canvas 2D, initial cap | 1166 × 655 | 1.70 | 1016 / 1017 / 1050 |
+| 1280 × 720 | Auto after switching to Canvas 2D, initial cap | 1166 × 655 | 1.14 | 1016 / 1017 / 1017 |
+| 2560 × 1440 | Canvas 2D, reduced cap | 869 × 488 | 1.05 | 1016 / 1033 / 1033 |
+
+Phone-shaped frames at 430 × 932, 844 × 390 and 932 × 430 were used for layout and input checks. The touch and controller tests exercise simulated devices. No physical iPhone or controller was available. The browser regression harness also completed four Cup rounds, cycled the liveries and cameras, and exercised the time-trial ghost, pause and restart flow. Run npm test for the repeatable physics and input tests. For hardware validation, repeat the same 30-second grid start in Auto and High on a physical desktop, then try a touch device in both orientations.
