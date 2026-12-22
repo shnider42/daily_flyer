@@ -1,10 +1,186 @@
 [
   {
+    "id": "pocket-broadcast",
+    "featureEligible": false,
+    "title": "Pocket Broadcast",
+    "subtitle": "Follow the Patriots, play by play.",
+    "description": "Follow the Patriots on a 2D football field. Replay a drive or jump to scoring plays. ESPN supplies the results. Player routes are illustrated.",
+    "type": "catch-up",
+    "subtype": "NFL gamecast",
+    "pocket": "2d",
+    "tags": [
+      "Patriots",
+      "Play by play",
+      "Live scores",
+      "Football",
+      "Drive replay",
+      "Replay",
+      "Gridiron",
+      "ESPN"
+    ],
+    "art": "pocket-broadcast",
+    "url": "https://dfe-pocket-broadcast.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-broadcast/pocket_broadcast",
+    "createdAt": "2026-12-21",
+    "datePrecision": "day",
+    "dateSource": "First public Render deployment for dfe-pocket-broadcast (b914c63), New York time.",
+    "aliases": [
+      "PocketBroadcast",
+      "Pats",
+      "New England Patriots",
+      "NFL gamecast",
+      "Play-by-play",
+      "Patriots game tracker",
+      "Pocket Gridiron replays"
+    ],
+    "updatedAt": "2026-12-21",
+    "updatedTime": "22:05:30",
+    "updateSummary": "During games the viewer checks for updates every 15 seconds. The feed can lag behind the action.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/b914c6303fe7414f8efe38e8e1e41d0231db6b34",
+    "device": {
+      "best": "mobile",
+      "note": "Tap a play to replay it. Choose Catch up to run through the action, or Latest to jump ahead."
+    },
+    "featureWeight": 2
+  },
+  {
+    "id": "pocket-peloton",
+    "featureEligible": false,
+    "title": "Pocket Peloton",
+    "subtitle": "Pick a wheel and chase yellow.",
+    "description": "Race a 32-rider pack across six French stages. Draft in the crosswinds, tuck on the descent and save a sprint for the finish in Paris.",
+    "type": "games",
+    "subtype": "Sports",
+    "pocket": "3d",
+    "tags": [
+      "Cycling",
+      "Bicycles",
+      "Road racing",
+      "Pack racing",
+      "Grand Tour",
+      "Solo",
+      "AI riders",
+      "Drafting",
+      "Sprinting",
+      "Touch",
+      "Keyboard",
+      "Gamepad",
+      "Xbox"
+    ],
+    "art": "pocket-peloton",
+    "url": "https://dfe-pocket-peloton.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-peloton/games/pocket-peloton",
+    "createdAt": "2026-12-21",
+    "datePrecision": "day",
+    "dateSource": "First public Render deployment for dfe-pocket-peloton (faecbab), New York time.",
+    "aliases": [
+      "PocketPeloton",
+      "Tour de France",
+      "TdF",
+      "Bike racing",
+      "Road bike",
+      "Downhill biking",
+      "Yellow jersey",
+      "Polka dot jersey"
+    ],
+    "updatedAt": "2026-12-21",
+    "updatedTime": "19:31:31",
+    "updateSummary": "Ride a single stage or save your Grand Tour after each finish. Chase yellow for time, green for points or polka dots for climbing.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/faecbab0a58f24e246a6f3cf308736a88f0a95b8",
+    "device": {
+      "best": "mobile",
+      "note": "Drag the left pad to steer. On a keyboard, use A/D to steer, Shift to tuck and Space to sprint. Xbox uses X to tuck and A to sprint."
+    },
+    "featureWeight": 2,
+    "starts": [
+      {
+        "label": "Côte d’Azur",
+        "url": "https://dfe-pocket-peloton.onrender.com/?stage=coast"
+      },
+      {
+        "label": "Côte de Beaune",
+        "url": "https://dfe-pocket-peloton.onrender.com/?stage=vineyard"
+      },
+      {
+        "label": "Col du Galibier",
+        "url": "https://dfe-pocket-peloton.onrender.com/?stage=summit"
+      },
+      {
+        "label": "La Plagne",
+        "url": "https://dfe-pocket-peloton.onrender.com/?stage=alpine"
+      },
+      {
+        "label": "Mont Ventoux",
+        "url": "https://dfe-pocket-peloton.onrender.com/?stage=lavender"
+      },
+      {
+        "label": "Champs-Élysées",
+        "url": "https://dfe-pocket-peloton.onrender.com/?stage=paris"
+      }
+    ]
+  },
+  {
+    "id": "stock-lab",
+    "featureEligible": false,
+    "title": "Stock Lab",
+    "subtitle": "Test a forecast against the closing price.",
+    "description": "Pick a stock, look back at a forecast and compare it with what happened next. Practice trades with $10,000 in simulated cash and historical prices.",
+    "type": "tools",
+    "subtype": "Market simulation",
+    "tags": [
+      "Stocks",
+      "Forecasts",
+      "Backtesting",
+      "Paper trading",
+      "Portfolio",
+      "Price charts",
+      "CSV import",
+      "Watchlist"
+    ],
+    "art": "stock-lab",
+    "url": "https://dfe-stock-lab.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/stock-lab/apps/stock-lab",
+    "createdAt": "2026-12-21",
+    "datePrecision": "day",
+    "dateSource": "First public Render deployment for dfe-stock-lab (105f2a9), New York time.",
+    "aliases": [
+      "StockLab",
+      "DFE Visual",
+      "Stock market",
+      "Stock prediction",
+      "Stocks prediction",
+      "Trading simulator",
+      "Practice portfolio"
+    ],
+    "updatedAt": "2026-12-21",
+    "updatedTime": "17:59:23",
+    "updateSummary": "Compare trend and flat forecasts across 19 tickers or import your own price history. Practice trades and imported data stay in this browser.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/105f2a9456876f7129e9be8da9b307f468547aa6",
+    "device": {
+      "best": "both",
+      "note": "Drag across the chart to inspect daily prices. Use a wider screen to compare forecasts and review positions."
+    },
+    "featureWeight": 2,
+    "starts": [
+      {
+        "label": "Backtest",
+        "url": "https://dfe-stock-lab.onrender.com/#backtest"
+      },
+      {
+        "label": "Paper portfolio",
+        "url": "https://dfe-stock-lab.onrender.com/#portfolio"
+      }
+    ]
+  },
+  {
     "id": "kirby-no",
     "featureEligible": false,
     "title": "Kirby, NO.",
     "subtitle": "Cause trouble before sunrise.",
-    "description": "You’re a black cat on the loose at 3 a.m. Smack valuables off shelves, then pretend to sleep when your human wakes up.",
+    "description": "Sneak past Tom or Krista as Kirby, or send Panda the tuxedo cat leaping up the shelves. Knock things over and pester your human for points across seven levels.",
     "type": "games",
     "subtype": "Arcade",
     "tags": [
@@ -29,15 +205,26 @@
       "KirbyNo",
       "Cat game",
       "Paw swat",
-      "Fake sleep"
+      "Fake sleep",
+      "Panda",
+      "Tuxedo cat",
+      "Tom",
+      "Krista",
+      "Pranks",
+      "Snuggle escape",
+      "Spray bottle",
+      "Wiggle",
+      "Meow",
+      "Black cat",
+      "Double jump"
     ],
     "updatedAt": "2026-12-20",
-    "updatedTime": "21:39:38",
-    "updateSummary": "Each night gives you 90 seconds to wreck three rooms. Watch out for foil, putty and night lights on later nights.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/983de03f6321aa58c84580a634af585beb1fde85",
+    "updatedTime": "23:00:05",
+    "updateSummary": "Wiggle out of a bedtime snuggle after the first two catches. The third ends the night. Kirby can tiptoe over foil. Panda runs faster and swats farther.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/0166066ef4c6d50e0cce6f3adb90605290b8dd02",
     "device": {
       "best": "both",
-      "note": "Tap jump twice to double jump. On a keyboard, press X to swat and Z to fake sleep. Xbox controllers work too."
+      "note": "Slide the pad back and forth to escape, alternate A and D or rock the left stick. Pause to swap sides or switch to arrows."
     },
     "featureWeight": 2
   },
@@ -144,7 +331,7 @@
     "featureEligible": false,
     "title": "Pocket Downhill",
     "subtitle": "Find your line through the hairpins.",
-    "description": "Longboard down nine mountain roads. Pick regular or goofy, then chase a time, link slides in Slide Jam or explore in Free Ride.",
+    "description": "Longboard down 17 courses. Draft behind up to six AI rivals, dodge uphill traffic or link slides on a solo run. Pick regular or goofy before you drop in.",
     "type": "games",
     "subtype": "Sports",
     "pocket": "3d",
@@ -176,17 +363,32 @@
       "Brienz",
       "Mount Everest",
       "Mount Vesuvius",
-      "Mount Olympus"
+      "Mount Olympus",
+      "Spillway 9",
+      "Lantern Run",
+      "Deep Signal",
+      "Balloon Valley",
+      "Storm Chaser",
+      "Pack race",
+      "Crash Lab",
+      "Free Ride",
+      "Bail",
+      "Manual recovery",
+      "AI racers"
     ],
-    "updatedAt": "2026-12-20",
-    "updateSummary": "Try the three Extreme courses. Carve down Everest, link hairpins on Vesuvius or dive through the clouds on Olympus.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/836d5b9d72abc7604a81df2a51cbbddefe66d736",
+    "updatedAt": "2026-12-21",
+    "updateSummary": "Five new descents add gold goals, underwater shortcuts and crosswinds. Uphill traffic starts on. After a crash, you decide when to get back up.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/542a43cfa562b0a1aa93c5eddb458ba1335f139c",
     "device": {
       "best": "mobile",
-      "note": "Drag to carve. Tap Slide to turn while keeping speed or hold it to slow down. Keyboard and controller support included."
+      "note": "Drag to carve. Tap Slide to turn or hold to slow down. Tap Bail or press B to jump off. Tap Get up, press R or use A on a controller to recover."
     },
     "featureWeight": 2,
     "starts": [
+      {
+        "label": "New 5",
+        "url": "https://dfe-pocket-downhill.onrender.com/?series=beyond"
+      },
       {
         "label": "Everest",
         "url": "https://dfe-pocket-downhill.onrender.com/?course=everest"
@@ -200,7 +402,7 @@
         "url": "https://dfe-pocket-downhill.onrender.com/?course=olympus"
       }
     ],
-    "updatedTime": "19:11:13"
+    "updatedTime": "12:14:34"
   },
   {
     "id": "pocket-prototypes",
@@ -403,7 +605,7 @@
     "featureEligible": false,
     "title": "Pocket ATV",
     "subtitle": "Beat the train to the next ramp.",
-    "description": "Explore Train Yard, jump onto a moving freight car or race through Red Mesa and Timberline. Ride solo or with up to five friends.",
+    "description": "Ride six maps solo or with up to five friends. Jump onto a moving freight car in Train Yard, clear the walls of Coyote Keep or race through Frostbite Pass.",
     "type": "games",
     "subtype": "Sports",
     "pocket": "3d",
@@ -453,11 +655,20 @@
       "6 players",
       "Six-player",
       "Trainyard",
-      "https://dfe-pocket-atv.onrender.com/?map=train-yard"
+      "https://dfe-pocket-atv.onrender.com/?map=train-yard",
+      "Midnight Nationals",
+      "Breaker Dunes",
+      "Needle Gap",
+      "Sawtooth Trestle",
+      "Bail",
+      "Vehicle damage",
+      "Remount",
+      "Red Mesa",
+      "Timberline"
     ],
     "updatedAt": "2026-12-20",
-    "updateSummary": "Land on a moving freight car in Train Yard, jump the walls of Coyote Keep or find the hidden lines at Needle Gap and Sawtooth Trestle.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/88c92cfdc7e7626030c74403fa815a00a9c38af0",
+    "updateSummary": "Bail in midair and keep going on foot. In Total Chaos, plant mines, repair your quad or call for an airdrop if it blows up.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/5c189867ca6bdbecd1844aac4d165aaf1b43b02d",
     "device": {
       "best": "mobile",
       "note": "In Classic, pull down to load the suspension and flick up at takeoff. Xbox uses A for gas and X to brake. Switch presets in Settings → Controls."
@@ -467,9 +678,13 @@
       {
         "label": "Train Yard",
         "url": "https://dfe-pocket-atv.onrender.com/?map=train-yard"
+      },
+      {
+        "label": "Breaker Dunes · Total Chaos",
+        "url": "https://dfe-pocket-atv.onrender.com/?map=breaker-dunes&mode=mayhem"
       }
     ],
-    "updatedTime": "21:24:58"
+    "updatedTime": "22:19:44"
   },
   {
     "id": "pocket-pow",
@@ -743,14 +958,18 @@
       "5v5 football",
       "receiver",
       "touchdown",
-      "football snap"
+      "football snap",
+      "Don Ritmo",
+      "Trackside",
+      "Beat boost",
+      "Controller layouts"
     ],
-    "updatedAt": "2026-12-20",
-    "updateSummary": "Save separate controls for driving, walking and the Comet. For football, go on foot and choose Actions → Activities → Start 5v5.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/18a5481770e3bd5ff2d2e6a240025e2aa118a148",
+    "updatedAt": "2026-12-21",
+    "updateSummary": "After lights out, open Actions → Trackside → Call Don Ritmo. Hold the throttle inside his circle for four boosts in eight seconds. Rivals can use them too.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/0a73128359e3757fdfa830c9f7ddba4ee4c54133",
     "device": {
       "best": "mobile",
-      "note": "Tap Actions or drag to a choice on the wheel. On desktop, use Tab or hold the controller’s View button."
+      "note": "Open Actions by touch, Tab or the controller’s View button. To play football, go on foot and choose Activities → Start 5v5."
     },
     "featureWeight": 2,
     "starts": [
@@ -763,7 +982,7 @@
         "url": "https://dfe-pocket-formula.onrender.com/?series=chaos&event=escape"
       }
     ],
-    "updatedTime": "20:38:57"
+    "updatedTime": "00:03:13"
   },
   {
     "id": "pocket-bikes",

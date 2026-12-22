@@ -76,7 +76,7 @@ function featuredCard(p){
   </a>`;
 }
 function card(p,context){
-  const kind=p.pocket?POCKET_GROUPS[p.pocket]:p.subtype;
+  const kind=p.pocket==='2d'?(p.type==='games'?'2D games':p.subtype):POCKET_GROUPS[p.pocket]||p.subtype;
   const link=projectLink(p),title=escapeHTML(pocketTitle(p)),isFavorite=favorites.has(p.id),address=displayURL(link);
   const access=p.linkKind==='source'?'Source project':p.linkKind==='preview'?'Preview':p.access==='signin'?'Sign-in required':'';
   const note=p.id==='empires'?'Opens DSL. Choose Empires inside the site.':'';
@@ -132,7 +132,7 @@ function initPocket(){
   const pocket=projects.filter(p=>p.pocket);
   $('pocket-tabs').innerHTML=['',...Object.keys(POCKET_GROUPS)].map(group=>{
     const n=group?pocket.filter(p=>p.pocket===group).length:pocket.length;
-    return `<button type="button" data-group="${group}" aria-label="${POCKET_GROUPS[group]||'All Pocket games'} (${n})">${group?groupIcon(group):''}${pocketLabels[group]||'All'} <span>${n}</span></button>`;
+    return `<button type="button" data-group="${group}" aria-label="${POCKET_GROUPS[group]||'All Pocket themes'} (${n})">${group?groupIcon(group):''}${pocketLabels[group]||'All'} <span>${n}</span></button>`;
   }).join('');
   $('pocket-tabs').addEventListener('click',e=>{
     const button=e.target.closest('[data-group]');
@@ -166,7 +166,7 @@ function launchChoices(p){
 function pocketTile(p){
   const name=escapeHTML(pocketTitle(p)),saved=favorites.has(p.id);
   return `<article class="pocket-tile" data-project="${p.id}">
-    <a class="tile-link" href="${escapeHTML(projectLink(p))}" target="_blank" rel="noopener noreferrer" aria-label="Play ${name} in a new tab">
+    <a class="tile-link" href="${escapeHTML(projectLink(p))}" target="_blank" rel="noopener noreferrer" aria-label="${p.type==='games'?'Play':'Watch'} ${name} in a new tab">
       <div class="tile-art">${renderArtwork(p)}${saved?`<span class="tile-saved">${star}</span>`:''}</div>
       <span class="tile-title">${escapeHTML(gameLabel(p))}<small>${escapeHTML(p.subtitle)}</small></span>
     </a>
@@ -186,13 +186,19 @@ function pocketShelf({group,count,sections}){
     <div class="shelf-grid">${parts}</div>
   </section>`;
 }
-function collectionPreview(games){
-  const samples={racing:['pocket-formula','pocket-rally','total-chaos'],'3d':['pocket-baseball','pocket-downhill','pocket-atv'],'2d':['gridiron','hockey','soccer']};
-  const entries=Object.entries(POCKET_GROUPS).map(([key,label])=>{
-    const group=games.filter(p=>p.pocket===key);
+function collectionPreview(items){
+  const gamesOnly=items.every(p=>p.type==='games');
+  const heading=gamesOnly?'Pocket games':'Pocket collection';
+  const entries=Object.keys(POCKET_GROUPS).map(key=>{
+    const group=items.filter(p=>p.pocket===key);
     if(!group.length)return '';
-    const picks=samples[key].map(id=>group.find(p=>p.id===id)).filter(Boolean);
-    const covers=picks.map(p=>`<span>${renderArtwork({...p,id:'preview-'+p.id})}</span>`).join('');
+    const label=key==='2d'&&gamesOnly?'2D games':POCKET_GROUPS[key];
+    // Show the latest releases, keeping one representative from each racing section.
+    const picks=key==='racing'
+      ? RACING_SECTIONS.map(section=>group.find(p=>section.series.includes(p.series))).filter(Boolean)
+      : group.slice(0,3);
+    const stack=picks.length===3?[picks[1],picks[0],picks[2]]:picks;
+    const covers=stack.map(p=>`<span>${renderArtwork({...p,id:'preview-'+p.id})}</span>`).join('');
     const example=picks.map(p=>seriesName(p)).join(', ');
     return `<button class="pocket-preview" type="button" data-browse="${key}">
       <span class="cover-stack" aria-hidden="true">${covers}</span>
@@ -200,8 +206,8 @@ function collectionPreview(games){
       <span class="preview-count">${group.length} ›</span>
     </button>`;
   }).join('');
-  return `<section class="pocket-preview-row" aria-label="Pocket games">
-    <div class="preview-heading"><h2>Pocket games</h2><button type="button" data-browse="">View all ${games.length} →</button></div>
+  return `<section class="pocket-preview-row" aria-label="${heading}">
+    <div class="preview-heading"><h2>${heading}</h2><button type="button" data-browse="">${gamesOnly?'Browse Pocket':'View all '+items.length} →</button></div>
     <div class="preview-groups">${entries}</div>
   </section>`;
 }
@@ -216,7 +222,7 @@ function renderCollection(groupable){
     visible=shelves.flatMap(shelf=>shelf.sections.flatMap(section=>section.games));
     el.innerHTML=shelves.map(pocketShelf).join('');
   }else if(groupable&&!state.ungrouped){
-    // Keep the group in its most recent game's position. Copy links still uses the complete selection.
+    // Keep the group in its latest release's position. Copy links still uses the complete selection.
     const top=visible.find(p=>p.pocket);
     el.innerHTML=visible.map(p=>p===top?collectionPreview(visible.filter(g=>g.pocket)):p.pocket?'':card(p)).join('');
   }else el.innerHTML=visible.map(card).join('');
@@ -227,7 +233,7 @@ function render({persist=true,push=false}={}){
   const narrowed=Boolean(state.query.trim()||state.favoritesOnly||state.kind||state.series||state.device!=='all');
   const groupable=(games||state.type==='all')&&!state.query.trim()&&!state.favoritesOnly&&!state.kind&&state.sort==='updated'&&state.view==='grid'&&visible.some(p=>p.pocket);
   $('group-toggle').hidden=!groupable;
-  $('group-toggle').textContent=state.ungrouped?'Group Pocket games':'Show individually';
+  $('group-toggle').textContent=state.ungrouped?'Group Pocket':'Show individually';
   $('featured').hidden=!featured.length||narrowed||state.type!=='all';
   $('library-main').classList.toggle('pocket-page',pocket);
   $('device-browse').hidden=pocket&&state.device==='all';
@@ -243,8 +249,8 @@ function render({persist=true,push=false}={}){
   $('device-filter').value=state.device;
   updateDeviceSuggestion();
   const scopedCount=pocket?projects.filter(p=>p.pocket&&(!state.group||p.pocket===state.group)).length:state.type==='all'?projects.length:projects.filter(p=>p.type===state.type).length;
-  const noun=games||pocket?'game':'theme';
-  const title=pocket?(POCKET_GROUPS[state.group]||'Pocket games'):TYPE_LABELS[state.type]||'All themes';
+  const noun=games||(pocket&&['3d','racing'].includes(state.group))?'game':'theme';
+  const title=pocket?(POCKET_GROUPS[state.group]||'Pocket collection'):TYPE_LABELS[state.type]||'All themes';
   $('page-title').textContent=title;
   $('search').placeholder='Search '+(pocket?title:title.toLowerCase());
   $('results-description').textContent=`${visible.length}${narrowed?` of ${scopedCount}`:''} ${noun}${visible.length===1&&!narrowed?'':'s'}${state.favoritesOnly?' · favorites':''}${state.device==='all'?'':' · '+(state.device==='both'?'good on both':state.device+'-friendly')}`;

@@ -2,6 +2,9 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  'pocket-broadcast':{background:'#0b2142',foreground:'#fdf5dc',accent:'#ff5454'},
+  'pocket-peloton':{background:'#fbd540',foreground:'#fff8dc',accent:'#0e4754'},
+  'stock-lab':{background:'#f4efdf',foreground:'#123c36',accent:'#d95023'},
   'kirby-no':{background:'#2d2057',foreground:'#fffbdf',accent:'#ffca5b'},
   'you-are-traffic':{background:'#354456',foreground:'#fff8df',accent:'#ffcc36'},
   'allston-christmas':{background:'#49c7ce',foreground:'#fff4d4',accent:'#ffcf35'},
@@ -106,6 +109,96 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  'pocket-broadcast':u=>({
+    defs:`<g id="${u}-ball" transform="rotate(-32)">
+        <path fill="#ed4d42" stroke="#fff5dc" stroke-width="5" d="M-70 0Q0-79 70 0Q0 79-70 0Z"/>
+        <path fill="#a02232" d="M-61 5Q0 22 61 5Q0 67-61 5"/>
+        ${line('M-46-19Q-34 0-46 19M46-19Q34 0 46 19','#fff5dc',8)}
+        ${line('M-25-6H25M-17-13V0M-6-13V0M6-13V0M17-13V0','#fff5dc',4,'stroke-linecap="round"')}
+      </g>
+      <g id="${u}-waves" fill="none" stroke-linecap="round" stroke="currentColor" stroke-width="7">
+        <path d="M66-39Q93 0 66 39M88-57Q128 0 88 57"/>
+      </g>
+      <g id="${u}-defender">${line('M-9-9 9 9M-9 9 9-9','#ff615b',7,'stroke-linecap="round"')}</g>`,
+    body:`${rect(0,0,640,420,'#0b2142')}
+      ${dotfield(u,0,0,640,420,.065)}
+      <path fill="#10375b" d="M0 277L640 210V420H0Z"/>
+      <g transform="skewY(-6)">
+        ${[0,1,2,3].map(i=>rect(i*180,278,90,212,'#164467')).join('')}
+        ${line('M0 278H640M0 359H640M0 440H640','#79b6c8',3,'opacity=".6"')}
+        ${line('M0 319H640M0 400H640','#91bfcc',10,'stroke-dasharray="2 18" opacity=".7"')}
+        ${[46,114,184,266,339,416,557].map((x,i)=>`<use href="#${u}-defender" x="${x}" y="${[338,303,342,327,345,303,347][i]}"/>`).join('')}
+        ${line('M78 390V357L145 311M267 390V299M501 390V337L458 295','#ffd774',5,'stroke-linecap="round"')}
+        ${line('M127 311H145V329M254 313L267 299L280 313M458 314V295H477','#ffd774',5)}
+        ${[78,197,233,267,301,337,501].map(x=>`<circle cx="${x}" cy="390" r="11" fill="#123556" stroke="#fff5dc" stroke-width="6"/>`).join('')}
+        ${line('M267 431Q365 352 450 305','#fff5dc',4,'stroke-dasharray="8 8"')}
+      </g>
+      <path fill="#ef493e" d="M0 256 640 189V203L0 270Z"/>
+      <g transform="skewY(-6)">
+        ${type('POCKET',34,132,96,'#faf6e8',{width:340,italic:true})}
+        ${type('BROADCAST',26,236,105,'#faf6e8',{width:574,italic:true})}
+      </g>
+      <g transform="translate(492 53) scale(.75)" color="#96cfea"><use href="#${u}-waves"/><use href="#${u}-waves" transform="scale(-1 1)"/><use href="#${u}-ball"/></g>
+      ${paper(u,.23)}`,
+  }),
+  'pocket-peloton':u=>({
+    defs:`<g id="${u}-wheel">
+        <circle r="53" fill="none" stroke="#102c3b" stroke-width="9"/><circle r="48" fill="none" stroke="#fff1c3" stroke-width="2"/>
+        ${Array.from({length:8},(_,i)=>line('M0-47V47','#21404a',1.2,`transform="rotate(${i*22.5})"`)).join('')}
+        <circle r="5" fill="#122e3d"/>
+      </g>
+      <g id="${u}-rider" stroke-linecap="round" stroke-linejoin="round">
+        <use href="#${u}-wheel"/><use href="#${u}-wheel" x="168"/>
+        ${line('M53-101 100-61 76-11','#b35937',16)}
+        ${line('M0 0 54-76H139L80-2 0 0M80-2 45-102M168 0 135-90 156-94','#fff9e1',8)}
+        ${line('M29-99H62M156-94Q180-86 163-70H156','#122e3d',9)}
+        <circle cx="80" cy="-2" r="16" fill="#102b39"/>${line('M80-2 100 14','#fff7dc',4)}
+        ${line('M100-64 88-20 101 10','#ef9758',17)}
+        ${line('M50-107Q54-118 65-109L102-68','#132c3c',31)}
+        ${line('M87-22 101 9','#fff9e1',15)}${line('M97 11 121 15','#182b38',11)}
+        ${line('M127-143 141-152','#a84b2b',22)}
+        <path d="M39-116Q62-154 101-155L128-155Q154-146 137-122L76-106Z" fill="currentColor" stroke="#132c3c" stroke-width="4"/>
+        <path fill="#fff8de" d="M59-133 88-142 95-122 72-117Z"/>
+        ${line('M126-135 124-110 160-92','#f7a465',14)}
+        ${line('M124-141 122-124','currentColor',24)}
+        <path d="M133-156 151-181 178-164 170-145 166-136 143-144Z" fill="#f4a361"/>
+        <path fill="#112d3a" d="M155-159 181-164 174-151 163-151Z"/>
+        <path d="M121-163Q140-201 178-177L184-163 138-154Z" fill="currentColor" stroke="#132c3c" stroke-width="4"/>
+        ${line('M140-169 154-173M157-168 170-170','#132c3c',4)}
+      </g>`,
+    body:`${rect(0,0,640,420,'#ffda40')}
+      <circle cx="522" cy="95" r="123" fill="#fff6cf"/>
+      <path fill="#72c2bb" d="M0 236 87 181 152 208 380 104 404 113 508 32 561 88 583 76 640 122V420H0Z"/>
+      <path fill="#fff7d5" d="M407 113 508 32 560 88 537 82 511 66 479 114 478 85 447 106 449 93Z"/>
+      <path fill="#218484" d="M0 234 107 214 202 237 344 159 398 173 640 86V420H0Z"/>
+      <path fill="#125361" d="M0 259Q160 177 333 235L640 140V420H0Z"/>
+      <path fill="#ef5f37" d="M0 302 640 222V420H0Z"/>
+      <path fill="#fff4cd" d="M0 327 640 236V420H0Z"/>
+      <path fill="#e49b54" d="M0 397 640 321V398L294 420H0Z"/>
+      ${line('M0 416 640 355','#fff9df',7,'stroke-dasharray="124 39"')}
+      ${type('POCKET',27,75,68,'#0e3341',{width:234,italic:true})}
+      ${type('PELOTON',17,173,116,'#103642',{width:435,italic:true,stroke:'#ffda40',strokeWidth:7})}
+      <g transform="rotate(-6 300 349)">
+        <use href="#${u}-rider" transform="translate(4 321) scale(.52)" color="#d94838"/>
+        <use href="#${u}-rider" transform="translate(114 339) scale(.66)" color="#34beb9"/>
+        <use href="#${u}-rider" transform="translate(218 329) scale(.8)" color="#f45e35"/>
+        <use href="#${u}-rider" transform="translate(355 362) scale(1.16)" color="#ffda29"/>
+      </g>${paper(u,.2)}`,
+  }),
+  'stock-lab':u=>({
+    defs:`<pattern id="${u}-grid" width="40" height="40" patternUnits="userSpaceOnUse">${line('M0 40V0H40','#173e37',1.5,'opacity=".14"')}</pattern>`,
+    body:`${rect(0,0,640,420,'#f5f1df')}${rect(0,0,640,420,`url(#${u}-grid)`)}
+      ${type('Stock',30,126,129,'#113d36',{family:'sans',width:308,spacing:-6})}
+      ${type('Lab',31,231,127,'#113d36',{family:'sans',width:201,spacing:-6})}
+      <path d="M381 244Q449 122 640 40V376Q449 337 381 244Z" fill="#f3af76"/>
+      <path d="M381 244Q464 163 640 113V291Q497 283 381 244Z" fill="#f57a42"/>
+      ${line('M381 244 640 186','#95391d',6,'stroke-dasharray="12 9"')}
+      ${line('M381 0V420','#153f37',3,'stroke-dasharray="4 7"')}
+      ${line('M-12 364 51 312 94 339 145 274 198 311 221 297 240 306 278 224 310 245 341 178 381 244','#113d36',11,'stroke-linejoin="round"')}
+      <circle cx="381" cy="244" r="16" fill="#fff9e5" stroke="#103e36" stroke-width="9"/>
+      ${note('HISTORY',352,394,'#123c36',{anchor:'end',size:17,spacing:3})}${note('FORECAST',410,394,'#87391e',{size:17,spacing:3})}
+      ${paper(u,.17)}`,
+  }),
   'kirby-no':u=>({
     defs:`<linearGradient id="${u}-night" x2="1" y2="1"><stop stop-color="#2d2057"/><stop offset=".6" stop-color="#504898"/><stop offset="1" stop-color="#918bed"/></linearGradient>
       <path id="${u}-glint" d="M0-15Q2-2 11 0Q2 2 0 15Q-2 2-11 0Q-2-2 0-15Z"/>

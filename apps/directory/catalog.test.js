@@ -46,7 +46,7 @@ test('recent updates surface older projects without changing their creation orde
 test('game subtype filter distinguishes sports from the other games',()=>{
   assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Sports',sort:'name'}).map(p=>p.id),[
     'corner-pocket','pocket-atv','pocket-atvs','pocket-baseball','pocket-bikes','pocket-boxing','pocket-chariots','pocket-basketball',
-    'pocket-downhill','pocket-formula','gridiron','hockey','pocket-pods','pocket-pow','pocket-prototypes','pocket-rally','pocket-skate','soccer','pocket-stock',
+    'pocket-downhill','pocket-formula','gridiron','hockey','pocket-peloton','pocket-pods','pocket-pow','pocket-prototypes','pocket-rally','pocket-skate','soccer','pocket-stock',
     'volleyball','shenanigans-golf','sunday-broadcast','total-chaos'
   ]);
 });
@@ -271,9 +271,9 @@ test('Pocket ATV keeps its own 3D entry when the circuit ATVs are available',()=
 test('all Pocket titles appear once in their own group, including Total Chaos and Corner Pocket',()=>{
   const pocket=selectProjects(catalog,{type:'pocket'});
   assert.deepEqual(sortedFeatureIds(pocket),sortedFeatureIds(catalog.filter(p=>/pocket/i.test(p.title)||p.id==='total-chaos')));
-  assert.ok(pocket.every(p=>p.type==='games'));
+  assert.deepEqual(featureIds(pocket.filter(p=>p.type!=='games')),['pocket-broadcast']);
   const shelves=pocketSections(pocket);
-  assert.deepEqual(shelves.map(s=>[s.group,s.count]),[['racing',9],['3d',6],['2d',6]]);
+  assert.deepEqual(shelves.map(s=>[s.group,s.count]),[['racing',9],['3d',7],['2d',7]]);
   assert.deepEqual(sortedFeatureIds(shelves.flatMap(s=>s.sections.flatMap(part=>part.games))),sortedFeatureIds(pocket));
   assert.deepEqual(shelves[0].sections.map(s=>s.games.map(p=>p.series).sort()),[
     ['formula','prototype','stock'],['atv','bike','rally'],['chaos','chariot','pod']
@@ -283,7 +283,7 @@ test('all Pocket titles appear once in their own group, including Total Chaos an
     assert.deepEqual(sortedFeatureIds(games),sortedFeatureIds(selectProjects(catalog,{query:'Pocket '+group})));
   }
   assert.deepEqual(sortedFeatureIds(selectProjects(catalog,{type:'pocket',group:'3d'})),
-    ['corner-pocket','pocket-atv','pocket-baseball','pocket-downhill','pocket-pow','pocket-skate']);
+    ['corner-pocket','pocket-atv','pocket-baseball','pocket-downhill','pocket-peloton','pocket-pow','pocket-skate']);
   const favs=new Set(['pocket-atv','pocket-rally','pocket-baseball','northline']);
   assert.deepEqual(featureIds(selectProjects(catalog,{type:'pocket',group:'racing',favoritesOnly:true},favs)),['pocket-rally']);
 });
@@ -298,7 +298,7 @@ test('racing series and alternate starts resolve to the correct game',()=>{
     for(const start of p.starts){
       const url=new URL(start.url);
       assert.equal(url.origin,new URL(p.url).origin);
-      if(url.searchParams.has('series'))assert.equal(url.searchParams.get('series'),p.series);
+      if(p.pocket==='racing'&&url.searchParams.has('series'))assert.equal(url.searchParams.get('series'),p.series);
       assert.deepEqual(featureIds(selectProjects(catalog,{query:start.url})),[p.id]);
     }
   }
@@ -374,4 +374,46 @@ test('release time breaks same-day ties in Recently updated without changing tit
 test('standalone ATV jumps and controller layouts are searchable in the right groups',()=>{
   assert.deepEqual(featureIds(selectProjects(catalog,{query:'Coyote Keep'})),['pocket-atv']);
   assert.deepEqual(sortedFeatureIds(selectProjects(catalog,{query:'controller layout',type:'pocket',group:'racing'})),sortedFeatureIds(catalog.filter(p=>p.pocket==='racing')));
+});
+
+test('Pocket Broadcast opens the same Patriots viewer from Catch up and 2D, outside Games',()=>{
+  const [viewer]=selectProjects(catalog,{type:'catch-up',query:'Patriots'});
+  assert.equal(viewer.id,'pocket-broadcast');
+  assert.equal(projectLink(viewer),'https://dfe-pocket-broadcast.onrender.com/');
+  const saved=new Set([viewer.id,'gridiron']);
+  assert.deepEqual(selectProjects(catalog,{type:'pocket',group:'2d',query:'gamecast',favoritesOnly:true},saved),[viewer]);
+  assert.deepEqual(selectProjects(catalog,{type:'games',query:'Pocket Broadcast'}),[]);
+  assert.deepEqual(featureIds(selectProjects(catalog,{query:'Pocket Gridiron'})),['gridiron']);
+  for(const invalid of [{pocket:'3d'},{pocket:'racing'},{type:'tools'}]){
+    assert.throws(()=>validateCatalog([{...viewer,...invalid}]),/Pocket group/);
+  }
+});
+
+test('Pocket Peloton and Stock Lab retain separate launches, shortcuts and favorites',()=>{
+  for(const [id,type,query,paths] of [
+    ['pocket-peloton','games','Tour de France',['coast','vineyard','summit','alpine','lavender','paris'].map(stage=>'?stage='+stage)],
+    ['stock-lab','tools','paper trading',['#backtest','#portfolio']]
+  ]){
+    const found=selectProjects(catalog,{type,query,device:'mobile'});
+    assert.deepEqual(featureIds(found),[id]);
+    const [p]=found;
+    assert.equal(p.art,id);
+    assert.equal(projectLink(p),'https://dfe-'+id+'.onrender.com/');
+    assert.deepEqual(p.starts.map(s=>s.url),paths.map(path=>p.url+path));
+    assert.deepEqual(selectProjects(catalog,{favoritesOnly:true},new Set([id])),[p]);
+  }
+  assert.deepEqual(featureIds(selectProjects(catalog,{query:'Pocket Stock'})),['pocket-stock']);
+});
+
+test('new releases and revised routes are searchable by name',()=>{
+  for(const [query,id] of [
+    ['Panda','kirby-no'],['Spillway 9','pocket-downhill'],['Don Ritmo','total-chaos'],
+    ['Total Chaos','total-chaos'],['ATV Total Chaos','pocket-atv'],['Champs Elysees','pocket-peloton'],
+    ['https://dfe-pocket-downhill.onrender.com/?series=beyond','pocket-downhill'],
+    ['https://dfe-pocket-atv.onrender.com/?map=breaker-dunes&mode=mayhem','pocket-atv']
+  ])assert.deepEqual(featureIds(selectProjects(catalog,{query})),[id],query);
+  const ids=['pocket-broadcast','pocket-peloton','stock-lab','pocket-downhill','total-chaos','kirby-no','pocket-atv'];
+  const recent=selectProjects(catalog.filter(p=>ids.includes(p.id)));
+  assert.deepEqual(featureIds(recent),ids);
+  assert.ok(recent.every(p=>p.updatedTime));
 });

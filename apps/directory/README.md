@@ -19,6 +19,14 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.9.0 · December 21, 2026
+
+The directory lists **91 themes** across **58 games, 21 tools, 8 catch-ups and 4 stories**. [Pocket Peloton](https://dfe-pocket-peloton.onrender.com/) joins 3D games with direct starts for all six stages. [Stock Lab](https://dfe-stock-lab.onrender.com/) joins Tools with shortcuts to the historical backtest and paper portfolio. [Pocket Broadcast](https://dfe-pocket-broadcast.onrender.com/) follows the Patriots with illustrated play-by-play and replays.
+
+The [Pocket collection](https://dfe-directory.onrender.com/?type=pocket) contains 22 games and one viewer. Pocket Broadcast uses `type: "catch-up"` and `pocket: "2d"` so it appears in both Catch up and [2D games & replays](https://dfe-directory.onrender.com/?type=pocket&group=2d) with a single favorite. Games still contains only playable titles. The 3D and 2D previews show recent releases. Pocket Racing continues to represent all three of its sections.
+
+Updated the listings for Kirby, NO., Pocket Downhill, Pocket ATV and Total Chaos. The new [Downhill course picker](https://dfe-pocket-downhill.onrender.com/?series=beyond) and [Breaker Dunes free-for-all](https://dfe-pocket-atv.onrender.com/?map=breaker-dunes&mode=mayhem) bring the directory to 28 shortcuts. The shared mobile zoom fix leaves feature release dates unchanged.
+
 ### Version 2.8.0 · December 20, 2026
 
 The directory lists **88 themes** across **57 games, 20 tools, 7 catch-ups and 4 stories**. [Kirby, NO.](https://dfe-kirby-no.onrender.com/), [You Are Traffic](https://dfe-you-are-traffic.onrender.com/) and [Allston Christmas](https://dfe-allston-christmas.onrender.com/) join Games. Pocket ATV now describes Classic controls, preload and freight car jumps. All nine Pocket Racing series reflect the new controller layouts.

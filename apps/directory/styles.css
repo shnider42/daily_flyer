@@ -423,7 +423,7 @@ dialog textarea { width: 100%; padding: 12px; border: 1px solid #576151; border-
 .shelf-grid { display: grid; gap: 20px; }
 .shelf-part { min-width: 0; }
 .shelf-part h3 { margin: 0 0 11px; font-size: 15px; font-weight: 600; color: #c2cdca; }
-.shelf-games { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 14px; }
+.shelf-games { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 14px; }
 [data-shelf="racing"] .shelf-games { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .is-pocket:not(.is-list,.one-series) [data-shelf="racing"] .shelf-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 26px; }
 [data-shelf="racing"] .shelf-games { gap: 10px; }
@@ -538,7 +538,7 @@ body:has(dialog[open]) { overflow: hidden; }
   .one-group [data-shelf="racing"] .shelf-part h3 { font-size: 17px; padding: 12px 0; margin-bottom: 15px; border-bottom: 2px solid #c98a65; color: var(--text); }
   .one-group [data-shelf="racing"] .shelf-part:nth-child(2) h3 { border-color: #76b3bf; }
   .one-group [data-shelf="racing"] .shelf-part:nth-child(3) h3 { border-color: #b3be77; }
-  .one-group:not(.is-list) [data-shelf="3d"] .shelf-games, .one-group:not(.is-list) [data-shelf="2d"] .shelf-games { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; }
+  .one-group:not(.is-list) [data-shelf="3d"] .shelf-games, .one-group:not(.is-list) [data-shelf="2d"] .shelf-games { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 18px; }
   .one-group :is([data-shelf="3d"],[data-shelf="2d"]) .tile-link { flex-direction: column; }
   .one-group :is([data-shelf="3d"],[data-shelf="2d"]) .tile-art { width: 100%; margin: 0; border-radius: 7px 7px 0 0; }
   .one-group :is([data-shelf="3d"],[data-shelf="2d"]) .tile-title { width: 100%; font-size: 18px; padding: 10px 44px 10px 14px; min-height: 52px; }
@@ -563,4 +563,13 @@ body:has(dialog[open]) { overflow: hidden; }
   .pocket-tile .tile-title { font-size: 11.5px; padding-right: 27px; padding-left: 4px; letter-spacing: -.05em; }
   .pocket-tile .game-details { width: 27px; }
   .pocket-tile .game-details svg { width: 16px; height: 16px; }
+}
+/* On phones, give the first result a full row if three columns would leave one tile alone. */
+@media(max-width:640px) {
+  .pocket-tile:first-child:nth-last-child(3n+1) { grid-column: 1/-1; }
+  .pocket-tile:first-child:nth-last-child(3n+1) .tile-link { flex-direction: row; align-items: center; }
+  .pocket-tile:first-child:nth-last-child(3n+1) .tile-art { flex: 0 0 36%; max-width: 158px; margin: 5px; border-radius: 5px; }
+  .pocket-tile:first-child:nth-last-child(3n+1) .tile-title { flex-direction: column; align-items: flex-start; gap: 5px; font-size: 16px; padding: 8px 42px 8px 7px; letter-spacing: normal; }
+  .pocket-tile:first-child:nth-last-child(3n+1) .tile-title small { display: block; font-size: 13px; font-weight: 400; line-height: 1.3; color: var(--muted); }
+  .pocket-tile:first-child:nth-last-child(3n+1) .game-details { top: calc(50% - 22px); width: 42px; }
 }
