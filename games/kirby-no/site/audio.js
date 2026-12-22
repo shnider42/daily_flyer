@@ -338,6 +338,20 @@
   function effect(name, r, h, layer) {
     switch (name) {
       case 'glass': case 'ceramic': case 'plant': crash(name, r, h); break;
+      case 'soda':
+        r(0,.18,375,.33,236);r(.038,.25,1840,.17,1200);
+        h(.015,.62,8100,.42,.044,2.8,2800);break;
+      case 'squeak':
+        // Compress the bellows on impact. A smaller squeak follows the bounce.
+        r(0,.12,172,.44,78);
+        for(const [at,length,volume] of [[0,.255,.36],[.38,.15,.21]]){
+          let phase=0;
+          layer(at,length,volume,.023,.9,(_,p)=>{
+            phase+=tau*(660+510*Math.sin(Math.PI*p)-190*p)/sr;
+            return Math.sin(phase)+.34*Math.sin(2*phase)+.15*Math.sin(3*phase);
+          })
+        }
+        break;
       case 'electronics':
         r(0, .25, 200, .71, 35);
         h(0, .27, 3100, .82);

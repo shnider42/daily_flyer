@@ -46,7 +46,7 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
 <meta name="description" content="Play as Kirby or Panda. Wake Tom or Krista, raid seven midnight hideouts, and get away with it before dawn. A DailyFlyer cat game.">
 <link rel="icon" href="kirby.svg?v=2" type="image/svg+xml">
 <link rel="preload" href="nunito.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <title>Kirby, NO. • DailyFlyer</title>
 </head>
 <body>
@@ -93,6 +93,7 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
       <div id="postcard">
         <canvas id="preview" width="1040" height="320" aria-hidden="true"></canvas>
         <div aria-live="polite"><div id="stageInfo"></div><h3 id="stageName"></h3><div id="stageBest"></div></div>
+        <button id="firstLook" hidden aria-label="Open Kirby’s four mission photos"><img alt=""><canvas width="160" height="152" aria-hidden="true"></canvas></button>
         <button id="prev" aria-label="Previous level"><svg><use href="#left"/></svg></button>
         <button id="next" aria-label="Next level"><svg><use href="#left"/></svg></button>
       </div>
@@ -109,6 +110,7 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
   <div id="lives" role="img" aria-label="Three chances"><svg><use href="#heart"/></svg><svg><use href="#heart"/></svg><svg><use href="#heart"/></svg></div>
   <div id="sense"><span id="status"></span><div id="meter"><div id="danger"></div></div></div>
   <button id="map" aria-label="Pause and see the map"><svg><use href="#fish"/></svg><span id="fishCount">0/3</span></button>
+  <figure id="snapshot" hidden aria-hidden="true"><img alt=""><figcaption></figcaption></figure>
   <div id="tip"></div>
   <div id="keyboard"></div>
   <div id="touch" aria-label="Touch controls">
@@ -148,17 +150,27 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
     <div class="choices"><button id="go" class="primary"></button><button id="more" class="bare"></button><button id="home" class="bare">Main menu</button></div>
   </section>
 </div>
+<dialog id="album" aria-labelledby="albumName">
+  <header><b id="albumName">Kirby’s photos</b><span id="photoCount"></span><button id="closeAlbum" aria-label="Close photos" autofocus>×</button></header>
+  <img id="photo" alt="">
+  <footer>
+    <button id="prevPhoto" aria-label="Previous photo"><svg><use href="#left"/></svg></button>
+    <div aria-live="polite"><b id="photoTitle"></b><span id="clue"></span></div>
+    <button id="nextPhoto" aria-label="Next photo"><svg><use href="#left"/></svg></button>
+  </footer>
+</dialog>
 <noscript>Enable JavaScript to play Kirby, NO.</noscript>
-<script src="art.js?v=4"></script>
-<script src="rooms.js?v=4"></script>
+<script src="art.js?v=5"></script>
+<script src="rooms.js?v=5"></script>
 <script src="venues.js?v=4"></script>
 <script src="towers.js?v=4"></script>
-<script src="levels.js?v=4"></script>
+<script src="levels.js?v=5"></script>
 <script src="human.js?v=4"></script>
 <script src="snuggle.js?v=4"></script>
-<script src="props.js?v=4"></script>
-<script src="audio.js?v=4"></script>
-<script src="game.js?v=4"></script>
-<script src="view.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="props.js?v=5"></script>
+<script src="audio.js?v=5"></script>
+<script src="game.js?v=5"></script>
+<script src="view.js?v=5"></script>
+<script src="photos.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body></html>

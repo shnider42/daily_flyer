@@ -19,6 +19,7 @@ function init(ctx){c=ctx;c.lineCap='round';c.lineJoin='round'}
 function head(t,blink,look,large,upset=false,panda=false,mood=''){
   const rim=large?'#606b92':'#727d9c';
   const wet=mood==='soaked', startled=wet||mood==='alert', sweet=mood==='held'||mood==='hug';
+  const doze=mood==='doze',resigned=mood==='resigned';
   const shape=(wet?
     'M-137 -69 Q-183 -90 -191 -123 Q-194 -150 -63 -129 Q-7 -147 62 -126 Q194 -150 190 -125 Q180 -83 144 -65':
     'M-137 -69 C-153 -124 -157 -221 -130 -212 Q-104 -207 -61 -132 Q-7 -147 62 -126 C92 -158 124 -206 144 -193 Q161 -176 144 -65')+
@@ -60,21 +61,33 @@ function head(t,blink,look,large,upset=false,panda=false,mood=''){
       line('M'+(x-32)+' 5 q32 27 65 -2',panda?'#8de5bb':large?'#e3be79':'#efcf89',large?5:10);
       continue
     }
-    space(x,-2,large?1:startled?1.17:1.08,-.105*d,blink*(large?1:startled?1.28:1.12));
+    space(x,-2,large?1:startled?1.17:1.08,-.105*d,doze||resigned?1:blink*(large?1:startled?1.28:1.12));
+    // Slide the lids over round pupils. The cheek on the pillow squints more.
+    if(doze||resigned){
+      const lid=37-80*blink+(doze?d*6:0),tilt=resigned?d*13:0;
+      c.beginPath();c.moveTo(-60,lid+tilt);c.quadraticCurveTo(0,lid-7,60,lid-tilt);
+      c.lineTo(60,61);c.lineTo(-60,61);c.closePath();c.clip()
+    }
     // Lids squeeze down toward the nose when Kirby sprints or swipes.
     if(upset){c.beginPath();c.moveTo(-72,-27+d*47);c.lineTo(72,-27-d*47);c.lineTo(72,76);c.lineTo(-72,76);c.clip()}
     const eye='M-47 -9 C-42 -59 32 -57 47 -9 C45 58 -40 54 -47 -9Z';
     const iris=panda?grad(0,-42,0,41,'#14766f','#63d9ae','#c6ffb5','#5fd0a3'):grad(0,-42,0,41,'#a76e36','#f4cc73','#ffe99b','#efb858');
     fill(eye,iris,'#03040d',large?8:6);
     const pupil=look*11.5;
-    oval(pupil,0,large?18:sweet?29:startled?25:18.5,large?30.8:33,'#080812',-.03);
+    const pupilWidth=doze?32:resigned?25:large?18:sweet?29:startled?25:18.5;
+    oval(pupil,0,pupilWidth,large?30.8:33,'#080812',-.03);
     if(large){
       line('M-37 6 Q-35 17 -24 24',panda?'#ebffe4':'#fff5b2',4);
       line('M-22 -28 Q0 -43 29 -25',panda?'#b4f5e2':'#ffe9a1',3);
       for(let i=0;i<5;i++){const a=.27*i+.5;line('M'+(35*cos(a))+' '+(31*sin(a))+' l'+(5*cos(a))+' '+(5*sin(a)),panda?'#47a591':'#d89842',1.8)}
     }
-    oval(pupil-10,-16,large?9:10.5,large?11:12,'#fffbe4',.34);
-    oval(pupil+8,6,sweet?6:3.6,sweet?6:4.6,'#ffeec4');
+    if(doze||resigned){
+      oval(pupil+4,18,14,9,'#526079',-.32);
+      oval(pupil-8,10,7,7,'#fffbe4')
+    }else{
+      oval(pupil-10,-16,large?9:10.5,large?11:12,'#fffbe4',.34);
+      oval(pupil+8,6,sweet?6:3.6,sweet?6:4.6,'#ffeec4')
+    }
     end()
   }
   space(-3+look*12,0);
@@ -90,6 +103,9 @@ function head(t,blink,look,large,upset=false,panda=false,mood=''){
   if(wet||mood==='free'||mood==='lunge'){
     oval(1,77,wet?14:20,wet?16:19,'#2e1027');
     oval(1,82,wet?11:15,wet?9:11,'#ff8997')
+  }else if(doze){
+    fill('M-15 63 Q-12 96 2 94 Q17 94 17 63 Q0 68 -15 63Z',grad(0,62,0,93,'#c55573','#ff9aa8'),'#3e1933',3);
+    line('M1 68 L1 78','#c15a73',2.5)
   }else if(mood==='held'&&panda)fill('M-12 65 Q-10 105 10 86 L14 63Z','#ff89a2','#5a3146',4);
   line('M0 54 Q-4 71 -25 65 M0 54 Q7 73 27 60',panda?'#453046':large?'#868695':'#b6a8a7',large?3.5:5.5);
   // Very pale, long lower whiskers over a dark muzzle.
@@ -100,6 +116,8 @@ function head(t,blink,look,large,upset=false,panda=false,mood=''){
       line('M51 60 Q148 63 189 104 M62 68 Q113 74 159 122 M74 65 Q103 67 142 81',panda?'#bbb6d2':'#d9d3d5',2.15);
       line('M69 49 Q163 36 211 56 M70 55 Q169 51 189 71',panda?'#9893b1':'#a19daa',1.5)
     }
+    else if(doze&&d>0)line('M65 47 Q135 25 162 -10 M60 56 Q129 49 152 25 M64 66 Q98 71 127 65','#fff3ea',4);
+    else if(doze||resigned)line('M62 47 Q147 31 214 53 M59 58 Q147 52 191 95 M63 71 Q136 85 169 132','#fff3ea',4.5);
     else if(wet)line('M70 49 Q168 48 186 108 M63 60 Q148 81 149 145 M69 70 Q117 99 121 139','#d2e5f6',5);
     else line('M70 49 Q148 35 201 50 M63 60 Q144 59 187 88 M69 70 Q126 79 159 113','#ddd6d9',5);
     end()
@@ -191,6 +209,38 @@ function torso(x,y,w,h,panda){
   if(panda)fill('M-17 12 Q-1 9 2 -14 L25 -12 Q33 -2 23 9 L21 6 Q9 19 -4 17 L0 15Z',grad(0,-11,1,17,'#abb8d7','#fffcef','#d4d3e4'));
   end()
 }
+function apartmentNap(p,t,panda){
+  // Face the window for a beat, then tuck the tail and roll onto one cheek.
+  // The pose follows the simulation clock so a pause can't skip the turn.
+  const age=p.napTime??1,breath=sin(2.7*t);
+  const u=p.on?.kind==='bed'?Math.min(1,Math.max(0,(age-.46)/.55)):1;
+  const turn=u*u*(3-2*u);
+  space(-10-15*turn,-26+17*turn,1,-1.41*turn+.052*sin(t*6));
+  const tail='M0 0 Q-6 -21 '+(2+3*sin(t*5))+' '+(-50+19*turn);
+  line(tail,'#8a8fb0',13);line(tail,'#10101e',10);end();
+  const back='M-35 -5 C-46 -49 32 -56 34 -7 Q34 0 22 0 H-25 Q-34 0 -35 -5Z';
+  function haunch(x,scale,h=1){
+    space(x,-1,scale,0,h*(1.34-.34*turn+.03*breath));
+    fill(back,grad(0,-40,0,0,'#262a3d','#0e0e19','#090911'),ink,2);
+    line('M-34 -19 Q-26 -40 -2 -38 Q15 -38 24 -27','#6a7291',1.5);
+    line('M-31 -7 Q-28 -24 -17 -22 M29 -9 Q25 -20 20 -20','#232434',1.4);
+    end()
+  }
+  haunch(-10*turn,1);
+  const fur=panda?'#fff8ea':'#1b1c2b';
+  oval(12+24*turn,-4,10,4,fur);
+  const peek=panda?Math.pow(Math.max(0,cos(t*1.59)),16):0;
+  const lids=panda?.71*peek:(.43+.055*breath)*Math.min(1,Math.abs((t+.45)%4.8-2.4)*3);
+  space(3+15*turn+7*sin(PI*turn),-22.5-13*sin(PI*turn)-2*peek+.33*breath,.156,.94*turn-.12*peek,.147);
+  head(t,lids,.12,false,false,panda,'doze');end();
+  // Let the head emerge from behind the hind leg at full size.
+  haunch(-26*turn,1-.58*turn,1-.57*turn);
+  if(turn>.6){
+    c.save();c.globalAlpha*=2.5*(turn-.6);
+    oval(-19,-5,10,4.6,fur);line('M-13 -2 L-14 -5 M-17 -1 L-18 -5',panda?'#afaac5':'#48475c',1.1);
+    c.restore()
+  }
+}
 function bundle(p,t,panda){
   const hug=p.pose==='hug',wr=p.wriggle||0;
   const b=sin(t*(panda?3.8:2.65)),swing=sin(t*(panda?6:4.4));
@@ -198,6 +248,18 @@ function bundle(p,t,panda){
   // Tail curls around the outside of the bundle, away from the human's face.
   const tail='M-20 -24 C-44 -35 -54 -8 -33 -9 Q-20 -9 -26 '+(-21+swing*5);
   line(tail,'#4d4e66',10);line(tail,'#131424',7);
+  if(p.level===1&&!panda){
+    // Chin on the crook of the arm, with one heavy paw over the elbow.
+    const tug=Math.abs(wr),sway=hug?wr:swing*.32;
+    space(-3*wr,-1,1,.075*wr);
+    if(!hug)limb(false,-13,-24,-15,-12,-18+2*swing,-7,true,true,-.36);
+    torso(-9,hug?-21-b:-27,33,19,false);
+    limb(false,-8,-24,-14,-19,-16-4*sway,-13+2*b,true);
+    limb(false,19,-28,36,-21,34+6*sway,-7-9*tug+2*sway,false,false,.28-.18*sway);
+    space(5+4*wr,(hug?-33:-42)+b-7*tug,.186,-.065+.12*sway,.166);
+    head(t,(.53+.04*b+.32*tug)*blink,-.23+.16*sway,false,false,false,'resigned');
+    end();end();return
+  }
   if(hug){
     space(-3*wr,-1,1,.085*wr);
     torso(-9,-20-.9*b,33,19,panda);
@@ -273,15 +335,15 @@ function cat(ctx,p,t){
   if(p.pose==='alert'||p.pose==='lunge'||p.pose==='prowl'){stalk(p,t,panda);end();return}
   let run=Math.min(1,Math.abs(p.vx)/200),r=p.phase, swing=sin(r),air=!p.on,sl=p.nap,b=sin(3*t),paw=sin(PI*p.paw);
   if(sl){
+    const inBox=p.level===1&&p.on?.kind==='floor'&&Apartment.room(p.x)===1;
+    if(p.level===1&&!inBox){apartmentNap(p,t,panda);end();return}
     const z=sin(2.8*t);
     // Long low loaf with Kirby's chin resting between his front paws.
     space(-7,-2,1,0,1+.048*z);
     fill('M-36 -2 C-48 -9 -29 -33 -9 -33 Q17 -35 31 -15 L35 0Z',grad(0,-33,0,-4,'#242635','#090911'),ink,2);
     line('M-33 -17 Q-21 -34 4 -32','#484a61',1.3);
     end();
-    if(p.level===1&&p.on?.kind==='floor' && Apartment.room(p.x)===1){
-      carton(t,p.dir,panda);end();return
-    }
+    if(inBox){carton(t,p.dir,panda);end();return}
     line('M-32 -11 Q-55 -1 -21 -3 L1 -4','#1b1b2a',6.6);
     oval(-2,-5,12,4.8,panda?'#e6e2ed':'#1e1f30');
     oval(35,-4,10,4,panda?'#fffbef':'#171925');

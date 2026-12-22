@@ -145,6 +145,28 @@ for (let gap of [0,.02,.08,.13,.22]){
   assert.equal(g.p.jumps,2);g.wait(.8);assert.equal(g.p.on?.y,70)
 }
 require('./climb-check.cjs');
+// Play the first challenge from spawn using only inputs. Fake sleep on the
+// window ledge must not count, even after the duck squeaks.
+for(const cat of ['Kirby','Panda'])for(const human of ['Tom','Krista']){
+  const sounds=[],g=sim.game(1,s=>sounds.push(s),cat,human),{p,duck,bed}=g;
+  function advance(seconds,x=0){
+    for(let t=0;t<Math.round(seconds*120);t++)g.step(1/120,p.x<x?1:0,true)
+  }
+  advance(4,1380);
+  g.input('jump');advance(1,1460);assert.equal(p.on.kind,'sofa');
+  g.input('jump');advance(1,1580);assert.equal(p.on.kind,'shelf');
+  g.input('jump');advance(1,1750);assert.equal(p.on,duck.base);assert.equal(g.target,duck);
+  g.input('swat');advance(1.05);
+  assert(duck.broken&&sounds.includes('squeak'));assert.notEqual(g.h.state,'sleep');
+  g.input('nap');advance(1.25);assert(p.nap);assert.equal(g.goals,0);
+  // A running double jump clears the approaching human.
+  g.input('jump');advance(.5,2430);g.input('jump');advance(1.5,2430);
+  assert.equal(p.on,bed);
+  g.input('nap');advance(1);assert.equal(g.goals,0);
+  advance(.15);assert.equal(g.goals,1);
+  advance(g.limit);assert.equal(g.ended,'dawn');assert.equal(g.catches,0)
+}
+console.log('Duck & Cover passed with both cats and both humans.');
 // Exercise each reaction, even when a human is out of view in the game.
 {
   const pen=new Proxy({},{get:(target,key)=>target[key]||((...args)=>{

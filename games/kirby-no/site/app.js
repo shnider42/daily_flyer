@@ -5,6 +5,8 @@ const load=k=>{try{return Number(localStorage.getItem('dfe-kirby-'+k))||0}catch(
 const save=(k,v)=>{try{localStorage.setItem('dfe-kirby-'+k,v)}catch(e){}};
 const cats=['Kirby','Panda'],humans=['Tom','Krista'],stages=Nights.stages;
 let cat=cats[load('cat')]||cats[0],human=humans[load('human')]||humans[0],level=stages[load('level')-1]?.id||1;
+const requestedLevel=Number(new URLSearchParams(location.search).get('level'));
+if(stages[requestedLevel-1])level=requestedLevel;
 let muted=!!load('muted'),best=load('best'),device=matchMedia('(pointer: coarse)').matches?'touch':'keys',mode='menu',game,
     frozen=0,acc=0,prevTime=0,t=0,coverTime=0,controls={},keys=new Set(),pointers=new Map(),row=2;
 const keymap={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',Space:'jump',KeyW:'jump',ArrowDown:'drop',KeyS:'drop',KeyE:'meow',KeyC:'walk',KeyX:'swat',KeyJ:'swat',KeyZ:'nap',KeyK:'nap',ShiftLeft:'run',ShiftRight:'run'};
@@ -138,7 +140,9 @@ function selectStage(id){
   txt('stageInfo','Level '+level+'  ·  '+s.limit+' sec');
   txt('stageName',s.name);
   txt('stageBest',starLine(starCount(medals))+(stageBest?'  $'+stageBest:''));
-  $('mission').querySelector('b').textContent=(medals&4?'✓ ':'★ ')+s.mission;
+  // Preserve a returning player's old sprint medal without marking the duck done.
+  const complete=level===1?load('duckCover'):medals&4;
+  $('mission').querySelector('b').textContent=(complete?'✓ ':'★ ')+s.mission;
   $('mission').querySelector('span').textContent=s.hint;
   for(let b of $('levelButtons').children){
     const n=+b.dataset.level;
@@ -146,6 +150,7 @@ function selectStage(id){
     b.querySelector('svg').style.display=load('stars'+n)?'':'none'
   }
   View.postcard($('preview'),level);
+  Album.select(level);
   save('level',level)
 }
 function selectActor(value){
@@ -239,11 +244,14 @@ function pause(){
   dialog('pause',cat+' vs '+human+'  /  Level '+level,g.stage.name,
     '<canvas id="mapCanvas" width="850" height="324" aria-label="Map showing your cat, the human in red, platforms and remaining fish"></canvas>'+
     '<div class="rooms">'+g.stage.rooms.map((r,i)=>'<span class="'+(Apartment.room(g.p.x)===i?'here':'')+'">'+r+'</span>').join('')+'</div>'+
-    '<p><b>'+(g.goals?'✓':'★')+' '+g.stage.mission+'</b><br>'+g.stage.hint+'</p>'+
-    rows([['Score','$'+g.score],['Pranks',g.pranks+' · $'+g.prankPoints],['Broken',g.broken+' / '+g.items.length],['Goldfish',g.caughtFish+' / 3']])+
+    '<p><b>'+(g.goals?'✓':'★')+' '+g.stage.mission+'</b><br>'+
+    (g.duck?.broken?(g.goals?'Keep out of trouble until dawn.':'The duck is down. Play asleep on the bed.') :g.stage.hint)+
+    (g.duck?'<button id="openAlbum"><img src="photos/asleep.jpg" alt="">Kirby’s photos</button>':'')+'</p>'+
+    rows([['Score','$'+g.score],['Pranks',g.pranks+' · $'+g.prankPoints],[g.duck?'Knocked down':'Broken',g.broken+' / '+g.items.length],['Goldfish',g.caughtFish+' / 3']])+
     '<p class="muted">'+defenses[g.defense]+' · '+g.catches+'/3 catches</p>'+
     '<div id="padOptions"><button id="scheme"></button><button id="flip"></button></div>',
     ['Resume',resume],['How to play',()=>help(true)],['Change level',setup]);
+  if(g.duck)$('openAlbum').onclick=()=>Album.open(g);
   View.map($('mapCanvas'),g);settings()
 }
 function resume(){unlock();screen('play')}
@@ -253,21 +261,40 @@ function finish(){
   if(won&&g.score>best){best=g.score;save('best',best)}
   const stars=won?1+(g.caughtFish===3?2:0)+(g.goals?4:0):0;
   if(won)save('stars'+level,stars|load('stars'+level));
+  if(won&&g.duck&&g.goals)save('duckCover',1);
   const count=starCount(stars),last=level===stages.length;
   const title=caught?cat+', NO!':won?(count===3?'Purrfect night!':last?'Clocked out!':'Got away with it!'):'Too well behaved.';
   const comment=caught?human+' caught you three times. '+(human==='Krista'?'She checks high shelves. Try faking sleep.':'Get above his line of sight or play asleep.'):won? (record?'New level record! ':'')+(last?'Try to earn all 21 stars.':'Next stop · '+stages[level].name):'Even one meow counts. Try calling '+human+' over.';
   dialog('end',g.stage.name+'  /  '+(caught?'Third catch':g.broken===g.items.length?'All clear':'6 AM'),title,
     '<div class="total">$'+g.score+'</div><div class="stars"><b>'+'★'.repeat(count)+'</b>'+'★'.repeat(3-count)+'</div>'+
-    rows([['Snuggles escaped',g.escapes],['Pranks',g.pranks+' · $'+g.prankPoints],['Broken',g.broken+' / '+g.items.length+' · ×'+g.topChain],['Goldfish',g.caughtFish+' / 3'],['Challenge',g.goals?'Complete':g.stage.mission]])+
+    rows([['Snuggles escaped',g.escapes],['Pranks',g.pranks+' · $'+g.prankPoints],[g.duck?'Knocked down':'Broken',g.broken+' / '+g.items.length+' · ×'+g.topChain],['Goldfish',g.caughtFish+' / 3'],['Challenge',g.goals?'Complete':g.stage.mission]])+
     '<p>'+comment+'</p>',
     won&&!last?['Level '+(level+1),()=>start(level+1)]:[won?'Play again':'Try again',()=>start()],
     ['Choose level',setup],['Main menu',()=>screen('menu')]);
   audio.fx(won?'win':'caught')
 }
 $('start').onclick=setup;$('help').onclick=()=>{unlock();help()};$('pause').onclick=pause;$('map').onclick=pause;
+function duckHint(g,touch,pad){
+  const {p,duck,bed}=g;
+  if(!duck||g.goals)return '';
+  const jump=touch?'Jump':pad?'A':'Space',swat=touch?'Swat':'X',nap=touch?'Sleep':pad?'B':'Z';
+  if(duck.broken){
+    if(p.on===bed)return p.nap?'Stay still…':'Tap '+nap+' and stay still';
+    if(p.x<bed.x)return 'Double-jump right to bed →';
+    return p.x>bed.right?'← Back to bed':p.y>bed.y?'Jump onto the bed':'Drop onto the bed'
+  }
+  if(duck.fall)return 'Head for the bed →';
+  if(g.target===duck)return 'Tap '+swat+' to knock the duck off';
+  if(p.on===duck.base)return 'Move closer to the duck';
+  if(p.x>duck.base.right)return '← Duck above the couch';
+  if(p.x<1040)return 'Find the duck above the couch →';
+  if(p.on?.kind==='floor')return 'Tap '+jump+' to climb the couch';
+  return 'Jump up to the window trim ↗'
+}
 function hud(){
   const g=game,{p,h}=g;
   updateCapture(g);
+  Album.snapshot(g);
   let minutes=180+Math.floor(Math.min(1,g.elapsed/g.limit)*180);
   txt('night','Level '+g.level);txt('time',Math.floor(minutes/60)+':'+String(minutes%60).padStart(2,'0')+' AM');
   txt('fishCount',g.caughtFish+'/3');
@@ -291,6 +318,7 @@ function hud(){
   txt('status',status);if($('sense').className!==kind)$('sense').className=kind;
   $('danger').style.transform='scaleX('+progress+')';
   const swat=touch?'the paw':'X',jmp=touch?'Jump':pad?'A':'Space';
+  const objective=duckHint(g,touch,pad);
   let hint='';
   if(a){
     if(a.stage==='carry'||a.stage==='settle')hint=g.catches===1?'Caught once · Two chances left':'Caught twice · Last chance!';
@@ -298,8 +326,10 @@ function hud(){
   }
   else if(g.ended)hint='';
   else if(h.state==='doubt')hint=g.swatHuman&&!g.paidSwat?'Stay still or tap '+swat+' for a $90 ankle swat':'Don’t move…';
+  else if(objective&&g.duck.broken&&p.on===g.bed)hint=objective;
   else if(g.tipTime>0)hint=g.tip;
   else if(p.nap)hint='Move to wake up';
+  else if(objective&&(p.x>=1000||g.duck.broken||g.elapsed>=3.4))hint=objective;
   else if(g.swatHuman)hint='Tap '+swat+' to '+(h.state==='sleep'?'steal the blanket':'swat '+human+'’s ankles');
   else if(touch&&stick?.dir&&g.t<14&&h.state==='sleep')hint=p.run?(cat==='Panda'?'Sprint + Swat to smash through putty':'Sprinting'):stick.walk?(cat==='Kirby'?'Sneaking · Quiet on foil':'Walking'):'Push farther to sprint';
   else if(touch&&scheme==='pad'&&g.elapsed<3.4&&g.showHelp)hint='Slide to move · Push farther to sprint';
@@ -317,7 +347,8 @@ function hud(){
   if(paw.lastChild.textContent!==napText)paw.lastChild.textContent=napText;
   const verb=g.swatHuman?(h.state==='sleep'?'Tug':'Swat'):p.run&&cat==='Panda'?'Smash':'Swat';
   if(swatButton.lastChild.textContent!==verb)swatButton.lastChild.textContent=verb;
-  swatButton.classList.toggle('hot',!!g.swatHuman&&!g.paidSwat);
+  swatButton.classList.toggle('hot',!!g.swatHuman&&!g.paidSwat||!!g.duck&&g.target===g.duck);
+  paw.classList.toggle('hot',!!g.duck?.broken&&!g.goals&&p.on===g.bed&&!p.nap);
   call.classList.toggle('cool',g.meowCooldown>0);
   const word=g.meowCooldown>0?Math.ceil(g.meowCooldown)+'s':'Meow';
   if(call.lastChild.textContent!==word)call.lastChild.textContent=word;
@@ -333,6 +364,8 @@ function padNav(){
   const b=i=>p.buttons[i]?.pressed,now={left:p.axes[0]<-.29||b(14),right:p.axes[0]>.29||b(15),jump:b(0),swat:b(2),nap:b(1),meow:b(3),run:b(7)||b(5),pause:b(9),drop:b(13),up:b(12)||p.axes[1]<-.55,down:p.axes[1]>.55,menu:b(8),walk:Math.abs(p.axes[0])>.29&&Math.abs(p.axes[0])<.58&&!b(7)&&!b(14)&&!b(15)};
   for(let a in now)if(now[a]&&!controls[a]&&a!=='run'&&a!=='walk'){
     if(device!=='pad')setDevice('pad');
+    if(Album.navigate(a))continue;
+    if(level===1&&a==='swat'&&(mode==='pause'||mode==='setup')){Album.open(game);continue}
     if(mode==='play'){if(a==='pause'||a==='menu')pause();else press(a)}
     else if(mode==='setup'){
       if(a==='jump'||a==='pause')start();
@@ -349,13 +382,14 @@ function back(){
   if(mode==='play')pause();else if(mode==='pause')resume();else if(mode==='help')$('more').click();else if(mode==='end'||mode==='setup')screen('menu')
 }
 window.addEventListener('keydown',e=>{
+  if(Album.key(e))return;
   if(e.altKey||e.ctrlKey||e.metaKey)return;
   if(e.code==='Escape'){if(!e.repeat)back();return}
   if(e.code==='KeyM'){if(!e.repeat)toggleSound();return}
   if(mode==='setup'&&e.code.startsWith('Arrow')){
     e.preventDefault();if(!e.repeat)change(e.code.slice(5).toLowerCase());return
   }
-  if(mode==='setup'&&e.code==='Enter'&&document.activeElement.id!=='cancel'){
+  if(mode==='setup'&&e.code==='Enter'&&!['cancel','firstLook'].includes(document.activeElement.id)){
     e.preventDefault();if(!e.repeat)start();return
   }
   if(mode!=='play'){

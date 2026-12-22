@@ -2,11 +2,17 @@
 
 [Play on Render](https://dfe-kirby-no.onrender.com/)
 
-Pick a cat, an opponent, and any of seven levels. From 3 to 6 a.m., rack up points by knocking things off shelves, collecting goldfish and pestering the human. Get away with at least one trick, fish or breakage and survive until dawn to save your score. Breaking every object ends the night early.
+Pick a cat, an opponent, and any of seven levels. From 3 to 6 a.m., rack up points by knocking things off shelves, collecting goldfish and pestering the human. Get away with at least one trick, fish or breakage and survive until dawn to save your score. Knocking everything down ends the night early once the apartment's bedtime challenge is complete. Other levels end as soon as you break everything.
 
 Kirby is a stealthy black cat. He can walk over foil without setting it off. He builds suspicion more slowly and loses it faster. Panda is a bolder tuxedo cat. Panda runs faster, jumps higher, swats farther and can knock a stuck object through its putty in a running attack.
 
- Tom moves faster. Krista gets out of bed sooner, sees higher shelves and spends longer checking if the cat is really asleep.
+Tom moves faster. Krista gets out of bed sooner, sees higher shelves and spends longer checking if the cat is really asleep.
+
+## [Duck & Cover](https://dfe-kirby-no.onrender.com/?level=1)
+
+Start in the kitchen and head right. Hop onto the brown sectional, jump onto the shelf and climb to the top of the living room window. Swat the rubber duck from its left side. The squeak wakes the human. Double-jump right to the bed and play asleep for just over a second to earn the challenge star. If a snuggle gets in the way, wiggle free and try the nap again. Keep your points by making it to dawn.
+
+Tap the photo in the level picker or select **Kirby’s photos** on the pause map. Swipe or use the arrows to browse all four photos and their clues. On a controller, use X from the first level's picker or pause screen, then left and right to browse and B to close. The four images in `site/photos` also appear during the mission.
 
 | Action | Touch | Keyboard | Xbox layout |
 |---|---|---|---|
@@ -47,7 +53,7 @@ Each level contains three rooms, with one goldfish near the top of each climb. C
 
 | Level | Climb | Challenge |
 |---|---|---|
-| The Apartment | Counter and shelves | Sprint over the sleeper |
+| Duck & Cover | Sectional and window trim | Swat the duck, then nap on the bed |
 | Moon Garden | Striped spring pads | Break the rare orchid |
 | Midnight Records | Sliding shelves | Smash the signed guitar |
 | The Aquarium | Bubble lifts | Pull off two pranks |

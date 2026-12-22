@@ -3,7 +3,7 @@
 // platform centres. Offset, span, height and platform type are authored per route.
 const Nights=(()=>{
   const stages=[
-    ['The Apartment',['Kitchen','Living room','Bedroom'],'#ed9961','Climb past the fridge and raid the high shelves.','Sprint over the sleeper','zoom','glass','lamp','vase'],
+    ['Duck & Cover',['Kitchen','Living room','Bedroom'],'#ffd260','Climb the couch to the living room window.','Swat the duck, then nap on the bed','duck','glass','lamp','duck'],
     ['Moon Garden',['Moon Garden','Palm Court','Orchid House'],'#67d8a2','Land on striped cushions for a big bounce.','Break the rare orchid','orchid','sunflower','bonsai','orchid'],
     ['Midnight Records',['Neon Alley','Vinyl Vault','Sound Booth'],'#fd86b0','Ride the moving shelves between stacks.','Smash the signed guitar','guitar','vinyl','amp','guitar'],
     ['The Aquarium',['Ray Bay','Jellyfish Reef','Whale Hall'],'#59daf8','Ride the bubble lifts to the reef above.','Pull off two pranks','pranks','shell','coral','pearl'],
@@ -21,6 +21,7 @@ const Nights=(()=>{
     [[241,523,783,534,234,478,787,499,198,443,744],[211,486,773,529,250,487,813,519,228,523,800],[564,814,530,229,483,806,513,211,493,771,521]]
   ];
   const types={
+    duck:['Rubber duck',28,53,175,'squeak','#ffcf43',76],
     sunflower:['Sunflower',23,78,65,'plant','#ffcc56'],bonsai:['Bonsai',32,62,120,'plant','#76d779'],orchid:['Rare orchid',29,81,525,'plant','#ff8add'],
     vinyl:['First pressing',29,58,95,'vinyl','#8eb7ec'],amp:['Tube amp',33,56,165,'electronics','#faa976'],guitar:['Signed guitar',28,92,750,'strings','#ff5d73'],
     shell:['Scallop',26,45,80,'splash','#ffb59d'],coral:['Red coral',30,62,190,'splash','#ff696e'],pearl:['Giant pearl',34,63,850,'splash','#bcf6ff'],
@@ -41,8 +42,11 @@ const Nights=(()=>{
     if(level===1){
       for(const a of classic)add((a.x+a.right)/2,a.y,a.right-a.x,a.kind);
       items.push(...objects);
-      for(const [x,y,side] of [[332,70,-1],[1807,104,1],[2688,66,-1]]){
-        let j=add(x,y,226);token(j,side);items.push([j,x-58*side,'mug'])
+      for(const [x,y,kind] of [[332,70,'mug'],[1807,104,'duck'],[2688,66,'mug']]){
+        const j=add(x,y,226);
+        // The top of the window casing is the last landing above the sofa.
+        platforms[j].casing=kind==='duck';
+        token(j,-1);items.push([j,x+58,kind])
       }
     }else{
       const pitch=[0,0,183,185,182,194,226,190][level];

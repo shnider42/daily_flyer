@@ -452,7 +452,30 @@
     at(0,-39,()=>dial(13));
     for(const d of [-1,1]){glint(17*d,-48,5,cream);glint(17*d,-31,3,brass)}
   }
-  const items = {glass,mug,vase,plant,laptop,frame,bowl,clock,lamp,fish,stereo,
+  function duck(){
+    // A little bath toy with a raised tail and a two-piece bill.
+    art('M-16 -27 C-33 -44 -10 -62 3 -48 Q13 -38 4 -28 Q16 -22 26 -32 C31 -9 18 0 0 -1 C-23 2 -32 -14 -16 -27Z',
+      fade(-51,-1,'#fff682','#ffdb27','#ffa622'),ink,3);
+    art('M-17 -37 Q-24 -35 -29 -37 Q-31 -31 -22 -30 Q-23 -25 -15 -27 Q-9 -28 -10 -35Z','#ff712d',ink,2);
+    line('M-25 -31Q-19 -31 -17 -32','#ac3722',1.6);
+    oval(-8,-39,3.8,4.3,ink);oval(-9,-40.5,1.3,1.3,'white');
+    oval(-6,-32,3.8,2.1,'#fda04a');
+    art('M-8 -16 Q-4 -23 6 -20 Q14 -19 18 -23 Q16 -9 1 -8 Q-9 -8 -8 -16Z',
+      fade(-21,-6,'#fff586','#ffbe24'),'#d58022',1.8);
+    line('M-13 -45Q-8 -49 -4 -47M-4 -16Q-1 -19 3 -17','#fffacc',2.4);
+  }
+  function soda(){
+    box(-13,-45,26,43,5,fade(-45,-2,'#fdc28e','#da595f','#aa415c'),ink,2.6);
+    for(const y of [-45,-3])oval(0,y,12.5,3.1,'#c4d0db',ink,2);
+    line('M-10 -45H2','#67566b',2);
+    at(0,-25,()=>{
+      oval(0,0,11.6,7.5,cream);
+      c.fillStyle='#b23247';c.textAlign='center';c.textBaseline='middle';
+      c.font='900 italic 9px Nunito, sans-serif';c.fillText('FIZZ',0,1)
+    },-.19);
+    sheen(-10,2,-40,6);oval(6,-11,2,2,brass);
+  }
+  const items = {glass,mug,vase,plant,laptop,frame,bowl,clock,lamp,fish,stereo,duck,soda,
     sunflower,bonsai,orchid,vinyl,amp,guitar,shell,coral,pearl,bust,urn,crown,
     rocket,telescope,saturn,watch,bell,cuckoo};
   window.drawProp = (ctx, kind) => {
@@ -738,7 +761,7 @@
     box(11,14,w-22,10,2,'#2e163a7a',null);
     top(w);
   }
-  function bedframe(w,h) {
+  function bedframe(w,h,apartment) {
     box(8,52,w-16,41,6,fade(52,92,'#703951','#b96657','#7f3b53'),ink,3.3);
     line('M12 83 H'+(w-14),'#dd8d62',3);
     woodgrain(15,68,w-30,7,2);
@@ -748,8 +771,24 @@
       oval(28+46*i,34,4,4,'#a693b5');
       oval(29+46*i,35,2,2,'#f5dacf');
     }
-    // The quilt hangs over the side, continuing the human's blanket when asleep.
-    at(w*.5,0,()=>{
+    if(apartment){
+      // The cream comforter and the loose striped throw at the foot of the bed.
+      art('M6 9Q27 -7 63 0H429Q455 -4 483 8L477 115Q449 106 403 118T310 112T199 118T100 114T9 112Z',
+        fade(2,118,'#fff1d0','#e6ccaf','#bc98a6'),ink,3);
+      for(let j=0;j<5;j++){
+        const y=11+j*21;
+        line('M13 '+y+'q52 -9 105 0t105 0t116 0t138 0','#9066795c',3);
+        line('M13 '+(y-2)+'q52 -9 105 0t105 0t116 0t138 0','#fff3c856',2);
+      }
+      for(let x=42;x<470;x+=44)line('M'+x+' 6q-10 25 0 50t0 54','#996d7a55',2.2);
+      art('M22 1Q43 -5 81 0H366Q388 25 398 79Q341 64 289 80T163 74T31 81Z',
+        fade(0,83,'#295369','#213552','#492040'),ink,3);
+      for(const [y,color,width] of [[13,'#44817e',9],[24,'#81aca0',3],[38,'#22203b',10],[51,'#833559',11],[63,'#b3596d',3]]){
+        line('M38 '+y+' Q97 '+(y-14)+' 163 '+y+'T287 '+y+'T380 '+y,color,width);
+      }
+      art('M62 0Q48 26 61 74L78 71L68 0 M174 0L167 76L190 80L179 0M299 0L289 78L312 75L306 0','#110e2c41',null);
+      line('M27 3Q41 -3 80 2H366','#ffedbd',3);
+    }else at(w*.5,0,()=>{
       art('M-96 1 H156 L162 91 Q106 108 27 95 Q-48 85 -104 95Z',fade(0,98,'#4c6ac0','#384d95','#283a78'),ink,2.8);
       art('M-96 1 H-71 Q-80 22 -80 65 L-81 91 L-104 95Z',fade(1,95,'#fff0d6','#ce9f9d'),plum,1.8);
       line('M-98 89 Q-44 79 27 89 Q103 101 157 86','#bd95a0',3);
@@ -770,6 +809,8 @@
     });
   }
   window.drawPlatform = (ctx, p) => {
+    // Both landing surfaces are painted as part of the room.
+    if(p.kind==='sofa'||p.casing)return;
     c=ctx;
     const {x,right,y,kind}=p, w=right-x, h=570-y;
     c.save(); c.translate(x,y); c.lineCap=c.lineJoin='round';
@@ -782,7 +823,7 @@
       case 'table':
         if(trim[p.level]) displayTable(w,h,p.level); else dining(w,h);
         break;
-      case 'bed': bedframe(w,h); break;
+      case 'bed': bedframe(w,h,p.level===1); break;
       default: cabinet(w,h,kind);if(trim[p.level]) venueTop(w,p.level);
     }
     c.restore();

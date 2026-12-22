@@ -29,16 +29,17 @@ const View=(()=>{
     else if(n<=4)paintVenue(ctx,n,r);
     else paintTower(ctx,n,r)
   }
-  // Reuse the scene itself for the stage selector. No extra image downloads.
+  // Reuse the scene itself behind the stage title.
   function postcard(canvas,n){
     const a=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
     a.save();a.fillStyle=ink;a.fillRect(0,0,W,H);
-    const factor=W/1040;a.scale(factor,factor);a.translate(0, n===7?420:-52);
+    const factor=W/1040;a.scale(factor,factor);a.translate(0,n===1?-262:n===7?420:-52);
     paint(a,n,1);a.restore();
     a.save();
     const tint=a.createLinearGradient(0,0,W,0);
     tint.addColorStop(0,'#100e26eb');tint.addColorStop(.44,'#120f27b5');tint.addColorStop(1,'#15102711');
     a.fillStyle=tint;a.fillRect(0,0,W,H);
+    if(n===1){a.restore();return} // The album cover carries the duck.
     a.translate(W*.779,H*.84);const item=Nights.stages[n-1].props[2];
     const zoom=H*.68/(Nights.types[item]?.[2]||72);a.scale(zoom,zoom);a.rotate(.13);
     a.fillStyle='#180d2380';a.beginPath();a.ellipse(1,0,37,6,0,0,2*PI);a.fill();
@@ -125,6 +126,16 @@ const View=(()=>{
     c.save();c.translate(x,y);let a=.75+sin(t)*.25;c.scale(a,a);
     c.fillStyle=col;c.fill(new Path2D('M0 -13 Q1 -1 9 0 Q1 1 0 13 Q-1 1 -9 0 Q-1 -1 0 -13'));c.restore()
   }
+  function duckLanding(o,t){
+    const age=t-o.landed;
+    const u=min(1,age/.38),v=clamp((age-.38)/.24,0,1);
+    const lift=4*(45*u*(1-u)+13*v*(1-v));
+    const squish=.28*max(0,1-age*11)+.13*max(0,1-Math.abs(age-.38)*13);
+    c.save();c.translate(o.x,570);
+    oval(0,1,27-lift*.2,5,'#1510277a');
+    c.translate(0,-lift);c.scale(1+squish,1-squish);c.rotate(.42*sin(age*16)*Math.exp(-age*4));
+    drawProp(c,'duck');c.restore()
+  }
   function drawHumanLayer(g){
     const {h,p,t}=g,down=h.state==='sleep'||h.state==='rise',dir=down?1:h.aim,y=down?418:570;
     c.save();c.translate(h.x,y);c.scale(dir,1);
@@ -169,6 +180,13 @@ const View=(()=>{
     // Keep both ends of the water arc in frame. Follow the carrying arms
     // on the walk back, then get close enough to see the paws wriggle.
     let scale=normal;
+    const resting=g.duck&&p.nap&&p.on===g.bed;
+    // Show the rug and the ledge together during the bounce. Leaving the
+    // ledge immediately returns the camera to the player.
+    const watching=g.duck?.fall&&p.on===g.duck.base&&
+      (!g.duck.broken||g.t-g.duck.landed<.8);
+    if(watching)scale=min(normal,(height-h*.21)/(570-p.y+88));
+    if(resting)scale=min(w/300,h/(tall?518:370));
     if(capture){
       if(close)scale=min(w/382,h/(tall?544:408));
       else if(stage==='carry'||stage==='scoop')scale=min(w/396,h/(tall?595:486));
@@ -177,10 +195,12 @@ const View=(()=>{
     scale=max(w/3060,scale);
     const anchor=camera+w/(2*sc);
     sc=previous===g?scale+(sc-scale)*Math.exp(-dt*(stage==='spray'?13:8)):scale;
-    const vw=w/sc,focus=close?bedX-36:capture?(p.x*.8+human.x*.2):p.x+p.dir*min(96,vw*.11);
+    const vw=w/sc,focus=close?bedX-36:capture?(p.x*.8+human.x*.2):resting?p.x:p.x+p.dir*min(96,vw*.11);
     const target=clamp(focus-vw*.5,0,3120-vw);
     const center=touch&&tall?.485:.58;
     let high=max(0,570-p.y+(h*center-height)/sc-clamp(p.vy*.066,-85,85));
+    if(watching)high=0;
+    if(resting)high=570-p.y+(h*(tall?.48:.6)-height)/sc;
     if(capture)high=close?217+(h*(tall?.425:.48)-height)/sc:stage==='escape'?max(0,high):0;
     if(previous!==g){camera=target;elev=high;previous=g}
     else {
@@ -222,8 +242,10 @@ const View=(()=>{
       if(!visible(bit.x))continue;
       c.save();c.translate(bit.x,bit.y);c.rotate(bit.a);c.fillStyle=bit.color;c.beginPath();c.moveTo(-bit.r,0);c.lineTo(bit.r,-bit.r);c.lineTo(bit.r,2);c.fill();c.restore()
     }
+    if(g.duck?.broken&&visible(g.duck.x))duckLanding(g.duck,t);
     for(let o of g.items)if(!o.broken&&visible(o.x)&&within(o.y)){
       if(!o.fall)oval(o.x,o.y-1,o.r+3,4,o.putty?'#5cffe9':'#1509275c');
+      if(o===g.duck&&!o.fall&&o!==g.target)text(o.x,o.y-82+5*sin(t*4),'★',28,'#ff92cc',5);
       c.save();c.translate(o.x,o.y);c.rotate(o.a+sin(o.rock*10)*.105*o.rock);
       if(o.fall)c.translate(0,o.height/2);drawProp(c,o.kind);c.restore();
       if(!o.fall&&o!==g.target)drawShine(o.x+o.r*.81,o.y-o.height-5,t*3+o.x,o.putty?'#85ffe9':'#ffecaa')
@@ -289,7 +311,9 @@ const View=(()=>{
       a.fillStyle=gold;a.beginPath();a.ellipse(fx(f.x),fy(f.y)-6,11,8,0,0,2*PI);a.fill();
       a.fill(new Path2D('M'+(fx(f.x)-6)+' '+(fy(f.y)-6)+'l-13 -9v18Z'))
     }
-    for(const o of g.items)if(!o.broken&&o.kind===g.stage.goal){a.fillStyle='#ff8ae3';a.font='bold 32px sans-serif';a.fillText('★',fx(o.x)-14,fy(o.y)-4)}
+    function mark(x,y){a.fillStyle='#ff8ae3';a.font='bold 32px sans-serif';a.fillText('★',fx(x)-14,fy(y)-4)}
+    for(const o of g.items)if(!o.broken&&o.kind===g.stage.goal)mark(o.x,o.y);
+    if(g.duck?.broken&&!g.goals)mark(g.bed.x+70,g.bed.y);
     const hx=fx(g.h.x),hy=fy(['sleep','snuggle','settle','escape'].includes(g.h.state)?418:570);
     a.fillStyle='#ff816a';a.beginPath();a.arc(hx,hy-13,12,0,2*PI);a.fill();
     a.translate(fx(g.p.x),fy(g.p.y)-14);

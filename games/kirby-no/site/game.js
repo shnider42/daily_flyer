@@ -4,7 +4,7 @@ const Apartment=(()=>{
   const {abs,sign,min,max,sin,cos,PI,random}=Math;
   const floor={x:0,right:3120,y:570,kind:'floor'},bedX=2644;
   const classic=[[55,445,394,'counter'],[480,710,265,'shelf'],[750,1000,430,'table'],
-    [1120,1355,438,'cabinet'],[1380,1700,296,'shelf'],[1760,1985,416,'console'],
+    [1120,1985,438,'sofa'],[1380,1700,266,'shelf'],
     [2140,2338,410,'nightstand'],[2400,2888,418,'bed'],[2840,3090,268,'shelf']].map(([x,right,y,kind])=>({x,right,y,kind}));
 
   const types={...Nights.types,
@@ -13,11 +13,12 @@ const Apartment=(()=>{
     vase:['Heirloom',26,72,210,'ceramic','#fff3c1',43],stereo:['Radio',35,46,95,'electronics','#ff8471',40],
     frame:['Portrait',23,57,55,'glass','#ffc884',54],lamp:['Reading lamp',28,78,85,'glass','#f5c464',52],
     laptop:['Laptop',39,55,995,'electronics','#a290da',35],fish:['Toy aquarium',31,57,110,'glass','#6aecfe',44],
-    clock:['Alarm clock',24,50,40,'electronics','#eb7775',50]
+    clock:['Alarm clock',24,50,40,'electronics','#eb7775',50],
+    soda:['Fizzy can',16,49,35,'soda','#f78f89',54]
   };
   const placements = [[0,114,'mug'],[0,378,'glass'],[1,530,'bowl'],[1,654,'vase'],[2,820,'plant'],[2,951,'glass'],
-    [3,1173,'frame'],[3,1292,'lamp'],[4,1430,'plant'],[4,1546,'stereo'],[4,1652,'mug'],[5,1819,'laptop'],[5,1934,'glass'],
-    [6,2192,'lamp'],[6,2292,'clock'],[8,2902,'fish'],[8,3032,'vase']];
+    [3,1173,'frame'],[3,1285,'lamp'],[4,1430,'plant'],[4,1546,'stereo'],[4,1652,'mug'],[3,1819,'laptop'],[3,1934,'glass'],
+    [5,2192,'soda'],[5,2292,'clock'],[7,2902,'fish'],[7,3032,'vase']];
   const traps=[617,1040,1510,2080,2760];
   const clamp=(v,a,b)=>max(a,min(b,v)),room=x=>clamp(Math.floor(x/1040),0,2);
   const rooms=['Kitchen','Living room','Bedroom'];
@@ -32,13 +33,14 @@ const Apartment=(()=>{
     const checkTime=1.85+min(.9,(night-1)*.16)+(krista?.5:0);
     const highShelf=min(...platforms.map(v=>v.y));
     const p={cat,level,x:level===1?303:platforms[0].mid+26,y:394,dir:1,vx:0,vy:0,phase:0,on:platforms[0],squish:0,paw:0,nap:false,jumps:0,hold:0,coyote:0,run:false,
-      pose:'',wriggle:0,lunge:0,purr:0,buffer:0,second:false,napping:false,reach:0,queued:0};
+      pose:'',wriggle:0,lunge:0,purr:0,napTime:0,buffer:0,second:false,napping:false,reach:0,queued:0};
     const h={name:human,lookUp:false,reach:480,stun:0,reaction:'',line:"",talk:0,x:bedX,state:'sleep',aim:1,phase:0,timer:0,goal:bedX,step:0,check:false,notice:0,range:370,forgive:0,watch:0,snore:0};
     const items=layout.map(([id,x,kind],i)=>{
       const [name,r,height,value,sound,color,push=46]=types[kind],base=platforms[id];
       return {i,x,y:base.y,base,name,r,height,value,sound,color,push,kind,vx:0,vy:0,a:0,fall:false,broken:false,putty:false,rock:0};
     });
-    const g={night,level,stage,p,h,items,platforms,fish,lasers,checkTime,highShelf,t:0,elapsed:0,limit:stage.limit,
+    const duck=items.find(o=>o.kind==='duck');
+    const g={night,level,stage,p,h,items,platforms,fish,lasers,bed,duck,checkTime,highShelf,t:0,elapsed:0,limit:stage.limit,
       catches:0,escapes:0,grace:0,capture:null,
       goals:0,pranks:0,prankPoints:0,meowCooldown:0,pawCooldown:0,yowl:0,bait:false,caughtFish:0,peak:0,score:0,broken:0,fooled:0,zoom:0,chain:0,topChain:0,chainLeft:0,particles:[],marks:[],popups:[],
       shake:0,flash:0,defense:0,tip:'',tipTime:0,ended:'',spent:0,showHelp:true,trapTimer:0,target:items[1],fx};
@@ -47,7 +49,12 @@ const Apartment=(()=>{
     function progress(){
       if(g.goals)return;
       const goal=stage.goal;
-      if(goal==='zoom'?g.zoom:goal==='chain'?g.topChain>=3:goal==='pranks'?g.pranks>=2:items.some(o=>o.kind===goal&&o.broken)){
+      if(duck){
+        if(!duck.broken||g.capture||p.on!==bed||!p.nap||p.napTime<1.1)return;
+        g.goals=1;fx('goal');tip('★ Asleep the whole time.',3);
+        return
+      }
+      if(goal==='chain'?g.topChain>=3:goal==='pranks'?g.pranks>=2:items.some(o=>o.kind===goal&&o.broken)){
         g.goals=1;fx('goal');tip('★ '+stage.mission+'  •  Done!',2.2)
       }
     }
@@ -127,10 +134,18 @@ const Apartment=(()=>{
       g.chain=g.chainLeft>0?g.chain+1:1;g.chainLeft=4.5;g.topChain=max(g.topChain,g.chain);
       const air=max(0,Math.floor((300-o.base.y)/200))*15;
       award(o.value+air+min(5,g.chain-1)*10,o.x,min(floor.y-46,p.y-105),g.chain>1?'×'+g.chain:air?'High drop!':'');
-      g.shake=o.value>100?9:5;g.flash=.16;fx(o.sound);burst(o.x,floor.y-13,o.color,24);
-      for(let j=0;j<9;j++)g.marks.push({x:o.x+(random()-.5)*100,y:floor.y+random()*10,r:2+random()*6,color:o.color,a:random()*PI});
+      g.shake=o===duck?3:o.value>100?9:5;g.flash=.16;fx(o.sound);
+      if(o===duck){
+        // Like the other targets it scores once on impact, but rubber bounces.
+        o.landed=g.t;
+        say(krista?'Was that a duck?':'Who brought a duck?',2)
+      }else{
+        burst(o.x,floor.y-13,o.color,24);
+        for(let j=0;j<9;j++)g.marks.push({x:o.x+(random()-.5)*100,y:floor.y+random()*10,r:2+random()*6,color:o.color,a:random()*PI});
+      }
       noise(o.x);defend(min(3,night-1+Math.floor(g.broken/3)));
-      if(g.broken===1&&g.defense===0)tip(human+' is coming! Fake sleep or climb.',3.6);
+      if(o===duck)tip('Squeak! Now nap on the bed →',2.5);
+      else if(g.broken===1&&g.defense===0)tip(human+' is coming! Fake sleep or climb.',3.6);
       g.showHelp=false;
     }
     function findTarget(){
@@ -291,7 +306,8 @@ const Apartment=(()=>{
         swat();
         if(sleepAfter){p.napping=true;p.reach=0}
       }
-      if(p.napping&&p.on&&p.queued<=0){p.nap=true;p.napping=false;p.vx=p.paw=p.purr=0}
+      if(p.napping&&p.on&&p.queued<=0){p.nap=true;p.napping=false;p.vx=p.paw=p.purr=p.napTime=0}
+      p.napTime=p.nap?p.napTime+dt:0;
       if(p.nap){p.purr-=dt;if(p.purr<=0){fx('purr');p.purr=1.24}}
       if(p.nap||p.napping)dir=0;
       p.reach=max(0,p.reach-dt);if(!dir||dir!==p.dir)p.hold=0;else p.hold+=dt;
@@ -459,7 +475,8 @@ const Apartment=(()=>{
       for(let o of g.popups){o.life-=dt;o.y-=dt*50}
       if(g.particles.length)g.particles=g.particles.filter(o=>o.life>0);
       if(g.popups.length)g.popups=g.popups.filter(o=>o.life>0);
-      if(!g.ended&&!g.capture&&(g.elapsed>=g.limit||g.broken===items.length))g.ended=g.broken||g.pranks||g.caughtFish?'dawn':'quiet'
+      const cleared=g.broken===items.length&&(!duck||g.goals);
+      if(!g.ended&&!g.capture&&(g.elapsed>=g.limit||cleared))g.ended=g.broken||g.pranks||g.caughtFish?'dawn':'quiet'
     }
     return Object.assign(g,{input,step})
   }
