@@ -1,3 +1,4 @@
+import {openArchive} from './archive.js';
 import {FOLLOW,REPLAY,CATCHUP,playback,reconcile,recap} from './playback.js';
 import {normalize} from './feed.js';
 import {render} from './field.js';
@@ -5,6 +6,9 @@ const $=id=>document.getElementById(id);
 const ctx=$('field').getContext('2d');
 const api='https://site.api.espn.com/apis/site/v2/sports/football/nfl/';
 const tonight='401873139';
+const params=new URLSearchParams(location.search);
+const pinned=params.get('game')===tonight;
+let closeArchive=null,saved=null;
 let event=tonight,game,current,mode=FOLLOW,frame=0,start=0,duration=6000;
 let settled=false,withdrawn=false;
 let checked=0,failed=false,busy=false,nextCheck=0,checkingBoard=0;
@@ -27,7 +31,22 @@ function team(id,data,points){
  box.querySelector('strong').textContent=points;
  box.style.setProperty('--uniform',data.abbr==='NE'?'#133866':data.abbr==='KC'?'#ad1635':data.color);
 }
+function beginArchive(options={}){
+ if(game?.state!=='post'||!game.plays.length||closeArchive)return;
+ cancelAnimationFrame(frame);
+ $('source').href='https://www.espn.com/nfl/game/_/gameId/'+game.id;
+ $('gameDate').textContent=game.date?new Date(game.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'America/New_York'}):'';
+ closeArchive=openArchive({game,team,headline,q,...options,exit(){
+  closeArchive=null;
+  play(game.plays.at(-1),FOLLOW,true);
+  $('list').scrollTop=0;
+ }});
+}
+$('watchAll').onclick=()=>beginArchive({autoplay:true});
 function status(){
+ if(closeArchive)return;
+ $('watchAll').hidden=game?.state!=='post'||!game.plays.length||mode!==FOLLOW;
+
  const age=checked?Math.max(0,Math.floor((Date.now()-checked)/1000)):0;
  const final=game?.state==='post',stale=failed||(!checked&&!!game)||(!final&&age>45);
  const state=playback({mode,game,behind:current?game.plays.length-1-index():0,stale,settled});
@@ -42,6 +61,9 @@ function status(){
 }
 function situation(){
  const p=current;
+ if(settled&&game.state==='post'&&index()===game.plays.length-1){
+  $('down').textContent='End of game';$('mode').textContent='FINAL';return;
+ }
  const after=settled&&p.after&&p.nextTeam;
  $('down').textContent=after?p.nextTeam+' · '+p.after:p.team+' · '+(p.before||labels[p.kind]);
  $('mode').textContent=after?'AFTER PLAY':settled?'LAST SNAP':'AT SNAP';
@@ -133,6 +155,7 @@ $('next').onclick=()=>{if(current)play(game.plays[index()+1]||current,REPLAY)};
 $('prev').onclick=()=>{if(current)play(game.plays[index()-1]||current,REPLAY)};
 $('again').onclick=()=>{if(current)play(current,REPLAY)};
 $('edge').onclick=()=>{
+ if(closeArchive){closeArchive();return}
  if(current){
   const latest=game.plays.at(-1);
   play(latest,FOLLOW,latest.id===current.id||game.state==='post');
@@ -146,12 +169,16 @@ $('catch').onclick=()=>{
  if(i!==null)play(game.plays[i],CATCHUP);
 };
 function apply(g,online){
+ if(closeArchive)return;
  if(![g.away.abbr,g.home.abbr].includes('NE'))throw Error('Wrong game');
  if(game?.id===g.id&&game.plays.length&&!g.plays.length)throw Error('Missing plays');
  const same=game?.id===g.id, previous=game;
  const selection=reconcile(g.plays,current?.id,same?mode:FOLLOW);
  game=g;
  if(online){checked=Date.now();failed=false}
+ if(!same&&g.state==='post'&&g.plays.length&&params.get('view')!=='final'){
+  beginArchive({autoplay:params.get('watch')==='1',drive:Number(params.get('drive')),offline:!online});return;
+ }
  if(!same||!current||current.id!==selection.play?.id){
   play(selection.play,selection.mode,!online||g.state==='post'&&selection.mode===FOLLOW,selection.withdrawn);
   return;
@@ -180,10 +207,10 @@ async function findGame(){
  checkingBoard=Date.now()+120000;
 }
 async function update(){
- if(busy||document.hidden||Date.now()<nextCheck)return;
+ if(closeArchive||busy||document.hidden||Date.now()<nextCheck)return;
  busy=true;nextCheck=Date.now()+15000;
  try{
-  if(mode===FOLLOW&&Date.now()>=checkingBoard&&Date.now()>Date.parse('2026-12-22T07:00Z'))await findGame().catch(()=>{checkingBoard=Date.now()+60000});
+  if(!pinned&&mode===FOLLOW&&Date.now()>=checkingBoard&&Date.now()>Date.parse('2026-12-22T07:00Z'))await findGame().catch(()=>{checkingBoard=Date.now()+60000});
   const g=normalize(await json(api+'summary?event='+event));
   if(g.id!==event)throw Error('Wrong event');
   apply(g,true);
@@ -192,6 +219,7 @@ async function update(){
  }catch(e){
   console.warn('Game feed unavailable',e);
   failed=true;
+  if(!game&&saved?.id===event&&saved.plays?.length)apply(saved,false);
   if(!game){
    $('empty').textContent='Feed unavailable. Retrying automatically…';
    $('down').textContent='Waiting for ESPN';
@@ -200,8 +228,8 @@ async function update(){
 }
 for(const b of document.querySelectorAll('.commands button'))b.disabled=true;
 try{
- const saved=JSON.parse(localStorage.getItem('pb.ne.v1'));
- if(saved?.plays.length&&/^\d+$/.test(saved.id)){event=saved.id;apply(saved,false)}
+ saved=JSON.parse(localStorage.getItem('pb.ne.v1'));
+ if(!pinned&&saved?.plays.length&&/^\d+$/.test(saved.id))event=saved.id;
 }catch{}
 update();
 setInterval(()=>{if(!document.hidden){status();update()}},1000);

@@ -1,0 +1,106 @@
+/* The archive and the live broadcast share the same score and field. */
+#watchAll,#toggle{background:#ffd47b;color:#261b0d;font-weight:750;border-color:#ffd47b}
+#watchAll:hover,#toggle:hover{background:#ffe2a4}
+#watchAll{font-size:14px}
+#transport{padding:0 14px 7px;border-bottom:1px solid var(--line)}
+.timeline,.transportButtons,.chooseDrive{display:flex;align-items:center;gap:9px}
+.timeline{color:#c4d1dd;font:600 12px var(--mono);min-height:44px;white-space:nowrap}
+#remaining{min-width:5ch;text-align:right}
+#seek{width:0;flex:1;min-width:30px;accent-color:#ffd47b;margin:0;height:44px;touch-action:pan-y;cursor:pointer}
+.transportButtons button{height:46px}
+#backOne,#aheadOne{width:46px;padding:0}
+#toggle{flex:1;font-size:16px;padding:0 6px}
+#speed{height:46px;font-weight:750;min-width:76px}
+#speed,#drive,#teamFilter{font-size:16px}
+.chooseDrive{margin-top:8px}
+.chooseDrive label{font-size:14px;font-weight:600;color:#c2d0df}
+#drive{flex:1;min-width:0;height:44px;max-width:100%;padding:0 6px}
+#restart{background:none;border:0;padding:0 5px;color:#dce6f1}
+#resume{width:100%;margin:5px 0}
+#chapterList{position:absolute;inset:69px 0 0;overflow:auto;scrollbar-width:thin;scrollbar-color:#3b4c64 transparent}
+.chapter{display:grid;grid-template-columns:26px 1fr auto;gap:10px;padding:13px 15px}
+.chapter .num{color:var(--dim);font:600 13px var(--mono)}
+.chapter[aria-current=true] .num{color:#ffcd69}
+.chapter .driveTeam{display:inline-block;font-weight:800;letter-spacing:.3px}
+.chapter .driveTime{font:600 14px var(--mono);color:#e6effb}
+body.archive #edge{font-size:14px;padding:0 12px}
+body.archive .readout{display:grid;gap:1px}
+body.archive #detail{font-size:13px}
+body.archive #story{padding-top:12px;min-height:110px}
+body.archive #progress{transition:none}
+@media(max-width:880px){
+ #chapterList{position:static;max-height:58vh}
+ #transport{padding:0 10px 6px}
+ .transportButtons,.chooseDrive{gap:6px}
+ #backOne,#aheadOne{width:44px}
+ #toggle{font-size:15px;letter-spacing:-.35px}
+ #speed{padding:0 4px;min-width:67px}
+ .chooseDrive label{font-size:13px}
+ #drive{font-size:16px;letter-spacing:-.4px}
+ #watchAll{font-size:13px;padding:0 7px}
+}
+@media(max-width:390px){
+ .chooseDrive{display:grid;grid-template-columns:1fr auto;gap:4px 10px}
+ .chooseDrive label{grid-column:1/-1;font-size:12px}
+ #drive{width:100%}
+ #toggle{font-size:14px}
+}
+@media(max-width:360px){
+ #transport{padding:0 6px 5px}
+ #toggle{padding:0 2px;font-size:13px}
+ .transportButtons{gap:4px}
+ #speed{min-width:62px}
+ #watchAll{max-width:125px}
+}
+@media(orientation:landscape) and (max-height:520px){
+ #chapterList{position:absolute;max-height:none}
+ body.archive header{height:38px}
+ body.archive .readout{display:flex}
+ body.archive #watch{min-height:44px;padding:3px 10px}
+ .timeline{min-height:34px}
+ #seek{height:34px}
+}
+/* In short landscape windows, put the controls beside the field. */
+@media(orientation:landscape) and (min-width:630px) and (max-height:540px){
+ body.archive{max-width:none;padding:4px max(6px,env(safe-area-inset-right)) 12px max(6px,env(safe-area-inset-left))}
+ body.archive header{display:none}
+ body.archive main{display:block}
+ body.archive .screen{display:grid;grid-template-columns:minmax(0,1fr) max(285px,34%);grid-template-rows:auto auto auto 1fr auto;grid-template-areas:"score watch" "situation controls" "field controls" "field story" "field feed"}
+ body.archive .score{grid-area:score}
+ body.archive .score .team{padding:6px 9%}
+ body.archive .score .team strong{font-size:28px}
+ body.archive .score .team small{display:none}
+ body.archive .time{display:flex;gap:5px;justify-content:center;align-items:center}
+ body.archive .time b{font-size:18px}
+ body.archive .situation{grid-area:situation;padding:6px 10px}
+ body.archive .stage{grid-area:field;align-self:start}
+ body.archive #watch{grid-area:watch;min-height:48px;padding:2px 8px}
+ body.archive #watch .readout{display:grid;gap:1px}
+ body.archive #watch #detail{font-size:12px}
+ body.archive #transport{grid-area:controls;align-self:start;padding:0 6px 7px}
+ body.archive .transportButtons{gap:4px}
+ body.archive #toggle{font-size:13px;padding:0 2px}
+ body.archive .chooseDrive{display:grid;grid-template-columns:1fr auto;gap:3px 6px}
+ body.archive .chooseDrive label{grid-column:1/-1;font-size:12px}
+ body.archive #speed{min-width:62px;font-size:15px;padding:0 4px}
+ body.archive #drive{width:100%;font-size:15px}
+ body.archive #story{grid-area:story;min-height:0;padding:8px;font-size:14px}
+ body.archive #call{font-size:14px;margin-top:3px}
+ body.archive #result,body.archive #when{font-size:12px}
+ body.archive #notes{margin-top:1px}
+ body.archive .feedline{grid-area:feed;font-size:11px;padding:8px}
+ body.archive #chapters{margin-top:10px}
+ body.archive #chapterList{position:static;max-height:70vh}
+}
+@media(min-width:881px) and (min-height:541px) and (max-height:940px){
+ body.archive header{height:54px}
+ body.archive main{grid-template-columns:minmax(0,1.95fr) minmax(320px,1fr)}
+ body.archive .score .team{padding:6px 8%}
+ body.archive .score .team strong{font-size:42px}
+ body.archive #watch{min-height:48px;padding:3px 13px}
+ body.archive #watch .readout{display:flex;gap:10px}
+ body.archive .situation{padding:7px 14px}
+ body.archive #transport{padding-bottom:6px}
+ body.archive .timeline,body.archive #seek{height:35px;min-height:35px}
+ body.archive .chooseDrive{margin-top:5px}
+}

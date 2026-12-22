@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalize } from './public/feed.js';
+import { normalize, drivesFor } from './public/feed.js';
 
 function summary(...plays) {
   const competitors = [
@@ -109,4 +109,65 @@ test('a nullified touchdown is explained and never scores', () => {
   assert.equal(p.td,false);
   assert.equal(p.scoring,false);
   assert.match(p.summary,/Touchdown called back/);
+});
+
+test('drive offsets use unique playable events and the drive owner, not the kicker', () => {
+  const data = summary();
+  const kickoff = {
+    id:'100', type:{text:'Kickoff'}, period:{number:1}, clock:{displayValue:'15:00'},
+    start:{team:{id:'17'}}, end:{team:{id:'12'}}
+  };
+  const first = {id:'1',team:{id:'12'},plays:[kickoff,{id:'101',type:{text:'Punt'}}]};
+  const second = {
+    id:'2',team:{id:'17'},start:{period:{number:1},clock:{displayValue:'13:38'}},
+    plays:[{id:'102',type:{text:'Official Timeout'}},{id:'103',type:{text:'Rush'}}]
+  };
+  data.drives = {previous:[second, first], current:{...second, start:undefined}};
+  const g = normalize(data);
+  assert.deepEqual(drivesFor(g),[
+    {id:'1',team:'KC',period:1,clock:'15:00',index:0,count:2},
+    {id:'2',team:'NE',period:1,clock:'13:38',index:2,count:1}
+  ]);
+  assert.equal(g.plays[0].team, 'NE');
+});
+
+test('legacy replays include a kickoff-only drive before halftime and a drive spanning quarters', () => {
+  const game = {plays:[
+    {drive:'11',kind:'kickoff',team:'NE',nextTeam:'KC',period:2,clock:'0:02'},
+    {drive:'12',kind:'kickoff',team:'KC',nextTeam:'NE',period:3,clock:'15:00'},
+    {drive:'12',kind:'run', team:'NE',period:4,clock:'15:00'}
+  ]};
+  assert.deepEqual(drivesFor(game),[
+    {id:'11',team:'KC',period:2,clock:'0:02',index:0,count:1},
+    {id:'12',team:'NE',period:3,clock:'15:00',index:1,count:2}
+  ]);
+  assert.deepEqual(drivesFor({plays:[]}),[]);
+});
+
+test('missing scores inherit the last recorded score in chronological order', () => {
+  const g = normalize(summary(
+    {id:'30',type:{text:'Kickoff'}},
+    {id:'20',type:{text:'Field Goal Good'},homeScore:3,awayScore:7},
+    {id:'10',type:{text:'Rush'}}
+  ));
+  assert.deepEqual(g.plays.map(p=>[p.homeScore,p.awayScore]),[[0,0],[3,7],[3,7]]);
+});
+
+test('closing snaps distinguish a lateral and a kick that fell short', () => {
+  const g = normalize(summary(
+    {id:'10',type:{text:'Pass Reception'},text:'A.Passer pass to B.Target for 1 yard. Lateral to C.Runner for 10 yards.',
+     start:{possessionText:'KC 20'},end:{possessionText:'KC 9'}},
+    {id:'20',type:{text:'Field Goal Missed'},text:'D.Kicker 68 yard field goal is No Good, Short.'}
+  ));
+  assert.equal(g.plays[0].summary,'Passer finds Target, who laterals to Runner for 11 yards in all.');
+  assert.equal(g.plays[1].summary,'Kicker’s 68-yard kick falls short.');
+});
+
+test('an overturned fumble uses the final incomplete ruling in the recap', () => {
+  const p = normalize(summary({
+    id:'182',type:{text:'Pass Incompletion'},
+    text:'A.Smith sacked and FUMBLES. The play was REVERSED. A.Smith pass incomplete short right to B.Gray.'
+  })).plays[0];
+  assert.equal(p.kind,'incomplete');
+  assert.equal(p.summary,'After review, Smith throws incomplete to Gray.');
 });

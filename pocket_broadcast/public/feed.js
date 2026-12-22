@@ -32,7 +32,9 @@ const surname = name => name?.replace(/^(?:[A-Z][a-z]?\.)+/, '');
 // Keep the source text intact for detailed inspection. Describe the official
 // result separately, so a nullified touchdown never reads as a score.
 function explain(p, spot) {
-  const {text, kind, yards, team, nextTeam} = p;
+  const {kind, yards, team, nextTeam} = p;
+  // The description can include an original ruling before the reviewed one.
+  const text = p.text.split(/\bREVERSED[. ]+/i).at(-1).trim() || p.text;
   const offense = text.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').trim();
   const actor = surname(offense.match(/([A-Z][a-z]?\.[\w’'.-]+) (?:pass|left|right|up the|scramble|sacked|FUMBLES|kicks|punts|kneels|\d+ yard field goal)/i)?.[1]);
   const target = surname(offense.match(/\bto ([A-Z][a-z]?\.[\w’'.-]+)/)?.[1]?.replace(/\.$/, ''));
@@ -54,16 +56,46 @@ function explain(p, spot) {
   if (kind === 'incomplete') return from + ' throws incomplete' + (target ? ' to ' + target : '') + '.' + end;
   if (kind === 'sack') return from + ' is sacked for ' + gain + '.' + end;
   if (kind === 'pass' || kind === 'run') {
+    const lateral = surname(offense.match(/\bLateral to ([A-Z][a-z]?\.[\w’'.-]+)/i)?.[1]);
+    if (kind === 'pass' && target && lateral) {
+      return from + ' finds ' + target + ', who laterals to ' + lateral + ' for ' + gain + ' in all.' + end;
+    }
     const action = kind === 'pass' ? target ? ' finds ' + target : ' completes a pass' :
       /kneels/i.test(text) ? ' kneels' : /scrambles/i.test(text) ? ' scrambles' : ' runs';
     return from + action + ' for ' + gain + (p.td ? ' and a touchdown.' : '.') + end;
   }
-  if (kind === 'fieldgoal' && yards) return from + (p.good ? ' makes' : ' misses') + ' a ' + yards + '-yard field goal.';
+  if (kind === 'fieldgoal' && yards) {
+    if (!p.good && /no good, short/i.test(text)) return from + '’s ' + yards + '-yard kick falls short.';
+    return from + (p.good ? ' makes' : ' misses') + ' a ' + yards + '-yard field goal.';
+  }
   if (kind === 'punt' || kind === 'kickoff') {
     const event = /touchback/i.test(text) ? 'Touchback.' : kind === 'punt' ? from + ' punts.' : from + ' kicks off.';
     return event + (who && at ? ' ' + who + ' starts' + at + '.' : '');
   }
   return text;
+}
+
+// Derive offsets after sorting and deduplication. A drive belongs to the
+// receiving team even when its first (or only) event is the other team's kick.
+export function drivesFor(game) {
+  const drives = [];
+  for (const [index, play] of game.plays.entries()) {
+    const id = String(play.drive ?? '');
+    const prev = drives.at(-1);
+    const owner = play.kind === 'kickoff' ? play.nextTeam || play.team : play.team;
+    const continuation = id ? prev?.id === id : play.kind !== 'kickoff' && prev?.team === owner;
+    if (continuation && prev) {
+      prev.count++;
+      continue;
+    }
+    const source = game.driveStarts?.[id];
+    drives.push({
+      id: id || 'start-' + index, team: source?.team || owner,
+      period: source?.period || play.period, clock: source?.clock || play.clock,
+      index, count: 1
+    });
+  }
+  return drives;
 }
 
 export function normalize(summary) {
@@ -82,7 +114,17 @@ export function normalize(summary) {
   const status = match.status || {};
   const drives = summary.drives || {};
   const snaps = new Map();
+  const starts = new Map();
   for (const d of [...(drives.previous || []), drives.current]) {
+    const drive = String(d?.id ?? '');
+    if (drive) {
+      const old = starts.get(drive);
+      starts.set(drive, {
+        team: teams.get(String(d.team?.id))?.abbr || d.team?.abbreviation || old?.team,
+        period: number(d.start?.period?.number, old?.period),
+        clock: d.start?.clock?.displayValue || old?.clock
+      });
+    }
     for (const p of d?.plays || []) {
       const type = p.type?.text || '';
       const text = String(p.text || type).trim();
@@ -107,7 +149,7 @@ export function normalize(summary) {
       const id = String(p.id);
       const nextTeam = teams.get(String(b.team?.id))?.abbr || '';
       const snap = {
-        id, seq: number(p.sequenceNumber, number(id)), drive: String(d.id ?? ''), team: team.abbr,
+        id, seq: number(p.sequenceNumber, number(id)), drive, team: team.abbr,
         kind, start, end, down: number(a.down), distance: number(a.distance), yards,
         side: text.match(/\b(left|middle|right)\b/i)?.[1].toLowerCase() || 'middle',
         td, good: scoring || /extra point good/i.test(type), scoring, turnover,
@@ -116,16 +158,22 @@ export function normalize(summary) {
         nextTeam, penalty: accepted ? p.penalty.type?.text || 'Penalty' : '',
         onDowns: !!nextTeam && nextTeam !== team.abbr && number(a.down) === 4 &&
           !kick && !scoring && !turnover && kind !== 'penalty',
-        homeScore: number(p.homeScore), awayScore: number(p.awayScore),
+        homeScore: number(p.homeScore, null), awayScore: number(p.awayScore, null),
         yac: number(p.yardsAfterCatch, null), wallclock: p.wallclock || ''
       };
       snap.summary = explain(snap, b.possessionText);
+      if (/\bREVERSED\./i.test(text)) snap.summary = 'After review, ' + snap.summary;
       snaps.set(id, snap);
     }
+  }
+  const plays = [...snaps.values()].sort((a,b) => a.seq - b.seq);
+  for (const [i, p] of plays.entries()) {
+    p.homeScore ??= plays[i - 1]?.homeScore ?? 0;
+    p.awayScore ??= plays[i - 1]?.awayScore ?? 0;
   }
   return {
     id: String(match.id), date: match.date || '', home, away, period: number(status.period), clock: status.displayClock || '',
     state: status.type?.state || 'pre', status: status.type?.shortDetail || status.type?.description || '',
-    plays: [...snaps.values()].sort((a,b) => a.seq - b.seq)
+    plays, driveStarts: Object.fromEntries(starts)
   };
 }

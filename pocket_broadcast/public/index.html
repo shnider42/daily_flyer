@@ -7,6 +7,7 @@
 <title>Patriots · Pocket Broadcast</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./archive.css">
 </head>
 <body>
 <header>
@@ -22,6 +23,7 @@
  </div>
  <div class="watch" data-tone="pending" id="watch">
   <div class="readout" role="status" aria-atomic="true"><strong id="status">Connecting</strong><span id="detail">Checking the feed</span></div>
+  <button id="watchAll" hidden>Watch from kickoff</button>
   <button id="edge" hidden>Go live</button>
  </div>
  <div class="situation"><b id="down">Finding the latest play…</b><small id="mode"></small></div>
@@ -29,6 +31,25 @@
   <canvas width="960" height="540" aria-label="Pocket Gridiron animated play diagram" id="field"></canvas>
   <div id="empty">Connecting to the Patriots feed…</div>
   <div id="progress"></div>
+ </div>
+ <div id="transport" hidden>
+  <div class="timeline">
+   <span id="played"></span>
+   <input type="range" id="seek" min="0" value="0" step="50" aria-label="Seek through game">
+   <span id="remaining"></span>
+  </div>
+  <div class="transportButtons">
+   <button id="backOne" aria-label="Previous snap">❮</button>
+   <button id="toggle">Watch from kickoff</button>
+   <button id="aheadOne" aria-label="Next snap">❯</button>
+   <select id="speed" aria-label="Playback speed"></select>
+  </div>
+  <div class="chooseDrive">
+   <label for="drive">Jump to drive</label>
+   <select id="drive"></select>
+   <button id="restart" hidden>↺ Kickoff</button>
+  </div>
+  <button id="resume" hidden></button>
  </div>
  <div class="commands">
   <button id="prev" aria-label="Previous play" title="Previous play">❮</button>
@@ -43,7 +64,11 @@
  </div>
  <div class="feedline"><a id="source" href="https://www.espn.com/nfl/game/_/gameId/401873139" target="_blank" rel="noopener noreferrer">ESPN ↗</a><span id="sync"></span></div>
  </section>
- <aside>
+ <aside id="chapters" hidden>
+  <div class="tabs"><h2>Drives</h2><select id="teamFilter" aria-label="Filter drives"></select></div>
+  <div id="chapterList"></div>
+ </aside>
+ <aside id="playlog">
   <div class="tabs"><h2>Play by play</h2><select id="filter" aria-label="Filter plays"><option value="all">All plays</option><option value="score">Scoring</option><option value="NE">Patriots</option></select></div>
   <div id="list"></div>
  </aside>

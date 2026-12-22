@@ -154,6 +154,18 @@ function pointer(c,x,y){
   c.restore();
 }
 
+// The camera looks down from the near sideline. The two uprights share the
+// back end line, and appear slightly staggered so both stay visible.
+function goal(c,post,dir){
+  c.save();c.translate(post,270);c.scale(dir,1);
+  c.lineJoin='round';c.lineCap='round';c.beginPath();
+  c.moveTo(17,8);c.lineTo(17,-24);c.lineTo(0,-27);
+  c.moveTo(-7,-153);c.lineTo(-7,-53);c.lineTo(7,-1);c.lineTo(7,-101);
+  c.strokeStyle='#102338';c.lineWidth=11;c.stroke();
+  c.strokeStyle='#ffe45b';c.lineWidth=6;c.stroke();
+  c.restore();
+}
+
 const attack=[[-.95,-8],[-.95,-4],[-.95,0],[-.95,4],[-.95,8],[-5,0],[-6,4],[-1,-21],[-2,-14],[-2,14],[-1,21]];
 const defense=[[1.4,-8],[1.4,-3],[1.4,3],[1.4,8],[5.5,-6],[6,1],[5,7],[4,-20],[10,-13],[12,12],[4,20]];
 
@@ -170,7 +182,10 @@ export function render(c,w,h,p,game,t){
   const passing=kind==='pass'||intercepted||incomplete;
   const fumble=kind==='other'&&/fumble/i.test(p.text||'');
   const run=kind==='run',sack=kind==='sack',dead=!run&&!sack&&!passing&&!kicking&&!fumble;
-  const touchback=/touchback|out of bounds.*penalty/i.test(p.text||'');
+  const touchback=/touchback/i.test(p.text||'');
+  const sideline=(kick||punt)&&/out of bounds/i.test((p.text||'').split(/PENALTY/i)[0]);
+  const short=fg&&!p.good&&/\bshort\b/i.test(p.text||'');
+  const blocked=fg&&!p.good&&/\bblocked\b/i.test(p.text||'');
   const recovered=(p.text||'').match(/recovered by .*? at ([A-Z]{2,4}) (\d+)/i);
   const lostAt=recovered?(recovered[1]===off.abbr?+recovered[2]:100-recovered[2])-start:-4;
   const gain=finish-start,move=progress(t,.7,4.9);
@@ -182,9 +197,16 @@ export function render(c,w,h,p,game,t){
     intercepted?Math.min(100-start,Math.max(4,gain+5)):clamp(gain-yac,-10,100-start);
   const catchY=offset||-2;
   const target=side===-1?7:side===1?10:8;
-  const kickSpot=fg?107-start:p.yards>0?Math.min(107-start,p.yards):Math.min(101-start,gain+7);
-  const landY=fg?(p.good?0:7):offset;
-  const noReturn=touchback||/fair catch|downed by|out of bounds(?!.*yards)/i.test(p.text||'');
+  // The feed gives the attempted distance and result, not the landing point.
+  // Carry successful kicks beyond the posts and stop short kicks inside the
+  // end zone. The holder's depth follows the reported attempt distance.
+  const postX=110-start;
+  const hold=fg&&p.yards>0?clamp(postX-p.yards,-10,-6):-7;
+  const kickSpot=fg?(blocked?0:postX+(short?-6:4)):
+    p.yards>0?Math.min(107-start,p.yards):Math.min(101-start,gain+7);
+  const landY=fg?(p.good||short||blocked?0:(side||1)*12):sideline?(side||1)*27:offset;
+  const noReturn=touchback||sideline||/fair catch|downed by/i.test(p.text||'');
+  const respot=(punt||kick)&&noReturn&&(Math.abs(kickSpot-gain)>1||sideline);
   const landing=kicking?4:3.45;
   // Recompute from the game clock so seeking or replaying cannot leak trails.
   function pose(t){
@@ -193,7 +215,7 @@ export function render(c,w,h,p,game,t){
     const after=progress(t,landing,5.12);
     const rec=mix(attack[target],[catchX,catchY],progress(t,.7,3.45));
     const runner=mix(rec,[gain,offset],after);
-    const drop=fg?-7:punt?-12:kick?0:-5;
+    const drop=fg?hold:punt?-12:kick?0:-5;
     const qb=mix([drop,0],[sack?gain:-6,sack?offset*.35:1.3],ease(t,1,sack?4:2.1));
     const hand=mix(attack[6],[-5,1],ease(t,.7,1.55));
     const back=mix(hand,[gain,offset],progress(t,1.55,5.12));
@@ -221,10 +243,12 @@ export function render(c,w,h,p,game,t){
         if(t>=1.55)carrier=6;
       }else if(kicking&&t>=release){
         ball=mix([drop,0],[kickSpot,landY],flight);
-        arc=124*Math.sin(Math.PI*flight);
-        if(!fg&&flight===1){
+        // Keep a made kick above the crossbar as it crosses the end line.
+        arc=(blocked?16:124)*Math.sin(Math.PI*flight);
+        if(fg&&!short&&!blocked)arc+=57*flight;
+        if(!fg&&flight===1&&!noReturn){
           ball=mix([kickSpot,landY],[gain,offset],after);
-          if(!noReturn)carrier=21;
+          carrier=21;
         }
       }
     }
@@ -233,16 +257,13 @@ export function render(c,w,h,p,game,t){
   }
   const {ball,arc,carrier,rec,runner,qb,back,drop}=pose(t);
   const bx=los+dir*ball[0],sx=15.5;
-  const center=clamp(lerp(los+dir*6,bx+dir*3,ease(t,1,3.1)),480/sx-10,110-480/sx);
+  const targetX=respot?lerp(bx,los+dir*gain,ease(t,4.35,5.35)):bx;
+  const padding=fg?8:0;
+  const center=clamp(lerp(los+dir*6,targetX+dir*3,ease(t,1,3.1)),480/sx-10-padding,110+padding-480/sx);
   const x=n=>480+(n-center)*sx,y=n=>270+n*8.5;
   const local=n=>x(los+dir*n);
   turf(c,x,y,dir>0?off:def,dir>0?def:off,p,dir,los,kicking);
-  if(fg){
-    const post=local(110-start)-dir*9;
-    rect(c,post-3,187,6,166,'#ffe867');
-    for(const delta of [-26,26])rect(c,post-4,270+delta-89,8,91,'#ffe867');
-    rect(c,post-5,270-30,10,60,'#ffe867');
-  }
+  if(fg)goal(c,local(postX),dir);
   const players=[];
   const kits=[uniform(off,game),uniform(def,game)];
   for(let i=0;i<22;i++){
@@ -256,7 +277,7 @@ export function render(c,w,h,p,game,t){
       }else if(!d){
         if(j<5)pos=[base[0]+move*(run?2:-1.2),base[1]+Math.sin(j*8)*move];
         else if(j===5)pos=kicking?[drop,0]:run?mix(base,[-5,-2],move):qb;
-        else if(j===6)pos=run?back:fg?mix([-10,3],[-7,1],ease(t,.9,1.6)):mix(base,[-2,9],move);
+        else if(j===6)pos=run?back:fg?mix([hold-4,4],[hold,1],ease(t,.9,1.6)):mix(base,[-2,9],move);
         else if(j===target&&passing)pos=intercepted?rec:runner;
         else pos=[Math.min(102-start,base[0]+move*(kicking&&!punt?1:13+j%3*4)),base[1]+move*(j%2?2:-2)];
       }else{
@@ -274,15 +295,22 @@ export function render(c,w,h,p,game,t){
       }
     }
     if(i===carrier)pos=ball;
-    if(i===21&&noReturn&&(punt||kick))pos=[kickSpot-3,10];
-    if(kicking&&touchback&&i===21)pos=[kickSpot-4,8];
+    if(i===21&&(punt||kick)){
+      const base=[Math.min(100-start,50),0];
+      const destination=noReturn?[kickSpot-4,8]:[kickSpot,landY];
+      pos=mix(base,destination,ease(t,1.35,3.95));
+      if(!noReturn&&t>=landing)pos=ball;
+    }
     const tick=dead?false:t>.7&&t<(sack?4:5.1);
     const fall=!p.td&&(sack||run||kind==='pass')&&(i===carrier||i===11+(sack?2:target))?ease(t,sack?4:5.05,sack?4.4:5.45):0;
     players.push({i,px:local(pos[0]),py:y(dir*pos[1]),kit:kits[+d],tick,fall,d});
   }
   const px=x(bx),py=y(dir*ball[1])-arc;
+  const reset=(incomplete||respot)&&t>4.25;
   // Leave the formation visible while keeping the ball readable at phone size.
-  const focus=c.createRadialGradient(px,py,45,px,py,390);
+  const light=reset?ease(t,4.25,5.15):0;
+  const fx=lerp(px,local(gain),light),fy=lerp(py,270,light);
+  const focus=c.createRadialGradient(fx,fy,45,fx,fy,390);
   focus.addColorStop(0,'#02132200');focus.addColorStop(1,'#02132248');
   rect(c,0,0,960,540,focus);
   if(t>.65){
@@ -302,7 +330,7 @@ export function render(c,w,h,p,game,t){
     if(kicking||passing){
       trail(.65,Math.min(t,release),false);
       trail(release,Math.min(t,landing),true);
-      if(!noReturn&&!incomplete)trail(landing,t,false);
+      if(!fg&&!noReturn&&!incomplete)trail(landing,t,false);
     }else trail(.65,t,false);
     c.restore();
   }
@@ -325,8 +353,8 @@ export function render(c,w,h,p,game,t){
   const facing=returning?-dir:dir;
   const focusTeam=returning||t>=5.15&&p.nextTeam===def.abbr?def:off;
   direction(c,focusTeam,focusTeam===def?-dir:dir);
-  if(incomplete&&t>4.25){
-    // The missed ball is dead. Return the marker to the line of scrimmage.
+  if(reset){
+    // Re-spot a dead ball without suggesting a reception or kick return.
     c.save();c.globalAlpha=1-ease(t,4.25,5.05);football(c,px,py,0,-.52);c.restore();
     c.save();c.globalAlpha=ease(t,4.35,5.05);
     football(c,endSpot,270,0,-.52);pointer(c,endSpot,270);c.restore();
@@ -334,10 +362,11 @@ export function render(c,w,h,p,game,t){
     football(c,px+(carrier<0?0:14*facing),y(dir*ball[1]),arc,arc>1?t*13:-.52);
     pointer(c,px,py);
   }
-  if((kind==='penalty'&&t>.9)||(kicking&&touchback&&t>3.95)||(fumble&&t>1.2)){
-    const flag=kind==='penalty',label=flag?'FLAG':fumble?'FUMBLE':/touchback/i.test(p.text)?'TOUCHBACK':'OUT OF BOUNDS';
+  if((kind==='penalty'&&t>.9)||(kicking&&(touchback||sideline)&&t>3.95)||(fumble&&t>1.2)||(fg&&t>=landing)){
+    const flag=kind==='penalty',label=fg?(p.good?'GOOD':short?'SHORT':blocked?'BLOCKED':'NO GOOD'):
+      flag?'FLAG':fumble?'FUMBLE':touchback?'TOUCHBACK':'OUT OF BOUNDS';
     const width=label.length*14+32;
-    const centerX=clamp(x(bx),width/2+10,950-width/2);
+    const centerX=clamp(fg?local(postX-4):fx,width/2+10,950-width/2);
     rect(c,centerX-width/2,69,width,36,flag?'#ffdd5c':'#072036');
     txt(c,label,centerX,95,23,flag?'#182941':'#fff5d5');
   }
