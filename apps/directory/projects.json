@@ -1,5 +1,53 @@
 [
   {
+    "id": "riftburn",
+    "featureEligible": false,
+    "title": "Riftburn",
+    "subtitle": "Skim the canyon. Break the blockade.",
+    "description": "Pilot a gunship through rust canyons, ice tunnels and a lava basin. Switch between cockpit and chase views, lock missiles on carriers and fight extra waves in Encore.",
+    "type": "games",
+    "subtype": "Flight",
+    "pocket": "3d",
+    "tags": [
+      "Flight combat",
+      "Arcade",
+      "Sci-fi",
+      "Solo",
+      "Heavy metal",
+      "Soundtrack",
+      "Touch",
+      "Keyboard",
+      "Mouse",
+      "Gamepad",
+      "Xbox"
+    ],
+    "art": "riftburn",
+    "url": "https://dfe-riftburn.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/riftburn/games/riftburn",
+    "createdAt": "2026-12-22",
+    "datePrecision": "day",
+    "dateSource": "First public Render deployment for dfe-riftburn (1f03393), New York time.",
+    "aliases": [
+      "Rift Burn",
+      "Pocket Riftburn",
+      "Hellbender",
+      "Space shooter",
+      "Dust Meridian",
+      "Glass Narrows",
+      "Cinder Vault"
+    ],
+    "updatedAt": "2026-12-22",
+    "updatedTime": "01:23:08",
+    "updateSummary": "Three missions and four original tracks. Open Soundtrack on the title screen to listen without launching a mission.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/1f033932b2924dc9fc7d63923be4a65e9d200cc8",
+    "device": {
+      "best": "both",
+      "note": "Drag on the right to aim and use the left stick to fly. On desktop, steer with the mouse or arrow keys and press Space to fire."
+    },
+    "featureWeight": 2
+  },
+  {
     "id": "pocket-broadcast",
     "featureEligible": false,
     "title": "Pocket Broadcast",

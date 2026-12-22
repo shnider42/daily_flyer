@@ -2,6 +2,7 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  'riftburn':{background:'#06152c',foreground:'#f1fbff',accent:'#ff6122'},
   'pocket-broadcast':{background:'#0b2142',foreground:'#fdf5dc',accent:'#ff5454'},
   'pocket-peloton':{background:'#fbd540',foreground:'#fff8dc',accent:'#0e4754'},
   'stock-lab':{background:'#f4efdf',foreground:'#123c36',accent:'#d95023'},
@@ -109,6 +110,74 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  'riftburn':u=>({
+    defs:`<linearGradient id="${u}-space" x2=".25" y2="1"><stop stop-color="#020b1d"/><stop offset=".55" stop-color="#0d346b"/><stop offset="1" stop-color="#050812"/></linearGradient>
+      <radialGradient id="${u}-world" cx=".33" cy=".36" r=".69"><stop stop-color="#061a42"/><stop offset=".8" stop-color="#164e8a"/><stop offset=".965" stop-color="#28bdeb"/><stop offset="1" stop-color="#d4ffff"/></radialGradient>
+      <linearGradient id="${u}-flare"><stop stop-color="#ff5f15" stop-opacity="0"/><stop offset="1" stop-color="#fff1b2"/></linearGradient>
+      <g id="${u}-fighter" stroke-linejoin="round">
+        <path d="M-180 0-38-24 56-113 86-107 45-29 112-40 82 0 112 40 45 29 86 107 56 113-38 24Z" fill="#8197b0" stroke="#071a33" stroke-width="6"/>
+        <path d="M-180 0-38-24 56-113 86-107 40-42-56 0Z" fill="#f7fcff"/>
+        <path d="M-13-47 52-108 66-109 19-47ZM-13 47 52 108 66 109 19 47Z" fill="#ff5122"/>
+        <path d="M-150 0 50-28 94 0 50 28Z" fill="#425677"/>
+        <path d="M-150 0 50-28 52-12Z" fill="#b7d4ec"/>
+        <path d="M-79 0Q-31-29-17 0Q-31 29-79 0Z" fill="#f9a633" stroke="#202640" stroke-width="4"/>
+        <path d="M-63-2-35-9-52-2Z" fill="#fff5ce"/>
+        <path d="M2-29 54-44 93-37 82-17 39-15ZM2 29 54 44 93 37 82 17 39 15Z" fill="#1b3551" stroke="#b6ccdf" stroke-width="3"/>
+        <path d="M92-36 85-18 264-43ZM92 36 85 18 264 43Z" fill="#5aeaff"/>
+        <path d="M88-33 83-20 180-32ZM88 33 83 20 180 32Z" fill="#fff"/>
+      </g>
+      <linearGradient id="${u}-alloy" x1="0" y1="1" x2=".85" y2="0"><stop stop-color="#855029"/><stop offset=".2" stop-color="#ffe4a0"/><stop offset=".33" stop-color="#fff4c7"/><stop offset=".52" stop-color="#c18f54"/><stop offset=".75" stop-color="#ffe9ab"/><stop offset="1" stop-color="#a57344"/></linearGradient>
+<radialGradient id="${u}-orb" cx=".35" cy=".27" r=".75"><stop stop-color="white"/><stop offset=".1" stop-color="#ffeebf"/><stop offset=".34" stop-color="#96723f"/><stop offset=".67" stop-color="#382013"/><stop offset=".88" stop-color="#e1b16b"/><stop offset="1" stop-color="#fff5bc"/></radialGradient>
+      <g fill-rule="evenodd" id="${u}-crest">
+<g fill="url(#${u}-alloy)" fill-rule="evenodd" stroke="#ffeaab" stroke-width="2" stroke-linejoin="round">
+<path d="M118 2 C78 58 24 146 109 300 L113 271 C35 163 76 66 118 2ZM50 140 C39 244 65 290 116 346 L111 315 Q48 242 50 140Z"/>
+<path d="M400 1 C469 73 479 164 414 253 Q408 261 403 252 Q382 199 328 168 C304 110 225 112 198 168 C144 202 111 245 116 316 C126 452 312 503 392 375 C521 278 501 86 400 1Z
+M435 54 C502 163 442 257 414 277 Q408 282 410 295 Q412 302 419 297 C481 235 500 150 435 54Z
+M472 202 Q464 263 407 325 L403 348 Q465 295 472 202Z
+M181 209 Q188 202 194 218 Q220 280 285 265 Q294 264 286 274 Q238 327 160 299 C125 285 156 229 181 209Z
+M332 213 Q335 202 344 209 Q378 239 384 276 Q385 287 375 292 Q337 319 291 324 Q280 326 285 315 Q308 278 313 248 Q326 234 332 213Z
+M273 345 Q274 342 277 342 Q328 338 379 307 Q389 301 386 315 L384 324 Q382 331 375 334 Q328 364 273 366Z
+M273 387 Q273 382 280 382 Q326 379 367 358 Q377 353 369 366 Q351 398 273 402Z
+M272 417 Q303 415 323 409 Q310 419 273 424Z
+M190 388 Q224 376 250 353 Q256 347 256 357 L255 411 Q254 424 241 421 Q217 419 191 401 Q181 393 190 388Z
+M212 198a50 50 0 1 0 100 0a50 50 0 1 0-100 0"/>
+</g><circle cx="262" cy="198" r="44" fill="url(#${u}-orb)"/></g>
+      
+<linearGradient id="${u}-chrome" x1="0" y1="0" x2="0" y2="1">
+<stop stop-color="#fcffff"/><stop offset=".08" stop-color="#bfe1f4"/><stop offset=".33" stop-color="#f7fdff"/><stop offset=".45" stop-color="#fff"/><stop offset=".49" stop-color="#a4c1d5"/><stop offset=".502" stop-color="#4a6780"/><stop offset=".53" stop-color="#6386a4"/><stop offset=".76" stop-color="#d5edfb"/><stop offset=".89" stop-color="#fff"/><stop offset="1" stop-color="#a5b9cc"/>
+</linearGradient>
+<linearGradient id="${u}-edge" x2="0" y2="1"><stop stop-color="white"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#6785a6"/></linearGradient>
+<linearGradient id="${u}-rust" x2="0" y2="1"><stop stop-color="#ffb74b"/><stop offset=".4" stop-color="#ff6425"/><stop offset="1" stop-color="#cc1c07"/></linearGradient>
+<path id="${u}-r" d="M0 100V0H78L89 11V49L76 62H65L87 100H56L35 62H29V100ZM29 21V42H58L61 39V24L58 21Z"/>
+<g id="${u}-letters">
+<use href="#${u}-r"/>
+<path d="M96 100V0H125V100ZM133 100V0H218V22H162V41H205L193 63H162V100ZM223 0H315V22H284V100H254V22H223Z"/>
+<path d="M321 100V0H398L410 11V39L399 49L410 59V89L399 100ZM350 20V40H378L381 37V23L378 20ZM350 59V80H378L381 77V62L378 59Z"/>
+<path d="M418 0H447V75L450 78H476L479 75V0H508V87L495 100H431L418 87Z"/>
+<use href="#${u}-r" x="516"/>
+<path d="M613 100V0H641L679 55V0H706V100H678L640 45V100Z"/>
+</g>
+
+      <g fill-rule="evenodd" id="${u}-brand">
+<g transform="translate(37 11) skewX(-15)">
+<use href="#${u}-letters" y="5" fill="#020915" stroke="#000917" stroke-width="10"/>
+<use href="#${u}-letters" y="4" stroke="#4281ac" stroke-width="4" fill="#334d67"/>
+<use href="#${u}-letters" y="3" stroke="#0d1b29" stroke-width="3" fill="#1e3e59"/>
+<use href="#${u}-letters" stroke="url(#${u}-edge)" stroke-width="3" fill="url(#${u}-chrome)"/>
+<use href="#${u}-letters" stroke="#304863" stroke-opacity=".55" stroke-width="1" fill="none"/>
+<path d="M0 116H566L561 126H0ZM577 116H604L599 126H572ZM614 116H640L635 126H609ZM650 116H672L667 126H645ZM682 116H701L696 126H677Z" fill="url(#${u}-rust)"/>
+</g></g>`,
+    body:`<rect width="640" height="420" fill="url(#${u}-space)"/>
+      <circle cx="575" cy="-28" r="285" fill="url(#${u}-world)"/>
+      ${paper(u,.46)}
+      <path d="M0 420V347L81 290 113 328 154 311 190 355 281 329 318 352 441 324 475 337 582 289 640 300V420Z" fill="#d84e25"/>
+      <path d="M0 420V357L80 291 43 364 112 328 135 364 156 312 176 347 258 377 341 361 381 389 420 366 526 343 583 290 562 362 640 336V420Z" fill="#4b2332"/>
+      <path d="M0 420V391L48 364 81 387 178 372 262 411 464 375 492 388 571 365 643 345V420Z" fill="#081425"/>
+      <path d="M0 415 347 251 0 394ZM58 426 496 299 176 420Z" fill="url(#${u}-flare)"/>
+      <use href="#${u}-fighter" transform="translate(404 266) rotate(-20) scale(1.23 .81)"/>
+      <use href="#${u}-crest" transform="translate(13 158) scale(.30)"/>
+      <use href="#${u}-brand" transform="translate(24 24) scale(.8)"/>`,
+  }),
   'pocket-broadcast':u=>({
     defs:`<g id="${u}-ball" transform="rotate(-32)">
         <path fill="#ed4d42" stroke="#fff5dc" stroke-width="5" d="M-70 0Q0-79 70 0Q0 79-70 0Z"/>

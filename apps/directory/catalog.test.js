@@ -268,12 +268,12 @@ test('Pocket ATV keeps its own 3D entry when the circuit ATVs are available',()=
   assert.deepEqual(featureIds(selectProjects(catalog,{query:'POCKET   racing 5v5'})),['total-chaos']);
 });
 
-test('all Pocket titles appear once in their own group, including Total Chaos and Corner Pocket',()=>{
+test('all Pocket titles appear once in their own group, including Total Chaos, Corner Pocket and Riftburn',()=>{
   const pocket=selectProjects(catalog,{type:'pocket'});
-  assert.deepEqual(sortedFeatureIds(pocket),sortedFeatureIds(catalog.filter(p=>/pocket/i.test(p.title)||p.id==='total-chaos')));
+  assert.deepEqual(sortedFeatureIds(pocket),sortedFeatureIds(catalog.filter(p=>/pocket/i.test(p.title)||['total-chaos','riftburn'].includes(p.id))));
   assert.deepEqual(featureIds(pocket.filter(p=>p.type!=='games')),['pocket-broadcast']);
   const shelves=pocketSections(pocket);
-  assert.deepEqual(shelves.map(s=>[s.group,s.count]),[['racing',9],['3d',7],['2d',7]]);
+  assert.deepEqual(shelves.map(s=>[s.group,s.count]),[['racing',9],['3d',8],['2d',7]]);
   assert.deepEqual(sortedFeatureIds(shelves.flatMap(s=>s.sections.flatMap(part=>part.games))),sortedFeatureIds(pocket));
   assert.deepEqual(shelves[0].sections.map(s=>s.games.map(p=>p.series).sort()),[
     ['formula','prototype','stock'],['atv','bike','rally'],['chaos','chariot','pod']
@@ -283,7 +283,7 @@ test('all Pocket titles appear once in their own group, including Total Chaos an
     assert.deepEqual(sortedFeatureIds(games),sortedFeatureIds(selectProjects(catalog,{query:'Pocket '+group})));
   }
   assert.deepEqual(sortedFeatureIds(selectProjects(catalog,{type:'pocket',group:'3d'})),
-    ['corner-pocket','pocket-atv','pocket-baseball','pocket-downhill','pocket-peloton','pocket-pow','pocket-skate']);
+    ['corner-pocket','pocket-atv','pocket-baseball','pocket-downhill','pocket-peloton','pocket-pow','pocket-skate','riftburn']);
   const favs=new Set(['pocket-atv','pocket-rally','pocket-baseball','northline']);
   assert.deepEqual(featureIds(selectProjects(catalog,{type:'pocket',group:'racing',favoritesOnly:true},favs)),['pocket-rally']);
 });
@@ -416,4 +416,17 @@ test('new releases and revised routes are searchable by name',()=>{
   const recent=selectProjects(catalog.filter(p=>ids.includes(p.id)));
   assert.deepEqual(featureIds(recent),ids);
   assert.ok(recent.every(p=>p.updatedTime));
+});
+
+test('Riftburn launches from 3D games and Flight with the same saved card',()=>{
+  const saved=new Set(['riftburn']);
+  for(const device of ['mobile','desktop']){
+    const [game]=selectProjects(catalog,{type:'pocket',group:'3d',query:'Riftburn',device});
+    assert.equal(projectLink(game),'https://dfe-riftburn.onrender.com/');
+    assert.equal(game.art,game.id);
+    assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Flight',query:'heavy metal',device,favoritesOnly:true},saved),[game]);
+    assert.deepEqual(selectProjects(catalog,{type:'games',query:'Glass Narrows',device}),[game]);
+    assert.deepEqual(selectProjects(catalog,{type:'pocket',group:'2d',query:'Riftburn',device}),[]);
+    assert.equal(catalog.filter(p=>p.url===game.url).length,1);
+  }
 });

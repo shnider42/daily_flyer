@@ -19,6 +19,12 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.10.0 · December 22, 2026
+
+[Riftburn](https://dfe-riftburn.onrender.com/) joins [3D games](https://dfe-directory.onrender.com/?type=pocket&group=3d) and [Flight](https://dfe-directory.onrender.com/?type=games&kind=Flight) with a shared favorite. Its three missions support touch, keyboard, mouse and gamepad. The title screen includes a player for all four original metal tracks.
+
+The directory now lists **92 themes** across **59 games, 21 tools, 8 catch-ups and 4 stories**.
+
 ### Version 2.9.0 · December 21, 2026
 
 The directory lists **91 themes** across **58 games, 21 tools, 8 catch-ups and 4 stories**. [Pocket Peloton](https://dfe-pocket-peloton.onrender.com/) joins 3D games with direct starts for all six stages. [Stock Lab](https://dfe-stock-lab.onrender.com/) joins Tools with shortcuts to the historical backtest and paper portfolio. [Pocket Broadcast](https://dfe-pocket-broadcast.onrender.com/) follows the Patriots with illustrated play-by-play and replays.
