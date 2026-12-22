@@ -1,0 +1,231 @@
+// Exercise the public wire protocol against a listening server. A controllable
+// monotonic clock keeps tests fast, with ordinary 120 Hz physics on each tick.
+import {test} from 'node:test';
+import {once} from 'node:events';
+import assert from 'node:assert/strict';
+import WebSocket from 'ws';
+import {createRaceServer} from './server.mjs';
+
+async function setup(t,options={}) {
+  let now=0;
+  const app=createRaceServer({automatic:false,clock:()=>now,...options});
+  const {server}=app;
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>app.close());
+  const address='127.0.0.1:'+server.address().port;
+  const url='ws://'+address+'/ws';
+  const health=async()=>await (await fetch('http://'+address+'/healthz')).json();
+  const advance=ms=>{while(ms>0){const dt=Math.min(ms,125);ms-=dt;now+=dt;app.tick()}};
+  async function connect(origin) {
+    const ws=new WebSocket(url,{origin});
+    const messages=[];
+    const listeners=new Set();
+    ws.on('message',data=>{
+      const frame=JSON.parse(data.toString());
+      messages.push(frame);
+      for(const wake of listeners)wake();
+    });
+    await once(ws,'open');
+    const send=(type,fields={})=>ws.send(JSON.stringify({type,...fields}));
+    const read=(type,match=()=>true)=>new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{
+        listeners.delete(wake);
+        reject(Error('No '+type+' received. Latest messages: '+messages.slice(-5).map(m=>m.type+' '+(m.phase||m.message||'')+' '+(m.time||0)).join(', ')));
+      },3000);
+      const wake=()=>{
+        const index=messages.findIndex(m=>m.type===type&&match(m));
+        if(index<0)return;
+        listeners.delete(wake);
+        clearTimeout(timer);
+        const frame=messages[index];
+        messages.splice(0,index+1);
+        resolve(frame);
+      };
+      listeners.add(wake);wake();
+    });
+    // Confirm that the server has processed all of this client's prior packets.
+    let tag=0;
+    const flush=async()=>{send('ping',{t:++tag});await read('pong',m=>m.t===tag)};
+    const disconnect=async()=>{ws.close();await once(ws,'close')};
+    return {send,read,flush,disconnect};
+  }
+  async function pair(settings={}) {
+    const a=await connect('https://dfe-c4-cup.onrender.com');
+    const b=await connect('http://localhost:8000');
+    a.send('create',{name:'Alex',car:0,settings});
+    const host=await a.read('welcome');
+    b.send('join',{name:'Blake',car:0,code:host.code.toLowerCase(),manual:true});
+    const guest=await b.read('welcome');
+    const room=await a.read('room',r=>r.players.length===2);
+    assert.equal(room.code,host.code);
+    assert.equal(room.host,host.id);
+    assert.equal(room.round,0);
+    assert.notEqual(room.players[0].car,room.players[1].car);
+    assert(!JSON.stringify(room).includes(host.token));
+    assert(!JSON.stringify(room).includes(guest.token));
+    return {a,b,host,guest,room,instance:app.rooms.get(room.code)};
+  }
+  return {...app,url,health,advance,connect,pair};
+}
+
+test('Health, origin policy, host permissions, lobby capacity and eight-car grid',async t=>{
+  const {health,connect,pair,advance}=await setup(t);
+  assert.deepEqual(await health(),{ok:true,rooms:0,racing:0,connections:0});
+  await assert.rejects(connect('https://unrelated.example'),/403/);
+  const {a,b,room}=await pair({track:1,damage:false,laps:3});
+  assert.equal(room.settings.damage,false);
+  b.send('settings',{settings:{laps:1}});
+  assert.equal((await b.read('error')).reason,'host_only');
+  a.send('settings',{settings:{track:500,laps:-3,ai:100,difficulty:-4,damage:true}});
+  assert.deepEqual((await b.read('room',m=>m.settings.ai===6)).settings,
+    {track:3,laps:1,ai:6,difficulty:0,damage:true});
+  b.send('driver',{name:'<fake> & Blake',car:5,assist:false});
+  const changed=await a.read('room',m=>m.players[1].car===5);
+  assert(!changed.players[1].name.includes('<'));
+  assert.equal(changed.players[1].manual,true);
+  const c=await connect(),d=await connect(),extra=await connect();
+  for(const peer of [c,d]){
+    peer.send('join',{code:room.code,name:'Driver',car:0});
+    await peer.read('welcome');
+  }
+  extra.send('join',{code:room.code});
+  assert.equal((await extra.read('error')).reason,'full');
+  a.send('start');
+  const race=await d.read('room',m=>m.phase==='countdown');
+  assert.equal(race.grid.length,8);
+  assert.equal(new Set(race.grid.map(g=>g.car)).size,8);
+  assert.equal(race.grid.filter(g=>g.bot).length,4);
+  assert.equal((await a.read('state')).countdown,7);
+  a.send('start');
+  assert.equal((await a.read('error')).reason,'in_progress');
+  extra.send('join',{code:room.code});
+  assert.equal((await extra.read('error')).reason,'in_progress');
+  advance(125);
+  const frames=await Promise.all([a,b,c,d].map(peer=>peer.read('state',m=>m.countdown<7)));
+  for(const frame of frames)assert.deepEqual(frame,frames[0]);
+  assert.equal((await health()).racing,1);
+});
+
+test('Driver controls are independent, shifts are per-car and stale throttle is released',async t=>{
+  const {pair,advance}=await setup(t,{countdown:.05});
+  const {a,b}=await pair();
+  a.send('start');
+  await b.read('state');
+  advance(125);
+  a.send('input',{gas:90,steer:'invalid',s:9000,dnf:true});
+  b.send('action',{action:'up'});
+  await Promise.all([a.flush(),b.flush()]);
+  advance(500);
+  const m=await b.read('state',s=>s.time>.5);
+  assert(m.cars[0].speed>1 && m.cars[0].speed<8);
+  assert.equal(m.cars[0].steer,0);
+  assert.equal(m.cars[0].gear,1);
+  assert.equal(m.cars[0].dnf,false);
+  assert.equal(m.cars[1].gear,2);
+  assert.equal(m.cars[1].speed,0);
+  advance(1000);
+  const stale=await a.read('state',s=>s.time>1.5);
+  assert.equal(stale.cars[0].braking,true);
+  assert.equal(stale.cars[0].throttle,0);
+  b.send('input',{away:true});
+  await b.flush();
+  advance(500);
+  assert((await b.read('state',s=>s.time>2)).cars[1].speed>0);
+  b.send('input',{brake:1});
+  await b.flush();
+  advance(125);
+  assert.equal((await b.read('state',s=>s.time>2.1)).cars[1].braking,true);
+});
+
+test('Clients agree on impact, service, fire, DNF, result rejoin and rematch',async t=>{
+  const {pair,advance,connect}=await setup(t,{countdown:.05});
+  const {a,b,host,guest,instance}=await pair({laps:1});
+  a.send('start');await b.read('state');advance(125);
+  const [lead,chaser]=instance.race.cars;
+  // Seed a bumper-to-bumper approach. Only the server resolves the contact.
+  Object.assign(lead,{s:10,d:0,speed:6});
+  Object.assign(chaser,{s:5,d:0,speed:29});
+  advance(125);
+  const [x,y]=await Promise.all([a,b].map(peer=>peer.read('state',m=>m.time>.15)));
+  assert.deepEqual(x,y);
+  assert(x.cars[0].wear.rear>0);
+  assert(x.cars[1].wear.front>0 && x.cars[1].wear.radiator>0);
+  b.send('action',{action:'service'});await b.flush();advance(125);
+  const service=await a.read('state',m=>m.cars[1].serviceTime>0);
+  assert(service.cars[1].ghost>0 && service.cars[1].speed===0);
+  b.send('action',{action:'reset'});await b.flush();advance(125);
+  assert((await b.read('state',s=>s.time>.4)).cars[1].serviceTime>0);
+  Object.assign(lead,{s:150,d:instance.race.wall-2.3,angle:Math.PI/2,speed:54,sideSpeed:0});
+  advance(125);
+  const crash=await b.read('state',m=>m.cars[0].dnf);
+  assert(crash.cars[0].wear.fire);
+  assert.equal(crash.cars[0].position,2);
+  advance(16000);
+  assert.equal(chaser.serviceTime,0);
+  assert.equal(chaser.wear.radiator,0);
+  assert(chaser.wear.front>0);
+  Object.assign(chaser,{s:instance.race.track.length-.05,started:true,speed:15,angle:0});
+  advance(125);
+  const end=await a.read('state',m=>m.phase==='results');
+  assert.equal(end.cars[1].position,1);
+  assert(end.cars[1].finishTime>0);
+  await b.disconnect();
+  await a.read('room',r=>r.players.some(p=>!p.connected));
+  const b2=await connect();
+  b2.send('resume',{code:host.code,token:guest.token});
+  assert.equal((await b2.read('welcome')).id,guest.id);
+  assert.deepEqual(await b2.read('state'),end);
+  a.send('start');
+  const rematch=await b2.read('room',m=>m.round===2);
+  assert.equal(rematch.grid[0].id,guest.id);
+  const restart=await b2.read('state',m=>m.round===2);
+  assert(restart.cars.every(c=>!c.dnf && !c.damage));
+  assert.equal(restart.time,0);
+  advance(125);
+  instance.limit=.1;
+  advance(125);
+  assert((await b2.read('state',m=>m.phase==='results')).cars.every(c=>c.dnf));
+  a.send('lobby');
+  assert.equal((await b2.read('room',m=>m.phase==='lobby')).grid.length,0);
+});
+
+test('Disconnect hands car to AI, migrates host and allows a limited rejoin window',async t=>{
+  const {pair,connect,advance,health}=await setup(t,{countdown:.05,reconnectMs:1500});
+  const {a,b,host,guest}=await pair();
+  a.send('start');await b.read('state');
+  advance(125);
+  await a.disconnect();
+  const migrated=await b.read('room',m=>m.host===guest.id);
+  assert(!migrated.players[0].connected);
+  advance(750);
+  const moving=await b.read('state',m=>m.time>.8);
+  assert(moving.cars[0].speed>2);
+  const other=await connect();
+  other.send('resume',{code:host.code,token:'fake-token'});
+  assert.equal((await other.read('error')).reason,'invalid_session');
+  other.send('resume',{code:host.code,token:host.token});
+  assert.equal((await other.read('welcome')).id,host.id);
+  assert.equal((await other.read('room')).host,guest.id);
+  assert.equal((await other.read('state')).time,moving.time);
+  await other.disconnect();
+  await b.read('room',m=>m.players.some(p=>!p.connected));
+  advance(1600);
+  const expired=await connect();
+  expired.send('resume',{code:host.code,token:host.token});
+  assert.equal((await expired.read('error')).reason,'invalid_session');
+  b.send('leave');
+  await b.read('left');
+  assert.equal((await health()).rooms,0);
+});
+
+test('Ordinary wall clock startup sends snapshots without a test clock',async t=>{
+  const {pair}=await setup(t,{countdown:.05,clock:()=>performance.now(),automatic:true});
+  const {a,b}=await pair();
+  a.send('start');
+  await b.read('room',r=>r.phase==='countdown');
+  b.send('input',{gas:1});
+  const frame=await a.read('state',m=>m.time>.1);
+  assert(frame.cars[1].speed>0);
+  assert.equal(frame.cars[0].speed,0);
+});

@@ -9,8 +9,8 @@ globalThis.document={getElementById:el,querySelectorAll:k=>k==='[data-input]'?pe
 globalThis.window={addEventListener(k,cb){events[k]=cb}};
 const pad={connected:true,axes:[.56],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
 Object.defineProperty(globalThis,'navigator',{value:{getGamepads:()=>[pad]}});
-let actions=[];
-const input=new Input(k=>actions.push(k),()=> 'race');
+let actions=[],mode='race';
+const input=new Input(k=>actions.push(k),()=>mode);
 function push(key,v=1){pad.buttons[key]={pressed:v>.5,value:v};input.poll()}
 push(7,.85);push(6,.25);push(1);input.poll();
 assert.deepEqual(actions,['up']);
@@ -30,4 +30,10 @@ el('steer').onpointercancel(touch(1));assert.equal(input.read().steer,0);
 el('gas').onlostpointercapture(touch(2));assert.equal(input.read().gas,0);
 events.keydown({code:'KeyW',preventDefault(){}});assert.equal(input.read().gas,1);
 events.blur();assert.equal(input.read().gas,0);
+push(5);push(5,0);
+events.keydown({code:'KeyF',preventDefault(){}});
+assert.deepEqual(actions.slice(-2),['service','service']);
+mode='menu';push(2);push(2,0);
+events.keydown({code:'KeyO',preventDefault(){}});
+assert.deepEqual(actions.slice(-2),['online','online']);
 console.log('Keyboard, gamepad, multi-touch and canceled-pointer checks passed.');

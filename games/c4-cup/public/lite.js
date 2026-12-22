@@ -29,11 +29,11 @@ function quad(ctx,a,b,c,d,fill){
  }
  ctx.closePath();ctx.fill()
 }
-export function liteShow(canvas,camera,index){
+export function liteShow(canvas,camera,index,wear=null){
  const ctx=canvas.getContext('2d'),{width:w,height:h}=canvas;
- ctx.clearRect(0,0,w,h);liteCar(ctx,projector(camera,w,h),liveries[index],false)
+ ctx.clearRect(0,0,w,h);liteCar(ctx,projector(camera,w,h),liveries[index],false,wear)
 }
-export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=false,ghost=null){
+export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=false,ghost=null,effects=null,watching=0){
  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
  const project=projector(camera,w,h);
  const forward=camera.getWorldDirection(new T.Vector3());
@@ -43,15 +43,15 @@ export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=
  backdrop(ctx,t,w,h,yaw,horizon);
  s=((s+t.length*.5)%t.length+t.length)%t.length-t.length*.5;
  const base=Math.floor(s/6)*6;
- const visible=models.map((m,i)=>[m,i]).filter(([o,i])=>o.visible&&(!hood||i)&&Math.abs(race.distance(s,race.cars[i].s))<270)
-  .map(([o,i])=>({obj:o,delta:race.distance(s,race.cars[i].s)*dir,l:liveries[ids[i]],brake:race.cars[i].braking}));
+ const visible=models.map((m,i)=>[m,i]).filter(([o,i])=>o.visible&&(!hood||i!==watching)&&Math.abs(race.distance(s,race.cars[i].s))<270)
+  .map(([o,i])=>({obj:o,delta:race.distance(s,race.cars[i].s)*dir,l:liveries[ids[i]],brake:race.cars[i].braking,wear:race.cars[i].wear}));
  if(ghost)visible.push({obj:ghost,delta:race.distance(s,ghost.userData.s)*dir,l:liveries[ids[0]],ghost:true});
  visible.sort((a,b)=>b.delta-a.delta);
  const paintCars=limit=>{
   while(visible.length&&visible[0].delta>=limit){
    const car=visible.shift(),o=car.obj;o.updateMatrix();
    ctx.save();if(car.ghost)ctx.globalAlpha=.28;
-   liteCar(ctx,projector(camera,w,h,o.matrix),car.l,car.brake);ctx.restore()
+   liteCar(ctx,projector(camera,w,h,o.matrix),car.l,car.brake,car.wear);ctx.restore()
   }
  };
  let a=base+dir*276,p=t.at(a);
@@ -92,7 +92,13 @@ export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=
   paintCars((b-s)*dir+2.55);a=b;p=q
  }
  if(hood){
-  const l=liveries[ids[0]];ctx.fillStyle=l.base;ctx.beginPath();ctx.moveTo(0,h);ctx.lineTo(w*.12,h*.89);ctx.lineTo(w*.92,h*.89);ctx.lineTo(w,h);ctx.fill();
-  ctx.fillStyle=l.accent;ctx.fillRect(w*.55,h*.89,w*.045,h*.11);ctx.fillRect(w*.61,h*.89,w*.045,h*.11)
+  const l=liveries[ids[watching]];ctx.fillStyle=l.base;ctx.beginPath();ctx.moveTo(0,h);ctx.lineTo(w*.12,h*.89);ctx.lineTo(w*.92,h*.89);ctx.lineTo(w,h);ctx.fill();
+  ctx.fillStyle=l.accent;ctx.fillRect(w*.55,h*.89,w*.045,h*.11);ctx.fillRect(w*.61,h*.89,w*.045,h*.11);
+  const wear=race.cars[watching].wear?.front||0;
+  if(wear>.08){
+   ctx.fillStyle='#1010147c';ctx.beginPath();ctx.moveTo(.17*w,.908*h);ctx.lineTo(.34*w,h*(.917-.129*wear));
+   ctx.lineTo(.51*w,.942*h);ctx.lineTo(.69*w,.935*h);ctx.lineTo(.93*w,h*(.927-.071*wear));ctx.lineTo(.47*w,.98*h);ctx.fill()
+  }
  }
+ effects?.drawLite(ctx,project,h*.5/Math.tan(camera.fov*Math.PI/360));
 }

@@ -1,0 +1,12 @@
+{
+  "name": "dfe-c4-cup-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test.mjs client.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": { "ws": "8.22.2" }
+}

@@ -1,7 +1,8 @@
 import {simpleCircuit,liteShow} from './lite.js';
 import * as T from './vendor/three.module.js';
 import {circuit,xyz,clamp} from './course.js';
-import {createCar} from './car.js';
+import {createCar,liveries} from './car.js';
+import {WreckFX} from './wreck.js';
 
 function environment(){
  const cv=document.createElement('canvas');cv.width=512;cv.height=256;
@@ -18,6 +19,7 @@ function dispose(obj){
  if(!obj)return;
  const done=new Set();
  obj.traverse(o=>{
+  if(o.isInstancedMesh)o.dispose();
   if(o.geometry)o.geometry.dispose();
   for(const m of [].concat(o.material||[])){
    if(done.has(m))continue;done.add(m);m.map?.dispose();m.alphaMap?.dispose();m.dispose();
@@ -107,8 +109,13 @@ export class View{
  }
  setCar(n){
   if(this.hero&&n===this.n)return;
-  if(this.hero){this.hero.removeFromParent();dispose(this.hero)}
-  this.n=n;this.hero=createCar(n,true);this.shop.add(this.hero);this.dirty=true
+  if(this.hero){this.hero.userData.update(0,0,false,0);this.hero.removeFromParent();dispose(this.hero)}
+  this.previewWear=null;this.n=n;this.hero=createCar(n,true);this.shop.add(this.hero);this.dirty=true
+ }
+ previewDamage(car,dt=0){
+  this.previewWear=car?.wear||null;
+  this.hero.userData.update(0,0,false,dt,this.previewWear);
+  this.dirty=true;this.showroom(0)
  }
  model(n){return this.models[n]??=createCar(n,false)}
  showroom(dt){
@@ -122,13 +129,13 @@ export class View{
   this.cam.position.set(pos*Math.sin(ang),.60+radius*Math.sin(elev),pos*Math.cos(ang));
   this.cam.fov=360/Math.PI*Math.atan(half/radius);
   this.cam.updateProjectionMatrix();this.cam.up.set(0,1,0);this.cam.lookAt(.04,.54,-.22);
-  if(this.renderer)this.renderer.render(this.shop,this.cam);else liteShow(this.canvas,this.cam,this.n);
+  if(this.renderer)this.renderer.render(this.shop,this.cam);else liteShow(this.canvas,this.cam,this.n,this.previewWear);
  }
  setTrack(t){
   if(this.track===t)return;
   if(this.world){dispose(this.world.scene);this.world=null}
   this.track=t;this.world=circuit(t,this.env);
-  this.trails=new Trails(this.world.scene);
+  this.trails=new Trails(this.world.scene);this.effects=new WreckFX(this.world.scene);
   this.chunks=[];
   this.world.scene.traverse(o=>{
    if(o.userData.chunk||o.isMesh&&o.name&&Number.isFinite(+o.name)){
@@ -149,12 +156,14 @@ export class View{
  garage(){
   this.ghostCar?.removeFromParent();this.show=true;this.host.append(this.canvas);this.hero.removeFromParent();this.shop.add(this.hero);
   this.hero.position.set(0,0,0);this.hero.rotation.set(0,0,0);this.hero.visible=true;
+  this.previewWear=null;this.effects.clear();
   this.hero.userData.update(0,0,false,0);
-  for(const model of this.models)model?.removeFromParent();this.trails.clear();
+  for(const model of this.models)if(model){model.removeFromParent();model.userData.update(0,0,false,0)}
+  this.trails.clear();
   this.resize();this.showroom(0)
  }
  grid(race,ids){
-  this.show=false;this.gridIds=ids;document.getElementById('road').append(this.canvas);
+  this.previewWear=null;this.effects.clear();this.show=false;this.gridIds=ids;document.getElementById('road').append(this.canvas);
   this.pack=race.cars.map((car,i)=>{
    const obj=i===0?this.hero:this.model(ids[i]);this.world.scene.add(obj);return obj;
   });
@@ -173,28 +182,35 @@ export class View{
   const next=mean>1/38?Math.max(this.software?145000:405000,Math.min(max,this.budget)*.78):mean<1/55?Math.min(max,this.budget*1.13):this.budget;
   if(Math.abs(next-this.budget)>20000){this.budget=next;this.resize()}
  }
- run(race,dt,mode,back,ghost=null){
-  const car=race.cars[0],t=this.track,cam=this.cam;
+ run(race,dt,mode,back,ghost=null,watching=0){
+  const car=race.cars[watching],t=this.track,cam=this.cam;
   if(ghost){
    if(!this.ghostCar){
     const m=new T.MeshBasicMaterial({color:0x89efff,transparent:true,opacity:.32,depthWrite:false,blending:T.AdditiveBlending});
-    this.ghostCar=this.model(3).clone();
-    this.ghostCar.traverse(o=>{if(o.isMesh){o.material=m;if(o.geometry.type==='PlaneGeometry')o.visible=false}})
+    // A replay must never inherit damage from the rival using this paint.
+    this.ghostCar=createCar(3,false);
+    this.ghostCar.traverse(o=>{
+     if(!o.isMesh)return;
+     o.material.map?.dispose();o.material.dispose();
+     o.material=m;if(o.geometry.type==='PlaneGeometry')o.visible=false
+    })
    }
    const g=this.ghostCar;if(!g.parent)this.world.scene.add(g);
    g.visible=true;g.userData.s=ghost.s;const p=onRoad(t,ghost.s,ghost.d,.034);
    g.position.set(...p.point);g.rotation.set(p.pitch,-p.yaw,p.bank,'YXZ');g.rotateY(-ghost.angle);
   }else if(this.ghostCar)this.ghostCar.visible=false;
   let ref;
+  this.effects.advance(dt);
   for(let c of race.cars){
    const o=this.pack[c.id];const distance=Math.abs(race.distance(c.s,car.s));
-   o.visible=!c.id||distance<405;if(!o.visible)continue;
+   o.visible=distance<405;if(!o.visible)continue;
    const p=onRoad(t,c.s,c.d,.032);
    o.position.set(...p.point);o.rotation.set(p.pitch,-p.yaw,p.bank,'YXZ');o.rotateY(-c.angle);
    o.rotateZ(clamp(c.steer*Math.abs(c.speed)*.0011,-.033,.033));
    if(c.braking&&c.speed>4)o.rotateX(-.013);
-   o.userData.update(c.speed,c.steer,c.braking,dt);
-   if(!c.id)ref=p;
+   if(!this.lite)o.userData.update(c.speed,c.steer,c.braking,dt,c.wear);
+   this.effects.car(c,o,liveries[this.gridIds[c.id]].base,dt,distance);
+   if(c===car)ref=p;
    if(distance<130)this.trails.stamp(t,c);
   }
   const isHood=mode===2&&!back,close=mode===1,wide=mode===3;
@@ -219,7 +235,7 @@ export class View{
   cam.fov=(isHood?63:close?61:wide?53:55)+sp*6+(cam.aspect<1?13:0);
   cam.updateProjectionMatrix();
   if(this.lite){
-   simpleCircuit(this.canvas,cam,t,car.s,this.pack,race,this.gridIds,isHood,ghost?this.ghostCar:null);return
+   simpleCircuit(this.canvas,cam,t,car.s,this.pack,race,this.gridIds,isHood,ghost?this.ghostCar:null,this.effects,watching);return
   }
   const distLimit=this.quality==='high'?680:this.software?265:this.quality==='low'?390:570;
   for(const o of this.chunks){
@@ -227,6 +243,7 @@ export class View{
    o.visible=sphere.center.distanceToSquared(cam.position)<(distLimit+sphere.radius)**2
   }
   this.world.scene.fog.far=distLimit;
+  cam.updateMatrixWorld();this.effects.drawGL(cam);
   this.world.skybox.position.copy(cam.position);this.renderer.render(this.world.scene,cam);
  }
 }

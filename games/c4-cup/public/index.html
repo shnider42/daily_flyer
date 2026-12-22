@@ -7,9 +7,12 @@
 <title>C4 Cup · DFE Racing</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23ed2b26'/%3E%3Ctext x='2' y='23' font-family='Arial' font-weight='900' font-style='italic' font-size='20' fill='white'%3EC4%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="race-weekend.css">
 </head>
 <body>
 <svg width="0" height="0" class="sprites" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="drivers" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6"/><path d="M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M16 5a3.5 3.5 0 0 1 0 7m2 2q4 1 4 6"/></symbol>
+<symbol id="tool" viewBox="0 0 24 24"><path d="M21 6a6 6 0 0 1-7 8l-7 7a3 3 0 0 1-4-4l7-7a6 6 0 0 1 8-7l-4 4 3 3z"/></symbol>
 <symbol id="flag" viewBox="0 0 24 24"><path d="M3 22V3m0 1c6-5 11 4 18-1v12c-7 5-12-4-18 1z"/><path fill="currentColor" stroke="none" d="M3 4q3-2 6 0v4L3 8zm0 8 6 0v4q-3-1-6 0zm6-4 6 1v4l-6-1zm6-3q3 0 6-2v4q-3 2-6 2zm0 8q3 0 6-2v4q-3 2-6 2z"/></symbol>
 <symbol id="controls" viewBox="0 0 24 24"><path d="M8 5h8q4 0 5 6l1 6q-.5 5-5 1l-2-2H9l-2 2q-5 4-5-1l1-6q1-6 5-6zM6 11h4M8 9v4m7-1h.1m2-2h.1"/></symbol>
 <symbol id="settings" viewBox="0 0 24 24"><path d="M2 6h6m4 0h10M2 12h12m4 0h4M2 18h4m4 0h12"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></symbol>
@@ -30,7 +33,8 @@
  <header>
   <div class="brand"><svg viewBox="0 0 62 36" width="62" height="36" aria-hidden="true"><path fill="#e92521" d="M0 34 16 2h9L9 34zm13 0L29 2h9L22 34z"/><path d="M42 2h9l-4 8h9l4-8h-9l-4 8h-9zm-4 8 9 0-4 8h-9zm5 8h9l4-8h-9zm-9 0-4 8h9l4-8zm5 8-4 8h9l4-8z"/></svg><b>C4 <i>CUP</i></b></div>
   <div class="dfe">DFE Racing</div>
-  <nav><button id="soundBtn" title="Sound" aria-label="Toggle sound"><svg><use href="#sound"/></svg></button>
+  <nav><button id="onlineBtn" title="Multiplayer" aria-label="Multiplayer"><svg><use href="#drivers"/></svg>Multiplayer</button>
+  <button id="soundBtn" title="Sound" aria-label="Toggle sound"><svg><use href="#sound"/></svg></button>
   <button id="guide" aria-label="Controls"><svg><use href="#controls"/></svg><span>Controls</span></button>
   <button id="setup" aria-label="Settings"><svg><use href="#settings"/></svg><span>Settings</span></button></nav>
  </header>
@@ -39,9 +43,10 @@
    <div class="model"><div class="eyebrow"><em></em>Chevrolet</div><h1>Corvette <i>C4</i></h1>
    <div class="spec"><span>5.7L V8</span><span>Rear-wheel drive</span><span>6-speed</span></div></div>
    <div id="stage" aria-label="Rotate the 3D Corvette by dragging"><div class="stripes"></div><div class="drag"><svg><use href="#rotate"/></svg> Drag to rotate</div></div>
-   <div class="paint"><div class="paintTitle"><strong class="label">Livery</strong><span id="paintName"></span></div><div id="liveries"></div></div>
+   <div class="paint"><div class="paintTitle"><strong class="label">Livery</strong><span id="paintName"></span><button id="labBtn"><svg><use href="#tool"/></svg>Crash test</button></div><div id="liveries"></div></div>
   </section>
-  <section class="raceCard" aria-label="Race setup">
+  <section class="raceCard" id="lab" aria-label="Crash test" hidden></section>
+  <section class="raceCard" id="setupCard" aria-label="Race setup">
    <div id="location">
     <canvas id="vista" width="820" height="410"></canvas>
     <div class="courseTitle"><strong class="label">Circuit</strong><span id="trackCount"></span></div>
@@ -66,8 +71,10 @@
   <div id="timing"></div>
   <canvas width="430" height="238" id="map"></canvas>
   <div id="toolbar"><button id="cam" aria-label="Change view" title="Camera (C)"><svg><use href="#camera"/></svg></button><button id="recover" title="Recover (R)" aria-label="Recover car"><svg><use href="#reset"/></svg></button><button id="pauseBtn" title="Pause (Esc)" aria-label="Pause"><svg><use href="#pause"/></svg></button></div>
+  <button id="repair" aria-label="Request repairs" hidden><svg><use href="#tool"/></svg><span>Repair</span></button>
+  <div id="roomTag" hidden></div><div id="failure" hidden></div>
   <div id="lights"></div><div id="message"></div>
-  <div id="instruments"><div id="meter"><b id="gear">1</b><strong id="speed">0</strong><span>mph</span></div><div class="tach"><div id="rev"></div></div><div id="condition"></div></div>
+  <div id="instruments"><div id="watching"></div><div id="meter"><b id="gear">1</b><strong id="speed">0</strong><span>mph</span></div><div class="tach"><div id="rev"></div></div><div id="condition"></div><div id="wearStrip" hidden></div></div>
   <div id="touch" hidden><div id="steer"><div id="ring"><span>‹</span><span>›</span><div id="stick"></div></div></div>
   <div id="pedals"><div id="shifts"><button data-input="down">−</button><button data-input="up">+</button></div><button data-input="handbrake">E-brake</button>
   <div><button data-input="brake">Brake</button><button data-input="gas">Gas</button></div></div></div>

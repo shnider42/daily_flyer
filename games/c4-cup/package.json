@@ -1,1 +1,1 @@
-{"name":"dfe-c4-cup","private":true,"type":"module","scripts":{"test":"node test/input.mjs && node test/race.mjs"}}
+{"name":"dfe-c4-cup","private":true,"type":"module","scripts":{"test":"node test/input.mjs && node test/race.mjs && node test/damage.mjs && node test/network.mjs"}}

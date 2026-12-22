@@ -137,6 +137,9 @@ export class Sound {
     this.currentRace=null;
     if(!this.ctx) return;
     set(this.master.gain,0,this.ctx.currentTime,.009);
+    for(const voice of [this.motor,this.intake,this.wind,this.road,this.grit,this.tire,this.howl,...this.voices]){
+      set(voice.level,0,this.ctx.currentTime,.008)
+    }
     clearTimeout(this.suspendTimer);
     this.suspendTimer=setTimeout(()=>{
       if(!this.active&&this.ctx?.state==='running') this.ctx.suspend().catch(()=>{});
@@ -188,16 +191,16 @@ export class Sound {
     this.voices.push(voice);
     return voice;
   }
-  tick(race,input={},dt=.016){
+  tick(race,input={},dt=.016,watching=0){
     if(!this.active||!this.ctx) return;
-    const ctx=this.ctx,t=ctx.currentTime,p=race.cars[0];
+    const ctx=this.ctx,t=ctx.currentTime,p=race.cars[watching];
     if(!p) return;
     if(this.currentRace!==race){
       this.currentRace=race;
       this.prevGear=p.gear;
       this.prevGas=0;
       this.stagedRPM=p.rpm;
-      this.nextPop=0;
+      this.nextPop=0;this.nextThump=0;
     }
     const staged=race.time===0;
     const throttle=staged?clamp(input?.gas||0):p.throttle;
@@ -206,17 +209,26 @@ export class Sound {
     const v=Math.abs(p.speed), rev=clamp(rpm/6600),speed=clamp(v/70);
     const wobble=(1-rev)*.015*(Math.sin(t*13.87)+.6*Math.cos(t*7.16));
     const limiter=rpm>6500&&input?.gas>.55 ? .65+.35*Math.sin(t*81) : 1;
-    const load=(.22+.21*rev+.28*throttle)*(p.shiftTime>0?.57:1)*limiter;
+    const off=p.dnf||p.serviceTime>0;
+    const wear=p.wear||{},flat=Math.max(...(wear.wheels||[0]));
+    if(!off&&v>1&&flat>=.6&&t>=this.nextThump){
+      const rim=flat>=.98;
+      this.burst('noise',rim?4100:490,rim?780:105,(rim?.4:.72)*clamp(v/7),.095);
+      this.burst('triangle',rim?410:92,47,.16*clamp(v/7),.08);
+      this.nextThump=t+Math.max(.064,2.05/v);
+    }
+    const misfire=wear.engine>.35?1-.74*wear.engine*Math.max(0,Math.sin(t*18)+.25*Math.cos(t*53)):1;
+    const load=off?0:misfire*(.22+.21*rev+.28*throttle)*(p.shiftTime>0?.57:1)*limiter;
     set(this.motor.source.playbackRate,rpm/referenceRPM*(1+wobble),t,.023);
     set(this.motor.level,load,t,.022);
     set(this.motor.tone,470+rev*1150+throttle*(780+1320*rev),t);
-    set(this.intake.level,(.021+.15*throttle)*rev,t);
+    set(this.intake.level,off?0:(.021+.15*throttle)*rev,t);
     set(this.intake.freq,275+rev*810,t);
     set(this.wind.level,.37*speed*speed*(p.drafting?.66:1),t,.12);
     set(this.wind.freq,430+speed*1080,t,.12);
     set(this.road.level,Math.sqrt(speed)*.23,t);
     set(this.road.freq,115+speed*195,t);
-    const loose=p.offroad?clamp(v/12):0;
+    const loose=wear.fire?.48:p.offroad?clamp(v/12):0;
     set(this.grit.level,loose*(.54+.15*Math.sin(t*63)),t);
     set(this.grit.freq,430+speed*1300,t);
     set(this.grit.speed,.62+speed,t);
@@ -240,10 +252,10 @@ export class Sound {
     // Offset firing phases across rivals. Relative velocity drives Doppler;
     // wrapping distance around the lap keeps the sound continuous at the line.
     for(let j=1;j<Math.max(race.cars.length,this.voices.length+1);j++){
-      const c=race.cars[j], voice=this.voices[j-1]||this.addRival();
+      const c=race.cars[j===watching?0:j], voice=this.voices[j-1]||this.addRival();
       const dz=c?race.distance(p.s,c.s):Infinity, dx=c?c.d-p.d:0;
       const d=Math.hypot(dz,dx);
-      if(d>88){
+      if(d>88||c?.dnf||c?.serviceTime>0){
         if(voice.awake){set(voice.level,0,t,.1);voice.awake=false;}
         continue;
       }

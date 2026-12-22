@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.js';
+import {bodyDamage} from './wreck.js';
 
 export const liveries = [
   ['Apex Red',    '27', '#ed2529', '#fff8e9', '#151d28', 'APEX'],
@@ -494,6 +495,7 @@ function cabin(paint,trim,glass,index,hi){
       const q=far(p,t);q[1]+=.006;return q;
     },[s,1,1],black);
   }
+  return {near,far,face,end,top};
 }
 
 function wheel(index,hi){
@@ -565,7 +567,7 @@ export function createCar(index=0,detailed=true){
   car.name='C4 #'+l.number+' '+l.name;
   const paint=surface(),trim=surface(),glass=surface(),lit=surface();
   shell(paint,trim,glass,lit,index,detailed);
-  cabin(paint,trim,glass,index,detailed);
+  const surfaces=cabin(paint,trim,glass,index,detailed);
   const coat=(roughness,metalness,extra={})=>new THREE.MeshStandardMaterial({
     vertexColors:true,roughness,metalness,...extra
   });
@@ -583,14 +585,12 @@ export function createCar(index=0,detailed=true){
   for(const z of axles)for(const sign of [-1,1]){
     const m=new THREE.Mesh(rims,rubber);
     m.scale.x=sign;m.position.set(sign*(z<0?.801:.811),wheelY,z);
-    m.name='Wheel';m.rotation.order='YXZ';car.add(m);wheels.push(m);
+    m.name='Wheel';m.rotation.order='YZX';car.add(m);wheels.push(m);
   }
   car.add(contactShadow());
-  car.userData.update=(speed,steer,brake,dt)=>{
-    for(const m of wheels){
-      if(m.position.z<0)m.rotation.y=-steer*.465;
-      m.rotation.x=(m.rotation.x-speed*dt/wheelY)%TAU;
-    }
+  const updateBody=bodyDamage(car,wheels,surfaces);
+  car.userData.update=(speed,steer,brake,dt,wear=null)=>{
+    updateBody(wear,speed,steer,brake,dt);
     brakeMat.color.setHex(brake?0xffffff:0xba4d46);
   };
   return car;

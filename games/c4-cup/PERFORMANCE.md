@@ -18,3 +18,9 @@ The managed Chrome test browser presented a highly constrained animation clock. 
 | 2560 × 1440 | Canvas 2D, reduced cap | 869 × 488 | 1.05 | 1016 / 1033 / 1033 |
 
 Phone-shaped frames at 430 × 932, 844 × 390 and 932 × 430 were used for layout and input checks. The touch and controller tests exercise simulated devices. No physical iPhone or controller was available. The browser regression harness also completed four Cup rounds, cycled the liveries and cameras, and exercised the time-trial ghost, pause and restart flow. Run npm test for the repeatable physics and input tests. For hardware validation, repeat the same 30-second grid start in Auto and High on a physical desktop, then try a touch device in both orientations.
+
+## Multiplayer and damage checks
+
+A local five-second run with four WebSocket clients sending inputs at 30 Hz and four AI cars delivered all 300 expected snapshots across the clients. Each compressed stream transferred about 9.5 kB/s. These are local transport measurements. They do not predict frame rate or public Internet latency. The server applies inputs at 120 simulation steps per second and sends 15 snapshots per second. The client limits motion extrapolation to 135 ms.
+
+The phone-sized regression test used 844 × 390 and 430 × 932 CSS viewports in Chrome with the Canvas 2D fallback forced. Both showed the expected flat, lost wheel, engine fire, repair, retirement, and clean restart. Visual checks included the damaged dashboard with touch controls and manual shifts enabled. Geometry checks covered eight strike directions, factory restoration and a separate, undamaged replay car.

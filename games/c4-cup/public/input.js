@@ -1,9 +1,9 @@
 const $=id=>document.getElementById(id);
-const raceKeys={KeyE:'up',KeyQ:'down',KeyC:'cam',KeyR:'reset',KeyP:'pause',Escape:'pause'};
-const menuKeys={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',KeyQ:'prev',KeyE:'next',KeyM:'mode',Enter:'accept'};
+const raceKeys={KeyF:'service',KeyE:'up',KeyQ:'down',KeyC:'cam',KeyR:'reset',KeyP:'pause',Escape:'pause'};
+const menuKeys={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',KeyQ:'prev',KeyE:'next',KeyO:'online',KeyM:'mode',Enter:'accept'};
 const driving=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD','Space','KeyV'];
-const racePad={0:'handbrake',1:'up',2:'down',3:'cam',8:'reset',9:'pause'};
-const menuPad={0:'accept',1:'back',3:'mode',4:'prev',5:'next',9:'pause',12:'up',13:'down',14:'left',15:'right'};
+const racePad={0:'handbrake',1:'up',2:'down',3:'cam',5:'service',8:'reset',9:'pause'};
+const menuPad={0:'accept',1:'back',3:'mode',2:'online',4:'prev',5:'next',9:'pause',12:'up',13:'down',14:'left',15:'right'};
 
 export class Input {
  constructor(action,state){
@@ -13,6 +13,7 @@ export class Input {
    const race=state()==='race',menu=state()==='menu';
    if(!race&&!menu)return;
    const key=(race?raceKeys:menuKeys)[e.code];
+   if(menu&&['SELECT','INPUT'].includes(e.target?.tagName))return;
    if(menu&&e.code==='Enter'&&e.target.tagName==='BUTTON')return;
    if(!key&&!(race&&driving.includes(e.code)))return;
    e.preventDefault();if(e.repeat)return;
