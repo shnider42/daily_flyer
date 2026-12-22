@@ -1,0 +1,28 @@
+# Pocket Peloton 1.0 performance
+
+**Software graphics fell below both DFE targets.** The compatibility renderer was faster than SwiftShader WebGL in these runs. Use the hardware-accelerated renderer on devices with a supported GPU. See the [DFE performance checklist](../../docs/3d-game-performance.md).
+
+The test host ran Linux with an Intel Xeon Platinum 8573C. Playwright ran headless Chromium 158.0.8127.0 at a nominal 60 Hz. Chromium used ANGLE with SwiftShader, including during the forced Canvas 2D tests. The desktop target is 60 FPS, and the initial mobile target is 30 FPS. The phone rows emulate display size, pixel ratio and touch events on the same host. A physical phone, Safari and hardware-accelerated graphics still need separate checks.
+
+The harness launched one browser at a time and started a fresh 32-rider race on Côte d’Azur. It used Auto quality, the chase camera, automatic pedalling and default steering assistance. After 3.5 seconds of warm-up in active play, it timed foreground animation frame callbacks for 30 seconds. The frame intervals are in milliseconds. The buffer column shows the first and last measured drawing sizes.
+
+All runs preceded the final HUD gap indicator. The WebGL runs preceded the camera visibility and software detection changes. To request this path on a software renderer, use `?webgl=1`. The Canvas runs used `?canvas=1` after the compatibility renderer enabled `willReadFrequently`.
+
+| Renderer | CSS viewport | DPR | Buffer | Mean FPS | p50 | p95 | Longest frames | Race seconds |
+| --- | --- | ---: | --- | ---: | ---: | ---: | --- | ---: |
+| WebGL 2 | 1280×720 | 1 | 1180×664 → 686×386 | 5.2 | 185.1 | 388.3 | 733.3 / 541.7 / 539.6 | 25.1 |
+| WebGL 2 | 2560×1440 | 1 | 1390×782 → 686×386 | 5.0 | 184.2 | 405.5 | 889.0 / 856.3 / 623.9 | 24.7 |
+| WebGL 2 | 428×926 | 3 | 441×953 → 350×757 | 8.0 | 114.6 | 253.8 | 555.7 / 426.4 / 415.7 | 28.5 |
+| WebGL 2 | 926×428 | 3 | 953×441 → 757×350 | 6.7 | 143.0 | 256.0 | 634.5 / 424.8 / 412.0 | 28.3 |
+| Canvas 2D | 1280×720 | 1 | 933×525 → 573×323 | 19.2 | 17.8 | 66.8 | 1466.7 / 1369.3 / 1282.2 | 17.7 |
+| Canvas 2D | 2560×1440 | 1 | 1099×618 → 573×323 | 13.1 | 27.2 | 89.4 | 1586.7 / 1514.6 / 1511.9 | 14.9 |
+| Canvas 2D | 428×926 | 3 | 404×873 → 292×633 | 20.7 | 31.4 | 239.8 | 441.0 / 433.1 / 406.1 | 26.6 |
+| Canvas 2D | 926×428 | 3 | 1213×561 → 633×292 | 14.8 | 22.2 | 451.1 | 780.3 / 759.5 / 735.8 | 19.1 |
+
+The final column reports the simulated race time that elapsed during each sample. The game caps physics catch-up after long stalls, so a 30-second measurement can cover less than 30 race seconds. Callback timing does not measure physical display latency.
+
+After the samples, Playwright checked touch targets at their centres and held Brake in both phone orientations. On desktop it used the down arrow in the compatibility renderer. Every tested brake input reduced the rider’s speed.
+
+## CPU compositor comparison
+
+A separate 30-second run with Chromium's GPU compositing disabled used Canvas 2D, a 1280×720 CSS viewport at DPR 1, and a drawing buffer that adjusted from 792×445 to 573×323. It averaged 42.2 FPS with p50 of 18.7 ms, p95 of 41.0 ms and the three longest frames at 105.9, 104.2 and 84.3 ms. The simulation advanced 30.0 seconds. The same host was also running other checks, so treat these measurements as diagnostics. They do not predict a specific GPU's frame rate.

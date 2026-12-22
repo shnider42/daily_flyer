@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10243a">
+<title>Pocket Peloton · DFE</title>
+<meta name="description" content="Draft, attack and descend in a 32-rider road race. Chase the yellow jersey across six stages of France in this 3D cycling game.">
+<link rel="icon" href="mark.svg">
+<link rel="preload" href="barlow-condensed-900-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="three.module.js">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<canvas id="world" aria-label="3D road race"></canvas>
+<div id="loading"><img src="mark.svg" width="64" height="64" alt=""><b>POCKET PELOTON</b><span>Rolling up to the start…</span></div>
+<section id="home" hidden>
+  <nav class="tools"><button class="round" id="sound" aria-label="Sound"></button><button class="round" id="help" aria-label="How to race" data-icon="help"></button><button class="round" id="setup" aria-label="Settings" data-icon="settings"></button></nav>
+  <div id="brand">
+   <h1><span><svg viewBox="0 0 103 52" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.4"><ellipse rx="14" ry="14" cx="28" cy="34"/><ellipse rx="14" ry="14" cx="82" cy="34"/><path d="M28 34 44 17h31L54 34H28m26 0L43 13h-9 16m32 21L70 6h10q7 0 4 7"/><path stroke="#155cc7" d="M8 6h20"/><path stroke="white" d="M4 13h20"/><path stroke="#ed422c" d="M0 20h15"/></g><circle cx="60" cy="6" r="5.5" fill="#ed422c"/></svg>Pocket</span>Peloton</h1>
+   <div class="byline"><i></i>DFE &nbsp; / &nbsp; Road racing<i></i></div>
+  </div>
+  <div class="selector">
+    <div class="modes"><button id="tour" data-icon="cup">Grand Tour</button><button id="single" data-icon="flag">Single stage</button></div>
+    <div class="paper">
+      <div id="stageRow">
+        <button id="prev" class="step" data-icon="left" aria-label="Previous stage"></button>
+        <button id="route" aria-label="All stages"><span id="stageTop"></span><b id="name"></b><span id="destination"></span></button>
+        <button id="next" class="step" data-icon="right" aria-label="Next stage"></button>
+      </div>
+      <div id="stats"><div id="profile"></div><div id="elevation"></div></div>
+    </div>
+    <button id="ride" class="gold"></button>
+  </div>
+  <div id="shortcut"></div>
+</section>
+<section id="hud" hidden>
+  <div id="rail">
+   <div id="placing"><b id="position"></b><span>/ 32</span></div>
+   <div id="course">
+    <div class="track"><span id="toGo"></span><span id="clock"></span></div>
+    <div id="map"></div><i id="point"></i>
+   </div>
+   <div class="tools"><button id="cam" class="round" data-icon="cam" aria-label="Change camera"></button><button id="pause" class="round" data-icon="pause" aria-label="Pause"></button></div>
+  </div>
+  <div id="conditions"><span id="grade"></span><span id="wind"></span><span id="gap"></span></div>
+  <div id="alert" hidden></div>
+  <div id="notice" hidden></div>
+  <div id="count" hidden></div>
+  <div id="instrument">
+   <div id="speed"><b id="digits"></b><small id="units"></small></div>
+   <div id="power"><div id="watts"></div><div class="bar"><i id="energy"></i></div><div id="draft"></div></div>
+  </div>
+  <div id="hint"></div>
+  <div id="touch" hidden>
+    <div id="pad"><div id="stick"><i data-icon="left"></i><i data-icon="right"></i><b></b></div>
+     <div id="arrows"><button data-hold="left" data-icon="left" aria-label="Left"></button><button data-hold="right" data-icon="right" aria-label="Right"></button></div></div>
+    <div id="actions"><button data-hold="tuck" data-icon="tuck">Tuck</button><button data-hold="sprint" data-icon="bolt">Sprint</button><button data-hold="brake" data-icon="brake">Brake</button><button data-hold="pedal" data-icon="pedal">Pedal</button></div>
+  </div>
+  <button id="bail" data-icon="bail">Bail</button>
+  <div id="fall" hidden><div id="reason"></div><button class="gold" id="remount">Remount</button></div>
+</section>
+<div id="shade" hidden>
+ <section id="dialog" role="dialog" aria-modal="true" aria-labelledby="title">
+  <header><h2 id="title"></h2><button id="close" class="round" aria-label="Close" data-icon="close"></button></header>
+  <div id="tabs"></div><div id="body"></div><footer id="foot"></footer>
+ </section>
+</div>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>

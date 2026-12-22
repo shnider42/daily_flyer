@@ -1,0 +1,40 @@
+# Pocket Peloton
+
+Race a 32-rider field through six original, compressed French road stages in 3D. Grand Tour saves results after each stage. Single stage opens all six immediately. This is a single-player game with simulated rivals.
+
+## Ride
+
+Hold a wheel to cut drag and recover your sprint reserve. In crosswinds, move slightly downwind of the rider ahead. Take the inside line through bends and tuck on descents. The brake prompt estimates a safe corner speed. Select a stage by tapping its name. The arrows enter single-stage mode.
+
+| Action | Touch | Keyboard | Xbox-style controller |
+| --- | --- | --- | --- |
+| Steer | Drag the left pad | A/D or arrows | Left stick |
+| Pedal with auto-pedal off | Pedal | W or up | RT |
+| Coast with auto-pedal on | Coast | Q | LB |
+| Sprint | Sprint | Space | A |
+| Tuck | Tuck | Shift | X |
+| Brake | Brake | S or down | LT |
+| Bail / remount | Bail / Remount | B / R | B / A |
+| Camera | Camera | C | Y |
+| Pause | Pause | Esc | Start |
+
+Auto-pedal starts on. Steering assist, rival difficulty, manual recovery, controls, sound and graphics can be changed in settings. Tour times, personal records and settings are stored on this browser under `dfe.peloton.v1`. The game has no account, analytics or live multiplayer service.
+
+The lowest net time wins yellow, with stage time bonuses of 3, 2 and 1 seconds. Intermediate sprints and summit checkpoints award 10, 6, 4, 2 and 1 points. A stage finish adds 15, 10, 7, 5, 3, 2 and 1 sprint points. Green goes to the points leader and polka dots to the mountain leader.
+
+## Local build
+
+Run in `games/pocket-peloton` with Node 22 or newer and a static server.
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npm test
+npm run build
+python -m http.server 8181 --directory site
+```
+
+Render publishes `site` from this directory on the `feat/pocket-peloton` branch. The build copies Three.js and the Barlow Condensed and DM Sans fonts with their licenses. All game assets and audio are drawn or synthesized locally at runtime.
+
+Open `?stage=alpine` for the descent. Other stage IDs are `coast`, `vineyard`, `summit`, `lavender` and `paris`. Use `?canvas=1` to test compatibility rendering or `?webgl=1` to prefer 3D even on a software GPU. Automatic mode uses 3D where available and a lighter race view on recognized software graphics drivers. Both renderers use the same fixed 60 Hz simulation and CSS controls.
+
+See the [DFE 3D performance guide](../../docs/3d-game-performance.md) and [release measurements](PERFORMANCE.md).
