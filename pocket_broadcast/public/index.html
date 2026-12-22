@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1019">
+<title>Patriots · Pocket Broadcast</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+ <div class="brand"><i>DFE</i><h1>Pocket Broadcast</h1></div>
+ <span id="status">Connecting</span>
+</header>
+<main>
+ <section class="screen" aria-label="Patriots broadcast">
+ <div class="score">
+  <div class="team" id="away"><div><b>NE</b><small>Patriots</small></div><strong>–</strong></div>
+  <div class="time"><small id="period">NFL</small><b id="clock">–:–</b></div>
+  <div class="team" id="home"><div><b>KC</b><small>Chiefs</small></div><strong>–</strong></div>
+ </div>
+ <div class="situation"><b id="down">Finding the latest play…</b><small id="mode">2D RECONSTRUCTION</small></div>
+ <div class="stage">
+  <canvas width="960" height="540" aria-label="Pocket Gridiron animated play diagram" id="field"></canvas>
+  <div id="empty">Connecting to the Patriots feed…</div>
+  <div id="progress"></div>
+ </div>
+ <div class="commands">
+  <button id="prev" aria-label="Previous play" title="Previous play">❮</button>
+  <button id="again">↻ Replay</button>
+  <button id="catch">Catch up</button>
+  <button id="edge">Latest</button>
+  <button id="next" aria-label="Next play" title="Next play">❯</button>
+ </div>
+ <div id="story" aria-live="polite">
+  <div><b id="result">Pocket Gridiron</b><small id="when"></small></div>
+  <p id="call">Play results from ESPN. Player movement and routes are illustrated.</p>
+ </div>
+ <div class="feedline"><a id="source" href="https://www.espn.com/nfl/game/_/gameId/401873139" target="_blank" rel="noopener noreferrer">ESPN ↗</a><span id="sync"></span></div>
+ </section>
+ <aside>
+  <div class="tabs"><h2>Play by play</h2><select id="filter" aria-label="Filter plays"><option value="all">All plays</option><option value="score">Scoring</option><option value="NE">Patriots</option></select></div>
+  <div id="list"></div>
+ </aside>
+</main>
+<footer>DFE &nbsp;/&nbsp; Pocket Gridiron &nbsp;·&nbsp; Unofficial 2D reconstruction. Routes and player positions are estimates. Game data may be delayed.</footer>
+<script type="module" src="./app.js"></script>
+</body></html>
