@@ -3,8 +3,8 @@
     "id": "riftburn",
     "featureEligible": false,
     "title": "Riftburn",
-    "subtitle": "Skim the canyon. Break the blockade.",
-    "description": "Pilot a gunship through rust canyons, ice tunnels and a lava basin. Switch between cockpit and chase views, lock missiles on carriers and fight extra waves in Encore.",
+    "subtitle": "Dive below the canyon. Chase a carrier into orbit.",
+    "description": "Pilot a gunship through a moonlit canyon, ice tunnels and an underground forge. Hunt walking gun platforms and climb through the clouds to take on carriers.",
     "type": "games",
     "subtype": "Flight",
     "pocket": "3d",
@@ -35,15 +35,18 @@
       "Space shooter",
       "Dust Meridian",
       "Glass Narrows",
-      "Cinder Vault"
+      "Cinder Vault",
+      "Midnight Meridian",
+      "Space flight",
+      "Subterranean"
     ],
     "updatedAt": "2026-12-22",
-    "updatedTime": "01:30:22",
-    "updateSummary": "First Strike opens Mission 1 with a guitar riff. Open Soundtrack to pin any of the five original tracks across all three missions.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e1f8b703f6e9ba1e3a2a4b4417e7c380b6c96e2c",
+    "updatedTime": "02:02:11",
+    "updateSummary": "A voiced flight computer guides you from the night canyon into a buried vault and up into orbit. Pick one of five original tracks or play a song from your device.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/838aeb6c685e0461c7b0feb765dd8b25a1507caa",
     "device": {
       "best": "both",
-      "note": "Drag on the right to aim and use the left stick to fly. On desktop, steer with the mouse or arrow keys and press Space to fire."
+      "note": "Drag on the right to aim. Hold Nav to line up on a target or enter a shaft. Rise and Dive change altitude. On desktop, use G for guidance and R or C for altitude."
     },
     "featureWeight": 2
   },
