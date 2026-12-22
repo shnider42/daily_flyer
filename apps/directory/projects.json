@@ -38,9 +38,9 @@
       "Cinder Vault"
     ],
     "updatedAt": "2026-12-22",
-    "updatedTime": "01:23:08",
-    "updateSummary": "Three missions and four original tracks. Open Soundtrack on the title screen to listen without launching a mission.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/1f033932b2924dc9fc7d63923be4a65e9d200cc8",
+    "updatedTime": "01:30:22",
+    "updateSummary": "First Strike opens Mission 1 with a guitar riff. Open Soundtrack to pin any of the five original tracks across all three missions.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e1f8b703f6e9ba1e3a2a4b4417e7c380b6c96e2c",
     "device": {
       "best": "both",
       "note": "Drag on the right to aim and use the left stick to fly. On desktop, steer with the mouse or arrow keys and press Space to fire."
