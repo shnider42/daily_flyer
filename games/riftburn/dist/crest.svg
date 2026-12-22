@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 0 451 456" width="451" height="456">
+<defs><linearGradient id="alloy" x1="0" y1="1" x2=".85" y2="0"><stop stop-color="#855029"/><stop offset=".2" stop-color="#ffe4a0"/><stop offset=".33" stop-color="#fff4c7"/><stop offset=".52" stop-color="#c18f54"/><stop offset=".75" stop-color="#ffe9ab"/><stop offset="1" stop-color="#a57344"/></linearGradient>
+<radialGradient id="orb" cx=".35" cy=".27" r=".75"><stop stop-color="white"/><stop offset=".1" stop-color="#ffeebf"/><stop offset=".34" stop-color="#96723f"/><stop offset=".67" stop-color="#382013"/><stop offset=".88" stop-color="#e1b16b"/><stop offset="1" stop-color="#fff5bc"/></radialGradient></defs>
+<g fill="url(#alloy)" fill-rule="evenodd" stroke="#ffeaab" stroke-width="2" stroke-linejoin="round">
+<path d="M118 2 C78 58 24 146 109 300 L113 271 C35 163 76 66 118 2ZM50 140 C39 244 65 290 116 346 L111 315 Q48 242 50 140Z"/>
+<path d="M400 1 C469 73 479 164 414 253 Q408 261 403 252 Q382 199 328 168 C304 110 225 112 198 168 C144 202 111 245 116 316 C126 452 312 503 392 375 C521 278 501 86 400 1Z
+M435 54 C502 163 442 257 414 277 Q408 282 410 295 Q412 302 419 297 C481 235 500 150 435 54Z
+M472 202 Q464 263 407 325 L403 348 Q465 295 472 202Z
+M181 209 Q188 202 194 218 Q220 280 285 265 Q294 264 286 274 Q238 327 160 299 C125 285 156 229 181 209Z
+M332 213 Q335 202 344 209 Q378 239 384 276 Q385 287 375 292 Q337 319 291 324 Q280 326 285 315 Q308 278 313 248 Q326 234 332 213Z
+M273 345 Q274 342 277 342 Q328 338 379 307 Q389 301 386 315 L384 324 Q382 331 375 334 Q328 364 273 366Z
+M273 387 Q273 382 280 382 Q326 379 367 358 Q377 353 369 366 Q351 398 273 402Z
+M272 417 Q303 415 323 409 Q310 419 273 424Z
+M190 388 Q224 376 250 353 Q256 347 256 357 L255 411 Q254 424 241 421 Q217 419 191 401 Q181 393 190 388Z
+M212 198a50 50 0 1 0 100 0a50 50 0 1 0-100 0"/>
+</g><circle cx="262" cy="198" r="44" fill="url(#orb)"/></svg>
