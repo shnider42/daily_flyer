@@ -11,7 +11,7 @@
 <body>
 <header>
  <div class="brand"><i>DFE</i><h1>Pocket Broadcast</h1></div>
- <span id="status">Connecting</span>
+ <span id="gameDate"></span>
 </header>
 <main>
  <section class="screen" aria-label="Patriots broadcast">
@@ -20,7 +20,11 @@
   <div class="time"><small id="period">NFL</small><b id="clock">–:–</b></div>
   <div class="team" id="home"><div><b>KC</b><small>Chiefs</small></div><strong>–</strong></div>
  </div>
- <div class="situation"><b id="down">Finding the latest play…</b><small id="mode">2D RECONSTRUCTION</small></div>
+ <div class="watch" data-tone="pending" id="watch">
+  <div class="readout" role="status" aria-atomic="true"><strong id="status">Connecting</strong><span id="detail">Checking the feed</span></div>
+  <button id="edge" hidden>Go live</button>
+ </div>
+ <div class="situation"><b id="down">Finding the latest play…</b><small id="mode"></small></div>
  <div class="stage">
   <canvas width="960" height="540" aria-label="Pocket Gridiron animated play diagram" id="field"></canvas>
   <div id="empty">Connecting to the Patriots feed…</div>
@@ -29,13 +33,13 @@
  <div class="commands">
   <button id="prev" aria-label="Previous play" title="Previous play">❮</button>
   <button id="again">↻ Replay</button>
-  <button id="catch">Catch up</button>
-  <button id="edge">Latest</button>
+  <button id="catch">Last 6 plays</button>
   <button id="next" aria-label="Next play" title="Next play">❯</button>
  </div>
  <div id="story" aria-live="polite">
   <div><b id="result">Pocket Gridiron</b><small id="when"></small></div>
   <p id="call">Play results from ESPN. Player movement and routes are illustrated.</p>
+  <details hidden id="notes"><summary>Full play description</summary><p id="raw"></p></details>
  </div>
  <div class="feedline"><a id="source" href="https://www.espn.com/nfl/game/_/gameId/401873139" target="_blank" rel="noopener noreferrer">ESPN ↗</a><span id="sync"></span></div>
  </section>

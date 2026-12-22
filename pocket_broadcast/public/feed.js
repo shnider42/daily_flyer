@@ -27,6 +27,45 @@ function classify(type, text) {
   return 'other';
 }
 
+const distance = n => Math.abs(n) + (Math.abs(n) === 1 ? ' yard' : ' yards');
+const surname = name => name?.replace(/^(?:[A-Z][a-z]?\.)+/, '');
+// Keep the source text intact for detailed inspection. Describe the official
+// result separately, so a nullified touchdown never reads as a score.
+function explain(p, spot) {
+  const {text, kind, yards, team, nextTeam} = p;
+  const offense = text.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').trim();
+  const actor = surname(offense.match(/([A-Z][a-z]?\.[\w’'.-]+) (?:pass|left|right|up the|scramble|sacked|FUMBLES|kicks|punts|kneels|\d+ yard field goal)/i)?.[1]);
+  const target = surname(offense.match(/\bto ([A-Z][a-z]?\.[\w’'.-]+)/)?.[1]?.replace(/\.$/, ''));
+  const from = actor || team;
+  const at = spot ? spot === '50' ? ' at midfield' : ' at the ' + spot : '';
+  const who = nextTeam || '';
+  const end = p.onDowns ? ' ' + who + ' takes over on downs.' :
+    /extra point is good/i.test(text) && p.td ? ' Extra point good.' : '';
+  const gain = !yards ? 'no gain' : (yards < 0 ? 'a loss of ' : '') + distance(yards);
+  if (p.penalty || kind === 'penalty') {
+    const club = text.match(/penalty on ([A-Z]{2,4})[-, ]/i)?.[1];
+    const label = (p.penalty || 'Penalty') + (club ? ' on ' + club : '') + '.';
+    if (/touchdown nullified/i.test(text)) return 'Touchdown called back. ' + label;
+    if (/intercepted/i.test(text) && /no play/i.test(text)) return 'Interception called back. ' + label;
+    return label + (who && at ? ' ' + who + ' ball' + at + '.' : '');
+  }
+  if (/fumbles?\b/i.test(text)) return from + ' fumbles.' + (who ? ' ' + who + ' has the ball' + at + '.' : '');
+  if (kind === 'interception') return from + ' is intercepted.' + (who ? ' ' + who + ' takes over' + at + '.' : '');
+  if (kind === 'incomplete') return from + ' throws incomplete' + (target ? ' to ' + target : '') + '.' + end;
+  if (kind === 'sack') return from + ' is sacked for ' + gain + '.' + end;
+  if (kind === 'pass' || kind === 'run') {
+    const action = kind === 'pass' ? target ? ' finds ' + target : ' completes a pass' :
+      /kneels/i.test(text) ? ' kneels' : /scrambles/i.test(text) ? ' scrambles' : ' runs';
+    return from + action + ' for ' + gain + (p.td ? ' and a touchdown.' : '.') + end;
+  }
+  if (kind === 'fieldgoal' && yards) return from + (p.good ? ' makes' : ' misses') + ' a ' + yards + '-yard field goal.';
+  if (kind === 'punt' || kind === 'kickoff') {
+    const event = /touchback/i.test(text) ? 'Touchback.' : kind === 'punt' ? from + ' punts.' : from + ' kicks off.';
+    return event + (who && at ? ' ' + who + ' starts' + at + '.' : '');
+  }
+  return text;
+}
+
 export function normalize(summary) {
   const match = summary?.header?.competitions?.[0];
   function competitor(side) {
@@ -51,7 +90,12 @@ export function normalize(summary) {
       const a = p.start || {}, b = p.end || {};
       const team = teams.get(String(a.team?.id ?? d.team?.id));
       if (!team) continue;
-      const kind = classify(type, text);
+      const accepted = p.penalty?.status?.slug === 'accepted';
+      const rawKind = classify(type, text);
+      // A spot foul can move a positive rush backwards. Show enforcement
+      // rather than drawing the runner carrying the ball the wrong way.
+      const kind = accepted && !p.scoringPlay && !p.isTurnover &&
+        ['run', 'pass', 'sack', 'incomplete'].includes(rawKind) ? 'penalty' : rawKind;
       const scoring = !!p.scoringPlay && kind !== 'penalty';
       const td = scoring && (p.scoringType?.name === 'touchdown' || /touchdown/i.test(type));
       const turnover = kind !== 'penalty' && (!!p.isTurnover || kind === 'interception' || /fumble recovery \(opponent\)/i.test(type));
@@ -61,21 +105,26 @@ export function normalize(summary) {
       const kick = ['punt','kickoff','fieldgoal','extra'].includes(kind);
       const yards = kick ? number(text.match(/(?:punts |kicks )?(\d+) (?:yard field goal|yards (?:from|to))/i)?.[1], number(p.statYardage)) : end - start;
       const id = String(p.id);
-      snaps.set(id, {
+      const nextTeam = teams.get(String(b.team?.id))?.abbr || '';
+      const snap = {
         id, seq: number(p.sequenceNumber, number(id)), drive: String(d.id ?? ''), team: team.abbr,
         kind, start, end, down: number(a.down), distance: number(a.distance), yards,
         side: text.match(/\b(left|middle|right)\b/i)?.[1].toLowerCase() || 'middle',
         td, good: scoring || /extra point good/i.test(type), scoring, turnover,
         period: number(p.period?.number), clock: p.clock?.displayValue || '', text,
         before: a.downDistanceText || '', after: b.downDistanceText || '',
-        nextTeam: teams.get(String(b.team?.id))?.abbr || '',
+        nextTeam, penalty: accepted ? p.penalty.type?.text || 'Penalty' : '',
+        onDowns: !!nextTeam && nextTeam !== team.abbr && number(a.down) === 4 &&
+          !kick && !scoring && !turnover && kind !== 'penalty',
         homeScore: number(p.homeScore), awayScore: number(p.awayScore),
         yac: number(p.yardsAfterCatch, null), wallclock: p.wallclock || ''
-      });
+      };
+      snap.summary = explain(snap, b.possessionText);
+      snaps.set(id, snap);
     }
   }
   return {
-    id: String(match.id), home, away, period: number(status.period), clock: status.displayClock || '',
+    id: String(match.id), date: match.date || '', home, away, period: number(status.period), clock: status.displayClock || '',
     state: status.type?.state || 'pre', status: status.type?.shortDetail || status.type?.description || '',
     plays: [...snaps.values()].sort((a,b) => a.seq - b.seq)
   };
