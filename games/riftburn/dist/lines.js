@@ -1,0 +1,25 @@
+// [start in seconds, duration in seconds, caption]  •  score/radio.py
+export const lines = {
+  night: [0.0, 4.01892, "Night flight systems online. Destroy three uplinks."],
+  ice: [4.07892, 3.27371, "Sync the gates. Follow the tunnel lights."],
+  lava: [7.41263, 2.39938, "Both coolant plants must go."],
+  open: [9.872, 4.20525, "Vault access granted. Follow the blue lights down."],
+  cave: [14.13725, 2.80492, "Below the surface. Destroy the core."],
+  escape: [17.00217, 3.32946, "Core offline. Climb through the exit shaft."],
+  space: [20.39163, 3.07254, "Atmosphere cleared. Carrier in range."],
+  climb: [23.52417, 3.54767, "Climb above the clouds. Intercept the carrier."],
+  low: [27.13183, 1.846, "Shields critical."],
+  hull: [29.03783, 2.65475, "Hull breach. Find a repair pad."],
+  repair: [31.75258, 1.61062, "Repairs complete."],
+  hostile: [33.42321, 3.23013, "Ground contacts. Watch your altitude."],
+  carrier: [36.71333, 1.89575, "Carrier inbound."],
+  return: [38.66908, 2.03192, "Entering atmosphere."],
+  success: [40.761, 1.67933, "Sector secure."],
+  defeat: [42.50033, 1.57688, "Signal lost."],
+  wave: [44.13721, 2.74975, "Reinforcements detected."],
+  system: [46.94696, 2.15546, "Flight computer online."],
+  reactor: [49.16242, 1.93775, "Reactor exposed."],
+  approach: [51.16017, 1.85042, "Approaching orbit."],
+  avoid: [53.07058, 1.78121, "Incoming fire."],
+  lock: [54.91179, 1.52204, "Target acquired."]
+}

@@ -1,10 +1,14 @@
 // Riftburn • 44.1 kHz stereo masters. Native playback and envelopes run on
 // the audio clock, so the beat stays fixed even when a frame runs long.
+import {lines} from './lines.js'
 const durations = [40, 56*240/144, 48*240/116, 64*240/174,80]
+const localSlot = durations.length
 const clamp = (x,max=1) => Math.max(0,Math.min(max,Number(x)||0))
 let ctx, scoreBus, fxBus, engineBus, wind, rumble, turbine, noise
 let selection = 0, active, error = '', hidden = false
 let musicLevel = .8, effectLevel = .7, throttle = 0
+let voiceBus, voiceLevel = .87, voiceLoad, speech, speechRequest = 0
+let localBuffer, localRequest = 0
 const cache = new Map(), pending = new Map(), lastFX = {}
 const gain = (dest,level) => {
   const node = ctx.createGain()
@@ -26,6 +30,7 @@ function init() {
   limiter.connect(ctx.destination)
   scoreBus = gain(limiter,musicLevel*.81)
   fxBus = gain(limiter,effectLevel*.76)
+  voiceBus = gain(limiter,voiceLevel)
   noise = ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate)
   const a = noise.getChannelData(0)
   for (let i=0; i<a.length; ++i) a[i]=Math.random()*2-1
@@ -63,42 +68,120 @@ function engine(power,force=false) {
   smooth(rumble.frequency, 48+33*v,.111)
   smooth(turbine.frequency, 138+109*v+57*Math.max(0,v-1),.164)
 }
-function mix(music,effects) {
+function balance(tau=.03) {
+  if (ctx) smooth(scoreBus.gain,musicLevel*.81*(speech ? .5 : 1),tau)
+}
+function mix(music,effects,voice=.87) {
   musicLevel=clamp(music)
   effectLevel=clamp(effects)
+  voiceLevel=clamp(voice)
   if (!ctx) return
-  smooth(scoreBus.gain,musicLevel*.81)
+  if (!voiceLevel) hush()
+  balance()
   smooth(fxBus.gain,effectLevel*.76)
+  smooth(voiceBus.gain,voiceLevel)
+}
+const decode = bytes => new Promise((resolve,reject)=>ctx.decodeAudioData(bytes,resolve,reject))
+function hush() {
+  ++speechRequest
+  if (!speech) return
+  const old=speech
+  speech=null
+  smooth(old.fader.gain,0,.004)
+  old.source.stop(ctx.currentTime+.025)
+  balance(.095)
+}
+async function say(id) {
+  const line=lines[id]
+  if (!ctx || hidden || !voiceLevel || !Array.isArray(line)) return false
+  hush()
+  const ticket=speechRequest
+  try {
+    // Share a single decoded sprite. A newer line or pause supersedes a
+    // pending request, even if the first download is still in flight.
+    if (!voiceLoad) {
+      voiceLoad=fetch(new URL('./radio.mp3',import.meta.url),{cache:'force-cache'})
+        .then(r=>{if (!r.ok) throw new Error('Radio offline'); return r.arrayBuffer()})
+        .then(decode)
+        .catch(err=>{voiceLoad=null; throw err})
+    }
+    const buffer=await voiceLoad
+    if (ticket!==speechRequest || hidden || !voiceLevel) return false
+    const source=ctx.createBufferSource(), fader=gain(voiceBus,1)
+    source.buffer=buffer
+    source.connect(fader)
+    source.onended=()=>{
+      source.disconnect(); fader.disconnect()
+      if (source!==speech?.source) return
+      speech=null
+      balance(.095)
+    }
+    source.start(ctx.currentTime,line[0],line[1])
+    speech={source,fader}
+    balance(.025)
+    return true
+  } catch {
+    // Captions still work if the browser cannot decode the radio.
+    return false
+  }
+}
+async function localSong(file) {
+  const ticket=++localRequest
+  if (!file?.size || typeof file.arrayBuffer!=='function') throw new Error('Choose a non-empty audio file.')
+  if (file.size>32*1024*1024) throw new Error('Choose a file of 32 MB or less.')
+  if (!/\.(mp3|m4a|wav)$/i.test(file.name||'') && !/^audio\/(mpeg|mp3|mp4|x-m4a|m4a|x-wav|wav|wave)$/i.test(file.type||'')) {
+    throw new Error('Choose an MP3, M4A or WAV file.')
+  }
+  // Never upload the bytes or write them to storage. The slot goes away
+  // on reload. Keep the previous selection if replacement fails.
+  if (!ctx) init()
+  resume()
+  let decoded
+  try {
+    decoded=await decode(await file.arrayBuffer())
+    if (!(decoded.duration>0) || !Number.isFinite(decoded.duration)) throw new Error()
+  } catch {
+    throw new Error('This song could not be decoded. Try a different MP3, M4A or WAV.')
+  }
+  if (ticket!==localRequest) throw new Error('A newer song was selected.')
+  localBuffer=decoded
+  for (const j of cache.keys()) if (j!==active?.i) cache.delete(j)
+  return localBuffer.duration
 }
 function loadTrack(i) {
+  if (i===localSlot) return Promise.resolve(localBuffer)
   if (cache.has(i)) return Promise.resolve(cache.get(i))
   if (pending.has(i)) return pending.get(i)
   const url = new URL('./music/'+i+'.mp3',import.meta.url)
   const work = fetch(url,{cache:'force-cache'}).then(r=>{
     if (!r.ok) throw new Error('Track unavailable')
     return r.arrayBuffer()
-  }).then(bytes=>new Promise((resolve,reject)=>ctx.decodeAudioData(bytes,resolve,reject)))
+  }).then(decode)
     .then(b=>{
       // Keep two decoded buffers on phones. Other masters stay HTTP-cached.
       if (i===selection) {
         cache.set(i,b)
-        for (const j of cache.keys()) if (cache.size>2 && j!==i && j!==active?.i) cache.delete(j)
+        for (const j of cache.keys()) if (cache.size>(localBuffer?1:2) && j!==i) cache.delete(j)
       }
       return b
     }).finally(()=>pending.delete(i))
   pending.set(i,work)
   return work
 }
+function current(i) {
+  return active?.i===i && (i!==localSlot || active.source.buffer===localBuffer)
+}
 function startTrack(i,b) {
-  if (selection!==i || active?.i===i) return
+  if (selection!==i || current(i) || (i===localSlot && b!==localBuffer)) return
   const now=ctx.currentTime
   const source=ctx.createBufferSource(), fader=gain(scoreBus,0)
   source.buffer=b
   source.loop=true
   // Safari versions differ on stripping MP3 encoder priming and padding.
-  const extra=Math.max(0,b.duration-durations[i])
+  const length=i===localSlot?b.duration:durations[i]
+  const extra=Math.max(0,b.duration-length)
   const offset=extra>.024 ? Math.min(extra,1105/44100) : 0
-  const duration=Math.min(durations[i],b.duration-offset)
+  const duration=Math.min(length,b.duration-offset)
   source.loopStart=offset
   source.loopEnd=offset+duration
   source.connect(fader)
@@ -118,9 +201,11 @@ function startTrack(i,b) {
   error=''
 }
 function music(index) {
-  const i=selection=Math.trunc(clamp(index,durations.length-1))
+  const i=Math.trunc(clamp(index,localSlot))
+  if (i===localSlot && !localBuffer) return
+  selection=i
   error=''
-  if (!ctx || active?.i===i) return
+  if (!ctx || current(i)) return
   return loadTrack(i).then(b=>startTrack(i,b)).catch(()=>{
     if (selection===i) error='Track failed to load. Tap to retry.'
   })
@@ -149,7 +234,7 @@ function unlock() {
 function pause(flag) {
   hidden=!!flag
   if (!ctx) return
-  if (hidden) ctx.suspend().catch(()=>{})
+  if (hidden) {hush();ctx.suspend().catch(()=>{})}
   else ctx.resume().catch(()=>{error='Tap to resume audio.'})
 }
 const intervals = {laser:.054, hit:.048, damage:.14, explode:.064, lock:.18, missile:.11, menu:.043}
@@ -255,10 +340,11 @@ function fx(name,amount=1) {
   }
 }
 export const sound={
-  unlock, music, mix, fx, engine, pause,
+  unlock, music, mix, fx, engine, pause, say, hush, localSong,
+  get hasLocal(){return !!localBuffer},
   get track(){return selection},
   get playing(){return !!active && active.i===selection && !hidden && ctx.state==='running'},
-  get duration(){return active?.i===selection ? active.duration : durations[selection]},
+  get duration(){return active?.i===selection ? active.duration : durations[selection]??localBuffer?.duration??0},
   get elapsed(){return active?.i===selection ? Math.max(0,ctx.currentTime-active.now)%active.duration : 0},
   get error(){return error}
 }

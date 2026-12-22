@@ -53,8 +53,10 @@ export function paint(c,f,w,h,touch,insignia){
  const target=f.pos.clone().addScaledVector(f.forward,225)
  const [cx,cy]=project(target)
  const goal=f.goal
- for(const e of [...f.depots,...f.enemies]){
-   if(e.dead||e.ready>f.time)continue
+ const contacts=[...f.depots,...f.enemies]
+ if(f.guide)contacts.push(f.guide)
+ for(const e of contacts){
+   if(!f.showMarker(e)||e.dead||e.ready>f.time)continue
    const range=f.pos.distanceTo(e.pos)
    if(range>760&&e!==goal)continue
    const [x,y,behind]=project(e.pos)
@@ -77,7 +79,8 @@ export function paint(c,f,w,h,touch,insignia){
       const label=near&&f.blocked?'OBSTRUCTED':(locked?(f.aim?'LOCK  ':''):'')+e.label.toUpperCase()
       text(label,clamp(x,74,w-74),y-size-15*unit,14,col)
       if(e.hp<e.max)bar(x-38*unit,y+size+4,76*unit,4,e.hp/e.max,red,15)
-      text(Math.ceil(range)+' M',x,y+size+18*unit,14,col)
+      if(near||!goal||Math.abs(project(goal.pos)[0]-x)>64)
+        text(Math.ceil(range)+' M',x,y+size+18*unit,14,col)
     }
    }else{
      poly([[x-5,y-size-5],[x+5,y-size-5],[x,y-size]],red)
@@ -87,7 +90,8 @@ export function paint(c,f,w,h,touch,insignia){
    let [x,y,behind]=project(goal.pos)
    if(behind||x<8||x>w-8||y<30||y>h-bottom*.77){
      let dx=(x-w/2)*(behind?-1:1),dy=(y-h/2)*(behind?-1:1)
-     if(behind){dx=Math.sign(dx||1)*w;dy*=.15}
+     if(goal.kind==='waypoint'&&Math.hypot(goal.pos.x-f.pos.x,goal.pos.z-f.pos.z)<45){dx=0;dy=f.pos.y-goal.pos.y}
+     else if(behind){dx=Math.sign(dx||1)*w;dy*=.15}
      const a=Math.atan2(dy,dx)
      c.save();c.translate(w*.5+Math.cos(a)*Math.min(w*.35,h*.35),h*.47+Math.sin(a)*h*.25)
      c.rotate(a);poly([[12,0],[-7,-10],[-3,0],[-7,10]],gold,'#3e301a');c.restore()
@@ -146,7 +150,7 @@ export function paint(c,f,w,h,touch,insignia){
    row(.773,1,'MISSILES',String(f.ammo).padStart(2,'0'),gold,null,true)
    row(.773,2,'ROLL',f.time>=f.rollReady?'READY':(f.rollReady-f.time).toFixed(1),green)
    for(const s of [-1,1]){
-     text((s<0?Math.round(f.speed)+' M/S':Math.round(f.pos.y-f.env.floor(f.pos.x,f.pos.z))+' M AGL'),w*(.5+s*.159),h*.899,16,white)
+     text((s<0?Math.round(f.speed)+' M/S':Math.round(f.pos.y)+' M ALT'),w*(.5+s*.159),h*.899,16,white)
    }
  }else{
    let y=h-31*unit
@@ -168,8 +172,8 @@ export function paint(c,f,w,h,touch,insignia){
  circle(rx,ry,rad+2,'#728392',2);circle(rx,ry,rad,'#021722ed')
  circle(rx,ry,rad*.94,'#50c9d7',1.1);circle(rx,ry,rad*.49,'#386571',1)
  for(let dx of [-1,1])line(rx,ry,rx+dx*rad*.65,ry-rad*.67,'#327285')
- for(const e of [...f.enemies,...f.depots]){
-   if(e.dead||e.ready>f.time||e.kind==='gate'&&e!==goal)continue
+ for(const e of contacts){
+   if(!f.showMarker(e)||e.dead||e.ready>f.time||e.kind==='gate'&&e!==goal)continue
    d.subVectors(e.pos,f.pos)
    let x=d.dot(f.right),y=d.x*Math.sin(f.yaw)+d.z*Math.cos(f.yaw)
    const sc=rad*.86/Math.max(Math.hypot(x,y),390);x*=sc;y*=sc
@@ -182,17 +186,23 @@ export function paint(c,f,w,h,touch,insignia){
  poly([[0,top],[len,top],[len-15,top+36*unit],[0,top+36*unit]],'#02172bee')
  rect(0,top,4,36*unit,gold)
  if(insignia.complete&&insignia.naturalWidth)c.drawImage(insignia,10,top+3,30*unit,30*unit)
- const objective=f.phase===2?'WAVE '+f.wave+'  /  '+f.enemies.filter(e=>e.goal&&!e.dead).length+' LEFT':f.phase?f.id===1?'REACTOR':f.id===2?'COMMAND SHIP':'CARRIER':f.spec.group.toUpperCase()+'   '+f.step+' / '+f.spec.objectives.length
+ const hint=touch?'NAV':f.pad?'LS':'G'
+ const direction=f.guide?.label.replace('Rise to orbit','Climb').replace('Dive to surface','Descend')
+ const objective=f.guide?direction.toUpperCase()+'  /  HOLD '+hint:f.stage==='core'?(goal?.shielded?'CLOSE TO 165 M':'VAULT CORE'):f.phase===2?'WAVE '+f.wave+'  /  '+f.enemies.filter(e=>e.goal&&!e.dead).length+' LEFT':f.phase?f.id===1?'REACTOR':f.id===2?'COMMAND SHIP':'CARRIER':f.spec.group.toUpperCase()+'   '+f.step+' / '+f.spec.objectives.length
  text(objective,15+33*unit,top+18*unit,17,gold,'left',true)
+ const band=f.pos.y>600?'ORBIT':f.pos.y>401?'CLOUDS':f.pos.y<0?'SUBSURFACE':'ATMO'
+ const readout=band+'   '+Math.round(f.pos.y)+' M'
+ rect(0,top+36*unit,160*unit,23*unit,'#02172bcc')
+ text(readout,12,top+48*unit,14,cyan,'left')
  if(!thin){
    rect(w*.5-76*unit,top,152*unit,33*unit,'#05182cc9')
    text(String(f.points).padStart(7,'0'),w/2,top+16*unit,18,white)
  }
  if(f.time<f.until){
    const s=thin?14:17,yy=w<590?h*.26:top+66*unit
-   const l=Math.min(w-25,(f.message.length*.57+3)*s*unit)
+   const l=Math.min(w-12,(f.message.length*.62+3)*s*unit)
    rect(w/2-l/2,yy-15*unit,l,30*unit,'#061321da')
-   text(f.message.toUpperCase(),w*.5,yy,s,white,'center',true)
+   c.font=font(s+3)+'px Barlow, monospace';c.textAlign='center';c.textBaseline='middle';c.fillStyle=white;c.fillText(f.message.toUpperCase(),w*.5,yy,l-12)
  }
  if(f.time<8&&f.id===0&&!f.step&&!f.options.auto){
    const s=touch?(f.options.touchfire?'DRAG TO AIM    /    AUTO FIRE':'DRAG TO AIM    /    HOLD FIRE'):f.pad?'RIGHT STICK TO AIM    /    RT TO FIRE':'ARROWS TO AIM    /    HOLD SPACE TO FIRE'

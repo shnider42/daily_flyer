@@ -1,5 +1,24 @@
 # Flight checks
 
+## Night and orbit update
+
+The three campaign maps, flight computer and Soundtrack run in a static WebGL application. The test suite includes 36 HUD layouts, a full flight through each mission, transition to Encore, manual shaft and wall collisions in chase view, a shielded objective, manual atmospheric ascent and reentry, radio audio and local song replacement. Audio unit tests use a mock clock. The new phone layouts were inspected in Chrome at 390 × 844 and 844 × 390. A real iPhone, Safari multitouch, local iOS file import and an Xbox controller remain untested.
+
+### Timing
+
+Cloud Chrome 156 reported ANGLE on AMD Radeon gfx1035 with Mesa 25.2.1 and OpenGL 4.6. Each DPR 1 embedded viewport used six seconds of warmup and at least 30 seconds of foreground samples with Auto graphics, a scripted Midnight Meridian flight and gunfire. Audio was off. The actual monitor refresh rate was unavailable.
+
+| CSS viewport | Buffer | Average FPS | Median ms | p95 ms | Maximum ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 390 × 844 | 277 × 600 | 1.0 | 1016.4 | 1016.5 | 1016.5 |
+| 844 × 390 | 600 × 277 | 1.4 | 1016.4 | 1016.5 | 1033.1 |
+| 1280 × 720 | 741 × 417 | 1.1 | 1016.4 | 1016.5 | 1016.6 |
+| 2560 × 1440 | 741 × 417 | 1.3 | 1016.4 | 1016.5 | 1016.5 |
+
+The cloud runs missed the frame-rate targets. A second test at portrait size in the same browser measured 59.92 FPS with no painting, 1.45 FPS just clearing a WebGL canvas, 1.0 FPS on the previous release and 1.3 FPS on the new version. This reproduces the long stalls without the game or any of its assets. The reason for the stalls remains unknown. Measure performance on a physical device before making claims about phone or desktop playability.
+
+## Previous release
+
 The release uses WebGL with the original rendering settings from 1f03393. The soundtrack update adds First Strike, in-flight music selection and an optional persistent choice. It leaves the tested graphics path in place.
 
 ## Timing

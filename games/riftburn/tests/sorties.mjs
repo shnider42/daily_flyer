@@ -3,23 +3,20 @@ import assert from 'node:assert/strict'
 const dt=1/60,options={assist:true,shake:false,view:0},silent={fx(){},engine(){}}
 function testFlight(id){
  const f=new Flight(id,options,silent)
- const limit=x=>Math.min(1,Math.max(-1,x))
+ const stages=new Set();let min=0,max=0
  for(let j=0;j<70/dt&&!f.done;j++){
+  stages.add(f.stage);min=Math.min(min,f.pos.y);max=Math.max(max,f.pos.y)
   const e=f.goal
-  const v=e.pos.clone().sub(f.pos)
-  const gate=e.kind==='gate'
-  const desired=-Math.atan2(v.x,-v.z)
-  const off=Math.atan2(Math.sin(desired-f.yaw),Math.cos(desired-f.yaw))
-  const pitch=Math.atan2(v.y,Math.hypot(v.x,v.z))
-  const aligned=Math.abs(off)<.36,dist=v.length()
-  let drive=aligned&&(gate||dist>150)?1:0
-  let lift=f.blocked&&f.pos.y<220?1:0
-  if(gate){assert.equal(e.m.position.distanceTo(e.pos),0)}
-  f.update(dt,{turn:limit(-off*6),tilt:limit((pitch-f.pitch)*6),drive,lift,fire:!gate,missile:!gate&&aligned&&!!f.aim},16/9)
+  if(e.kind==='gate')assert.equal(e.m.position.distanceTo(e.pos),0)
+  f.update(dt,{nav:true,fire:e.kind!=='gate',missile:!!f.aim},16/9)
   assert.ok(Number.isFinite(f.pos.length()))
  }
  console.log(f.spec.name,f.win?'CLEARED':'FAILED',f.time.toFixed(1),'seconds',f.points,'pts',f.step,'objectives',Math.round(f.hull),'hull',f.pos.toArray().map(Math.round),f.goal?.pos.toArray().map(Math.round))
  assert.equal(f.win,true)
+ if(id!==1){
+   for(const key of ['surface','core','escape','climb','carrier'])assert.ok(stages.has(key),key)
+   assert.ok(min<-39&&max>=645)
+ }
  f.encore()
  assert.equal(f.wave,1)
  for(const e of f.enemies.slice())if(e.goal)f.hurt(e,10000)
@@ -43,3 +40,42 @@ f.damage(240,f.goal.pos)
 assert.equal(f.done,true)
 assert.equal(f.win,false)
 f.clear()
+
+// Fly manually across each compartment boundary in both directions.
+const training=new Flight(2,{...options,view:1},silent)
+const tick=(controls,count=1)=>{
+ for(let i=0;i<count;i++){
+   training.update(dt,controls,.46)
+   assert.ok(!training.env.solid(training.pos),'ship entered a solid wall')
+   assert.ok(!training.env.solid(training.camera.position),'camera entered a solid wall')
+ }
+}
+const core=training.core
+assert.ok(core.shielded)
+training.hurt(core,999)
+assert.ok(!core.dead)
+assert.ok(training.env.solid({x:0,y:-9,z:-100}))
+assert.ok(!training.env.solid({x:0,y:-92,z:-100}))
+assert.ok(training.obstructed(core.pos,training.pos.clone().set(0,60,-210)))
+tick({lift:1},116)
+assert.ok(training.pos.y>65)
+assert.equal(training.guide.label,'Dive')
+const plant=training.enemies.find(e=>e.kind==='reactor'&&!e.core)
+training.hurt(plant,999)
+assert.ok(!plant.dead)
+tick({lift:-1},118)
+assert.equal(training.goal,core)
+tick({drive:1},96)
+tick({lift:1},72)
+assert.ok(training.pos.y<=-32,'passed through roof')
+tick({slide:1},104)
+assert.ok(training.pos.x<=73,'passed through a wall')
+training.clear()
+const sky=new Flight(0,options,silent)
+assert.ok(sky.env.solid({x:0,y:-1,z:176}))
+for(let i=0;i<339;i++)sky.update(dt,{lift:1},1.6)
+assert.ok(sky.inSpace&&sky.guide.label==='Dive to surface')
+for(let i=0;i<318;i++)sky.update(dt,{lift:-1},1.6)
+assert.ok(!sky.inSpace&&sky.goal.kind==='relay')
+sky.clear()
+console.log('Manual ascent, reentry, vault collision, core shielding and chase camera passed')

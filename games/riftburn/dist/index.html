@@ -16,6 +16,7 @@
 <symbol id="close" viewBox="0 0 24 24"><path d="M4 4L20 20M20 4L4 20"/></symbol>
 </defs></svg>
 <main id="game" hidden><canvas id="world"></canvas><canvas id="hud"></canvas>
+<div id="altkeys"><button data-hold="KeyR">Rise</button><button data-hold="KeyC">Dive</button><button data-hold="KeyG">Nav</button></div>
 <div id="stick"><span></span></div><div id="touchkeys">
 <button data-hold="ShiftLeft">Boost</button><button data-hold="KeyQ">Roll</button><button data-hold="KeyE">Missile</button><button data-hold="Space">Fire</button></div>
 <div id="fixed"><button id="view" aria-label="Switch camera">CAM</button><button id="pausebtn" aria-label="Pause"><svg><use href="#pause"/></svg></button></div></main>
@@ -33,7 +34,7 @@
 <button id="config"><svg><use href="#gear"/></svg>Options</button>
 </nav>
 </div>
-<footer><div id="sector"><i></i><span id="number">Mission 01</span><b id="name">Dust Meridian</b></div>
+<footer><div id="sector"><i></i><span id="number">Mission 01</span><b id="name">Midnight Meridian</b></div>
 <button id="listen" aria-label="Play title music"><span class="meter"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="song">Play title music</span></button></footer>
 </section>
 <div id="overlay" hidden><section id="panel" role="dialog" aria-modal="true" aria-label="Flight desk"><div class="panelhead"><span id="tag"></span><button id="closebtn" aria-label="Back"><svg><use href="#close"/></svg></button></div><h2 id="heading"></h2><div id="body"></div><div id="actions"></div></section></div>

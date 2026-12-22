@@ -99,7 +99,7 @@ export class Input {
    const controls={drive:clamp(this.y+k('KeyW')-k('KeyS')-axis(1)),slide:clamp(this.x+k('KeyD')-k('KeyA')+axis(0)),
      turn:clamp(k('ArrowRight')-k('ArrowLeft')+axis(2)),tilt:clamp(k('ArrowUp')-k('ArrowDown')-axis(3)),
      dx:this.dx*this.options.sens,dy:this.dy*this.options.sens,
-     lift:k('KeyR')-k('KeyC')+down(5)-down(4),level:k('KeyZ')||down(11),
+     nav:k('KeyG')||down(10),lift:k('KeyR')-k('KeyC')+down(5)-down(4),level:k('KeyZ')||down(11),
      fire:this.mouse&1||k('Space')||down(7),missile:this.mouse&2||k('KeyE')||down(6),
      roll:k('KeyQ')||down(1),boost:k('ShiftLeft')||k('ShiftRight')||down(0),
      auto:this.options.auto||(this.touch&&this.options.touchfire),pad:!!pad}

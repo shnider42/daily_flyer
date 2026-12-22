@@ -66,3 +66,12 @@ footer{flex-wrap:wrap;bottom:max(2.8vh,env(safe-area-inset-bottom));font-size:12
 #stick{bottom:max(51px,8vh,env(safe-area-inset-bottom))}
 @media (max-height:470px){#fixed{right:max(14px,env(safe-area-inset-right))}#touchkeys{--size:clamp(44px,13vmin,60px)}}
 @media(max-width:360px) and (orientation:portrait){.brand{font-size:10px}.brand img{height:38px}#sector{font-size:10px}}
+
+#altkeys{display:none;position:absolute;left:max(3vw,env(safe-area-inset-left));bottom:calc(max(51px,8vh,env(safe-area-inset-bottom)) + clamp(98px,29vmin,158px) + 12px);gap:5px}
+#game.touch #altkeys{display:flex}
+#altkeys button{width:clamp(44px,12vmin,68px);height:clamp(44px,12vmin,68px);border-radius:30%;border:1.5px solid #9bddff9e;background:#04193294;touch-action:none;font-size:clamp(13px,3.55vmin,18px);text-shadow:1px 1px 2px #00102a}
+#altkeys button:last-child{border-color:#ffca69;color:#ffdf87}
+#altkeys button.down{background:#036699}
+#altkeys button:last-child.down{background:#995319}
+#fileStatus{font-size:15px;margin:.5em 0}
+@media (max-height:350px){#altkeys{bottom:164px}}
