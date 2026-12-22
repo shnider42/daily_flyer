@@ -68,6 +68,7 @@ export function normalize(summary) {
         td, good: scoring || /extra point good/i.test(type), scoring, turnover,
         period: number(p.period?.number), clock: p.clock?.displayValue || '', text,
         before: a.downDistanceText || '', after: b.downDistanceText || '',
+        nextTeam: teams.get(String(b.team?.id))?.abbr || '',
         homeScore: number(p.homeScore), awayScore: number(p.awayScore),
         yac: number(p.yardsAfterCatch, null), wallclock: p.wallclock || ''
       });

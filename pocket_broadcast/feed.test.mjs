@@ -62,3 +62,11 @@ test('empty pregame drives are valid, missing competitors are not', () => {
   assert.deepEqual(normalize(data).plays, []);
   assert.throws(() => normalize({}), /Missing team/);
 });
+
+test('post-play banner changes sides after a return', () => {
+  const [p] = normalize(summary({
+    id: '27', type: { text: 'Punt' }, start: { possessionText: 'NE 30' },
+    end: { team: { id: '12' }, possessionText: 'KC 28', downDistanceText: '1st & 10 at KC 28' }
+  })).plays;
+  assert.deepEqual([p.team,p.nextTeam,p.after], ['NE','KC','1st & 10 at KC 28']);
+});
