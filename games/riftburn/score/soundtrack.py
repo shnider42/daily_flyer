@@ -18,13 +18,15 @@ def coda():
  x=x[:N(5.9)]
  x*=np.clip((5.82-T(5.9))/3.8,0.,1.)[:,None]
  return x
-segments=[np.load(f'{i}.npy') for i in range(4)]
+segments=[np.load(f'{i}.npy') for i in range(5)]
 segments[0]*=.922
 segments[3]=np.concatenate([segments[3],coda()])
+segments=[segments[4],*segments[:4]]
+titles=['First Strike',*titles]
 album=np.concatenate(segments)*.953
 outdir=Path('.')
 with open('cue.txt','w') as fp:
- print(';FFMETADATA1\ntitle=Riftburn — Full Score\nalbum=Riftburn — Original Game Soundtrack\nartist=DFE\nalbum_artist=DFE\ngenre=Industrial Metal\ncomment=Dead Air / Afterburn / Cold Iron / Redline',file=fp)
+ print(';FFMETADATA1\ntitle=Riftburn — Full Score\nalbum=Riftburn — Original Game Soundtrack\nartist=DFE\nalbum_artist=DFE\ngenre=Industrial Metal\ncomment=First Strike / Dead Air / Afterburn / Cold Iron / Redline',file=fp)
  start=0
  for title,part in zip(titles,segments):
     stop=start+len(part)

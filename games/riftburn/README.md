@@ -18,19 +18,23 @@ node tests/hud.mjs
 node tests/audio.mjs
 ```
 
-The simulation test pilots through all three missions and checks Encore, evasion, boost and defeat. The second test uses a mock audio clock to check Web Audio transitions.
+The simulation test pilots through all three missions and checks Encore, evasion, boost and defeat. The audio test uses a mock audio clock to check Web Audio transitions.
 
 ## Score
 
-The included stereo MP3s are ready to play. The optional score sources synthesize guitars, drums, bass, and pads. Rebuilding requires a C++ compiler, Python with NumPy and SciPy, and FFmpeg with libmp3lame. Rendering replaces the four game mixes. The album script also creates a chaptered mix with a separate ending.
+First Strike opens Dust Meridian. Choose Soundtrack to hear the new track, then check the box to keep any selection for all missions. Previewing other songs leaves the pinned choice in place until you select another one. The pause menu also lets you switch during a sortie.
+
+The included stereo MP3s are ready to play. The optional score sources synthesize guitars, drums, bass, and pads. Rebuilding requires a C++ compiler, Python with NumPy and SciPy, and FFmpeg with libmp3lame. Rendering replaces the original game mixes. The album script also creates a chaptered mix with a separate ending.
 
 ```
 cd score
 g++ -O3 -std=c++17 -fPIC -shared strings.cpp -o strings.so
 python3 render.py 0 1 2 3
+python3 riff.py
 python3 soundtrack.py
 ```
 
 ## Graphics
 
 See [DFE 3D game performance](../../docs/3d-game-performance.md). In Options, Auto uses a scene budget of 1.19 million desktop pixels or 640,000 touch pixels, with dynamic scaling. Low caps the scene at 350,000 pixels. High allows 3,686,400 desktop or 1,600,000 touch pixels. The separate HUD remains at display scale up to 3.2 million pixels. Quality never scales the camera, steering, or simulation. WebGL is required.
+

@@ -7,8 +7,10 @@ import {Input} from './input.js'
 
 const el=id=>document.getElementById(id)
 const saveKey='dfe.riftburn.flight.1'
-const tracks=['Dead Air','Afterburn','Cold Iron','Redline'],tempos=[96,144,116,174]
-const options={graphics:'Auto',music:.85,sfx:.6,sens:1,view:0,assist:true,touchfire:true,auto:false,shake:true,invert:false,easy:false,selected:0,muted:false,best:[0,0,0],encore:[0,0,0]}
+const tracks=['Dead Air','Afterburn','Cold Iron','Redline','First Strike'],tempos=[96,144,116,174,144]
+const playlist=[4,1,2,3,0]
+const forMission=i=>options.pinned??[4,2,3][i]
+const options={pinned:null,graphics:'Auto',music:.85,sfx:.6,sens:1,view:0,assist:true,touchfire:true,auto:false,shake:true,invert:false,easy:false,selected:0,muted:false,best:[0,0,0],encore:[0,0,0]}
 try{Object.assign(options,JSON.parse(localStorage.getItem(saveKey)||'{}'))}catch{}
 function save(){try{localStorage.setItem(saveKey,JSON.stringify(options))}catch{}}
 let f,renderer,ready=false,page='',live=false,resultTimer=0,noticeEnd=0,ratio=1,scale=1,frames=0,check=0
@@ -70,7 +72,7 @@ function home(){
   live=false;input.reset();closePanel();select(options.selected);sound.engine(0)
   if(f){f.clear();f=null}
   show('game',false);show('home',true)
-  if(ready)sound.music(0)
+  if(ready)sound.music(options.pinned??0)
 }
 function back(){
   if(page==='pause')resume()
@@ -80,7 +82,7 @@ function back(){
   else if(live)pause()
 }
 function missionMenu(){
- const list=missions.map((m,i)=>'<button class="entry '+(i===options.selected?'current':'')+'" data-level="'+i+'">'+two(i+1)+'<span>'+m.name+'</span><small>'+(options.best[i]?'BEST '+options.best[i]:tracks[i+1])+'</small></button>').join('')
+ const list=missions.map((m,i)=>'<button class="entry '+(i===options.selected?'current':'')+'" data-level="'+i+'">'+two(i+1)+'<span>'+m.name+'</span><small>'+(options.best[i]?'BEST '+options.best[i]:tracks[forMission(i)])+'</small></button>').join('')
  panel('select','Mission select','Campaign   /   '+two(options.best.filter(Boolean).length)+' of 03 cleared',list+'<p>'+missions[options.selected].job+'</p>',[['Launch mission',launch,true],['Back',back]])
  document.querySelectorAll('[data-level]').forEach(btn=>btn.onclick=()=>{select(+btn.dataset.level);missionMenu();document.querySelector('[data-level="'+options.selected+'"]').focus()})
 }
@@ -95,12 +97,22 @@ function controls(i=input.touch?1:0){
  '<p>'+['Click the sky to capture the mouse. Esc releases it.','Pull up on the left stick to move forward. Drag up on the right to climb. Auto fire starts on for touch.','Use an Xbox-style controller. Press a button to connect.'][i]+' Release thrust to hover. Follow the gold marker. Green crosses repair and rearm your ship.</p>',[['Back',back,true]])
  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>controls(+b.dataset.tab))
 }
-function soundtrack(){
- options.muted=false;if(options.music===0)options.music=.8;unlock()
+function soundtrack(index){
+ options.muted=false;if(options.music===0)options.music=.8
+ if(!Number.isInteger(index))index=f?sound.track:options.pinned??4
+ unlock(index);save()
  panel('soundtrack','Soundtrack','Riftburn   /   Original score',
- tracks.map((name,i)=>'<button data-track="'+i+'" class="entry '+(i===sound.track?'current':'')+'">'+two(i+1)+'<span>'+name+'</span><small>'+tempos[i]+' BPM</small>'+(i===sound.track?bars:icon('disc'))+'</button>').join('')+
- '<div id="position" class="pair"></div>'+slider('music','Music volume'),[['Back',back,true]])
- document.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{unlock(+b.dataset.track);soundtrack()})
+ playlist.map((i,n)=>'<button data-track="'+i+'" class="entry '+(i===sound.track?'current':'')+'">'+two(n+1)+'<span>'+tracks[i]+'</span><small>'+tempos[i]+' BPM</small>'+(i===sound.track?bars:icon('disc'))+'</button>').join('')+
+ '<div id="position" class="pair"></div>'+slider('music','Music volume')+
+ '<label>Use this track for every mission<input id="pinned" type="checkbox" '+(options.pinned===sound.track?'checked':'')+'></label>',[['Back',back,true]])
+ el('pinned').onchange=e=>{options.pinned=e.target.checked?sound.track:null;save()}
+ document.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{
+   const y=el('overlay').scrollTop
+   soundtrack(+b.dataset.track)
+   const current=document.querySelector('[data-track].current')
+   current.focus({preventScroll:true})
+   el('overlay').scrollTop=y
+ })
  bindSettings();ticker()
 }
 function slider(key,label){
@@ -134,7 +146,7 @@ function launch(){
   if(f)f.clear()
   closePanel();input.reset()
   const id=options.selected
-  unlock(id+1)
+  unlock(forMission(id))
   show('game',true);show('home',false)
   el('game').classList.toggle('touch',input.touch)
   if(!renderer){
@@ -149,7 +161,7 @@ function pause(){
  live=false;input.reset();sound.engine(0)
  panel('pause','Paused','Mission '+two(f.id+1)+'  /  '+f.spec.name,
  '<p>'+(f.phase===2?'Encore wave '+f.wave+'. Clear each wave to restore some shields and missiles.':f.phase?f.spec.end+'.':f.spec.job)+'</p>'+row('Score',f.points)+row('Now playing',tracks[sound.track]),
- [['Resume',resume,true],['Controls',()=>controls()],['Options',settings],['Restart',launch],['End flight',home]])
+ [['Resume',resume,true],['Controls',()=>controls()],['Soundtrack',()=>soundtrack()],['Options',settings],['Restart',launch],['End flight',home]])
 }
 function resume(){if(!f||f.done)return;closePanel();input.reset();unlock();check=last=performance.now();frames=0;live=true}
 function result(){

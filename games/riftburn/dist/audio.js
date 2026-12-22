@@ -1,6 +1,6 @@
 // Riftburn • 44.1 kHz stereo masters. Native playback and envelopes run on
 // the audio clock, so the beat stays fixed even when a frame runs long.
-const durations = [40, 56*240/144, 48*240/116, 64*240/174]
+const durations = [40, 56*240/144, 48*240/116, 64*240/174,80]
 const clamp = (x,max=1) => Math.max(0,Math.min(max,Number(x)||0))
 let ctx, scoreBus, fxBus, engineBus, wind, rumble, turbine, noise
 let selection = 0, active, error = '', hidden = false
@@ -118,7 +118,7 @@ function startTrack(i,b) {
   error=''
 }
 function music(index) {
-  const i=selection=Math.trunc(clamp(index,3))
+  const i=selection=Math.trunc(clamp(index,durations.length-1))
   error=''
   if (!ctx || active?.i===i) return
   return loadTrack(i).then(b=>startTrack(i,b)).catch(()=>{

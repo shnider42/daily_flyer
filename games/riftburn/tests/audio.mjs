@@ -30,7 +30,7 @@ class AC {
  decodeAudioData(bytes,success){success(bytes)}
 }
 globalThis.window={AudioContext:AC}
-const lengths=[40,56*240/144,48*240/116,64*240/174]
+const lengths=[40,56*240/144,48*240/116,64*240/174,80]
 let loaded=0
 globalThis.fetch=async url=>{
   const i=Number(url.pathname.match(/(\d).mp3/)[1]);loaded++
@@ -66,6 +66,10 @@ await sound.music(0)
 assert.equal(loaded,4)
 await sound.music(2)
 assert.equal(sound.duration,lengths[2])
+await sound.music(4)
+assert.equal(sound.track,4)
+assert.equal(sound.duration,80)
+await sound.music(2)
 globalThis.fetch=()=>Promise.reject(new Error('Offline'))
 await sound.music(1)
 assert.ok(sound.error)
