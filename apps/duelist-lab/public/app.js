@@ -111,6 +111,33 @@ function ranks(){
   const counts=people.map(p=>[p,all.filter(r=>r.who===p.id)]).filter(e=>e[1].length).sort((a,b)=>b[1].length-a[1].length);
   return `<section class="box stack-sm"><div class="line"><h2>Pick share</h2><small>${all.length} ${mode} runs</small></div><div>${counts.slice(0,8).map(([p,rs])=>`<button class="bar" data-act="person" data-v="${p.id}" aria-pressed="${who===p.id}"><b>${esc(p.name)}</b><span>${rs.length} · ${pct(rs.length/all.length)}</span>${bar(rs.length/all.length)}</button>`).join('')}</div>${btn('roster','All 36 duelists ↓','','text')}</section>`;
 }
+function patterns(stats){
+  const standard=stats.closed.filter(r=>r.length===9);
+  const numbers=Array.from({length:9},(_,i)=>standard.filter(r=>r.wins>i).length);
+  const logged=L.cardStats(stats.picks,'picks'),decks=L.cardStats(stats.picks,'deck');
+  const available=logged.length?logged:decks;
+  const field=logged.length?'picks':'deck';
+  const nextTen=stats.recent>=5?(10*stats.used/stats.recent).toFixed(1):null;
+  return `<div class="columns">
+    <section class="box stack-sm">
+    <div class="line"><h2>How far you get</h2><small>${standard.length} finished nine-duel runs</small></div>
+    ${standard.length?`<div class="survive">${numbers.map((n,i)=>`<button data-act="stage" data-v="${i+1}" aria-label="Duel ${i+1}, cleared in ${n} of ${standard.length} runs">
+      <span>${n}</span><i><b style="height:${100*n/standard.length}%"></b></i><span>${i+1}</span></button>`).join('')}</div>
+    <small>Runs that made it past each duel. Gold marks the bosses. Select a duel to see where your losses came from.</small>`:'<p>Finish a nine-duel run to see how many attempts survive each opponent.</p>'}
+    <div class="subline"><span class="eyebrow">Next 10 picks</span><p>${nextTen?`At your recent pace, expect <strong class="amber">${nextTen} picks</strong> for ${esc(byId(who).name)} in 10 ${mode} starts. You chose this character ${stats.used} times in your last ${stats.recent}.`:'Log five starts in this mode to project your pick frequency.'}</p></div>
+    </section>
+    <section class="box stack-sm"><h2>${logged.length?'Most picked cards':'Final deck cards'}</h2>
+    ${available.length?`<p class="note">First loops with each card · ${esc(byId(who).name)}</p><div>${available.slice(0,5).map(c=>`<button class="pickRow" data-act="card" data-v="${esc(c.name)}"><span>${esc(c.name)}</span><span class="mint">${c.runs}</span></button>`).join('')}</div>`:'<p>Record card choices during a run or import a final deck to see your most frequent cards here.</p>'}
+    ${btn('whoCards','Character card history →',field,'text')}</section></div>`
+}
+function stage(n){
+  const finished=L.summarize(liveRows(),who,mode).closed.filter(r=>r.length===9);
+  const past=finished.filter(r=>r.wins>=n).length;
+  const losses=sorted(finished.filter(r=>r.wins===n-1&&!r.win));
+  panel(`Duel ${n}${n%3===0?' · Boss':''}`,`<div><h3>${esc(byId(who).name)} · ${mode}</h3>
+    <p>${past+losses.length} reached this duel. ${past} won and ${losses.length} lost.</p></div>
+    ${losses.length?`<div><span class="eyebrow">Runs that ended here</span>${losses.slice(0,40).map(r=>`<div class="line subline"><span>${esc(r.timeline.find(t=>!t.won)?.vs||'Opponent unrecorded')}</span>${btn('detail',fmt(r.start)+' →',r.id,'text')}</div>`).join('')}</div>`:''}`);
+}
 function overview(){
   const stats=L.summarize(liveRows(),who,mode),pts=L.series(liveRows(),who,mode);
   const live=L.score(pts,true),replay=L.score(pts,false),p=byId(who);
@@ -125,7 +152,7 @@ function overview(){
     <p>Replays · ${replay.n} scored${replay.n?' · '+replay.brier.toFixed(3)+' Brier score':''}</p><small>Lower is better. Always calling 50% scores 0.250. A replay uses only results known before that pick, but is calculated afterward.</small><a href="#sources">Read the method →</a></div></details>
     </section>${ranks()}</div>`;
   return `${hero(p)}${pending.length?`<div class="box stack-sm"><h2>Continue a run</h2>${pending.map(runRow).join('')}</div>`:''}
-    ${stats.total?kpis+history:`<section class="welcome"><div><h2>Build your ${mode} history</h2><p>Import a save or log your first run to see pick rates, cards and clear projections.</p><small>Your data stays in this browser.</small></div><div class="actions">${btn('data','Import save','','gold')}${btn('demo','Try sample runs')}</div></section>`}
+    ${stats.total?kpis+history+(stats.picks.length?patterns(stats):''):`<section class="welcome"><div><h2>Build your ${mode} history</h2><p>Import a save or log your first run to see pick rates, cards and clear projections.</p><small>Your data stays in this browser.</small></div><div class="actions">${btn('data','Import save','','gold')}${btn('demo','Try sample runs')}</div></section>`}
     <section class="box stack" id="roster"><div class="line"><h2>Duelist roster</h2><input type="search" id="find" placeholder="Duelist, relic or starter card" aria-label="Search duelists, relics or starter cards"></div><div class="list" id="results">${roster('')}</div></section>`;
 }
 function roster(q){
@@ -197,7 +224,7 @@ function sources(){
     <div>${cite('tools/pwa/pwa.js','Web export')} · ${cite('storage.py','Run archive')} · ${cite('campaign_expansion.py','Duel timeline')}</div>
     <small>Records stay in this browser. Clearing site data can erase them. Export a JSON backup before switching devices.</small>${btn('data','My data')}</div></section>
     <section class="box stack"><h2>How to read the chart</h2>
-    <div class="stack-sm"><h3>Character picks</h3><p>One start counts as one pick, even if it’s unfinished. Replay loops appear in History, but never inflate first-loop pick rates, card counts or forecasts. Solo and Tag records stay separate.</p></div>
+    <div class="stack-sm"><h3>Character picks</h3><p>One start counts as one pick, even if it’s unfinished. Replay loops appear in History, but never inflate first-loop pick rates, card counts or forecasts. Solo and Tag records stay separate. After five starts in a mode, the next ten projection multiplies the character’s share of your last 20 starts (or all if fewer) by ten. It assumes your preferences stay the same.</p></div>
     <div class="stack-sm"><h3>Next clear</h3><p>For one character and mode, take the number of first-loop clears plus one and divide it by finished runs plus two. This softens extreme estimates when you’ve only played a few times. With three clears in four runs the estimate is 4 ÷ 6, or 67%.</p>
     <p>Loadouts, levels and Easy settings are pooled. A new card or difficulty change can shift your chances. The chart shows associations in your play, not a card’s effect.</p></div>
     <div class="stack-sm"><h3>Saved forecasts and replays</h3><p>Start a run here before playing to save a projection. A first pick has no estimate. Imported and already-finished runs get a replay based only on earlier results. Select a point to inspect it. Green marks show clears, red marks show losses and gold shows the estimate.</p>
@@ -363,6 +390,8 @@ function act(b){
   }
   if(a==='demo'){modal.close();demo=!demo;scope=-1;mode=demo?'solo':sorted(rows)[0]?.mode??'solo';who=demo?0:sorted(rows)[0]?.who??0;kit=0;show='all';selectedRun='';return view('duelists')}
   if(a==='inspect'){selectedRun=v;$('plot').innerHTML=graph(L.series(liveRows(),who,mode),L.summarize(liveRows(),who,mode));return}
+  if(a==='stage')return stage(+v);
+  if(a==='whoCards'){scope=who;cardField=v;limit=24;return view('cards')}
   if(a==='history'){modal.close();scope=+v;show='all';limit=24;return view('history')}
   if(a==='detail')return detail(v);
   if(a==='card'||a==='runCard')return cardInfo(v,a==='runCard'?$('panel').dataset.back:'');

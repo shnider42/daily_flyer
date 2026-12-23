@@ -63,3 +63,11 @@ footer{padding:32px 0 48px;color:var(--soft);font-size:14px;flex-wrap:wrap}a,but
 @media(max-width:580px){.shell{width:93%}.head .actions button{font-size:14px;padding:8px 10px}.brand{font-size:21px}.brand small{font-size:9px}.list{grid-template-columns:1fr}.person{padding:10px}.grid{grid-template-columns:1fr}.grid.pair{grid-template-columns:repeat(2,minmax(0,1fr))}.head{gap:9px 4px}nav a{font-size:15px}.hero{padding:18px 16px}.fan{min-height:156px}.tile{width:32%;margin:0 -2%;padding:9px 7px}.tile svg{height:51%}.tile strong{font-size:12.5px}.tile span{font-size:9px}.box,.welcome{padding:17px}.welcome .actions{flex-wrap:wrap;flex-shrink:1}.welcome h2{font-size:24px}.kpi{gap:6px;padding:14px}.kpi small{font-size:13px}.kpi label,.eyebrow{font-size:11px}.kpi b{font-size:34px}#scope{margin:14px 0}.box,.hero,.welcome{border-radius:13px}main,.columns,.stack{gap:14px}.line,.row{gap:9px}#panel{padding:18px}input[type=search]{width:100%}h1{font-size:36px}.scopebar .seg button{padding:6px 10px}.seg{max-width:100%}.seg button{font-size:14px}th,td,.cards-table .text{font-size:13px}td:first-child,th:first-child{width:43%}.note{font-size:14px}button{padding:9px 12px}.history>span:nth-last-child(2){min-width:63px}}
 @media(max-width:370px){.brand img{display:none}.tile span{display:none}.tile strong{font-size:11.7px}.tile svg{height:48%}.fan{min-height:129px}.actions{gap:4px}.scopebar select{max-width:46vw}.head .actions button{padding:8px}.seg button{padding:6px 8px}.kpi{padding:11px}.kpi small{font-size:12px}.box{padding:14px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.survive{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:clamp(5px,1vw,14px)}
+.survive button{--paint:var(--aqua);background:transparent;border:0;min-width:0;padding:5px 0;display:grid;gap:6px;color:var(--paint);text-align:center;font:14px var(--mono)}
+.survive button:nth-child(3n){--paint:var(--gold)}
+.survive i{height:100px;background:#242d40;border-radius:5px;display:flex;align-items:end;overflow:hidden}
+.survive button:hover i{outline:1px solid var(--paint)}
+.survive b{width:100%;background:var(--paint);border-radius:4px}
+.survive span:last-child{color:var(--soft)}
+@media(max-width:500px){.survive button{font-size:12px}.survive i{height:78px}}

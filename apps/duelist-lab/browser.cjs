@@ -11,6 +11,34 @@ const server=http.createServer((req,res)=>{
   res.setHeader('Content-Type',files[path]+'; charset=utf-8');
   res.end(fs.readFileSync('./public'+(path==='/'?'/index.html':path)));
 });
+// Optional check of the currently public release. Keep the application's own
+// local test gate independent of connectivity to other services.
+async function smoke(context){
+  const user=await context.newPage();
+  await user.setViewportSize({width:430,height:932});
+  const directory='https://dfe-directory.onrender.com/',app='https://dfe-duelist-lab.onrender.com/';
+  user.setDefaultTimeout(12000);
+  try{
+    const resp=await user.goto(directory+'?type=tools&q=Rogue%20Duelist',{waitUntil:'domcontentloaded'});
+    assert.equal(resp.status(),200);
+    const selector='[data-project="duelist-lab"] .card-heading a';
+    const link=await user.locator(selector).first().getAttribute('href');
+    assert.equal(link,app);
+    console.log('Public DFE directory HTTP 200. Rogue Duelist search resolves to',link);
+    const res=await user.goto(link,{waitUntil:'load'});
+    assert.equal(res.status(),200);
+    await user.waitForSelector('h1');
+    assert.equal(await user.locator('.person').count(),36);
+    await user.locator('[data-act=demo]').first().click();
+    await user.waitForSelector('svg.chart');
+    console.log('Public Duelist Lab HTTP 200, roster and example projection chart render.');
+    for(const page of ['history','cards','sources']){
+      await user.locator('nav a[href="#'+page+'"]').click();
+      await user.waitForSelector(({history:'#status',cards:'#browse',sources:'a[href*="character_variants.py"]'})[page]);
+    }
+    console.log('Public History, Cards and Sources verified.');
+  }finally{await user.close()}
+}
 async function test(){
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const host='http://127.0.0.1:'+server.address().port;
@@ -40,7 +68,7 @@ async function test(){
     await size(320);await size(430);await size(1440);
     await click('[data-act=kit][data-v="1"]');await size(375);await click('.tile');await action('close');
     await action('demo');await p.waitForSelector('.chart');
-    await size(390);await click('.point');await click('#plot [data-act="detail"]');await action('close');
+    await size(390);await click('.survive button:nth-child(3)');await action('close');await click('.point');await click('#plot [data-act="detail"]');await action('close');
     await click('#files');assert.equal(await p.locator('.chart').count(),0);
     await click('#files');await upload();await action('confirm');
     await p.waitForSelector('.kpis');
@@ -64,6 +92,7 @@ async function test(){
     await click('nav [href="#duelists"]');await p.waitForSelector('#find');await p.fill('#find','Kaiba');await click('#results .person');await p.waitForSelector('h1');
     assert.equal(await p.innerText('h1'),'Seto Kaiba');
     assert.deepEqual(errors,[]);
+    if(process.env.RENDER || process.env.CHECK_PUBLIC)await smoke(p.context()).catch(e=>console.warn('Public release check unavailable:',e.message));
     console.log('Passed mobile and desktop workflow, import, no duplicate, card log, reload, forecast lock, history, sources and search.');
   }finally{await browser.close()}
 }
