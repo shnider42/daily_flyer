@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10131c">
+<meta name="description" content="Personal character picks, card choices, first-loop forecasts and run history for Yu-Gi-Oh! Rogue Duelist. Import your game save locally.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Duelist Lab · Rogue Duelist tracker</title>
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script defer src="data.js"></script><script defer src="model.js"></script><script defer src="app.js"></script>
+</head><body>
+<header><div class="shell head">
+<a class="brand" href="#duelists"><img src="mark.svg" alt="" width="44" height="44"><span>Duelist Lab<small>DFE VISUAL</small></span></a>
+<nav aria-label="Pages"><a href="#duelists">Duelists</a><a href="#history">History</a><a href="#cards">Cards</a><a href="#sources">Sources</a></nav>
+<div class="actions"><button data-act="data" id="files">My data</button><button data-act="new" class="gold">＋ New run</button></div>
+</div></header>
+<div class="shell">
+<div id="notice" role="status"></div>
+<section id="scope" aria-label="Filters"></section>
+<main id="main"><noscript>Turn on JavaScript to use the tracker. Your runs stay in this browser.</noscript></main>
+<footer><span>Independent companion to <a href="https://thronior.itch.io/ygo-rogue" target="_blank" rel="noopener noreferrer">Yu-Gi-Oh! Rogue Duelist ↗</a></span><a href="https://dfe-directory.onrender.com/">DFE directory ↗</a></footer>
+</div>
+<dialog id="dialog" aria-labelledby="title"><div id="panel"></div></dialog>
+<div id="toast" role="status"></div>
+</body></html>

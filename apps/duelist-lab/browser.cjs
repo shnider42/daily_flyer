@@ -1,0 +1,70 @@
+// Render build smoke tests. All data is constructed in a disposable browser.
+const assert=require('node:assert/strict');
+const http=require('node:http');
+const fs=require('node:fs');
+const {chromium}=require('./.qa/node_modules/playwright-core');
+const chrome=require('./.qa/node_modules/@sparticuz/chromium');
+const files={'/':'text/html','/style.css':'text/css','/data.js':'text/javascript','/model.js':'text/javascript','/app.js':'text/javascript','/mark.svg':'image/svg+xml'};
+const server=http.createServer((req,res)=>{
+  const path=req.url.split('?')[0];
+  if(!Object.hasOwn(files,path)){res.writeHead(404).end();return}
+  res.setHeader('Content-Type',files[path]+'; charset=utf-8');
+  res.end(fs.readFileSync('./public'+(path==='/'?'/index.html':path)));
+});
+async function test(){
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const host='http://127.0.0.1:'+server.address().port;
+  const browser=await chromium.launch({args:chrome.args,executablePath:await chrome.executablePath(),headless:true});
+  try{
+    const p=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    p.setDefaultTimeout(5500);
+    const errors=[];
+    p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+    p.on('request',req=>{if(!req.url().startsWith(host))errors.push('External request')});
+    const click=sel=>p.locator(sel).first().click();
+    const action=a=>click('[data-act="'+a+'"]');
+    async function size(w){
+      await p.setViewportSize({width:w,height:w>800?960:860});
+      await p.waitForTimeout(70);
+      const geom=await p.evaluate(()=>[document.documentElement.scrollWidth,innerWidth,...[...document.querySelectorAll('dialog[open]')].flatMap(d=>[d.scrollWidth,d.clientWidth])]);
+      console.log('Layout',p.url().split('#')[1]||'overview',w,geom);
+      assert.ok(geom[0]<=w+1&&geom[1]<=w+1,'Page overflow at '+w);
+      if(geom.length>2)assert.ok(geom[2]<=geom[3]+1,'Dialog overflow');
+    }
+    const upload=async()=>p.setInputFiles('#import',{name:'YGO-Rogue-save-backup.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify({'profile.json':JSON.stringify({schema:1,payload:{run_history:[
+        {id:'backup-run:0',character:0,started_at:1731100000,finished_at:1731105000,challenge_level:1,result:'complete',round:9,loop:0,deck:[46986420,46986414],timeline:[{won:true,opponent:1,turns:8}]}
+      ]}}),'ignored':'DO-NOT-STORE'}))});
+    await p.goto(host);
+    await p.waitForSelector('.tile');
+    await size(320);await size(430);await size(1440);
+    await click('[data-act=kit][data-v="1"]');await size(375);await click('.tile');await action('close');
+    await action('demo');await p.waitForSelector('.chart');
+    await size(390);await click('.point');await click('#plot [data-act="detail"]');await action('close');
+    await click('#files');assert.equal(await p.locator('.chart').count(),0);
+    await click('#files');await upload();await action('confirm');
+    await p.waitForSelector('.kpis');
+    assert.ok((await p.innerText('.kpis')).includes('67%'));
+    await click('#files');await upload();await p.getByText(/1 duplicates ignored/).waitFor();await action('close');
+    await action('new');await size(375);
+    await p.fill('#search','Blue-Eyes White Dragon');
+    await click('#suggest button');await action('save');await p.waitForSelector('.history');
+    await p.reload();await click('.history');await action('edit');
+    await p.selectOption('#result','lost');await p.selectOption('#wins','4');await action('save');
+    await p.waitForSelector('.kpis');assert.ok((await p.innerText('.kpis')).includes('50%'));
+    const saved=await p.evaluate(()=>localStorage.getItem('dfe-duelist-lab-v1'));
+    assert.ok(!saved.includes('DO-NOT-STORE'));
+    const events=JSON.parse(saved);
+    assert.equal(events.length,2);assert.equal(events[1].lock.p,2/3);assert.equal(events[1].wins,4);
+    assert.equal(events[1].picks[0],'Blue-Eyes White Dragon');
+    await click('nav [href="#cards"]');await p.waitForSelector('.cards-table');await size(320);
+    await click('[data-act=field][data-v=deck]');await p.getByText('Dark Magician',{exact:true}).first().waitFor();
+    await click('nav [href="#history"]');await p.waitForSelector('#status');await size(360);await size(1440);
+    await click('nav [href="#sources"]');await p.getByText('Where the data comes from').waitFor();await size(360);
+    await click('nav [href="#duelists"]');await p.waitForSelector('#find');await p.fill('#find','Kaiba');await click('#results .person');await p.waitForSelector('h1');
+    assert.equal(await p.innerText('h1'),'Seto Kaiba');
+    assert.deepEqual(errors,[]);
+    console.log('Passed mobile and desktop workflow, import, no duplicate, card log, reload, forecast lock, history, sources and search.');
+  }finally{await browser.close()}
+}
+test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close());
