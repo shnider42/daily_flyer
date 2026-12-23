@@ -39,7 +39,14 @@ function tires(v){
  return v>=.98?'Lost':v>=.6?'Flat':v>=.28?'Cut':v>.065?'Scuffed':'OK'
 }
 function advice(w){
- if(w.failure)return 'Retired · '+w.failure;
+ if(w.failure){
+  const lost=w.wheels.filter(x=>x>=.98).length;
+  const parts=[w.failure];
+  if(w.fire&&w.failure!=='Engine fire')parts.push('fire');
+  if(lost)parts.push(lost+' wheel'+(lost===1?'':'s')+' lost');
+  if(w.roof>.15)parts.push('roof crushed');
+  return parts.join(' · ')
+ }
  if(w.wheels.some(x=>x>=.98))return 'Tow required. A tire change cannot replace the hub.';
  if(peak(w.axle)>=.98)return 'No drive. The rear half-shaft must be replaced.';
  if(peak(w.brakes)>=.8)return 'Hydraulic circuit out. Allow extra braking distance.';
@@ -74,23 +81,24 @@ function diagram(w){
  }).join('')+'</svg>'
 }
 function readings(w){
+ const collapse=peak(w.collapse||[0]);
  const frame=peak(w.frame),body=peak(w.skin),susp=peak(w.suspension),axle=peak(w.axle);
  const brakes=peak(w.brakes),core=peak(w.bumper),glass=peak(w.glass);
  const end=i=>i===0?'Front':'Rear';
  const list=[
-  ['Body',body,body>=.9?'Broken away':body>=.65?'Torn open':body>=.35?'Split':body>.12?'Cracked':'Marked'],
+  ['Body',body,collapse>=.9?'Stripped':body>=.9?'Broken away':body>=.65?'Torn open':body>=.35?'Split':body>.12?'Cracked':'Marked'],
   ['Bumper core',core,core>.94?'Spent':pc(core)+' used'],
-  ['Steel frame',w.failure==='Uniframe failure'?1:frame,w.failure==='Uniframe failure'?'Failed':short[worst(w.frame)]+' set'],
-  ['Glass',glass,w.glass[1]>=.8?'Hatch gone':end(worst(w.glass))+' cracks'],
-  ['Hood mounts',w.hood,w.hood>.5?'Lifted':'Loose'],
-  ['Links',susp,short[worst(w.suspension)]+' bent'],
-  ['Rack',Math.abs(w.rack),w.rack<0?'Pulls left':'Pulls right'],
-  ['Spring',peak(w.springs),end(worst(w.springs))+' sag'],
+  ['Steel frame',w.failure==='Uniframe failure'?1:frame,collapse>.6?'Torn apart':frame>=.93||w.failure==='Uniframe failure'?'Failed':short[worst(w.frame)]+' set'],
+  ['Glass',glass,w.glass[1]>=.8&&w.glass[0]>=.8?'Shattered':w.glass[1]>=.8?'Hatch gone':end(worst(w.glass))+' cracks'],
+  ['Hood mounts',w.hood,w.collapse?.[0]>.48?'Torn off':w.hood>.5?'Lifted':'Loose'],
+  ['Links',susp,susp>=.97?'Sheared':short[worst(w.suspension)]+' bent'],
+  ['Rack',w.collapse?.[0]>.5?1:Math.abs(w.rack),w.collapse?.[0]>.5?'Destroyed':w.rack<0?'Pulls left':'Pulls right'],
+  ['Spring',peak(w.springs),peak(w.springs)>=.97?'Fractured':end(worst(w.springs))+' sag'],
   ['Half-shaft',axle,axle>=.98?'Broken':(worst(w.axle)?'RR':'RL')+' bent'],
-  ['Brakes',brakes,brakes>=.8?(worst(w.brakes)<2?'Front':'Rear')+' out':short[worst(w.brakes)]+' weak'],
+  ['Brakes',brakes,brakeLoss(w,0)===1&&brakeLoss(w,2)===1?'Both out':brakes>=.8?(worst(w.brakes)<2?'Front':'Rear')+' out':short[worst(w.brakes)]+' weak'],
   ['Radiator',w.radiator,pc(w.radiator)+' leak'],
   ['Oil system',Math.max(w.oilLeak,w.oil),w.oil>.55?'Starved':w.oil>.04?pc(w.oil)+' lost':'Leak'],
-  ['V8',w.engine,w.engine>=1?'Seized':pc(w.engine)+' wear'],
+  ['V8',w.engine,w.engine>=1?(collapse>.48?'Destroyed':'Seized'):pc(w.engine)+' wear'],
   ['Heat',w.temp,Math.round(190+98*w.temp)+' °F']
  ];
  return list.map(([title,x,value],i)=>{
@@ -140,7 +148,7 @@ export function condition(c,enabled,manual){
 }
 // Slider edits always replace just the last impact, even when revisiting a
 // saved wreck. Hit again commits it and adds a new one at the same settings.
-export function makeLab(view,getTrack,sound,drive,getLast){
+export function makeLab(view,getTrack,sound,drive,getLast,wall){
  let open=false,speed=40,target=1,current,base=null;
  const lab=$('lab'),tool=$('labBtn').querySelector('svg');
  const sample=c=>({wear:structuredClone(c.wear),damage:c.damage,dnf:c.dnf});
@@ -173,10 +181,10 @@ export function makeLab(view,getTrack,sound,drive,getLast){
   $('labBtn').textContent='Garage';$('labBtn').prepend(tool);
   lab.innerHTML='<div class="labHead"><h2>Crash test</h2><button id="lastCar">Last wreck</button></div>'+
    '<label>Hit location<select id="hitWhere">'+zones.map((name,i)=>'<option value="'+i+'">'+name+'</option>').join('')+'</select></label>'+
-   '<label>Impact speed <b id="testSpeed"></b></label><input id="force" aria-label="Impact speed in mph" type="range" min="0" max="110" step="5">'+
+   '<label>Impact speed <b id="testSpeed"></b></label><input id="force" aria-label="Impact speed in mph" type="range" min="0" max="200" step="5">'+
    '<div class="hitActions"><button id="moreHit">Hit again</button><button id="clearHits">Reset damage</button></div>'+
    '<div id="impactResult"></div><div id="diagnostics"></div>'+
-   '<div class="driveActions"><button id="backLab">Garage</button><button class="go" id="driveLab">Test drive</button></div>';
+   '<div class="driveActions"><button id="driveLab">Test drive</button><button class="go" id="wallLab">Wall test</button></div>';
   $('lastCar').hidden=!getLast();
   $('lastCar').onclick=()=>{base=sample(getLast());speed=0;target=base.wear.zone;draw(false,true)};
   $('force').oninput=e=>{speed=+e.target.value;draw()};
@@ -184,18 +192,19 @@ export function makeLab(view,getTrack,sound,drive,getLast){
   $('hitWhere').onchange=e=>{target=+e.target.value;draw(true,true)};
   $('moreHit').onclick=()=>{base=sample(current);draw(true)};
   $('clearHits').onclick=()=>{base=null;speed=0;draw()};
-  $('backLab').onclick=close;
+  $('wallLab').onclick=wall;
   $('driveLab').onclick=()=>{const saved=sample(current);close();drive(saved)};
   view.resize();draw(false,true)
  }
  $('labBtn').onclick=()=>enter();
  function control(a){
   if(!open)return;
-  const button={back:'backLab',lab:'backLab',accept:'driveLab',mode:'moreHit',online:'clearHits'}[a];
+  if(a==='back'||a==='lab')return close();
+  const button={accept:'wallLab',pause:'driveLab',mode:'moreHit',online:'clearHits'}[a];
   if(button)return $(button).click();
   if(base?.dnf)return;
   if(a==='up'||a==='down'){
-   speed=Math.max(0,Math.min(110,speed+(a==='up'?5:-5)));draw(true)
+   speed=Math.max(0,Math.min(200,speed+(a==='up'?5:-5)));draw(true)
   }else if(a==='left'||a==='right'){
    target=(target+zones.length+(a==='left'?-1:1))%zones.length;draw(true,true)
   }

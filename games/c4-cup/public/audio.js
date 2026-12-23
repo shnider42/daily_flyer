@@ -78,6 +78,34 @@ function breakup(ctx,glass){
   return buf;
 }
 
+// The first pulse is the rail taking the load. A second, lower pulse comes
+// through the firewall. Breakaway pieces ring and skip farther down the road.
+// Synthesize the entire sequence once so a pileup cannot spawn a node per shard.
+function frameBreak(ctx){
+  const sr=ctx.sampleRate,buf=ctx.createBuffer(2,Math.ceil(sr*1.64),sr);
+  const L=buf.getChannelData(0),R=buf.getChannelData(1);
+  for(let j=0;j<39;j++){
+    const load=j<5,d=load?[0,.021,.055,.118,.175][j]:.19+1.13*((j-5)/34)**1.33;
+    const start=Math.round(sr*d);
+    const f=(load?[86,174,62,219,106][j]:147+Math.random()*1010);
+    const pan=load?.2*(j%3-1):(Math.random()*2-1)*.86;
+    const gain=(load?.74:.33)*Math.exp(-d*1.51);
+    const decay=sr*(load?.086:.028+.038*Math.random());
+    let low=0,phase=0;
+    for(let k=0;k<decay*5&&k+start<L.length;k++){
+      const age=k/decay,env=gain*Math.min(1,k/(sr*.001))*Math.exp(-age);
+      phase+=TAU*f/sr*(.74+Math.exp(-age*4)*.92);
+      const white=Math.random()*2-1;
+      low+=(white-low)*(load?.19:.64);
+      const tone=.63*Math.sin(phase)+.32*Math.sin(phase*2.76)+.14*Math.sin(phase*5.29);
+      const s=env*(tone+1.17*low+.21*white);
+      L[k+start]+=s*(1-pan);R[k+start]+=s*(1+pan);
+    }
+  }
+  for(const ch of [L,R])for(let j=0;j<ch.length;j++)ch[j]=Math.tanh(ch[j]);
+  return buf
+}
+
 // One noisy double tap per camshaft turn. Running this loop at engine speed
 // keeps a damaged valvetrain in time even on slow displays.
 function valveLoop(ctx){
@@ -99,7 +127,7 @@ function valveLoop(ctx){
 
 // Capture a copy only on contact or repair. The sim mutates wear in place.
 function snapshot(w){
-  return {skin:w?.skin?.slice(),glass:w?.glass?.slice(),wheels:w?.wheels?.slice(),
+  return {collapse:w?.collapse?.slice(),skin:w?.skin?.slice(),glass:w?.glass?.slice(),wheels:w?.wheels?.slice(),
     axle:w?.axle?.slice(),frame:w?.frame?.slice(),fire:w?.fire};
 }
 function increase(now,old,threshold=0){
@@ -158,6 +186,7 @@ export class Sound {
         this.noise=noiseLoop(ctx);
         this.laminate=breakup(ctx,false);
         this.glass=breakup(ctx,true);
+        this.crash=frameBreak(ctx);
         this.valves=valveLoop(ctx);
 
         const exhaustGain=gain(ctx,this.bus);
@@ -288,6 +317,18 @@ export class Sound {
       this.burst('noise',6100,1300,.33*k,.83,.047,pan);
       this.burst('sine',165,44,.27*k,.12,.034);
     }
+    const crush=increase(wear?.collapse,prev?.collapse);
+    if(crush>.19){
+      const energy=clamp((crush-.19)*1.38)*k;
+      this.playChips(this.crash,.33*k+.55*energy,.009,1.05-.28*energy,pan*.29);
+      this.burst('sine',108,29,.52*energy,.68,.016);
+      this.burst('noise',1660,140,.79*energy,.57,.051,pan);
+      if(glass>.22||hatch){
+        this.playChips(this.glass,.45*energy,.134,.72,pan+.28);
+        this.playChips(this.glass,.31*energy,.34,1.23,pan-.32);
+      }
+      if(lost)this.playChips(this.laminate,.35*energy,.42,.57,-pan);
+    }
     if(wear?.fire&&!prev?.fire){
       this.burst('noise',990,192,.91*k,.82,.14);
       this.burst('triangle',100,35,.27*k,.49,.17);
@@ -303,6 +344,18 @@ export class Sound {
     const voice={source,tone:eq.frequency,level:amp.gain,pan:pan?.pan,awake:true};
     this.voices.push(voice);
     return voice;
+  }
+  landing(p,t){
+    const load=clamp(p.landing||0);
+    if(load>this.lastLanding+.075&&t>=this.nextLanding){
+      const strength=Math.sqrt(load),pan=.47*Math.sin(p.roll||0);
+      this.burst('triangle',135,44,strength*.53,.3);
+      this.burst('noise',2280,180,strength*.77,.38,0,pan);
+      this.playChips(this.crash,.38*strength,.021,1.38-.25*strength,pan);
+      if(load>.27)this.playChips(this.glass,strength*.23,.045,1.07,-pan);
+      this.nextLanding=t+.115
+    }
+    this.lastLanding=load;
   }
   runningDamage(p,t,v,rpm,throttle,off){
     const w=p.wear||{};
@@ -331,8 +384,9 @@ export class Sound {
       this.hiss=this.bed('bandpass',3470,.77,.95);
       this.tickValve=this.bed('lowpass',2600,.78,0,this.valves);
     }
-    const scraped=flat>=.98;
-    const scrape=moving*(scraped?.41:clamp((loose-.58)*1.9)*.093);
+    const scraped=flat>=.98||p.dnf&&Math.max(...(w.collapse||[0]))>.27;
+    const grounded=1-clamp((Math.abs(p.vy||0)-.5)*.52);
+    const scrape=moving*grounded*(scraped?.42:clamp((loose-.58)*1.9)*.093);
     set(this.drag.level,scrape*(.73+.17*Math.cos(43*t)+.1*Math.sin(19*t)),t);
     set(this.drag.freq,640+clamp(v/26)*1240,t);
     set(this.drag.speed,.77+clamp(v/34)*.62,t);
@@ -343,7 +397,7 @@ export class Sound {
     set(this.tickValve.level,off?0:knock*(.19+.22*throttle),t);
     set(this.tickValve.speed,clamp(rpm/referenceRPM,.33,3),t,.02);
     set(this.tickValve.freq,3400-1950*starvation,t);
-    if(!moving)return;
+    if(!moving||!grounded)return;
     if(!scraped&&flat>=.6&&t>=this.nextThump){
       this.burst('noise',490,105,.68*moving,.095,0,wheelPan);
       this.burst('triangle',92,47,.17*moving,.08);
@@ -376,16 +430,20 @@ export class Sound {
       this.prevGas=0;
       this.stagedRPM=p.rpm;
       this.nextPop=0;this.nextThump=0;
+      this.lastLanding=0;this.nextLanding=0;
     }
     const staged=race.time===0;
     const throttle=staged?clamp(input?.gas||0):p.throttle;
     this.stagedRPM+=((940+throttle*4420)-this.stagedRPM)*clamp(dt*7);
     const rpm=staged?this.stagedRPM:p.rpm;
-    const v=Math.abs(p.speed), rev=clamp(rpm/6600),speed=clamp(v/70);
+    const v=p.dnf?Math.hypot(p.speed,p.sideSpeed||0):Math.abs(p.speed), rev=clamp(rpm/6600),speed=clamp(v/70);
     const wobble=(1-rev)*.015*(Math.sin(t*13.87)+.6*Math.cos(t*7.16));
     const limiter=rpm>6500&&input?.gas>.55 ? .65+.35*Math.sin(t*81) : 1;
     const off=p.dnf||p.serviceTime>0;
     const wear=p.wear||{};
+    // A sparse network frame can arrive after the brief impact pulse.
+    if(p.dnf&&increase(wear.collapse,this.prevWear?.collapse)>.27)this.impact(1,wear);
+    if(p.dnf)this.landing(p,t);
     this.runningDamage(p,t,v,rpm,throttle,off);
     const misfire=wear.engine>.35?1-.74*wear.engine*Math.max(0,Math.sin(t*18)+.25*Math.cos(t*53)):1;
     const load=off?0:misfire*(.22+.21*rev+.28*throttle)*(p.shiftTime>0?.57:1)*limiter;
@@ -398,11 +456,11 @@ export class Sound {
     set(this.wind.freq,430+speed*1080,t,.12);
     set(this.road.level,Math.sqrt(speed)*.23,t);
     set(this.road.freq,115+speed*195,t);
-    const loose=p.offroad?clamp(v/12):0;
+    const loose=p.offroad&&Math.abs(p.vy||0)<1?clamp(v/12):0;
     set(this.grit.level,loose*(.54+.15*Math.sin(t*63)),t);
     set(this.grit.freq,430+speed*1300,t);
     set(this.grit.speed,.62+speed,t);
-    const skid=clamp((p.slip-.07)/.86)*clamp(v/5)*(p.offroad?.28:1);
+    const skid=clamp((p.slip-.07)/.86)*clamp(v/5)*(p.offroad?.28:1)*(p.dnf?0:1);
     const pitch=840+350*speed-215*skid+47*Math.sin(t*27)+35*Math.sin(t*59);
     set(this.tire.level,.73*skid,t);
     set(this.tire.freq,pitch*1.46,t);

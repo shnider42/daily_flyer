@@ -35,6 +35,109 @@ function onRoad(t,s,d,h=0){
  return {point:xyz(p,d,h),yaw:p.heading,pitch:Math.atan((q.y-r.y+d*(q.bank-r.bank))/2.9),bank:Math.atan(p.bank)};
 }
 
+// The camera and the contact patch stay on the road frame as the shell tumbles.
+// Roll is around the long axis, pitch around the transverse axis. The simulation
+// gives us the vertical displacement of the pivot half a metre above the floor.
+const roadQ=new T.Quaternion(),localQ=new T.Quaternion();
+const floorQ=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-Math.PI/2);
+function resetShadow(o){
+ const patch=o.userData.contactShadow;
+ if(patch){
+  patch.position.set(0,.017,0);patch.quaternion.copy(floorQ);
+  patch.material.opacity=1;patch.scale.set(1,o.userData.shadowLength??1,1)
+ }
+ o.userData.ground=null
+}
+function place(o,c,p){
+ o.position.set(...p.point);o.rotation.set(p.pitch,-p.yaw,p.bank,'YXZ');o.rotateY(-c.angle);
+ if(!c.lift&&!c.pitch&&!c.roll){
+  if(o.userData.ground)resetShadow(o);
+  o.rotateZ(clamp(c.steer*Math.abs(c.speed)*.0011,-.033,.033));
+  if(c.braking&&c.speed>4)o.rotateX(-.013);
+  return
+ }
+ const lift=c.lift||0;
+ roadQ.copy(o.quaternion);
+ o.translateY(.5);o.position.y+=lift;o.rotateX(c.pitch||0);o.rotateZ(c.roll||0);o.translateY(-.5);
+ const ground=o.userData.ground??={position:new T.Vector3(),quaternion:new T.Quaternion()};
+ ground.position.set(...p.point);ground.position.y+=.018;
+ ground.quaternion.copy(roadQ);
+ ground.fade=1/(1+.58*Math.max(0,lift));
+ const ends=c.wear?.collapse;
+ const length=ends?1-.188*(ends[0]+ends[1]):1;
+ ground.length=(1-.4*Math.abs(Math.sin(c.pitch||0)))*length;
+ const patch=o.userData.contactShadow;
+ if(patch){
+  localQ.copy(o.quaternion).invert();
+  patch.position.copy(ground.position).sub(o.position).applyQuaternion(localQ);
+  patch.quaternion.copy(localQ).multiply(roadQ).multiply(floorQ);
+  patch.material.opacity=ground.fade;patch.scale.y=ground.length
+ }
+}
+
+// Camera bearings increase from straight down the circuit towards its right
+// edge. Pick the clearer of two three-quarter views, then hold the horizon as
+// the vehicle spins. The final camera slowly comes round to the impact site.
+function incidentCamera(view,c,ref,dt,approach){
+ const cam=view.cam,track=view.track;
+ const age=c.wreckAge||0;
+ const [nose,tail,left,right]=c.wear?.collapse||[0,0,0,0];
+ const end=nose>=tail?1:-1;
+ const severe=Math.max(nose,tail,left,right);
+ const survey=reduced ? .5 : clamp((age-1.2)/3.6,0,1);
+ const settle=survey*survey*(3-2*survey);
+ const depth=approach?8.9:8.65-2.65*settle;
+ const sideMax=track.width*.5+2.45;
+ const lo=clamp((-sideMax-c.d)/depth,-1,1),hi=clamp((sideMax-c.d)/depth,-1,1);
+ const free=a=>{
+  const x=clamp(Math.sin(a),lo,hi);
+  return Math.cos(a)<0?Math.PI-Math.asin(x):Math.asin(x)
+ };
+ const sideHit=Math.max(left,right)>Math.max(nose,tail);
+ const theta=sideHit ? 1.23 : end===1 ? .86 : Math.PI-.86;
+ const candidate=s=>c.angle+s*theta;
+ let shot=view.shot;
+ if(!shot||shot.car!==c||approach!==shot.approach){
+  const score=s=>{
+   const aim=candidate(s),clear=free(aim);
+   const damage=s>0?right-left:left-right;
+   return Math.abs(diff(aim,clear))-.88*damage+.12*Math.abs(diff(Math.PI,clear))
+  };
+  const sign=score(1)<score(-1)?1:-1;
+  const bearing=approach?Math.PI+.27:shot?.car===c?shot.bearing:candidate(sign);
+  shot=view.shot={car:c,bearing:free(bearing),sign,approach}
+ }
+ if(!reduced&&age>1.1&&!approach){
+  // A damaged door changes sides when the car comes to rest on its roof.
+  // If the wall blocks that side, keep the broadside view from the track.
+  const opposite=candidate(-shot.sign);
+  const flipped=sideHit&&Math.cos(c.roll||0)<0&&Math.abs(diff(opposite,free(opposite)))<.52;
+  const side=flipped?-shot.sign:shot.sign;
+  const aim=free(candidate(side)-end*side*(sideHit?.28:.21)*settle);
+  const step=diff(shot.bearing,aim);
+  shot.bearing+=clamp(step*(1-Math.exp(-dt*2.25)),-dt*.92,dt*.92)
+ }
+ // Don't follow a spinning car through a wall, even on a banked curve.
+ shot.bearing=free(shot.bearing);
+ const across=Math.sin(shot.bearing)*depth,along=Math.cos(shot.bearing)*depth;
+ const [x,y,z]=ref.point,ca=Math.cos(ref.yaw),sa=Math.sin(ref.yaw);
+ const shake=reduced?0:view.shake*.22+(c.landing||0)*.09;
+ const lift=Math.max(0,c.lift||0);
+ const slope=clamp(across*Math.tan(ref.bank)+along*Math.tan(ref.pitch),-1.55,1.55);
+ const height=(approach?3.1:4.65-2.24*settle)+slope;
+ cam.position.set(x+ca*across+sa*along,
+  y+Math.max(2.2,height)+lift*.66+shake*(Math.random()-.5),z+sa*across-ca*along);
+ cam.up.set(0,1,0);
+ const lead=approach?clamp((track.width/2+3-c.d)*.38,0,1.45):0;
+ const focus=.79+lift*.81;
+ cam.lookAt(x+ca*lead,y+focus,z+sa*lead);
+ // Keep enough space for the whole car in portrait as well as landscape.
+ const shortened=clamp((nose+tail-.83)*1.28,0,1);
+ const half=approach?3.05:3.65+.36*severe-(1.45+.36*severe+.47*shortened)*settle;
+ const span=Math.max(half,(approach?4.55:3.76-(.7+.65*shortened)*settle)/cam.aspect);
+ cam.fov=360/Math.PI*Math.atan(span/Math.hypot(depth,cam.position.y-y-focus))
+}
+
 class Trails{
  constructor(scene){
   this.n=380;this.k=0;this.prev=[];
@@ -155,7 +258,7 @@ export class View{
  }
  garage(){
   this.ghostCar?.removeFromParent();this.show=true;this.host.append(this.canvas);this.hero.removeFromParent();this.shop.add(this.hero);
-  this.hero.position.set(0,0,0);this.hero.rotation.set(0,0,0);this.hero.visible=true;
+  resetShadow(this.hero);this.hero.position.set(0,0,0);this.hero.rotation.set(0,0,0);this.hero.visible=true;
   this.previewWear=null;this.effects.clear();
   this.hero.userData.update(0,0,false,0);
   for(const model of this.models)if(model){model.removeFromParent();model.userData.update(0,0,false,0)}
@@ -168,7 +271,7 @@ export class View{
    const obj=i===0?this.hero:this.model(ids[i]);this.world.scene.add(obj);return obj;
   });
   if(this.ghostCar)this.ghostCar.removeFromParent();
-  this.trails.clear();this.yaw=undefined;this.shake=0;this.kick=0;this.sample=[];this.resize();
+  this.trails.clear();this.shot=null;this.yaw=undefined;this.shake=0;this.kick=0;this.sample=[];this.resize();
  }
  impact(v,wear){
   if(reduced)return;
@@ -209,37 +312,44 @@ export class View{
    const o=this.pack[c.id];const distance=Math.abs(race.distance(c.s,car.s));
    o.visible=distance<405;if(!o.visible)continue;
    const p=onRoad(t,c.s,c.d,.032);
-   o.position.set(...p.point);o.rotation.set(p.pitch,-p.yaw,p.bank,'YXZ');o.rotateY(-c.angle);
-   o.rotateZ(clamp(c.steer*Math.abs(c.speed)*.0011,-.033,.033));
-   if(c.braking&&c.speed>4)o.rotateX(-.013);
+   place(o,c,p);
    if(!this.lite)o.userData.update(c.speed,c.steer,c.braking,dt,c.wear);
-   this.effects.car(c,o,liveries[this.gridIds[c.id]].base,dt,distance);
+   this.effects.car(c,o,liveries[this.gridIds[c.id]],dt,distance,t);
    if(c===car)ref=p;
    if(distance<130)this.trails.stamp(t,c);
   }
-  const isHood=mode===2&&!back,close=mode===1,wide=mode===3;
-  const sp=clamp(Math.abs(car.speed)/73,0,1);
-  const dist=back?6.4:isHood?-.49:close?5.95:wide?10:7.65;
-  const rise=back?2.45:isHood?1.06:close?1.92:wide?5.15:3.14;
-  const h=ref.yaw+car.angle;
-  const targetYaw=h-(isHood?0:clamp(car.angle,-.42,.42)*.4);
-  if(this.yaw===undefined||isHood||dt===0)this.yaw=targetYaw;
-  this.yaw+=diff(this.yaw,targetYaw)*(1-Math.exp(-dt*12));
-  const yaw=this.yaw+(back?Math.PI:0),co=Math.cos(yaw),si=Math.sin(yaw);
-  const [x,y,z]=ref.point,bank=ref.bank;
-  const flat=!reduced&&car.wear.wheels.some(v=>v>=.6);
-  const thud=flat?.034*Math.min(1,sp*5)*Math.sin((car.s%2.06)*3.05):0;
-  const bounce=(!reduced&&car.offroad?sp*.08:0)+this.shake*.32;
+  const wreck=car.dnf&&Math.max(...(car.wear?.collapse||[0]))>.27;
+  const approach=!!car.wallRun&&!car.dnf;
+  const isHood=!wreck&&!approach&&mode===2&&!back;
+  if(wreck||approach){
+   incidentCamera(this,car,ref,dt,approach);
+   this.yaw=undefined
+  }else{
+   this.shot=null;
+   const close=mode===1,wide=mode===3;
+   const sp=clamp(Math.abs(car.speed)/73,0,1);
+   const dist=back?6.4:isHood?-.49:close?5.95:wide?10:7.65;
+   const rise=back?2.45:isHood?1.06:close?1.92:wide?5.15:3.14;
+   const h=ref.yaw+car.angle;
+   const targetYaw=h-(isHood?0:clamp(car.angle,-.42,.42)*.4);
+   if(this.yaw===undefined||isHood||dt===0)this.yaw=targetYaw;
+   this.yaw+=diff(this.yaw,targetYaw)*(1-Math.exp(-dt*12));
+   const yaw=this.yaw+(back?Math.PI:0),co=Math.cos(yaw),si=Math.sin(yaw);
+   const [x,y,z]=ref.point,bank=ref.bank;
+   const flat=!reduced&&car.wear.wheels.some(v=>v>=.6);
+   const thud=flat?.034*Math.min(1,sp*5)*Math.sin((car.s%2.06)*3.05):0;
+   const bounce=(!reduced&&car.offroad?sp*.08:0)+this.shake*.32;
+   const offset=isHood?-.29:0;
+   cam.position.set(x-si*dist+co*offset,y+rise+thud-ref.pitch*dist+(Math.random()-.5)*bounce,z+co*dist+si*offset);
+   cam.up.set(-co*(bank*.5+this.kick*.14),1,-si*(bank*.5+this.kick*.14));
+   const angle=(back?-.17:isHood?-.075:close?-.119:wide?-.306:-.205)-(innerHeight<500&&!isHood?.04:0);
+   const bend=t.at(car.s+18+sp*18).curve;
+   let lead=back||isHood?0:clamp(bend*8,-.16,.16);
+   cam.lookAt(cam.position.x+si+co*lead,cam.position.y+angle+(back?-1:1)*ref.pitch,cam.position.z-co+si*lead);
+   cam.fov=(isHood?63:close?61:wide?53:55)+sp*6+(cam.aspect<1?13:0);
+  }
   this.kick*=Math.exp(-dt*7);
   this.shake*=Math.exp(-dt*5);
-  const offset=isHood?-.29:0;
-  cam.position.set(x-si*dist+co*offset,y+rise+thud-ref.pitch*dist+(Math.random()-.5)*bounce,z+co*dist+si*offset);
-  cam.up.set(-co*(bank*.5+this.kick*.14),1,-si*(bank*.5+this.kick*.14));
-  const angle=(back?-.17:isHood?-.075:close?-.119:wide?-.306:-.205)-(innerHeight<500&&!isHood?.04:0);
-  const bend=t.at(car.s+18+sp*18).curve;
-  let lead=back||isHood?0:clamp(bend*8,-.16,.16);
-  cam.lookAt(cam.position.x+si+co*lead,cam.position.y+angle+(back?-1:1)*ref.pitch,cam.position.z-co+si*lead);
-  cam.fov=(isHood?63:close?61:wide?53:55)+sp*6+(cam.aspect<1?13:0);
   cam.updateProjectionMatrix();
   if(this.lite){
    simpleCircuit(this.canvas,cam,t,car.s,this.pack,race,this.gridIds,isHood,ghost?this.ghostCar:null,this.effects,watching);return

@@ -23,6 +23,14 @@ When a human finishes, the remaining drivers have at most another minute. The ov
 
 For local multiplayer, run `npm ci --prefix server` and `PORT=8787 node server/server.mjs` alongside the static server. Open the local game in two independent tabs. Run `npm test --prefix server` for socket and race tests. The deployed Node service uses the same branch and root as the static game, builds with `npm ci --prefix server && npm test --prefix server` and starts with `node server/server.mjs`. It serves `/healthz` and a WebSocket at `/ws`.
 
+## Wall test
+
+Open [Wall test](https://dfe-c4-cup.onrender.com/#wall-test) or select **Crash test → Wall test** in the garage. Try **Run at 140 mph**, then **Change test** to compare a 20° wheel catch and a 3° paint scrape at the same entry speed. Six presets cover head-on, wheel catch, front quarter, broadside, rear first and paint scrape. Adjust entry speed from 10 to 200 mph. Each run starts on the selected circuit with a fresh car and impact damage enabled. **Inspect car** lets you turn the wreck around and see which components failed.
+
+All six runs feed the same barrier collision code used in races. Entry speed is the speed of the car. Impact speed is the component into the wall. A deep enough impact also loads the suspension along the barrier. A wheel can catch, tear away with the corner and tip the car into a roll. Composite body sections can split loose, exposing the frame, engine and cage. The thresholds are tuned for the game and have no crash reconstruction or safety application.
+
+Severe crashes get a slow-motion camera in solo play. Multiplayer keeps running in real time. The race server controls the damage, bounce, roll and landing. Each browser draws the loose debris locally, so individual fragments can take different paths and do not hit other drivers.
+
 ## Crash test and repairs
 
 Open **Crash test** from the garage. Try the default 40 mph front-left hit and choose **Test drive**. Once the lights go green, compare the two service options in the race menu. A fresh tire can rub through again if the suspension is bent. A full repair stops the rubbing but leaves the pickup points displaced. Test drives use the selected track for one solo lap and never set lap records.
@@ -35,7 +43,7 @@ The construction reference is [Chevrolet’s 1985 Corvette vehicle information k
 - Each corner has separate tire, suspension, frame and brake damage. A bent steering rack pulls off center. A bent rear link changes thrust direction. A failed brake hose can take out that axle’s hydraulic circuit. A rear half-shaft failure can leave the engine revving without drive.
 - Oil leaks continue after a top-up. High revs and throttle accelerate oil loss. A damaged radiator can overheat the V8. Watch oil pressure and temperature on the dash and ease off before the engine seizes.
 - **Recover** repositions the car with all damage intact. **Tires + fluids** replaces tires and tops up fluids. **Full repair** also tackles links, springs, steering, half-shafts, brakes, hood mounts and leaks. A missing wheel requires a tow. Both options cost race time, and neither straightens the frame or restores bodywork, glass, bumper cores or internal engine wear.
-- Structural failure, side intrusion, a fractured spring, two lost wheels, fire or engine failure can end the race. A disabled car slides to rest. Retired drivers score zero Cup points. The multiplayer host can turn off impact damage for practice, as can solo drivers in Settings.
+- Structural failure, side intrusion, a fractured spring, two lost wheels, fire or engine failure can end the race. A wreck can bounce, spin, roll or come to rest on its roof. Retired drivers score zero Cup points. The multiplayer host can turn off impact damage for practice, as can solo drivers in Settings.
 
 ## Controls
 
@@ -58,7 +66,7 @@ Hold brake after stopping to reverse. Shift near the red zone in manual. Stabili
 
 On a phone, steer with your left thumb and use your right thumb for the pedals. Shift buttons appear only in manual. The Repair button appears below the camera controls when mechanical damage needs attention. Open the race menu for a damage diagram and both service estimates. In the garage, drag to inspect a livery and double-tap the car to restore its angle. On a controller use the D-pad for circuit and lap count, bumpers for liveries, Y for mode, and A to start.
 
-In Crash test the D-pad changes location and speed. Y adds a hit, X clears the damage, A starts a test drive and B returns to the garage.
+In Crash test the D-pad changes location and speed. Y adds a hit, X clears the damage, Menu starts a test drive, A opens Wall test and B returns to the garage. In Wall test, use left and right to choose an angle, up and down to change the speed and A to run.
 
 ## Rendering and tests
 

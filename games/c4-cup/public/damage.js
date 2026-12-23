@@ -1,5 +1,5 @@
-// Early C4 impact model. All speeds are normal delta-v in m/s. This is game
-// tuning, not measured crush data. Corner order FL, FR, RL, RR. Axles F, R.
+// Early C4 impact model. Normal and tangential speeds use m/s. The wall
+// load is tuned for gameplay. Corner order FL, FR, RL, RR. Axles F, R.
 // Skin order nose, front corners, doors, rear quarters, tail.
 const corners=()=>[0,0,0,0];
 const unit=x=>Math.min(1,Math.max(0,x));
@@ -10,7 +10,7 @@ export function newWear(){
  return {front:0,rear:0,left:0,right:0,skin:Array(8).fill(0),bumper:corners(),frame:corners(),
   wheels:corners(),suspension:corners(),brakes:corners(),springs:[0,0],glass:[0,0],axle:[0,0],
   hood:0,rack:0,engine:0,radiator:0,temp:0,oil:0,oilLeak:0,fire:false,failure:'',
-  hits:0,zone:0,mph:0,shock:0};
+  hits:0,zone:0,mph:0,shock:0,entry:0,load:0,collapse:corners(),snag:false,roof:0};
 }
 // Only used to classify a damaged car. No handling force is derived from a
 // global "health" pool. A missing wheel and an oil leak have distinct results.
@@ -31,7 +31,80 @@ function fracture(w,j,dose){
  // Previous fractures propagate rather than healing between contacts.
  add(w.skin,j,dose*(1+.45*w.skin[j]))
 }
-export function strike(c,speed,fore=1,side=0,longOffset=0,latOffset=0){
+// A parallel brush mostly scuffs the surface. Once a wheel or the corner
+// of the frame digs in, some of the motion along the fence goes into tearing
+// the suspension off. Account for that energy in both damage and run-out.
+export function wallLoad(normal,tangent){
+ const bite=unit((normal-3)/15),fast=unit((Math.hypot(normal,tangent)-26)/29);
+ const shear=tangent*(.18+.49*fast)*bite*bite*(3-2*bite);
+ return Math.hypot(normal,shear)
+}
+// Four independent directions of permanent structural loss. Pocket Racing's
+// stock-car thresholds inspired the progression from clip to floor to shell.
+// Panel cracks, mechanical wear and loss of a whole assembly are distinct.
+function breakStructure(w,speed,axle,right,atDoor,location,biased){
+ const crush=w.collapse,wall=2+right,far=wall^1;
+ const primary=atDoor?wall:axle;
+ const fatigue=.86*crush[primary]+.23*(atDoor?crush[0]+crush[1]:crush[wall]*location);
+ const load=speed*Math.sqrt(1+fatigue);
+ if(load<9)return load;
+ const ramp=(min,max)=>unit((load-min)/(max-min));
+ // Keep increasing the loss of material long after a single panel has split.
+ const depth=.54*ramp(10,27)+.31*ramp(27,42)+.15*ramp(42,60);
+ const spread=ramp(23,61),through=ramp(36,62);
+ const fold=(i,v)=>{crush[i]=unit(Math.max(crush[i],v)+.23*Math.min(crush[i],v))};
+ fold(primary,depth);
+ if(atDoor){
+  fold(0,.32*spread+.34*through);
+  fold(1,.32*spread+.34*through);
+  fold(far,.39*through)
+ }else{
+  fold(axle^1,through*(.65-.07*location));
+  fold(wall,Math.max(.72*depth*location, .77*spread+.09*ramp(27,42)+.13*location*spread-.08*through));
+  fold(far,Math.max(0,.77*spread+.09*ramp(27,42)-.08*through-.22*location*spread))
+ }
+ const detach=i=>{
+  w.wheels[i]=w.suspension[i]=w.brakes[i]=1;
+  if(i>=2)w.axle[i-2]=1
+ };
+ if(load>=21.5&&atDoor){detach(right);detach(right+2)}
+ if(!atDoor&&load>=23.4){
+  const primaryWheel=axle*2+right;
+  detach(primaryWheel);
+  if(!biased||load>=26)detach(primaryWheel^1)
+ }
+ const destroyed=load>=49;
+ if(destroyed)for(let i=0;i<4;i++)detach(i);
+ if(load>=25.5){
+  // Loads reach the cage, opposite glass and adjoining corners. Never leave
+  // a pristine working assembly on a piece of frame that has been torn away.
+  for(let i=0;i<4;i++){
+   const row=i>>1,col=i%2;
+   const loss=Math.max(crush[row],crush[2+col]);
+   w.frame[i]=Math.max(w.frame[i],unit(loss*1.52));
+   w.suspension[i]=Math.max(w.suspension[i],unit(loss*1.27));
+   w.brakes[i]=Math.max(w.brakes[i],unit(loss*1.08));
+   w.springs[row]=Math.max(w.springs[row],unit(loss*1.17));
+   if(crush[row]>=.69||crush[2+col]>=.81)detach(i);
+   w.skin[1+row*4+col]=Math.max(w.skin[1+row*4+col],unit(loss*1.84));
+   w.bumper[i]=Math.max(w.bumper[i],unit(crush[row]*1.75))
+  }
+  for(let i=0;i<4;i++){
+   const panel=[0,7,3,4][i];
+   w.skin[panel]=Math.max(w.skin[panel],unit(crush[i]*1.72))
+  }
+  if(crush[0]>.48){
+   w.hood=w.radiator=w.oilLeak=1;
+   w.engine=Math.max(w.engine,unit(crush[0]*1.52))
+  }
+  if(crush[1]>.48)w.axle.fill(1);
+  w.glass[0]=Math.max(w.glass[0],ramp(24,42));
+  w.glass[1]=Math.max(w.glass[1],ramp(21,39));
+  w.roof=Math.max(w.roof,through)
+ }
+ return load
+}
+export function strike(c,speed,fore=1,side=0,longOffset=0,latOffset=0,source=null){
  if(speed<=2||c.dnf||c.finishTime||c.serviceTime>0)return;
  const w=c.wear,magnitude=Math.hypot(fore,side)||1;
  fore/=magnitude;side/=magnitude;
@@ -47,6 +120,7 @@ export function strike(c,speed,fore=1,side=0,longOffset=0,latOffset=0){
  // passes a later blow directly to the bar, rail and radiator support.
  const share=Math.abs(bias),packed=w.bumper[near]*(.5+.5*share)+w.bumper[near^1]*(.5-.5*share);
  const shield=x*(1-.45*location)*(1-packed);
+ const structural=breakStructure(w,speed,axle,right,atDoor,location,location>.42);
  const transmitted=excess(speed,1.65+shield*3.7);
  const load=speed-2;
  const cornerLoad=load*(.015+.0021*load)*(.18+.6*location+.28*y);
@@ -67,7 +141,10 @@ export function strike(c,speed,fore=1,side=0,longOffset=0,latOffset=0){
  w.rear=Math.max(skin[7],.68*skin[5],.68*skin[6]);
  w.left=Math.max(skin[3],.86*skin[1],.86*skin[5]);
  w.right=Math.max(skin[4],.86*skin[2],.86*skin[6]);
- w.hits++;w.zone=zone;w.mph=Math.round(speed*2.23694);
+ w.hits++;w.zone=zone;w.mph=Math.round((source?.normal??speed)*2.23694);
+ w.entry=Math.round((source?.entry??speed)*2.23694);
+ w.load=Math.round(structural*2.23694);
+ w.snag=!!source?.wall && speed>source.normal*1.23 && speed>=14;
  w.shock=unit(transmitted/(atDoor?18:28));
  for(let i=0;i<4;i++){
   const row=i<2?end:-end,col=i%2?bias:-bias;
@@ -104,10 +181,12 @@ export function strike(c,speed,fore=1,side=0,longOffset=0,latOffset=0){
  add(w,'engine',motor*(.014+.00095*motor));
  // A corner blow can crack a pan or line without crushing the radiator.
  add(w,'oilLeak',excess(frontal,17)*.038+excess(speed,13)*.068*location*Math.max(0,end));
- const fire=frontal>=41||(w.temp>.81&&frontal>=22);
+ const fire=frontal>=41||(w.temp>.81&&frontal>=22)||structural>=55||
+   (structural>=42&&w.oilLeak>.76&&w.engine>.76&&frontal>20);
+ if(structural>=49)return retire(c,'Car destroyed',fire);
  if(fire)retire(c,'Engine fire',true);
  else if(atDoor&&(speed>=16||peak(w.frame)>.69))retire(c,'Side intrusion');
- else if(peak(w.frame)>=.93 || (headOn&&transmitted>=21.25))retire(c,'Uniframe failure');
+ else if(peak(w.frame)>=.93 || (headOn&&structural>=23.4))retire(c,'Uniframe failure');
  else if(peak(w.springs)>=.97)retire(c,'Spring fractured');
  else if(w.wheels.filter(v=>v>=.98).length>=2)retire(c,'Suspension failure');
  else if(w.engine>=1)retire(c,'Engine failure');

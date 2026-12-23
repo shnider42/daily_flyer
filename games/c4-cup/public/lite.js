@@ -5,6 +5,7 @@ import {liteCar} from './lite-car.js';
 import {backdrop,roadside} from './lite-scenery.js';
 import {xyz} from './course.js';
 import * as T from './vendor/three.module.js';
+const shadowMatrix=new T.Matrix4(),shadowScale=new T.Vector3();
 const CameraSpace=new T.Matrix4(),clip=new T.Matrix4();
 function projector(camera,w,h,matrix=null){
  camera.updateMatrixWorld();
@@ -47,11 +48,27 @@ export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=
   .map(([o,i])=>({obj:o,delta:race.distance(s,race.cars[i].s)*dir,l:liveries[ids[i]],brake:race.cars[i].braking,wear:race.cars[i].wear}));
  if(ghost)visible.push({obj:ghost,delta:race.distance(s,ghost.userData.s)*dir,l:liveries[ids[0]],ghost:true});
  visible.sort((a,b)=>b.delta-a.delta);
+ // At a side-on crash angle longitudinal painter order is ambiguous. Keep the
+ // subject until after the road so a nearer strip cannot erase the tumble.
+ const subject=race?.cars[watching];
+ const special=subject?.wallRun||subject?.dnf&&Math.max(...(subject.wear?.collapse||[0]))>.27;
  const paintCars=limit=>{
   while(visible.length&&visible[0].delta>=limit){
    const car=visible.shift(),o=car.obj;o.updateMatrix();
    ctx.save();if(car.ghost)ctx.globalAlpha=.28;
-   liteCar(ctx,projector(camera,w,h,o.matrix),car.l,car.brake,car.wear);ctx.restore()
+   const ground=o.userData.ground;
+   if(ground){
+    shadowMatrix.compose(ground.position,ground.quaternion,shadowScale.set(1,1,ground.length));
+    const footprint=projector(camera,w,h,shadowMatrix);
+    const fill=ctx.globalAlpha;
+    for(let k=0;k<3;k++){
+     const x=1.03-.1*k,z=2.27-.15*k;
+     ctx.globalAlpha=fill*ground.fade*(.09+.055*k);
+     quad(ctx,footprint(-x,0,-z),footprint(x,0,-z),footprint(x,0,z),footprint(-x,0,z),'#0b0e15')
+    }
+    ctx.globalAlpha=fill
+   }
+   liteCar(ctx,projector(camera,w,h,o.matrix),car.l,car.brake,car.wear,!!ground);ctx.restore()
   }
  };
  let a=base+dir*276,p=t.at(a);
@@ -59,7 +76,8 @@ export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=
   const b=base+i*6*dir,q=t.at(b);
   const P=(d,y=0)=>project(...xyz(p,d,y)),Q=(d,y=0)=>project(...xyz(q,d,y));
   const strip=(u,v,h1,h2,c)=>quad(ctx,P(u,h1),P(v,h2),Q(v,h2),Q(u,h1),c);
-  if(P(0)[2]>0||Q(0)[2]>0){
+  // A broadside view can see the shoulder even with the centreline behind it.
+  if(special||P(0)[2]>0||Q(0)[2]>0){
    if(b%12===0)for(let side of [-1,1])roadside(ctx,t,project,b,side*(W+6.5));
    strip(-W-4.7,W+4.7,0,0,t.id===1?'#c9ae79':t.id===2?'#959697':'#86a34e');
    strip(-W,W,0,0,b%12?'#636365':'#606163');
@@ -89,7 +107,13 @@ export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=
     }
    }
   }
-  paintCars((b-s)*dir+2.55);a=b;p=q
+  if(!special)paintCars((b-s)*dir+2.55);
+  a=b;p=q
+ }
+ if(special){
+  for(const item of visible)item.delta=project(item.obj.position.x,item.obj.position.y,item.obj.position.z)[2];
+  visible.sort((a,b)=>b.delta-a.delta);
+  paintCars(0)
  }
  if(hood){
   const l=liveries[ids[watching]];ctx.fillStyle=l.base;ctx.beginPath();ctx.moveTo(0,h);ctx.lineTo(w*.12,h*.89);ctx.lineTo(w*.92,h*.89);ctx.lineTo(w,h);ctx.fill();

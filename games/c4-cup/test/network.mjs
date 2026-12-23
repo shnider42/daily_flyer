@@ -167,3 +167,18 @@ test('An invite carries only a room code and the join screen does not show local
   els.hostRoom={};forms.entry();
   assert.match(markup,/Laguna Seca/);
 });
+
+test('A wreck crosses a full rotation without spinning backwards between packets',()=>{
+  const {feed,race,frame}=setup();
+  const shell={dnf:true,roll:6,pitch:.2,lift:1.4,angle:3,ghost:1,wreckAge:1};
+  feed.push(frame(1,{1:shell}),1000);
+  feed.sample(1000);
+  feed.push(frame(1.08,{1:{...shell,roll:6.8,pitch:0,lift:1,angle:-3,wreckAge:1.08}}),1080);
+  feed.sample(1120);
+  const car=race.cars[0];
+  assert.ok(Math.abs(car.roll-6.4)<1e-7 && Math.abs(car.angle-Math.PI)<1e-7);
+  assert.ok(Math.abs(car.lift-1.2)<1e-7 && Math.abs(car.pitch-.1)<1e-7);
+  feed.sample(1240);
+  assert.equal(car.roll,6.8);
+  assert.equal(car.lift,1);
+});

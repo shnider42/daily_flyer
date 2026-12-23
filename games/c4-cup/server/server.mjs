@@ -77,7 +77,10 @@ function carFrame(c) {
     bestLap:rnd(c.bestLap), finishTime:rnd(c.finishTime), started:c.started, position:c.position,
     throttle:rnd(c.throttle), ghost:rnd(c.ghost), dnf:!!c.dnf, serviceTime:rnd(c.serviceTime),
     serviceKind:c.serviceKind,
+    ...(c.dnf?{roll:rnd(c.roll),pitch:rnd(c.pitch),lift:rnd(c.lift),vy:rnd(c.vy),
+      landing:rnd(c.landing),wreckAge:rnd(c.wreckAge)}:{}),
     wear:{
+      collapse:w.collapse.map(rnd),entry:w.entry,load:w.load,roof:rnd(w.roof),snag:w.snag,
       hits:w.hits,zone:w.zone,mph:w.mph,shock:rnd(w.shock),failure:w.failure,
       skin:w.skin.map(rnd),bumper:w.bumper.map(rnd),glass:w.glass.map(rnd),frame:w.frame.map(rnd),
       suspension:w.suspension.map(rnd),brakes:w.brakes.map(rnd),springs:w.springs.map(rnd),
@@ -165,6 +168,12 @@ function runningStep(room,now) {
     if (c.finishTime) room.limit=Math.min(room.limit,c.finishTime+60);
     else if (!c.dnf) done=false;
   }
+  // Keep publishing the final wreck's flight, landing and run-out even
+  // when no other human is left running. Do not delay ordinary finishes.
+  if(done && race.time<room.limit && room.players.some(p=>{
+    const c=race.cars[p.slot];
+    return c.dnf && c.wreckAge<5.35 && Math.max(...c.wear.collapse)>.27
+  }))return false;
   if (done || race.time>=room.limit) {
     if (!done) for (const c of race.cars) if (!c.finishTime) c.dnf=true;
     phase(room,'results');

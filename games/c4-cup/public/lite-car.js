@@ -1,6 +1,6 @@
 // Software renderer for the same low wedge, glass hatch and four round lamps.
 // All coordinates use the WebGL car's local axes and meters.
-import {dent,cracks,brokenLight,fractures,splitEdge,fractureLines,internals,wheelPose} from './wreck.js';
+import {buckled,clipReach,wreckage,loseHub,dent,cracks,brokenLight,fractures,splitEdge,fractureLines,internals,wheelPose} from './wreck.js';
 const tau=Math.PI*2, ink='#141925', glass='#132535', silver='#d8e1e3';
 const paints=new Map();
 function shades(hex){
@@ -12,7 +12,7 @@ function shades(hex){
   return paints.get(hex);
 }
 
-export function liteCar(ctx,project,livery,braking,w=null){
+export function liteCar(ctx,project,livery,braking,w=null,aloft=false){
   const {base,accent,secondary,number}=livery;
   const center=project(0,.5,0);
   if(!center||center[2]<3.05)return;
@@ -20,6 +20,8 @@ export function liteCar(ctx,project,livery,braking,w=null){
   if(scale<.55)return;
   const near=scale>36,mid=scale>21;
   const [side,back,low,light]=shades(base);
+  const ruin=buckled(w),total=ruin>.69,sever=ruin>.365;
+  const tornNose=w?.collapse?.[0]>.365,tornTail=w?.collapse?.[1]>.365;
   const deformed=w&&(w.front+w.rear+w.left+w.right>0||w.wheels.some(x=>x>.1)||w.bumper?.some(x=>x>.05));
   const damage=deformed?fractures(w):null;
   // These are the same panel-space tears used to trim the 3D geometry.
@@ -77,7 +79,8 @@ export function liteCar(ctx,project,livery,braking,w=null){
   // Badge and lamp planes extrapolate a unit below the car. Clamping their
   // basis to the road would squash the markings on the first minor dent.
   const p=deformed?(x,y,z,hood=false)=>{
-    const v=dent(w,x,Math.max(.19,y),z,hood);
+    if(sever)z=Math.sign(z)*Math.min(Math.abs(z),clipReach(w,z<0?0:1,x,y));
+    const v=dent(w,x,Math.max(.19,y),z,hood&&!tornNose);
     if(y<.19)v[1]=Math.max(y<0?-2:.01,v[1]+y-.19);
     return project(...v)
   }:project;
@@ -115,10 +118,10 @@ export function liteCar(ctx,project,livery,braking,w=null){
     ctx.fillText(text,0,0,text.length*19);ctx.restore();
   }
   const F=-2.26,R=2.27;
-  const rear=facing(p(-.86,.2,R),p(.86,.2,R),p(0,.79,R));
-  const front=facing(p(.85,.2,F),p(-.85,.2,F),p(0,.55,F));
-  const left=facing(p(-.9,.1,-1.8),p(-.9,.1,1.8),p(-.9,.75,0));
-  const right=facing(p(.9,.1,1.8),p(.9,.1,-1.8),p(.9,.75,0));
+  const rear=facing(project(-.86,.2,R),project(.86,.2,R),project(0,.79,R));
+  const front=facing(project(.85,.2,F),project(-.85,.2,F),project(0,.55,F));
+  const left=facing(project(-.9,.1,-1.8),project(-.9,.1,1.8),project(-.9,.75,0));
+  const right=facing(project(.9,.1,1.8),project(.9,.1,-1.8),project(.9,.75,0));
   const bands=number==='27' ? [[-.235,-.031,accent],[.031,.235,accent]]:
     number==='96'? [[-.157,.157,accent]]:
     number==='03'? [[-.46,-.16,accent],[-.13,-.1,accent]]:
@@ -132,16 +135,28 @@ export function liteCar(ctx,project,livery,braking,w=null){
       poly(c,p(a,ya,za,raised),p(b,ya,za,raised),p(b,yb,zb,raised),p(a,yb,zb,raised));
     }
   }
-  poly('rgba(6,10,15,.43)',p(-.78,.01,-2.32),p(.78,.01,-2.32),p(1.019,.01,-2.03),p(1.03,.01,2.11),
+  if(!aloft)poly('rgba(6,10,15,.43)',p(-.78,.01,-2.32),p(.78,.01,-2.32),p(1.019,.01,-2.03),p(1.03,.01,2.11),
     p(.79,.01,2.39),p(-.79,.01,2.39),p(-1.03,.01,2.11),p(-1.019,.01,-2.03));
+  const under=facing(project(-.76,.06,-.59),project(.76,.06,-.59),project(.76,.06,.62));
+  function tray(){
+    const bottom=(x,z)=>p(x,.071,z);
+    poly('#12171b',bottom(-.736,-1.82),bottom(.736,-1.82),bottom(.736,1.94),bottom(-.736,1.94));
+    if(mid)for(const k of [-1,1]){
+      scratch(bottom(.59*k,-1.56),bottom(.59*k,1.58),.068,'#485057');
+      scratch(bottom(.24*k,-1.25),bottom(.24*k,1.61),.061,'#8e8377');
+      scratch(bottom(.24*k,1.61),bottom(.44*k,1.97),.07,'#554d44');
+      scratch(bottom(.535*k,-.68),bottom(.188*k,.192),.049,'#62686c');
+      for(const z of [-1.24,1.23,.84,-.53])scratch(bottom(0,z),bottom(k*.72,z),.054,'#353a42')
+    }
+  }
   // Distant cars use less than a dozen paths. At race speeds the paint,
   // canopy and brake light state are all that survive at this size.
   if(!mid){
     const [a,b]=rear?[R,F]:[F,R];
     const x=left?-1:1, high=rear?.79:.546,far=rear?.546:.79;
     if(left||right)poly(side,p(.885*x,.1,a),p(.885*x,high,a),p(.885*x,far,b),p(.885*x,.1,b));
-    poly(base,p(-.885,.546,F),p(.885,.546,F),p(.885,.79,R),p(-.885,.79,R));
-    if(front||rear){
+    poly(sever?ink:base,p(-.885,.546,F),p(.885,.546,F),p(.885,.79,R),p(-.885,.79,R));
+    if((front&&!tornNose)||(rear&&!tornTail)){
       poly(back,p(-.885,.105,a),p(.885,.105,a),p(.885,high,a),p(-.885,high,a));
       poly(ink,p(-.885,.105,a),p(.885,.105,a),p(.885,.246,a),p(-.885,.246,a));
       for(const s of [-1,1]){
@@ -152,7 +167,8 @@ export function liteCar(ctx,project,livery,braking,w=null){
     poly(glass,p(-.81,high,rear?1.69:-.43),p(.81,high,rear?1.69:-.43),
       p(.648,1.158,rear?.79:.235),p(-.648,1.158,rear?.79:.235));
     if(left||right)poly(glass,p(x*.81,.739,-.43),p(x*.648,1.158,.235),p(x*.648,1.158,.79),p(x*.81,.808,1.69));
-    poly(base,p(-.648,1.158,.235),p(.648,1.158,.235),p(.648,1.158,.79),p(-.648,1.158,.79));
+    poly(total?ink:base,p(-.648,1.158,.235),p(.648,1.158,.235),p(.648,1.158,.79),p(-.648,1.158,.79));
+    if(under)tray();
     return;
   }
   // Tires are wider at the ground than the lower sill.
@@ -167,7 +183,7 @@ export function liteCar(ctx,project,livery,braking,w=null){
     poly(side,p(.855*s,.115,F),p(.855*s,.546,F),a(-1.29,.743),a(-.4,.735),
       a(.68,.778),a(1.24,.81),p(.885*s,.79,R),p(.885*s,.12,R));
     poly(low,p(.855*s,.12,F),p(.855*s,.224,F),a(1.64,.225),p(.885*s,.12,R));
-    if(mid){
+    if(mid&&!total&&!(w?.collapse?.[s<0?2:3]>.47)){
       poly(ink,a(-2.1,.395),a(-2.1,.427),a(2.13,.427),a(2.13,.395));
       poly(accent,a(-.91,.201),a(.84,.201),a(1.65,.76),a(1.49,.76),a(.69,.263),a(-.91,.263));
       if(near){
@@ -184,6 +200,7 @@ export function liteCar(ctx,project,livery,braking,w=null){
       const i=(z<0?0:2)+(s<0?0:1),v=tire(s,z);
       const pose=wheelPose(w,i),d=pose.drop;
       const at=(u,t)=>project(s*.921-u*Math.sin(pose.toe)-t*pose.camber,.335-d+t,pose.z-s*u*Math.cos(pose.toe));
+      if(v>=.98&&loseHub(w,i))continue;
       if(!plane(at(0,0),at(1,0),at(0,-1)))continue;
       if(v>=.98){
         // An empty wheel well leaves the brake disc and caliper in view.
@@ -209,7 +226,7 @@ export function liteCar(ctx,project,livery,braking,w=null){
       ctx.restore();
     }
   }
-  if(rear){
+  if(rear&&!tornTail){
     const e=(x,y)=>p(x,y,R);
     if(mid)for(const s of [-1,1]){
       if(tire(s,1.22)>=.98)continue;
@@ -249,7 +266,7 @@ export function liteCar(ctx,project,livery,braking,w=null){
       }
     }
     panelDamage('tail',e,[e(-.883,.79),e(.883,.79),e(.883,.12),e(-.883,.12)]);
-  }else if(front){
+  }else if(front&&!tornNose){
     const e=(x,y)=>p(x,y,F);
     poly(side,e(-.855,.546),e(.855,.546),e(.855,.116),e(-.855,.116));
     if(mid)stripes(.546,F,.14,F);
@@ -266,16 +283,16 @@ export function liteCar(ctx,project,livery,braking,w=null){
   }
   // Swept shoulders and the two low flat decks.
   const hood=(x,z)=>p(x,.546+.189*((z-F)/(-.4-F)),z,true);
-  poly(base,hood(-.855,F),hood(.855,F),p(.921,.743,-1.29),p(.921,.81,1.24),
+  poly(total&&tornNose&&tornTail?ink:base,hood(-.855,F),hood(.855,F),p(.921,.743,-1.29),p(.921,.81,1.24),
     p(.885,.79,R),p(-.885,.79,R),p(-.921,.81,1.24),p(-.921,.743,-1.29));
-  if(mid){
+  if(mid&&!(tornNose&&tornTail)){
     for(const s of [-1,1]){
       poly(light,hood(s*.855,F),p(s*.921,.743,-1.29),p(s*.921,.81,1.24),
         p(s*.885,.79,R),p(s*.819,.795,R),p(s*.798,.74,-.49),hood(s*.764,F));
-      if(near)poly('rgba(23,30,39,.21)',hood(.423*s,-2.11),hood(.745*s,-2.05),
+      if(near&&!tornNose)poly('rgba(23,30,39,.21)',hood(.423*s,-2.11),hood(.745*s,-2.05),
         hood(.73*s,-1.745),hood(.411*s,-1.777));
     }
-    if(w?.hood>.48){
+    if(w?.hood>.48&&!tornNose&&!total){
       const a=hood(-.796,-.466),b=hood(.796,-.466);
       poly('#111924',a,b,p(.796,.729,-.23),p(-.796,.729,-.23));
       for(const s of [-1,1]){
@@ -289,10 +306,10 @@ export function liteCar(ctx,project,livery,braking,w=null){
         stripes(.546+.184*f,F+1.794*f,.546+.184*g,F+1.794*g,true)
       }
       scratch(a,b,.012,light)
-    }else stripes(.546,F,.74,-.36);
-    stripes(.81,1.53,.79,R);
+    }else if(!tornNose)stripes(.546,F,.74,-.36);
+    if(!tornTail)stripes(.81,1.53,.79,R);
   }
-  poly(light,p(-.885,.79,R),p(.885,.79,R),p(.882,.814,2.221),p(-.882,.814,2.221));
+  if(!tornTail)poly(light,p(-.885,.79,R),p(.885,.79,R),p(.882,.814,2.221),p(-.882,.814,2.221));
   panelDamage('hood',hood,[hood(-.855,F),hood(.855,F),hood(.91,-1.3),hood(.877,-.438),hood(-.877,-.438),hood(-.91,-1.3)]);
   const deck=(x,z)=>p(x,.81-.02*(z-1.53)/.74,z);
   panelDamage('deck',deck,[deck(-.889,1.53),deck(.889,1.53),deck(.889,R),deck(-.889,R)]);
@@ -329,25 +346,39 @@ export function liteCar(ctx,project,livery,braking,w=null){
   }
   const hatchVisible=facing(p(-.811,.808,1.69),p(.811,.808,1.69),p(.648,1.158,.79));
   const windVisible=facing(p(.821,.737,-.43),p(-.821,.737,-.43),p(-.648,1.158,.235));
-  if(hatchVisible)hatch();
-  if(windVisible)windshield();
-  if(w&&near)for(const sign of [-1,1]){
+  if(hatchVisible&&!total&&!tornTail)hatch();
+  if(windVisible&&!total)windshield();
+  if(w&&near&&!total)for(const sign of [-1,1]){
     if(sign>0?!hatchVisible:!windVisible)continue;
     const glass=(x,t)=>sign>0?p(x*(.648+.163*t),1.158-.35*t,.79+.9*t):p(x*(.821-.173*t),.737+.421*t,-.43+.665*t);
-    if(sign>0&&w.glass?.[1]>=.8)continue;
+    if(sign>0&&(w.glass?.[1]>=.8||tornTail))continue;
     cracks(w.glass?.[sign>0?1:0]??(sign>0?w.rear:w.front),w.left,w.right,(x,y,u,v,h)=>scratch(glass(x,y),glass(u,v),h,'#b6c2ca'))
   }
   poly(base,p(-.648,1.158,.235),p(.648,1.158,.235),p(.648,1.158,.79),p(-.648,1.158,.79));
-  if(mid)stripes(1.158,.235,1.158,.79);
+  if(mid&&!total)stripes(1.158,.235,1.158,.79);
   for(const s of [-1,1]){
     if(s<0?!left:!right)continue;
-    poly(side,p(.821*s,.737,-.43),p(.648*s,1.158,.235),p(.648*s,1.158,.79),
+    poly(total?ink:side,p(.821*s,.737,-.43),p(.648*s,1.158,.235),p(.648*s,1.158,.79),
       p(.811*s,.808,1.69),p(.86*s,.757,.8));
-    poly(glass,p(.815*s,.749,-.375),p(.648*s,1.151,.242),p(.648*s,1.151,.65),p(.842*s,.773,.722));
+    if(!total)poly(glass,p(.815*s,.749,-.375),p(.648*s,1.151,.242),p(.648*s,1.151,.65),p(.842*s,.773,.722));
   }
   if(mid)for(const s of [-1,1]){
-    if((s<0?right:left)||w?.skin?.[s<0?3:4]>=.65)continue;
+    if(total||(s<0?right:left)||w?.skin?.[s<0?3:4]>=.65)continue;
     poly(ink,p(.82*s,.771,-.226),p(1.045*s,.778,-.226),p(1.023*s,.84,-.291),p(.864*s,.843,-.302));
     poly(side,p(.879*s,.782,-.226),p(1.057*s,.783,-.226),p(1.033*s,.863,-.291),p(.883*s,.859,-.302));
   }
+
+  if(sever){
+    const faces=[];
+    const put=(a,b,c,d,color)=>{
+      const z=(a[2]+b[2]+c[2]+d[2])*.25;
+      if((front&&z>.76||rear&&z<-.48)&&!(tornNose&&tornTail))return;
+      const A=project(...a),B=project(...b),C=project(...c),D=project(...d);
+      faces.push([A[2]+B[2]+C[2]+D[2],color,A,B,C,D])
+    };
+    wreckage(w,base,put,false,accent,false);
+    faces.sort((a,b)=>b[0]-a[0]);
+    for(const [,color,A,B,C,D] of faces)poly(color,A,B,C,D)
+  }
+  if(under)tray();
 }

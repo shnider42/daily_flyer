@@ -121,7 +121,7 @@ export class RaceFeed{
  push(msg,now=performance.now()){
   if(msg.cars.length!==this.slots.length||this.latest&&msg.time<this.latest.time)return;
   // A static site and a race server can finish rolling out a few seconds apart.
-  for(const car of msg.cars)if(car.wear&&!car.wear.skin)car.wear={...newWear(),...car.wear};
+  for(const car of msg.cars)if(car.wear&&!car.wear.collapse)car.wear={...newWear(),...car.wear};
   const p=msg.cars[this.slots[0]];
   if(p.impact>(this.latest?.cars[this.slots[0]]?.impact||0)+.04)this.impact=Math.max(this.impact,p.impact);
   this.prior=this.latest;this.latest=msg;this.at=now;this.end=msg.limit;this.phase=msg.phase;
@@ -139,6 +139,18 @@ export class RaceFeed{
    const slot=this.slots[i],src=msg.cars[slot],dst=race.cars[i],old=this.prior?.cars[slot];
    const prevS=dst.s,prevD=dst.d,prevHeading=dst.angle;
    Object.assign(dst,src,{id:i});
+   // A rolling shell is no longer a race participant, but still travels
+   // many metres between snapshots. Interpolate the unwrapped rotation.
+   if(inRace&&src.dnf&&old?.dnf&&src.wreckAge<5.35&&!snap){
+    const interval=msg.time-this.prior.time;
+    if(interval>.01&&interval<.21){
+     const f=Math.min(1,age/interval);
+     for(const k of ['roll','pitch','lift','s','d','wreckAge']){
+      if(Number.isFinite(old[k])&&Number.isFinite(src[k]))dst[k]=old[k]+(src[k]-old[k])*f
+     }
+     dst.angle=old.angle+shortest(src.angle-old.angle)*f
+    }
+   }
    if(!inRace||dst.dnf||dst.serviceTime>0)continue;
    const ca=Math.cos(src.angle),sa=Math.sin(src.angle);
    const along=(ca*src.speed-sa*src.sideSpeed)/Math.max(.42,1-src.d*race.track.at(src.s).curve);

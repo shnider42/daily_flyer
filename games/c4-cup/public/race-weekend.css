@@ -280,3 +280,28 @@ nav #onlineBtn{width:auto;padding:0 .95rem;height:2.55rem;border-radius:6px;back
 .watching #watching{display:block;color:#a4efff;font:italic bold 1.12rem Barlow;margin-bottom:.24rem}
 .watching #failure{top:15%}
 @media(orientation:portrait){.watching #failure{top:27%}}
+
+/* Keep the impact, airborne chassis and landing visible on a short screen. */
+#wallPresets,.wallChoices{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+#wallPresets button{display:flex;align-items:center;justify-content:space-between;gap:.28rem;background:#e6ebed;border-radius:5px;color:var(--ink);height:3rem;padding-inline:.8rem;font-size:.93rem}
+#wallPresets button[aria-pressed=true]{background:#1a2128;color:white;box-shadow:inset .26rem 0 var(--red)}
+#wallPresets button small{font:italic bold 1.04rem Barlow;opacity:.8}
+.wallSpeed #wallMPH{font:italic bold 1.8rem Barlow;color:var(--red)}
+#sheet .wallSpeed label{border:0}
+#runSpeed{width:100%;margin:.2rem 0 1rem}
+#sheet .wallInfo{margin-bottom:0;font-size:.81rem}
+#sheet .runSummary{display:flex;gap:.25rem;flex-direction:column;padding:.66rem .8rem;background:#192028;color:white;border-left:4px solid var(--red);border-radius:5px;font-size:.86rem}
+#sheet .runSummary b{font:italic bold 1.32rem/1.1 Barlow;text-transform:uppercase}
+#hud.incident :is(.stats,#map,#timing,#touch,#instruments,#failure,#message,#lights,#repair,#recover,#cam,#roomTag){display:none}
+#wreckBanner{display:none}
+#hud.incident #wreckBanner{display:grid;position:absolute;top:max(6vh,calc(.75rem + var(--safeT)));left:50%;transform:translateX(-50%);text-align:center;max-width:73vw;width:max-content;background:#121921eb;border-left:5px solid #ef3428;color:white;padding:.56rem 1.4rem .65rem;border-radius:5px;gap:.18rem}
+#crashTitle{font:italic 700 clamp(1.32rem,2.45vw,2.6rem)/1 Barlow;text-transform:uppercase}
+#crashDetail{font:700 clamp(.74rem,1.04vw,1.06rem)/1.25 Inter;color:#f9d499}
+#endRun{pointer-events:auto;position:absolute;bottom:calc(var(--safeB) + 4vh);right:4vw;background:#131920e8;color:white;border:1px solid #ffffff66;border-radius:5px;padding:.65rem 1.15rem}
+@media(max-height:540px),(max-width:540px){
+ #hud.incident #wreckBanner{padding:.35rem .65rem;top:calc(var(--safeT) + .75rem);max-width:69vw}
+ #wallPresets button{font-size:.8rem;padding-inline:.52rem;height:2.55rem}
+ #crashDetail{font-size:.69rem}
+ #sheet .wallInfo{display:none}
+ #endRun{padding:.42rem .8rem;font-size:.83rem}
+}

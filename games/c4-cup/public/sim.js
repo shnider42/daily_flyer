@@ -1,4 +1,5 @@
-import { newWear, strike, advanceHeat, tireLoss, brakeLoss, needsService, canService, repairSeconds, repair } from './damage.js';
+import { launch, tumble } from './tumble.js';
+import { newWear, strike, wallLoad, advanceHeat, tireLoss, brakeLoss, needsService, canService, repairSeconds, repair } from './damage.js';
 
 // Distances and times are SI. Position is expressed in the road's local frame,
 // but speed, lateral inertia and yaw follow the car through a change of heading.
@@ -22,6 +23,8 @@ function gridCar(id, place, width, level, solo) {
     id, position: place, s: -3.7 - (place - 1) * 3.37, d: lane, angle: 0,
     speed: 0, sideSpeed: 0, yawRate: 0, steer: 0, braking: false, gear: 1,
     rpm: 940, slip: 0, damage: 0, drafting: false, offroad: false, impact: 0,
+    roll:0, pitch:0, rollRate:0, pitchRate:0, lift:0, vy:0, landing:0,
+    wreckActive:false, wreckAge:0, wallRun:false,
     wear: newWear(), dnf: false, serviceTime: 0, serviceKind: '', holdService: false,
     lap: 1, completed: 0, lapTime: 0, lastLap: 0, bestLap: 0, finishTime: 0,
     started: false, clean: true, lastClean: true, lapStart: 0,
@@ -173,6 +176,7 @@ export class Race {
       c.impact = Math.max(0, c.impact - 3 * dt);
       c.drafting = false;
       if (c.dnf) { this.coast(c,dt); continue; }
+      if (c.wallRun) { this.runToWall(c,dt); continue; }
       if (c.serviceTime>0) {
         c.serviceTime = Math.max(0,c.serviceTime-dt);
         c.ghost = c.serviceTime+1.6;
@@ -230,6 +234,7 @@ export class Race {
   coast(c, dt) {
     c.ghost = 1;
     c.retiredS ??= c.s;
+    tumble(c,dt);
     const v = Math.hypot(c.speed,c.sideSpeed);
     if (v <= .04) {
       c.speed = c.sideSpeed = c.yawRate = c.slip = 0;
@@ -241,7 +246,7 @@ export class Race {
     // rolling straight on all four tires after an engine failure.
     const scrub = Math.abs(c.sideSpeed) / v;
     const broken = c.wear.wheels.some(value=>value>=.98);
-    const loss = 5.2 + 3.8*scrub + (broken ? 2.8 : 0) + (c.offroad ? 1.4 : 0);
+    const loss = c.lift>.55 ? 1.5 : 5.2 + 3.8*scrub + (broken ? 2.8 : 0) + (c.offroad ? 1.4 : 0);
     const scale = Math.max(0,1-loss*dt/v);
     let along = (co*c.speed - si*c.sideSpeed)*scale;
     let across = (si*c.speed + co*c.sideSpeed)*scale;
@@ -249,7 +254,7 @@ export class Race {
     c.d += dt*across;
     const turn = wrap(this.track.at(c.s).heading-from.heading);
     c.angle = wrap(c.angle + c.yawRate*dt - turn);
-    c.yawRate *= Math.exp(-dt*(1.1+6/(v+1)));
+    c.yawRate *= Math.exp(-dt*((c.wreckActive?.42:1.1)+6/(v+1)));
     // Rotate the road-frame velocity through the bend. Without this a wreck
     // would follow a corner even though nobody is steering.
     const ct = Math.cos(turn), st = Math.sin(turn);
@@ -503,27 +508,61 @@ export class Race {
     c.d += across * dt;
     const headingChange = wrap(this.track.at(c.s).heading - from.heading);
     c.angle = wrap(c.angle + dyaw - headingChange);
-    const edge = this.wall - Math.abs(Math.cos(c.angle)) * HALF_W - Math.abs(Math.sin(c.angle)) * HALF_L;
-    if (Math.abs(c.d) > edge) {
-      const side = stepSign(c.d);
-      c.d = side * edge;
-      const force = across * side;
-      if (force > 0) {
-        // The near end of the car reaches the wall first. A square strike
-        // loads the whole bumper without an arbitrary left/right spin.
-        const fore=side*Math.sin(c.angle), face=side*Math.cos(c.angle);
-        const longitudinal=clamp(fore*2.2,-1,1), transverse=clamp(face*3,-1,1);
-        const arm=HALF_W*transverse*fore-HALF_L*longitudinal*face;
-        along = approach(along, 0, force * .31 + dt * 2 * moving);
-        across *= -.22;
-        setVelocity(c, along, across);
-        c.yawRate += clamp(arm*force*.064,-1.9,1.9);
-        this.hit(c,force,fore,face,longitudinal,transverse);
-      }
-    }
+    this.barrier(c,along,across,dt);
   }
 
-  hit(c, strength, fore=1, side=0, longOffset=0, latOffset=0) {
+  // Only the approach is staged. It uses the same wall, energy transfer,
+  // damage, run-out and rollover code as ordinary racing and the server.
+  stageWall(mph,mode='nose'){
+    const c=this.cars[0];
+    const angle=({nose:90,corner:45,trip:20,side:0,rear:-90,brush:3})[mode]*PI/180;
+    const speed=clamp(mph,5,200)/2.23694;
+    const along=mode==='side'?0:Math.cos(angle)*speed;
+    const across=mode==='side'?speed:Math.abs(Math.sin(angle)*speed);
+    const edge=this.wall-Math.abs(Math.cos(angle))*HALF_W-Math.abs(Math.sin(angle))*HALF_L;
+    let s=85,best=Infinity;
+    for(let i=40;i<this.track.length-25;i+=8){
+      const k=Math.abs(this.track.at(i).curve)+Math.abs(this.track.at(i-16).curve)+Math.abs(this.track.at(i+16).curve);
+      if(k<best){s=i;best=k}
+      if(best<1e-7)break
+    }
+    const distance=Math.min(edge*1.8,across*.62);
+    Object.assign(c,{s:s-distance*along/across,d:edge-distance,angle,wallRun:true,
+      runAlong:along,runAcross:across,gear:mode==='rear'?-1:Math.min(6,1+gears.slice(1).filter(x=>speed>x).length),
+      rpm:Math.min(6430,1400+speed*70)});
+    setVelocity(c,along,across);
+  }
+
+  runToWall(c,dt){
+    if(this.time<.5)return;
+    c.s+=dt*c.runAlong;
+    c.d+=dt*c.runAcross;
+    this.barrier(c,c.runAlong,c.runAcross,dt);
+  }
+
+  barrier(c,along,across,dt){
+    const edge=this.wall-Math.abs(Math.cos(c.angle))*HALF_W-Math.abs(Math.sin(c.angle))*HALF_L;
+    if(Math.abs(c.d)<=edge)return;
+    const side=stepSign(c.d),normal=across*side;
+    c.d=side*edge;
+    if(normal<=0)return;
+    c.wallRun=false;
+    const fore=side*Math.sin(c.angle), face=side*Math.cos(c.angle);
+    const longitudinal=clamp(fore*2.2,-1,1), transverse=clamp(face*3,-1,1);
+    const arm=HALF_W*transverse*fore-HALF_L*longitudinal*face;
+    const entry=Math.hypot(along,across),tangent=along;
+    const force=this.damage?wallLoad(normal,tangent):normal;
+    // Subtract the shear energy spent ripping a corner away before
+    // reflecting the remaining velocity back into the circuit.
+    along=Math.sign(tangent)*Math.sqrt(Math.max(0,entry*entry-force*force));
+    along=approach(along,0,normal*.31+dt*2*Math.min(1,entry/17));
+    across*=-.22;
+    setVelocity(c,along,across);
+    c.yawRate+=clamp(arm*force*.064,-1.9,1.9);
+    this.hit(c,force,fore,face,longitudinal,transverse,{wall:true,normal,tangent,entry});
+  }
+
+  hit(c, strength, fore=1, side=0, longOffset=0, latOffset=0, source=null) {
     if (c.dnf || c.finishTime || c.serviceTime>0 || strength < 1.2) return;
     // Debounce a scrape on the same face. A sandwich in the pack can
     // damage both bumpers in one step, even when the second hit is weaker.
@@ -536,7 +575,10 @@ export class Race {
     c.lastHit = strength;
     c.impact = Math.max(c.impact,clamp(strength / 20, .08, 1));
     if (strength > 4) c.clean = false;
-    if (this.damage) strike(c,strength,fore,side,longOffset,latOffset);
+    if (this.damage) {
+      strike(c,strength,fore,side,longOffset,latOffset,source);
+      if(c.dnf)launch(c,strength,c.hitFore,c.hitSide,source);
+    }
     if (c.id === 0 && this.onImpact) this.onImpact(c.impact);
   }
 
@@ -590,13 +632,13 @@ export class Race {
     b.speed-=impulse*fb; b.sideSpeed-=impulse*rb;
     a.yawRate+=clamp(armA*impulse*inverseInertia,-2.3,2.3);
     b.yawRate-=clamp(armB*impulse*inverseInertia,-2.3,2.3);
-    const strikeFace=(car,f,r,arm)=>{
+    const strikeFace=(car,f,r,arm,entry)=>{
       const reach=HALF_L*Math.abs(f)+HALF_W*Math.abs(r);
       const longOffset=clamp((reach*f-arm*r)/HALF_L,-1,1);
       const latOffset=clamp((reach*r+arm*f)/HALF_W,-1,1);
-      this.hit(car,impulse,f,r,longOffset,latOffset);
+      this.hit(car,impulse,f,r,longOffset,latOffset,{entry});
     };
-    strikeFace(a,fa,ra,armA);
-    strikeFace(b,fb,rb,-armB);
+    strikeFace(a,fa,ra,armA,Math.hypot(va,ua));
+    strikeFace(b,fb,rb,-armB,Math.hypot(vb,ub));
   }
 }

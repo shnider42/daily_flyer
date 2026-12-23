@@ -24,8 +24,8 @@ function wall(angle,damage=true){
 {
   const scrape=wall(.15),nose=wall(Math.PI/2),tail=wall(-Math.PI/2);
   assert(scrape.wear.right>scrape.wear.front && scrape.wear.left===0);
-  assert(nose.wear.front>0 && nose.wear.rear===0 && nose.wear.engine>.5);
-  assert(tail.wear.front===0 && tail.wear.rear>0 && tail.wear.radiator===0);
+  assert(nose.wear.front>0 && nose.wear.front>nose.wear.rear && nose.wear.engine>.5);
+  assert(tail.wear.rear>tail.wear.front && tail.wear.rear>0 && tail.wear.radiator===0);
   assert(nose.damage>scrape.damage && tail.damage>scrape.damage);
   const disabled=wall(Math.PI/2,false);
   assert.equal(disabled.damage,0);
@@ -121,7 +121,7 @@ function wall(angle,damage=true){
 {
   const r=new Race(tracks[0],{count:3,laps:1});
   const [human,bot]=r.cars;
-  r.hit(human,44);r.hit(bot,26,.6,.8);
+  r.hit(human,44);r.hit(bot,22,.6,.8);
   r.step(dt);
   assert(human.dnf && bot.serviceTime>0);
   while(!bot.finishTime && r.time<200) r.step(dt);

@@ -288,7 +288,8 @@ function shell(paint,trim,glass,lit,index,hi){
   paint.mark('deck');
   paint.grid(wide,zs.filter(z=>z>=1.47),top,UP,'#fff',deck);
   trim.grid(spans,zs.filter(z=>z>=-.25&&z<=1.47),top,UP,base);
-  trim.block(0,.169,0,1.49,.121,4.12,deep);
+  trim.mark('floor');
+  for(let j=0;j<8;j++)trim.block(0,.169,-2.06+(j+.5)*.515,1.49,.121,.515,deep);
   for(const s of [-1,1]){
     const endZ=s<0?front:rear,faceNormal=[0,0,s],sideNormal=[s,0,0];
     paint.mark(s<0?'nose':'tail');
@@ -447,14 +448,17 @@ function cabin(paint,trim,glass,index,hi){
   ];
   const windowColor=(u,t)=>t<.1?'#101a26':t<.66?'#1f3443':'#354b60';
   // The glass is inset under a black surround with a sponsor strip across the brow.
+  glass.mark('windshield');
   glass.grid(ts,[0,.10,.48,.63,.72,.81,1],near,[0,1,-1],windowColor);
   glass.mark('hatch');
   glass.grid(ts,[0,.26,.43,.52,.75,.92,1],far,[0,1,1],
     (p,t)=>t<.48?'#31445a':t<.85?'#1b2c3c':'#0f1824');
   glass.mark('');
+  paint.mark('visor');
   paint.grid(ts,[0,.51,1],(p,t)=>{
     const [x,y,z]=near(.981*p,mix(.755,.994,t));return [x,y+.004,z-.0025];
   },[0,1,-1],'#fff',(x,y,z,p,t)=>[1345-p*445,2035-t*109]);
+  paint.mark('roof');
   paint.grid(ts,[0,.05,.20,.47,.75,.94,1],topEdge,UP,'#fff',(x,y,z)=>roofUV(x,z));
   // Use a black lip along the bottom to seal the cowl against the hood.
   trim.grid(ts,[0,1],(p,t)=>{
@@ -490,6 +494,7 @@ function cabin(paint,trim,glass,index,hi){
       const a=far(s,t),b=side(1,1-t);
       return [mix(b[0],a[0],p),mix(b[1],a[1],p),mix(b[2],a[2],p)];
     }
+    glass.mark(s<0?'doorL':'doorR');
     glass.grid([0,.37,.67,1],[0,.16,.51,.76,1],side,N,
       (p,t)=>t<.5?'#111c27':t<.75?'#192c3b':'#2a3c4b');
     trim.grid([0,.35,.76,1],[0,.21,.45,.69,1],quarter,N,base);
@@ -610,8 +615,9 @@ export function createCar(index=0,detailed=true){
     m.scale.x=sign;m.position.set(sign*(z<0?.801:.811),wheelY,z);
     m.name='Wheel';m.rotation.order='YZX';car.add(m);wheels.push(m);
   }
-  car.add(contactShadow());
-  const updateBody=bodyDamage(car,wheels,{...surfaces,detailed});
+  car.userData.contactShadow=contactShadow();
+  car.add(car.userData.contactShadow);
+  const updateBody=bodyDamage(car,wheels,{...surfaces,detailed,accent:l.accent});
   car.userData.update=(speed,steer,brake,dt,wear=null)=>{
     updateBody(wear,speed,steer,brake,dt);
     brakeMat.color.setHex(brake?0xffffff:0xba4d46);

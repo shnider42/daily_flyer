@@ -1,3 +1,4 @@
+import {wallTest} from './wall-test.js';
 import {tracks} from './tracks.js';
 import {Race} from './sim.js';
 import {liveries} from './car.js';
@@ -21,6 +22,21 @@ const sound=new Sound(),modal=$('modal'),sheet=$('sheet');
 let view,phase='menu',track,race,car,ids,showing='',countdown=0,elapsed=0,lastFrame,recorded=[],replay=null,series,sessionBest,flash='',until=0,pausedAt=0,finished=[],lastLight=-1;
 let lab,client=null,feed=null,roster=[],round=-1,stale=false,retiredAt=null,watching=0;
 let trial=null,lastWreck=null;
+const launchTest=sample=>{trial=sample;begin()};
+const wall=wallTest(openSheet,launchTest);
+const severe=c=>c?.dnf&&Math.max(...(c.wear?.collapse||[0]))>.27;
+const shots=c=>Math.round(Math.abs(c.roll||0)/Math.PI);
+function wreckLabel(c){
+ const w=c.wear;
+ const labels=[];
+ if(w.snag)labels.push('Wheel catch');
+ if(w.entry&&w.entry!==w.mph)labels.push(w.entry+' mph entry');
+ if(w.mph)labels.push(w.mph+' mph impact');
+ const lost=w.wheels.filter(x=>x>=.98).length;
+ if(shots(c))labels.push(c.lift>.22||Math.abs(Math.sin(c.roll))>.15?'Rolling':shots(c)%2?'On roof':(shots(c)/2)+'× roll');
+ else if(lost&&!w.snag)labels.push(lost+(lost===1?' wheel lost':' wheels lost'));
+ return labels.join(' · ')
+}
 const solo=()=>!client&&!trial&&cfg.mode===1,cup=()=>!client&&!trial&&cfg.mode===2;
 function rememberWreck(){
  if(car?.wear?.hits&&!trial)lastWreck={wear:structuredClone(car.wear),damage:car.damage,dnf:car.dnf}
@@ -42,10 +58,14 @@ function boot(){
    b.innerHTML='<b>'+number+'</b>';b.onclick=()=>setCar(i);$('liveries').append(b);
   });
   setCar(cfg.car);applySettings();setTrack(cfg.track);$('start').disabled=false;
-  lab=makeLab(view,()=>track,sound,sample=>{trial=sample;begin()},()=>lastWreck);
+  lab=makeLab(view,()=>track,sound,launchTest,()=>lastWreck,wall.show);
   const invite=inviteCode(),seat=savedRoom();
   if(seat&&(!invite||seat.code===invite))connect({type:'resume',...seat});
   else if(invite)forms.entry(invite);
+  else if(location.hash==='#wall-test'){
+   lab.inspect();wall.show();
+   history.replaceState(null,'',location.pathname+location.search);
+  }
   requestAnimationFrame(loop)
  }catch(e){
   console.error(e);$('notice').hidden=false;write('notice','The 3D engine could not start. Enable WebGL and reload the game.');
@@ -92,6 +112,7 @@ click('prev',()=>setTrack(cfg.track-1));click('next',()=>setTrack(cfg.track+1));
 click('onlineBtn',()=>{lab.close();forms.entry()});click('repair',()=>action('service'));
 click('start',()=>begin());click('soundBtn',()=>{cfg.sound=cfg.sound?0:.6;applySettings();notice(cfg.sound?'Sound on':'Sound off')});
 click('setup',()=>settings());click('guide',()=>controls());click('pauseBtn',()=>pause());
+click('endRun',()=>{if(phase==='race'&&trial?.wall&&!car.wallRun)finish()});
 click('recover',()=>action('reset'));click('cam',()=>action('cam'));click('dismiss',()=>dismiss());
 modal.oncancel=e=>{e.preventDefault();dismiss()};
 function dismiss(){
@@ -128,12 +149,13 @@ function settings(){
 function controls(){
  openSheet('controls','Controls','<table><thead><tr><th>Action</th><th>Keys</th><th>Xbox</th></tr></thead><tbody>'+
  [['Steer','A / D','Left stick'],['Gas / brake','W / S','RT / LT'],['Handbrake','Space','A'],['Shift up / down','E / Q','B / X'],['Camera','C','Y'],['Look back','V','LB'],['Recover','R','View'],['Full repair','F','RB'],['Tires & fluids','T','D-pad down'],['Pause / menu','Esc','Menu']].map(row=>'<tr>'+row.map(str=>'<td>'+str+'</td>').join('')+'</tr>').join('')+
- '</tbody></table><p>Arrow keys also drive. Hold brake at a stop to reverse. In manual, shift up as the rev bar turns red.</p><p>On touchscreens, drag the left stick sideways and hold the pedals on the right. Use the camera and recovery buttons up top.</p><p>Recovery puts you back on track with damage intact. A quick stop changes tires and tops up fluids. Full repairs also fix the suspension, brakes, cooling and driveline. The crew cannot undo frame, body or internal engine damage. Open the race menu to compare costs. A severe impact or a seized engine ends your race.</p><p>In the garage press L or View for Crash test. Use the D-pad to change location and speed, Y to hit again, X to reset, A to drive and B to return.</p><p>Open Multiplayer with O or X in the garage. In a shared race, AI takes over while your menu is open.</p><p>In the garage, use left and right for tracks, up and down for laps, and the bumpers for liveries. Press A or Enter to race.</p><p>In Cup series, race all four circuits from your selected start. Points run from 10 for first to 1 for eighth.</p><button id="done" class="go">Done</button>');
+ '</tbody></table><p>Arrow keys also drive. Hold brake at a stop to reverse. In manual, shift up as the rev bar turns red.</p><p>On touchscreens, drag the left stick sideways and hold the pedals on the right. Use the camera and recovery buttons up top.</p><p>Recovery puts you back on track with damage intact. A quick stop changes tires and tops up fluids. Full repairs also fix the suspension, brakes, cooling and driveline. The crew cannot undo frame, body or internal engine damage. Open the race menu to compare costs. A severe impact or a seized engine ends your race.</p><p>In the garage press L or View for Crash test. Use the D-pad to change location and speed, Y to hit again, X to reset, Menu to drive and B to return. A opens Wall test. Select the approach with left and right, set speed with up and down and press A to run.</p><p>Open Multiplayer with O or X in the garage. In a shared race, AI takes over while your menu is open.</p><p>In the garage, use left and right for tracks, up and down for laps, and the bumpers for liveries. Press A or Enter to race.</p><p>In Cup series, race all four circuits from your selected start. Points run from 10 for first to 1 for eighth.</p><button id="done" class="go">Done</button>');
  click('done',dismiss)
 }
 function action(a){
  if(showing){
   if(a==='back'||a==='pause'){dismiss();return}
+  if(showing==='wall')return wall.control(a);
   if(a==='accept'){
    if(showing==='pause')resume();
    else if(showing==='finish')$('again')?.click();
@@ -158,6 +180,7 @@ function action(a){
   if(a==='accept'&&!$('start').disabled)begin();
  }else if(phase==='race'){
   if(a==='pause'){pause();return}
+  if(trial?.wall)return;
   if(a==='cam'){cfg.camera=(cfg.camera+1)%4;save();toast(views[cfg.camera]+' view',1)}
   if(!['service','quick','reset','up','down'].includes(a)||countdown>0||car.dnf||car.finishTime||car.serviceTime>0)return;
   if(a==='quick'&&!canService(car,'quick')){toast(car.wear.wheels.some(v=>v>=.98)?'Tow required':'Tires and fluids OK');return}
@@ -270,8 +293,9 @@ function begin(fresh=true){
  if(fresh&&!trial)series={round:1,start:cfg.track,scores:new Array(cfg.ai+1).fill(0)};
  ids=Array.from({length:solo()||trial?1:cfg.ai+1},(_,i)=>(cfg.car+i)%8);
  race=new Race(track,{...cfg,count:ids.length,...(trial?{damage:true,laps:1}:{})});car=race.cars[0];
- if(trial)Object.assign(car,structuredClone(trial));
- countdown=3;prepare()
+ if(trial?.wall)race.stageWall(trial.wall.mph,trial.wall.mode);
+ else if(trial)Object.assign(car,structuredClone(trial));
+ countdown=trial?.wall?0:3;prepare()
 }
 function prepare(){
  closeSheet();input.clear();$('notice').hidden=true;retiredAt=null;
@@ -293,7 +317,7 @@ function pause(){
 }
 let nextStandings=0;
 function updatePause(){
- const service=canService(car)&&race.damage&&countdown<=0;
+ const service=!trial?.wall&&canService(car)&&race.damage&&countdown<=0;
  const time=client?race.time:pausedAt;
  write('pausedTime',time?fmt(time):'Grid');
  if(race.damage){
@@ -315,7 +339,7 @@ function updatePause(){
  }
 }
 function pauseMenu(){
- const tag=trial?'Test drive':client?'Room '+client.code:cup()?'Round '+series.round+' of 4':choices[cfg.mode];
+ const tag=trial?.wall?'Wall test':trial?'Test drive':client?'Room '+client.code:cup()?'Round '+series.round+' of 4':choices[cfg.mode];
  openSheet('pause',client?'Race in progress':'Paused','<p>'+track.name+' · '+tag+' · <span id="pausedTime"></span></p>'+
   (client?'<p>The race continues. AI drives for you while this menu is open.</p>':'')+
   '<div id="repairReport"></div><button class="go" id="resume">Resume</button>'+
@@ -353,6 +377,14 @@ function lapEnd(){
 }
 function finish(){
  rememberWreck();phase='finish';sound.quiet();input.clear();
+ if(trial?.wall){
+  const info=trial.wall;
+  openSheet('finish',car.dnf?problem(car):'Run complete',
+    '<div class="runSummary"><b>'+info.title+'</b><span>'+wreckLabel(car)+'</span></div>'+damageReport(car)+
+    '<button id="again" class="go">Run again</button><div class="wallChoices"><button id="changeRun" class="secondary">Change test</button><button id="quit" class="secondary">Inspect car</button></div>');
+  click('again',()=>begin(false));click('quit',garage);
+  click('changeRun',()=>{garage();wall.show()});return
+ }
  if(trial){
   openSheet('finish',car.dnf?'DNF · '+problem(car,true):'Test complete',
    '<p>'+track.name+' · Test drive</p>'+damageReport(car)+
@@ -380,6 +412,7 @@ function finish(){
  });click('quit',garage)
 }
 function lights(){
+ if(trial?.wall){$('lights').replaceChildren();return}
  const node=$('lights');
  if(race.time>.75){if(node.firstChild)node.replaceChildren();return}
  if(countdown>3){
@@ -408,6 +441,13 @@ function physics(dt,controls){
 
 }
 function hud(){
+ const incident=severe(car)&&!watching,staged=!!trial?.wall;
+ $('hud').classList.toggle('incident',!!incident||staged);
+ if(incident||staged){
+  write('crashTitle',car.dnf?problem(car):trial.wall.title);
+  write('crashDetail',car.wear.hits?wreckLabel(car):trial.wall.mph+' mph · Wall test')
+ }
+ $('endRun').hidden=!staged||car.wallRun;
  const rank='<span>Pos</span>'+car.position+'<small> / '+ids.length+'</small>';
  if($('rank').innerHTML!==rank)$('rank').innerHTML=rank;
  const lap='<span>Lap</span>'+car.lap+'<small> / '+race.laps+'</small>';
@@ -458,7 +498,7 @@ function ghostFrame(){
 }
 function loop(now){
  const raw=lastFrame?(now-lastFrame)/1000:0;lastFrame=now;
- const dt=Math.min(raw,view.software?.26:.1);input.poll();
+ let dt=Math.min(raw,view.software?.26:.1);input.poll();
  if(phase==='menu')view.showroom(dt);
  else if(phase==='paused'&&feed){
   const frame=feed.sample(now,client.ping);
@@ -474,14 +514,19 @@ function loop(now){
    if(car.completed>finished.length)lapEnd();
    if(car.dnf||car.finishTime){
     retiredAt??=now;
-    if(now-retiredAt>2900){
+    if(now-retiredAt>(severe(car)?5950:2900)){
      const follow=race.order.find(c=>!c.finishTime&&!c.dnf&&!roster[c.id].bot);
      if(follow&&follow.id!==watching){watching=follow.id;view.yaw=undefined;$('hud').classList.add('watching')}
     }
    }
   }else{
    if(countdown>0&&raw>.28)countdown=Math.max(.01,countdown-Math.min(1,raw-dt));
-   physics(dt,controls)
+   const staged=trial?.wall;
+   const slow=severe(car)&&car.wreckAge<.9;
+   const cinematic=slow||staged&&car.wallRun;
+   const delta=cinematic?Math.min(.135,raw*(slow?.39:.66)):
+     (staged||severe(car)?Math.min(raw,.27):dt);
+   dt=delta;physics(dt,staged?{}:controls)
   }
   lights();sound.tick(race,controls,dt,watching);
   if(countdown<=0||view.dirty||view.wasBack!==controls.back||view.lastCamera!==cfg.camera){
@@ -492,7 +537,8 @@ function loop(now){
   if(race.time>.1)view.adaptive(raw);
   if(!client){
    if(car.dnf)retiredAt??=now;
-   if(car.finishTime||car.dnf&&now-retiredAt>2900)finish()
+   if(car.finishTime||car.dnf&&(severe(car)?car.wreckAge>=5.35:now-retiredAt>2900)||
+      trial?.wall&&!car.dnf&&race.time>=4.1)finish()
   }
  }
  requestAnimationFrame(loop)

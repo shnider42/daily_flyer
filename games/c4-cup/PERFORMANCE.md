@@ -39,3 +39,18 @@ An eight-car Lime Rock run started with two damaged computer cars, one struck at
 | 844 × 390 | Classic 3D / Canvas 2D | 844 × 390 | 1.43 | 1016 / 1017 / 1017 |
 
 On loopback, four WebSocket clients sent controls at 30 Hz alongside four AI cars. Two cars had seeded damage. In five seconds, each client received 75 snapshots and 15.5–15.7 kB/s compressed. Median and p95 round-trip ping were 0.14 and 0.37 ms. Median and p95 time inside the server's physics step were 0.068 and 0.148 ms, with a maximum of 1.35 ms across 601 steps. This excludes serialization, transport and rendering. Two-client tests also verify synchronized oil leaks, suspension damage, quick stops, full repairs, permanent frame displacement and tow restrictions.
+
+## Structural breakage and rollovers
+
+The eight-car Lime Rock chase run started with two smaller impacts. At the first sample after six warm-up frames, a third AI car took a 62.59 m/s nose hit and a fourth took a 36 m/s corner hit. Each viewport ran in the foreground for at least 30 seconds in managed Chrome at DPR 1. Its frame scheduler again matched the blank-page baseline. The timings demonstrate operation under throttling. They cannot establish performance on a phone or gaming desktop.
+
+| CSS viewport | Renderer | Buffer | Average FPS | p50 / p95 / worst (ms) |
+| --- | --- | --- | ---: | --- |
+| 2560 × 1440 | Auto / Canvas 2D | 869 × 488 | 0.98 | 1016 / 1017 / 1017 |
+| 1280 × 720 | Auto / Canvas 2D | 869 × 488 | 0.98 | 1016 / 1017 / 1017 |
+| 430 × 932 | Auto / Canvas 2D | 430 × 932 | 0.98 | 1016 / 1017 / 1017 |
+| 844 × 390 | Classic 3D / Canvas 2D | 844 × 390 | 0.98 | 1016 / 1017 / 1017 |
+
+The loopback test used four WebSocket clients sending 30 Hz controls, four AI cars and the two severe impacts. Each client received 75 snapshots over five seconds at 17.8–17.9 kB/s. Round-trip ping median and p95 were 0.15 and 1.28 ms. The 599 server physics steps took 0.042 ms median, 0.150 ms p95 and 3.00 ms maximum, excluding serialization, transport and rendering.
+
+Automated simulation tests cover the six angles at all 39 selectable speeds and ordinary high-speed steering into the wall on all four circuits. Two-client tests verify that a double retirement still delivers the landing before results. Browser checks covered the head-on test, angle change, rollover, inspection and workshop repairs at 430 × 932 and 844 × 390. Physical phone and controller testing remains open.

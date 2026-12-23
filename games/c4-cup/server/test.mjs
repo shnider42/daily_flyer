@@ -278,3 +278,36 @@ test('Both drivers see lasting corner damage across quick and full repairs',asyn
     assert.deepEqual(repaired[key],impact[key]);
   }
 });
+
+test('A double DNF still sends the final rollover and landing to both drivers',async t=>{
+  const {pair,advance}=await setup(t,{countdown:.05});
+  const {a,b,instance}=await pair({damage:true});
+  a.send('start');await b.read('state');advance(125);
+  const {race}=instance;
+  const [one,two]=race.cars;
+  Object.assign(one,{s:80,d:race.wall-1.4,speed:140/2.23694,angle:.35});
+  Object.assign(two,{s:130,d:race.wall-2.25,speed:140/2.23694,angle:Math.PI/2});
+  const shared=async match=>{
+    const [m,n]=await Promise.all([a,b].map(p=>p.read('state',match)));
+    assert.deepEqual(m,n);return m
+  };
+  advance(500);
+  const airborne=await shared(m=>m.cars[0].wreckAge>.28);
+  assert.equal(airborne.phase,'race');
+  assert(airborne.cars[0].lift>.6 && Math.abs(airborne.cars[0].roll)>1);
+  assert(airborne.cars.every(c=>c.dnf)&&airborne.cars[0].wear.snag);
+  assert(airborne.cars[1].wear.wheels.every(x=>x===1));
+  assert.equal(airborne.cars[1].wear.collapse[0],1);
+  assert.equal(airborne.cars[1].wear.failure,'Car destroyed');
+  for(let i=0;i<10;i++){
+    advance(450);
+    await shared(m=>m.cars[0].wreckAge>.5+.45*i);
+  }
+  advance(625);
+  const end=await shared(m=>m.phase==='results');
+  assert(end.cars.every(c=>c.dnf&&!c.finishTime&&c.wreckAge>=5.35&&c.vy===0));
+  assert(Math.abs(end.cars[0].roll)>6);
+  a.send('start');
+  const next=await shared(m=>m.round===2);
+  assert(next.cars.every(c=>!c.dnf&&!c.lift&&!c.roll&&c.wear.collapse.every(x=>x===0)))
+});
