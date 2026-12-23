@@ -1,0 +1,8 @@
+{
+  "name": "dfe-pocket-wingsuit",
+  "version":"1.0.0",
+  "type":"module",
+  "private":true,
+  "scripts":{"build":"node build.mjs", "test":"node --test *.test.mjs"},
+  "dependencies":{"three":"0.160.1","@fontsource/barlow-condensed":"5.3.1","@fontsource/dm-sans":"5.3.1"}
+}

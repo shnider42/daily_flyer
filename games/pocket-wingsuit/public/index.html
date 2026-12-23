@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pocket Wingsuit · Daily Flyer</title>
+<meta name="description" content="A wingsuit, two escort jets and three mountain-to-sea descents. Fly the gates, skim the terrain and land on target.">
+<meta name="theme-color" content="#081828">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="icon" href="./mark.svg">
+<link rel="preload" href="./lib/title.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.js"}}</script>
+<script src="./game.js" type="module"></script>
+</head>
+<body data-phase="home">
+<main id="app">
+<canvas id="scene" aria-label="Wingsuit flight"></canvas>
+<div id="shade"></div>
+<canvas id="hud" aria-hidden="true"></canvas>
+<svg class="library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="M8 4L16 12 8 20"/></symbol>
+ <symbol id="jump" viewBox="0 0 32 24"><path fill="currentColor" stroke="none" d="M0 2H8L15 12 8 22H0L7 12ZM12 2H20L27 12 20 22H12L19 12Z"/></symbol>
+ <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.2 9C9 5.7 15 5 15 8.7 15 11 12 11.4 12 14M12 16V18"/></symbol>
+ <symbol id="gear" viewBox="0 0 24 24"><path d="M3 6H13M17 6H21M3 12H6M10 12H21M3 18H14M18 18H21"/><circle cx="15" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></symbol>
+ <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3ZM16 8Q19 12 16 16M19 5Q24 12 19 19"/></symbol>
+ <symbol id="silence" viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3ZM16 9L22 15M16 15L22 9"/></symbol>
+ <symbol id="pausemark" viewBox="0 0 24 24"><path d="M8 4V20M16 4V20" stroke-width="4"/></symbol>
+ <symbol id="cam" viewBox="0 0 24 24"><path d="M2 7H7L9 4H15L17 7H22V20H2Z"/><circle cx="12" cy="13" r="4"/></symbol>
+ <symbol id="chute" viewBox="0 0 30 28"><path d="M2 13C2-2 28-2 28 13L16 25H14ZM2 13Q6 10 10 13Q15 10 20 13Q24 10 28 13M10 13L15 25 20 13M10 13Q10 5 15 2Q20 5 20 13"/></symbol>
+</svg>
+<section id="home" hidden>
+ <div id="brand"><img alt="" src="./mark.svg">DFE <i></i>FLIGHT SERIES</div>
+ <div id="title"><div class="kicker"><em></em><em></em><em></em>POCKET</div><h1>WINGSUIT</h1></div>
+ <div id="select">
+   <div class="eyebrow"><span id="sector"></span><span class="rule"></span><span id="best"></span></div>
+   <div class="route"><button id="prev" class="icon" aria-label="Previous course"><svg><use href="#arrow"/></svg></button>
+   <div><h2 id="course"></h2><div id="range"></div></div>
+   <button id="next" class="icon" aria-label="Next course"><svg><use href="#arrow"/></svg></button></div>
+   <div class="actions"><button id="launch" class="launch">Launch <svg><use href="#jump"/></svg></button>
+   <button id="help"><svg><use href="#info"/></svg>How to fly</button></div>
+ </div>
+</section>
+<div id="tools" hidden>
+ <button class="icon" id="volume" aria-label="Mute audio"><svg><use href="#sound"/></svg></button>
+ <button class="icon" id="settings" aria-label="Flight settings"><svg><use href="#gear"/></svg></button>
+ <button class="icon" id="view" aria-label="Toggle camera"><svg><use href="#cam"/></svg></button>
+ <button class="icon" id="pause" aria-label="Pause"><svg><use href="#pausemark"/></svg></button>
+</div>
+<section id="fly" hidden>
+ <div id="stickzone" aria-label="Drag to steer"></div>
+ <div id="stick"><div id="thumb"></div><small id="steer">STEER</small></div>
+ <div id="actions"><button id="pull"><svg><use href="#chute"/></svg><span>Chute</span></button><button id="flare">Flare</button><button id="dive">Dive</button></div>
+ <div id="keyboard"></div>
+</section>
+<div id="overlay" hidden><section id="dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle"></section></div>
+<div id="loading"><img src="./mark.svg" alt=""><div id="loadText">PREPARING FLIGHT</div></div>
+</main>
+<noscript>Enable JavaScript and WebGL to fly.</noscript>
+</body>
+</html>
