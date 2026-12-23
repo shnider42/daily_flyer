@@ -171,7 +171,9 @@ function hud(){
       if(limit<slowest){slowest=limit;danger=(k>0?'Right':'Left')+' bend  ·  Brake to '+speed(limit*.96)+' '+prefs.units}
     }
   }
-  if(p.danger)danger='Crash ahead · Brake';
+  // Keep the alert legible during a momentary gap between flying frames.
+  const obstacle=p.danger||p.swerved?.until>race.time+.26;
+  if(obstacle)danger='Crash ahead · Brake';
   $('alert').hidden=!danger||!!p.crash;put('alert',danger);
   let note=expires>elapsed?toast:'';
   const recent=race.incidents.findLast(i=>race.time-i.last<2&&i.ids.length>1);
@@ -182,7 +184,7 @@ function hud(){
   else if(!note&&m<=200)note='Final '+distance(m);
   else if(!note&&race.sprint>p.s&&race.sprint-p.s<130)note='Sprint  ·  '+distance(race.sprint-p.s);
   else if(!note&&stage.kom>p.s&&stage.kom-p.s<130)note='Summit  ·  '+distance(stage.kom-p.s);
-  $('notice').hidden=!note||!!p.crash||!!p.danger;put('notice',note);
+  $('notice').hidden=!note||!!p.crash||obstacle;put('notice',note);
 }
 function advance(dt){
   if(mode==='count'){
@@ -336,8 +338,8 @@ function help(){
   modal('help','How to race',`
    <p>You’re rider <b>01</b> in a field of 32. The pack rolls out at speed. Auto-pedal is ${prefs.auto?'on. Use Coast to rest':'off. Hold Pedal to accelerate'}.</p>
    <h3>Stay on a wheel</h3><p>Steer behind another rider to build draft. In a crosswind, move slightly in the direction of the arrow. A strong draft cuts drag and restores sprint energy.</p>
-   <h3>Pick your moment</h3><p>Hold Sprint to attack. If you empty the yellow bar, release Sprint and recover past 15%. Hold Tuck downhill to coast with less drag. Brake before a sharp bend. Overlapping wheels or running wide can bring down the pack.</p>
-   <h3>Survive the pileup</h3><p>Look past the first rider. A bouncing frame can sweep across two lanes. Brake early and steer toward open road. If you fall, the yellow marker follows your rider. Use the camera to look back, then remount when the slide ends.</p>
+   <h3>Pick your moment</h3><p>Hold Sprint to attack. If you empty the yellow bar, release Sprint and recover past 15%. Hold Tuck downhill to coast with less drag. Brake before a sharp bend. Ease off as you turn to leave grip for steering. Overlapping wheels or running wide can bring down the pack.</p>
+   <h3>Survive the pileup</h3><p>Look past the first rider. A bouncing frame can sweep across two lanes. Brake early and steer toward open road. If you fall, the yellow marker follows your rider. Use the camera to look back, then remount when you slow down. A second hit can delay recovery.</p>
    <p>Choose Pileup drill to practise. One rider loses grip at the front. The rest depends on who brakes, moves over or strikes the wreckage. Your tour and records stay untouched.</p>
    <h3>Controls</h3>
    <p><b>Touch</b> &nbsp; Drag the left pad to steer. Hold the right buttons with your other thumb. Tap the camera to change views.</p>

@@ -4,7 +4,7 @@ Race a 32-rider field through six original, compressed French road stages in 3D.
 
 ## Ride
 
-Hold a wheel to cut drag and recover your sprint reserve. In crosswinds, move slightly downwind of the rider ahead. Take the inside line through bends and tuck on descents. The brake prompt estimates a safe corner speed. Select a stage by tapping its name. The arrows enter single-stage mode.
+Hold a wheel to cut drag and recover your sprint reserve. In crosswinds, move slightly downwind of the rider ahead. Brake before the bend and ease off as you turn in. Braking and steering share the available grip. Tuck on the straights to build speed on descents. The brake prompt estimates a safe corner speed. Select a stage by tapping its name. The arrows enter single-stage mode.
 
 | Action | Touch | Keyboard | Xbox-style controller |
 | --- | --- | --- | --- |
@@ -26,7 +26,9 @@ The lowest net time wins yellow, with stage time bonuses of 3, 2 and 1 seconds. 
 
 Overlap a wheel at speed, lose grip in a bend or hit a fallen rider and you can bring down the riders behind you. The rider and bike take separate paths. A sliding bike can catch another wheel or get knocked back into the pack. A glancing impact can push you sideways without taking you down. Watch for late collisions even when the first riders have cleared your line.
 
-The yellow arrow follows your rider during a crash. The camera button looks behind you while you're down. Tap Remount once you've slowed down. In settings you can enable automatic remounts or switch off slow motion.
+Small wheel taps transfer momentum between riders. A fast front-wheel catch can pitch you over the bars. On a low-side slide you carry your line across the bend. Guardrails and crowd barriers deflect riders and bikes. An open shoulder lets you slide onto grass.
+
+The yellow arrow follows your rider during a crash. The camera button looks behind you while you're down. Tap Remount after landing and slowing down. A second impact can delay recovery. In settings you can enable automatic remounts or switch off slow motion.
 
 Open [Pileup drill](https://dfe-pocket-peloton.onrender.com/?drill=1) or select it from the main menu. One front wheel slips at the red marker, 2.5 seconds into a ten-second practice run. Brake, steer or ride it out. Only that first slip is scripted. Choose a different stage for another approach. Practice leaves your Grand Tour and records alone.
 

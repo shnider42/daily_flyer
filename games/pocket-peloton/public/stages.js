@@ -25,6 +25,21 @@ export const stages = [
    hills:[[0,9],[270,6],[640,10],[820,9],[980,14],[1310,7],[1440,9],[1680,6],[1950,7]],
    turns:[[0,0],[155,0],[270,36],[475,36],[570,0],[755,0],[895,-46],[1100,-46],[1200,0],[1340,0],[1440,32],[1550,32],[1650,0]]}
 ];
+// Shared with the audio mixer. Place the busy sections near race decisions.
+export function crowdAt(stage, s) {
+  if (s < -4 || s > stage.length + 24) return 0;
+  if (s < 72 || s > stage.length - 100 || Math.abs(s - .4 * stage.length) < 32 ||
+      (stage.kom && Math.abs(s - stage.kom) < 32)) return 1;
+  if (stage.theme === 'paris' || (s + stage.seed % 97) % 256 < 32 ||
+      (stage.theme === 'summit' && (s + 16) % 140 < 36)) return .5;
+  return 0;
+}
+
+// Four-metre panels have their centres at s = 2, 6, 10, ...
+export function railAt(stage,s,side){
+  const edge=side<0 && (stage.theme==='coast'||stage.theme==='alpine'||stage.theme==='summit');
+  return edge || stage.theme==='paris' || crowdAt(stage,4*Math.floor(s/4)+2)>0;
+}
 const radians=Math.PI/180;
 export function createRoad(stage){
   const end=stage.length+400,start=-180,points=[];
@@ -53,7 +68,7 @@ export function createRoad(stage){
     let delta=points[i].y-points[i-1].y;
     if(delta>0)gain+=delta;else drop-=delta;
   }
-  return {gain:Math.round(gain),drop:Math.round(drop),at(s,lateral=0){
+  return {railAt:(s,side)=>railAt(stage,s,side),gain:Math.round(gain),drop:Math.round(drop),at(s,lateral=0){
     const t=Math.max(0,Math.min(points.length-1.00001,s-start)),i=Math.floor(t),f=t-i,p=points[i],q=points[i+1];
     if(f===0&&!lateral)return p;
     return {x:p.x+(q.x-p.x)*f+lateral*(p.cos+(q.cos-p.cos)*f),

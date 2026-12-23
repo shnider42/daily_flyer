@@ -75,3 +75,53 @@ test('a second impact wakes a grounded rider and flings limbs independently of t
   assert.ok(q.limbs.some((l,i)=>distance(l.hand,resting[i].hand)>.05))
   checkPose(q)
 })
+
+test('the first frame preserves a leaned, tucked rider and both pedal positions',()=>{
+  const r={id:0,v:22,vx:0,s:100,x:1,lean:.62,tuck:1,crashes:1}
+  r.wreck=release(r,'Lost grip',1,0,0,0,.35)
+  const phase=1.37,c=Math.cos(r.lean),s=Math.sin(r.lean)
+  const q=ragdoll(r,phase)
+  checkPose(q)
+  assert.ok(q.hip.x>.5 && q.hip.y<.9)
+  for(const l of q.limbs) {
+    const x=l.side*.119,y=.379+l.side*.166*Math.cos(phase)
+    const pedal={x:c*x+s*y,y:c*y-s*x,z:.14-l.side*.166*Math.sin(phase)}
+    assert.ok(distance(pedal,l.ankle)<.005)
+  }
+})
+
+test('a change in road heading alone cannot accelerate airborne limbs',()=>{
+  const flat=fall(20,1,'Bike strike',7),curve=structuredClone(flat)
+  const b=flat.wreck.body
+  ragdoll(flat,1.37)
+  ragdoll(curve,1.37)
+  for(let i=1;i<=6;i++) {
+    const angle=i*.035,c=Math.cos(angle),s=Math.sin(angle)
+    flat.wreck.age=curve.wreck.age=i/60
+    Object.assign(curve.wreck.body,{
+      turn:angle,yaw:b.yaw-angle,v:c*b.v+s*b.vx,vx:c*b.vx-s*b.v
+    })
+    const q=ragdoll(flat),u=ragdoll(curve)
+    const compare=(a,d)=>{
+      const rotated={x:c*a.x+s*a.z,y:a.y,z:c*a.z-s*a.x}
+      assert.ok(distance(d,rotated)<1e-6)
+    }
+    compare(q.head,u.head)
+    for(const [j,l] of q.limbs.entries()){
+      compare(l.hand,u.limbs[j].hand)
+      compare(l.ankle,u.limbs[j].ankle)
+    }
+  }
+})
+
+test('a low-side touchdown loads the shoulder without snapping the head sideways',()=>{
+  const r=fall(11,-1,'Lost grip')
+  let head={...ragdoll(r,1.37).head}
+  for(let i=0;i<90;i++){
+    const q=advance(r,1)
+    // Local displacement per 60 Hz tick. Exclude race speed along the road.
+    assert.ok(distance(head,q.head)<.16)
+    assert.ok(distance(q.limbs[0].ankle,q.limbs[1].ankle)>.12)
+    head={...q.head}
+  }
+})

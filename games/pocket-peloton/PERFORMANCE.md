@@ -1,4 +1,21 @@
-# Pocket Peloton 1.1 performance
+# Pocket Peloton 1.2 performance
+
+After a 4.6-second warm-up, each run started a fresh 32-rider Côte d’Azur drill and measured 30 foreground seconds with the practice cutoff disabled. The real race and renderer ran at Auto resolution with no HUD or audio. The front wheel slipped at 2.5 seconds. Nine riders fell, including the player. The camera switched from chase to crash view and back after automatic remounting. Crash FPS covers frames with at least one rider down.
+
+Headless Chromium 158.0.8127.0 on Linux, Xeon Platinum 8573C, used Canvas 2D with GPU acceleration disabled at a nominal 60 Hz. The phone rows used touch emulation. Sizes are pixels and frame intervals are milliseconds.
+
+| CSS viewport | DPR | First → last buffer | Mean FPS | Crash FPS | p50 | p95 | Longest |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1280×720 | 1 | 1099×618 → 1043×587 | 58.24 | 57.65 | 16.7 | 20.2 | 106.3 |
+| 2560×1440 | 1 | 1099×618 → 1229×691 | 58.27 | 60.00 | 16.7 | 19.0 | 111.0 |
+| 428×926 | 3 | 561×1213 → 627×1356 | 59.27 | 58.60 | 16.7 | 19.0 | 57.1 |
+| 926×428 | 3 | 1213×561 → 1356×627 | 59.25 | 58.09 | 16.7 | 17.9 | 112.5 |
+
+Both desktop averages fell short of the 60 FPS target. The emulated phone layouts exceeded the 30 FPS compatibility target. Physical phones and hardware WebGL remain unmeasured.
+
+The final build adds a check for riders already past a rail at the start of a fall and keeps brief crash warnings visible for longer. Neither change affects the measured route and display path. Separate input checks cover the La Plagne drill with touch controls, early braking, pause, manual recovery and a restart. The six stages also have automated tests for race completion and standings.
+
+## Pocket Peloton 1.1 performance
 
 These are 30-second foreground runs of the 32-rider Côte d’Azur drill on Linux, Xeon Platinum 8573C, headless Chromium 158.0.8127.0, nominal 60 Hz. The harness ran the race and renderer with Auto resolution and the chase camera, excluding HUD and audio. It continued past the practice screen’s ten-second cutoff. The first wheel slips at 2.5 seconds and the incident involves six riders. Canvas warmed up for 4.6 seconds and WebGL for four before measurement. The viewport and buffer sizes are in pixels. Intervals are in milliseconds.
 

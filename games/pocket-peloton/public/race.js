@@ -71,9 +71,9 @@ export class Race {
       for(const r of this.riders){
         const slot=(r.id+17)%32
         r.s=(4-Math.floor(slot/4))*3.15
-        r.x=(slot%4-1.5)*1.32
+        r.x=(slot%4-1.5)*1.73
         r.target=r.x
-        r.v=16.6
+        r.v=17.5
         r.decision=3.1
         r.escape=0
       }
@@ -132,7 +132,7 @@ export class Race {
     }
   }
 
-  fall(r,reason,side=0,closing=0,source=null) {
+  fall(r,reason,side=0,closing=0,source=null,speed=r.v) {
     if (r.crash || r.finish!==null) return
     r.crashes++
     // Use a separate deterministic variation so incidental falls never
@@ -147,7 +147,7 @@ export class Race {
     if(!pile.ids.includes(r.id))pile.ids.push(r.id)
     pile.depth=Math.max(pile.depth,depth)
     this.biggest=Math.max(this.biggest,pile.ids.length)
-    const w=r.wreck=release(r,reason,side,closing,incident,depth,noise)
+    const w=r.wreck=release(r,reason,side,closing,incident,depth,noise,speed)
     prepareWreck(w)
     r.crash=w.duration=2.1+1.7*w.severity
     r.crashReason=reason
@@ -162,8 +162,8 @@ export class Race {
     prepareWreck(w)
     const automatic=r.id||this.options.autoRemount
     r.crash=Math.max(.05,w.duration-w.age)
-    r.canRemount=w.age>=1.05+w.severity*.85&&w.body.y<.13&&r.v<6
-    if(w.age>=5.4)r.canRemount=true
+    r.canRemount=w.age>=1.05+w.severity*.85&&w.body.y<.08&&
+      Math.abs(w.body.vy)<.65&&Math.hypot(w.body.v,w.body.vx)<3.4&&w.age-w.body.lastHit>.26
     if(!r.canRemount||!(remount||(automatic&&w.age>=w.duration)))return
 
     // Remount in the nearest clear lane. Never teleport forward to the bike.
@@ -171,8 +171,10 @@ export class Race {
     for(const delta of [0,1,-1,2,-2,3,-3,4,-4]){
       const test=lane+delta
       if(Math.abs(test)>4.7)continue
-      if(this.riders.some(b=>b!==r&&b.finish===null&&
-        Math.abs(b.s-r.s)<2.7&&Math.abs(b.x-test)<.88))continue
+      if(this.riders.some(b=>b!==r&&b.finish===null&&(
+        (Math.abs(b.s-r.s)<2.7&&Math.abs(b.x-test)<.88) ||
+        (b.wreck && Math.abs(b.wreck.bike.s-r.s)<2.7 &&
+          Math.abs(b.wreck.bike.x-test)<b.wreck.bike.width+.32))))continue
       lane=test
       break
     }
@@ -198,7 +200,7 @@ export class Race {
         const w=b.wreck
         const contact=strike(r,w.bike,w)||strike(r,w.body,w)
         if(!contact)continue
-        this.fall(r,contact.reason,contact.side,contact.closing,w)
+        this.fall(r,contact.reason,contact.side,contact.closing,w,contact.speed)
         break
       }
     }
@@ -286,12 +288,19 @@ export class Race {
     const recovery = assist*Math.sign(r.x)*Math.max(0,Math.abs(r.x)-3.45)*.52
     const lateral = steer*(bot ? 2.55 : 3.95) - drift - recovery*(1-Math.abs(steer))
     const limit = Math.min(4.8,v*.75)
-    const ax = (clamp(lateral,-limit,limit)-r.vx)*6.5
-    r.vx = clamp(r.vx+ax*dt,-limit,limit)
-    r.lean += (clamp(Math.atan((corner+ax*.27)/9.81),-.91,.91)-r.lean)*Math.min(1,dt*8)
+    // The same contact patches have to turn and stop the bicycle. Spend
+    // grip on the longitudinal force first, then limit lateral acceleration
+    // in the world frame. A saturated tyre runs wide on a tightening bend.
+    const gripLimit = r.onShoulder ? 6.7 : 9.5
+    const available = Math.sqrt(gripLimit**2-(drive-5.9*brake)**2)
+    const requested = (clamp(lateral,-limit,limit)-r.vx)*6.5
+    const applied = clamp(corner+requested,-available,available)
+    r.vx = clamp(r.vx+(applied-corner)*dt,-limit,limit)
+    r.lean += (clamp(Math.atan(applied/9.81),-.91,.91)-r.lean)*Math.min(1,dt*8)
     r.x = clamp(r.x+r.vx*dt,-6,6)
     r.onShoulder = Math.abs(r.x)>edge
-    const overload = Math.max(0,Math.abs(corner)/maxCorner-1)
+    const load = Math.min(Math.abs(corner),Math.abs(corner+requested))
+    const overload = Math.max(0,load/maxCorner-1)
     const loss = overload*1.5+(r.onShoulder && v>7 ? 1.35:0)
     r.grip = unit(r.grip+dt*(loss ? -loss : .7))
     if (!r.immune && (r.grip===0 || (Math.abs(r.x)>=5.98 && v>7))) {
@@ -315,24 +324,34 @@ export class Race {
     // A lateral hook across the front wheel costs balance at race pace.
     // A shoulder rub when level is much easier to ride out.
     const hook=gap>.75&&cut>2.5&&cut*Math.min(rear.v,16)>39
-    if ((speed>5.3 || hook) && rear.v>7) {
+    const rearSpeed=rear.v,frontSpeed=front.v
+    const inline=gap>1.26 || (gap>.75&&dx<.24&&speed>0&&cut<1.5)
+    const total=rear.mass+front.mass
+    if(inline&&speed>0){
+      // A wheel tap exchanges momentum. Never give extra energy to a
+      // near-stationary pair or dump the entire speed difference at once.
+      const rebound=Math.min(speed,Math.max(.12,.08*speed))
+      const correction=Math.min((speed+rebound)/total,rear.v/front.mass)
+      rear.v-=correction*front.mass
+      front.v+=correction*rear.mass
+    }
+    const side=a.x>b.x?1:-1
+    if(cut>0&&(!inline||hook)){
+      const lateral=side*cut*1.06/total
+      a.vx+=lateral*b.mass
+      b.vx-=lateral*a.mass
+    }
+    if ((speed>5.3 || hook) && rearSpeed>7) {
       const side=Math.sign(rear.x-front.x)||Math.sign(rear.vx)||1
       const impact=Math.max(speed,cut)
-      const w=this.fall(rear,'Wheels touched',side,impact,rear.swerved||front.swerved)
-      if (speed>8 || cut>4.15) this.fall(front,'Wheels touched',-side,impact*.64,w)
+      const w=this.fall(rear,'Wheels touched',side,impact,rear.swerved||front.swerved,rearSpeed)
+      if (speed>8 || cut>4.15) this.fall(front,'Wheels touched',-side,impact*.64,w,frontSpeed)
       return
     }
-    if (gap>1.26 && speed>0) {
-      rear.v = Math.max(0,front.v-.28)
-    } else if (gap<=1.26) {
-      const side = a.x>b.x?1:-1
-      const impulse = side*(width-dx+.001)*.5
-      a.x += impulse
-      b.x -= impulse
-      if (cut>0) {
-        a.vx += side*cut*.53
-        b.vx -= side*cut*.53
-      }
+    if(!inline){
+      const overlap=side*(width-dx+.001)/total
+      a.x+=overlap*b.mass
+      b.x-=overlap*a.mass
     }
   }
 

@@ -476,9 +476,11 @@ export class Compat {
       side=pull*wreck.side*(portrait?.42:1.23);
     }
     const track=road.at(centerS,centerX);
-    const yaw=track.heading+(dir<0?PI:0)+(menu?(portrait?.70:max(.22,.76-.16*w/h)):-Math.atan2(side,back));
-    const ox=track.x-dir*back*sin(track.heading)+side*cos(track.heading);
-    const oz=track.z+dir*back*cos(track.heading)+side*sin(track.heading);
+    const drift=wreck?max(-.34,min(.34,wreck.body.turn))*pull*(1-.84*min(1,max(0,wreck.age-1.45)*.72)):0;
+    const heading=track.heading-drift;
+    const yaw=heading+(dir<0?PI:0)+(menu?(portrait?.70:max(.22,.76-.16*w/h)):-Math.atan2(side,back));
+    const ox=track.x-dir*back*sin(heading)+side*cos(heading);
+    const oz=track.z+dir*back*cos(heading)+side*sin(heading);
     const oy=track.y+height-dir*back*track.grade;
     const horizon=h*(menu?.414:.31-pull*(portrait?.069:.16))+f*dir*(track.grade*.75+road.at(centerS+dir*18).grade*.25);
     const sn=sin(yaw),cs=cos(yaw);
@@ -532,6 +534,20 @@ export class Compat {
           const k=a.width+(b.width-a.width)*ratio;
           block(c,ice,a.x+(b.x-a.x)*ratio-5.4*k,y0+(y1-y0)*ratio,10.8*k,max(1,k*.08));
         }
+      }
+    }
+    // Guardrails match the edge contacts in the shared simulation.
+    for(let i=rows.length-1;i>0;i--){
+      const a=rows[i],b=rows[i-1];
+      if(a.d>78||b.d<1.3||a.y>h+8||b.y<a.y)continue;
+      for(const side of [-1,1]){
+        if(!road.railAt((a.s+b.s)*.5,side))continue;
+        const x0=a.x+side*dir*6.04*a.width,x1=b.x+side*dir*6.04*b.width;
+        const y0=a.y-.80*a.k,y1=b.y-.80*b.k;
+        if(Math.floor(a.s/4)!==Math.floor(b.s/4))
+          block(c,'#556276',x0,y0,.1*a.k,.80*a.k);
+        fill(c,'#a5b1c1',x0,y0,x1,y1,x1,y1+.24*b.k,x0,y0+.24*a.k);
+        stroke(c,ice,max(1,.045*a.k),[x0,y0],[x1,y1]);
       }
     }
     const visible=[];

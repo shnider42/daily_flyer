@@ -222,7 +222,13 @@ export function makeWorld(canvas,forceCanvas,preferWebGL){
         const offset=side*lift*(portrait?.78:1.73)*(1+.38*settle);
         const a=road.at(aimS,aimX),c=road.at(aimS-distance,clamp(aimX+offset,-5.3,5.3));
         const pulse=severity*Math.exp(-age*6)+body.impulse*Math.exp(-10*(age-body.lastHit));
-        coords.set(c.x,c.y+3.02+lift*(2.46+.48*spread-1.95*settle)+.05*pulse*sin(age*43),c.z);
+        // Hold the launch direction through the initial slide. Let the
+        // horizon catch up with the course as the rider slows down.
+        const drift=clamp(body.turn,-.34,.34)*lift*(1-.84*settle);
+        const dxCam=c.x-a.x,dzCam=c.z-a.z;
+        coords.set(a.x+cos(drift)*dxCam+sin(drift)*dzCam,
+          c.y+3.02+lift*(2.46+.48*spread-1.95*settle)+.05*pulse*sin(age*43),
+          a.z+cos(drift)*dzCam-sin(drift)*dxCam);
         target.set(a.x,a.y+.55+body.y*.55,a.z);
         camera.fov=(portrait?65:53)+4*lift;
         camX=p.x;

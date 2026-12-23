@@ -1,4 +1,5 @@
 import * as THREE from './three.module.js';
+import {crowdAt,railAt} from './stages.js';
 
 const CHUNK = 48;
 const {sin, cos, PI, floor, abs} = Math;
@@ -6,16 +7,6 @@ const paprika = 0xef432e, ivory = 0xfff6d7, ink = 0x182b43, yellow = 0xffd730;
 const cloud = 0xf5fbff, blue = 0x156aba, olive = 0x94ae48;
 const shirts = [0xe0392e, 0xffd02d, 0x226eb6, 0x15957e, cloud, 0xf67b36, 0xef6294, 0x644da1];
 const skins = [0xeb9864, 0xffbd85, 0xf7ad77, 0x8f543c, 0x59342c, 0xc67b4f];
-
-// Shared with the audio mixer. Place the busy sections near race decisions.
-export function crowdAt(stage, s) {
-  if (s < -4 || s > stage.length + 24) return 0;
-  if (s < 72 || s > stage.length - 100 || abs(s - .4 * stage.length) < 32 ||
-      (stage.kom && abs(s - stage.kom) < 32)) return 1;
-  if (stage.theme === 'paris' || (s + stage.seed % 97) % 256 < 32 ||
-      (stage.theme === 'summit' && (s + 16) % 140 < 36)) return .5;
-  return 0;
-}
 
 // Canvas atlas entries are label, backing color and ink. Only the lettering
 // goes into the texture; the board itself receives the stage lighting.
@@ -554,7 +545,7 @@ function strip(road, stage, start, materials, buffer) {
       const crowd=crowdAt(stage,s), busy=crowd>0;
       const nearGate = abs(s-stage.length)<5 || (stage.kom && abs(s-stage.kom)<5) ||
         abs(s-.4*stage.length)<5;
-      if(edge || busy || paris) rail(s,side,busy || paris);
+      if(railAt(stage,s,side)) rail(s,side,busy || paris);
       if (busy && !nearGate) {
         const n=crowd===1?3:1;
         for(let i=0;i<n;i++) fan(s-1.4+(i+random()*.33)*3.4/n,side);

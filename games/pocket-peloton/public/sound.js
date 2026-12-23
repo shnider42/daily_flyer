@@ -1,4 +1,4 @@
-import { crowdAt } from './scenery.js';
+import { crowdAt } from './stages.js';
 
 const clamp = n => Math.max(0, Math.min(1, n));
 const noise = () => Math.random() * 2 - 1;
