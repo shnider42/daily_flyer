@@ -1,0 +1,83 @@
+name: Stock Lab daily closes
+
+# GitHub only reads schedules from the default branch. No other DFE application
+# is checked out, deployed or modified by this job.
+on:
+  schedule:
+    - cron: '47 20 * * 1-5'
+      timezone: America/New_York
+    - cron: '37 5 * * 1-6'
+      timezone: America/New_York
+    - cron: '21 8 * * 1-5'
+      timezone: America/New_York
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: [.github/workflows/stock-lab.yml]
+
+permissions:
+  contents: write
+concurrency:
+  group: stock-lab-daily
+  cancel-in-progress: false
+
+jobs:
+  prices:
+    if: github.repository == 'shnider42/daily_flyer' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/stock-lab
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: feat/stock-lab
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: apps/stock-lab
+
+      - name: Collect completed US equity sessions and score frozen forecasts
+        env:
+          LAST_CHECK: ${{ github.event.schedule == '21 8 * * 1-5' }}
+        run: |
+          set -euo pipefail
+          node --version
+          python3 -B -m unittest discover -s tests
+          python3 -B snapshot.py
+          if [ "$LAST_CHECK" = true ]; then
+            node publish.js --late-feed
+          else
+            node publish.js
+          fi
+          node --test tests/*.test.js
+          git diff --check
+
+      - name: Publish only Stock Lab prices and forecasts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git add -- public/closes.json public/forecasts.json
+          if git diff --cached --quiet; then
+            echo 'Nothing new to publish'
+            exit 0
+          fi
+          test -z "$(git diff --cached --name-only | grep -vE '^apps/stock-lab/public/(closes|forecasts)\.json$' || true)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update Stock Lab closes and forward results'
+          # Discard a late issue, never backdate a forecast past the open.
+          node <<'JS'
+          const fs = require('node:fs');
+          const {execFileSync} = require('node:child_process');
+          require('./public/calendar.js');
+          const previous = JSON.parse(execFileSync('git', ['show','HEAD^:apps/stock-lab/public/forecasts.json']));
+          const current = JSON.parse(fs.readFileSync('public/forecasts.json'));
+          if (current.batches.length > previous.batches.length) {
+            const open = MarketCalendar.openTime(MarketCalendar.offset(current.batches.at(-1).origin,1));
+            if (Date.now() + 30000 >= open.getTime()) throw Error('Forecast missed pre-open cutoff');
+          }
+          JS
+          gh auth setup-git
+          git push origin HEAD:refs/heads/feat/stock-lab
