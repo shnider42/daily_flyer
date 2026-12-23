@@ -1,6 +1,12 @@
 'use strict';
 const icon=(key)=>{
   const strokes={
+    map:'m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15',
+    radar:'M21 12a9 9 0 1 1-9-9m5 9a5 5 0 1 1-5-5m0 5 8-8m-7 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
+    snow:'M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M3 10l4-1-1-4m12 0-1 4 4 1M3 14l4 1-1 4m12 0-1-4 4-1',
+    center:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 2v5m0 10v5M2 12h5m10 0h5M12 12h.1',
+    expand:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+    shrink:'M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3',
     clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 6v6l4 2',chart:'M3 3v18h18M6 15l5-6 4 3 6-8',target:'M21 12a9 9 0 1 1-9-9m5 9a5 5 0 1 1-5-5m0 5 9-9m-4 0v4h4',
     history:'M3 5v5h5M4 9a9 9 0 1 1 0 7m8-9v5l4 2',layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
     refresh:'M3 10a9 9 0 0 1 15-5l2 3m0-6v6h-6M21 14a9 9 0 0 1-15 5l-2-3m0 6v-6h6',

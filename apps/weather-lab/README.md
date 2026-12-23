@@ -32,3 +32,17 @@ Eight global models from [Open-Meteo](https://open-meteo.com/en/docs), plus comp
 - Hourly requests 48 hours from the same global centers on demand. Time is displayed in the selected location's zone. Open-Meteo stamps precipitation, snowfall, gusts and probability at interval end, so the chart aligns them with the start of each hour. Counts and medians are per field. No hourly values feed the daily score ledger.
 - The planner returns uninterrupted full future hours with known hourly median precipitation chance and wind within the selected limits. Daylight mode requires each hour to fit completely between sunrise and sunset. It does not evaluate weather hazards.
 - The published index includes one previous successful outlook per station, restricted to overlapping dates. Recent changes and original issued forecasts are independent. The head-to-head view compares absolute errors only where both forecasts and an observation exist.
+
+## Station links and maps
+
+Open [Kansas City](https://dfe-weather-lab.onrender.com/?station=MCI#forecast) using the station code MCI or KMCI. Tracked searches also recognize KC and KCI. Scorekeeping uses Kansas City International, Missouri. The 2026-12-20 backtest observation uses the completed day in the [December 23 NWS CF6 bulletin](https://api.weather.gov/products/94d816cb-e89f-4081-b070-2703cfda1454). The daily archive had only a partial report. All 20 overlapping dates in the initial history matched the monthly bulletin.
+
+- [Radar](https://dfe-weather-lab.onrender.com/?station=MCI#radar) plays recent observations from [RainViewer](https://www.rainviewer.com/api/weather-maps-api.html) on request. Coverage and update timing vary. This deployment assumes noncommercial use.
+- [Snowfall](https://dfe-weather-lab.onrender.com/?station=MCI#snow) samples 9 or 15 points. Totals start at the next whole UTC hour. For each 12, 24 or 48 hour interval, the app takes the median of at least two complete new snowfall totals from IFS, GFS and ICON via Open-Meteo. They do not measure snow depth. Move the map and use "Sample this area" to request new points.
+- Loading a map shares the visible area with [OpenStreetMap](https://www.openstreetmap.org/copyright) tile servers. Radar requests overlays from RainViewer and Snowfall sends sample coordinates to Open-Meteo. The app bundles [Leaflet](https://leafletjs.com/) 1.9.4 under the BSD 2-Clause license in public/vendor/leaflet-license.txt.
+
+## Adaptive guidance
+
+The publisher computes separate weights for highs, lows and precipitation by station and lead (one through six days). It uses only prior published predictions with observed outcomes recorded before the current update. The median remains available for comparison. Historical replay results never contribute.
+
+Within the 90-day window, at least two available sources need 14 shared days. Select the largest group with at least 14 dates in common and at least 80% as many shared dates as the best-covered pair. Break ties by larger shared count. Calculate inverse mean absolute error with offsets of 1 °F or 0.02 inches. Normalize and shrink the weights toward equal weighting using n / (n + 28), where n is the shared count. Suppress conflicting temperature estimates if the adaptive high falls below the low. Eligible predictions are frozen and scored separately.

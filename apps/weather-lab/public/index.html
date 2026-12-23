@@ -8,10 +8,15 @@
   <title>Weather Lab · DFE Visual</title>
   <link rel="icon" href="mark.svg">
   <link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="station.css">
   <link rel="stylesheet" href="duel.css">
   <link rel="stylesheet" href="planner.css">
+  <link rel="stylesheet" href="adaptive.css">
+  <link rel="stylesheet" href="maps.css">
+  <link rel="stylesheet" href="radar.css">
+  <link rel="stylesheet" href="snow.css">
   <script defer src="icons.js"></script>
   <script defer src="weather.js"></script>
   <script defer src="charts.js"></script>
@@ -20,6 +25,10 @@
   <script defer src="hourly.js"></script>
   <script defer src="planner.js"></script>
   <script defer src="duel.js"></script>
+  <script defer src="adaptive.js"></script>
+  <script defer src="radar.js"></script>
+  <script defer src="snow.js"></script>
+  <script defer src="maps.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -28,6 +37,7 @@
     <nav aria-label="Weather Lab">
       <a href="#forecast" data-icon="chart">Forecast</a>
       <a href="#hourly" data-icon="clock">Hourly</a>
+      <a href="#radar" data-icon="map">Maps</a>
       <a href="#scores" data-icon="target">Scores</a>
       <a href="#backtest" data-icon="history">Backtest</a>
       <a href="#sources" data-icon="layers">Sources</a>

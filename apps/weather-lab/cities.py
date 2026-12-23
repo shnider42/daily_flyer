@@ -11,6 +11,7 @@ SITES = [
     ("ATL","Atlanta","GA","Hartsfield–Jackson",33.6407,-84.4277,EAST),
     ("MIA","Miami","FL","Miami International",25.7954,-80.2901,EAST),
     ("ORD","Chicago","IL","O’Hare",41.9742,-87.9073,CENTRAL),
+    ("MCI","Kansas City","MO","Kansas City International",39.2972,-94.7306,CENTRAL),
     ("MSP","Minneapolis","MN","Minneapolis–St. Paul",44.8831,-93.2289,CENTRAL),
     ("DFW","Dallas","TX","Dallas Fort Worth",32.8968,-97.038,CENTRAL),
     ("DEN","Denver","CO","Denver International",39.8561,-104.6737,MTN),

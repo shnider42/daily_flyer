@@ -7,6 +7,7 @@ from pathlib import Path
 from statistics import median
 from zoneinfo import ZoneInfo
 
+import adaptive
 import feeds
 import observations
 import replay
@@ -62,6 +63,8 @@ def freeze(archive, days, today, stamp):
         # Store values exactly as issued. Later display and scoring do not recompute the median.
         targets[key] = {name:{k:v[k] for k in ('hi','lo','precip') if v.get(k) is not None}
                         for name,v in dict(**entry["models"],median=entry["median"]).items()}
+        if entry.get("adaptive"):
+            targets[key]["adaptive"] = entry["adaptive"].copy()
     if targets:
         archive["issued"][iso(today)] = {"at": stamp.isoformat(), "targets":targets}
 
@@ -87,6 +90,9 @@ def update(city, old):
     previous = old.get(site, {})
     fresh = len(days) >= 2 and iso(today,1) in days
     if fresh:
+        # Estimate before fetching new observations so only previously recorded
+        # outcomes can influence this issuance.
+        adaptive.attach(a, days, today, now, city['tz'])
         current = next_outlook(previous, days, now)
         freeze(a, days, today, now)
     else:
@@ -101,7 +107,7 @@ def update(city, old):
             records = observations.history(city,start,yesterday)
             for day, record in records.items():
                 if start <= day <= yesterday and record.get('hi') is not None and record.get('lo') is not None:
-                    a["observed"].setdefault(day,record)
+                    a["observed"].setdefault(day,{**record,"recordedAt":datetime.now(timezone.utc).isoformat()})
         except Exception as exc:
             logging.warning("%s station history unavailable: %s",site,exc)
     if yesterday not in a['replay']:

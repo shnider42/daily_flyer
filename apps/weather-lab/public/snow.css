@@ -1,0 +1,37 @@
+.snow-layer{font-size:.88rem;color:var(--muted);padding-top:14px}
+.snow-tools,.snow-key,.snow-report,.snow-models{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.snow-tools{justify-content:space-between}
+.snow-load{border:1px solid var(--stroke);color:var(--mint);border-radius:9px;min-height:40px;padding:6px 12px;font-size:.875rem;font-weight:550}
+.snow-load:hover,.snow-load.snow-action{background:#15352b;border-color:#347461}
+.snow-load:disabled{opacity:.6}
+.snow-period{margin:12px 0}
+.snow-key{font-size:.83rem;gap:9px 16px}
+.snow-key b{color:var(--text)}
+.snow-key span{display:inline-flex;align-items:center;gap:6px}
+.snow-key span:before{content:"";width:11px;height:11px;background:var(--snow);border-radius:3px;border:1px solid #ffffff44}
+.snow-na{--snow:#633b3f;--snow-text:#fff}
+.snow-dry{--snow:#2e3b4b;--snow-text:#f5faff}
+.snow-s0{--snow:#b7e8fe;--snow-text:#09283b}
+.snow-s1{--snow:#6db4ff;--snow-text:#081f39}
+.snow-s2{--snow:#a89afa;--snow-text:#20103e}
+.snow-s3{--snow:#773bd1;--snow-text:#fff}
+.snow-point{display:grid!important;place-items:center;background:transparent;border:0}
+.snow-point span{display:block;border-radius:8px;border:1px solid #ffffff78;background:var(--snow);color:var(--snow-text);font:650 13px/1.1 Inter,system-ui,sans-serif;box-shadow:0 2px 7px #06081278;padding:6px 7px;min-width:31px;text-align:center;font-variant-numeric:tabular-nums}
+.snow-point:hover span,.snow-point:focus-visible span,.snow-point.snow-focus span{box-shadow:0 0 0 2px #081824,0 0 0 4px #53e4b7,0 4px 14px #07112377;border-color:transparent}
+.snow-detail:not(:empty){margin:17px 0 0;padding:15px 0 4px;border-top:1px solid var(--stroke)}
+.snow-report strong{font-size:1.4rem;letter-spacing:-.04em;color:var(--text);line-height:1.1}
+.snow-report small{margin-left:auto;font-size:.82rem}
+.snow-models{margin-top:12px;gap:12px 25px;font-size:.845rem}
+.snow-models b{color:var(--light);font-weight:580;white-space:nowrap}
+.snow-source{margin-top:11px;font-size:.81rem;line-height:1.55}
+.snow-source a{color:var(--mint)}
+@media(max-width:650px){
+  .snow-layer,.snow-load,.snow-period,.snow-source,.snow-report small,.snow-key{font-size:.77rem}
+  .snow-tools{gap:9px}
+  .snow-report small{margin-left:0;flex-basis:100%}
+  .snow-key{gap:6px 11px}
+  .snow-models{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:.74rem}
+  .snow-models b{display:block;font-size:.86rem}
+  .snow-load{padding-inline:8px}
+  .snow-tools .switch button{padding-inline:8px}
+}

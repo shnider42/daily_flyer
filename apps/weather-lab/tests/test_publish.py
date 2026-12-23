@@ -40,6 +40,17 @@ class Publishing(unittest.TestCase):
         later = next_outlook(update,changed,self.now.replace(hour=21))
         self.assertNotIn('previous',later['previous'])
 
+    def test_adaptive_is_separate_and_frozen_only_when_available(self):
+        days = outlook(self.fc, self.day)
+        entry = days['2027-01-01']
+        entry['adaptive'] = {'hi': 31.25}
+        freeze(self.archive, days, self.day, self.now)
+        entry['adaptive']['hi'] = 41
+        row = self.archive['issued']['2026-12-31']['targets']['2027-01-01']
+        self.assertEqual(row['adaptive'], {'hi': 31.25})
+        self.assertEqual(row['median']['hi'], 27)
+        self.assertNotIn('adaptive', entry['models'])
+
     def test_no_retroactive_predictions(self):
         self.fc['a']['2026-12-31'] = self.fc['b']['2026-12-31'] = {'hi':1,'lo':0}
         for h in (0,13,23):

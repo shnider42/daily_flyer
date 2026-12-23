@@ -43,7 +43,10 @@ test('international days use only complete temperatures, with per-field coverage
 });
 test('station metadata and public records agree',()=>{
   const {cities,models}=require('../public/data/index.json');
-  assert.equal(cities.length,18);
+  assert.ok(cities.length >= 19);
+  const kc=cities.find(c=>c.id==='MCI');
+  assert.equal(kc.station,'KMCI');
+  assert.equal(kc.tz,'America/Chicago');
   assert.equal(new Set(cities.map(c=>c.id)).size,cities.length);
   let complete=0;
   for(const city of cities){
@@ -53,7 +56,15 @@ test('station metadata and public records agree',()=>{
       assert.equal(WX.dayAt(city.tz,new Date(batch.at)),origin);
       for(const [target,entries] of Object.entries(batch.targets)){
         assert.ok(target>origin&&target<=WX.offset(origin,6));
-        const {median,...src}=entries;
+        const {median,adaptive,...src}=entries;
+        if(adaptive) {
+          assert.ok(Object.keys(adaptive).length);
+          for(const [k,value] of Object.entries(adaptive)) {
+            assert.ok(['hi','lo','precip'].includes(k)&&Number.isFinite(value));
+            const values=Object.values(src).map(row=>row[k]).filter(Number.isFinite);
+            assert.ok(value>=Math.min(...values)-0.0001 && value<=Math.max(...values)+0.0001);
+          }
+        }
         assert.ok(Object.keys(src).every(id=>models[id]));
         for(const k of ['hi','lo','precip']){
           const value=WX.median(Object.values(src).map(row=>row[k]));

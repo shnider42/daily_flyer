@@ -10,13 +10,15 @@ const pretty=d=>fmt(d,{weekday:'short',month:'short',day:'numeric'});
 const name=c=>esc(c.name)+(c.state?', '+esc(c.state):'');
 const localTime=(stamp,c)=>new Date(stamp).toLocaleString('en-US',{timeZone:c.tz,month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
 const root='https://github.com/shnider42/daily_flyer';
-const supported=['forecast','hourly','scores','backtest','sources'];
+const supported=['forecast','hourly','radar','snow','scores','backtest','sources'];
+const mapPage=p=>p==='radar'||p==='snow';
+const needsArchive=p=>p==='forecast'||p==='scores'||p==='backtest';
 const view=()=>supported.includes(location.hash.slice(1))?location.hash.slice(1):'forecast';
-const model=id=>id==='median'?'Lab median':id==='nws'?'US NWS':esc(models[id]);
+const model=id=>id==='median'?'Lab median':id==='adaptive'?'Adaptive':id==='nws'?'US NWS':esc(models[id]);
 const active=v=>v?' aria-pressed="true"':' aria-pressed="false"';
 const colors=['#71caff','#ffb571','#ee8fb3','#83d6b8','#aab6ff','#efdd95','#6edde3','#dc91f2','#c2d4e3'];
-const dot=id=>`<i style="background:${id==='median'?'#b79bff':colors[keys(models).indexOf(id)]}"></i>`;
-let unit=read('unit','F'),watch=read('watch',['BOS','ORH','JFK','ORD','MIA','SEA']);
+const dot=id=>`<i style="background:${id==='median'?'#b79bff':id==='adaptive'?'#54e3b4':colors[keys(models).indexOf(id)]}"></i>`;
+let unit=read('unit','F'),watch=read('watch',['BOS','ORH','JFK','ORD','MCI','MIA','SEA']);
 let cities=[],models={},city,archive,forecastDay,metric='hi',scoreKey='hi',lead=1,overlay='',busy=false,notice;
 let other=read('other',[]), searchHits=[], searchController, token=0, archiveFailed=false;
 let scoreRows=[];
@@ -57,7 +59,7 @@ function place(){
     <button class="iconbtn favorite" data-act="favorite" aria-label="${fav?'Remove from':'Add to'} watchlist"${active(fav)}>${icon('star')}</button>
     </div><div class="meta">${icon('pin')}${city.station?esc(city.airport)+' · '+esc(city.station):'On demand · '+esc(city.tz)}</div></div>
     <div class="time">${city.at?`<span class="dot ${Date.now()-Date.parse(city.at)>12*36e5?'stale':''}"></span>Updated ${esc(localTime(city.at,city))}`:'Awaiting data'}</div></div>
-    ${city.station&&['forecast','hourly'].includes(view())?'<div id="alerts"></div>':''}`;
+    ${city.station&&['forecast','hourly','radar','snow'].includes(view())?'<div id="alerts"></div>':''}`;
 }
 function watchlist(){
   const list=watch.map(getCity).filter(Boolean);
@@ -140,13 +142,13 @@ function week(){
   }).join('')}</div>`;
 }
 function comparison(entry){
-  const items={median:entry.median,...entry.models};
+  const items={median:entry.median,...(Object.keys(entry.adaptive||{}).length?{adaptive:entry.adaptive}:{}),...entry.models};
   return `<section class="panel pad"><div class="between"><h2>Forecasts for ${pretty(forecastDay)}</h2>
     <small>${keys(entry.models).length} sources</small></div>
     <p class="small sub">Select a source to overlay its forecast on the chart.</p>
     <div class="scroll"><table><thead><tr><th>Source</th><th>High</th><th>Low</th><th>Peak chance</th><th>Precip.</th><th>Wind</th></tr></thead>
-      <tbody>${entries(items).map(([id,row])=>`<tr class="${id==='median'?'median':id===overlay?'selected':''}"><td>
-        ${id==='median'?dot(id)+model(id):`<button class="pick" data-overlay="${id}" ${active(overlay===id)}>${dot(id)}${model(id)}${overlay===id?icon('check'):''}</button>`}</td>
+      <tbody>${entries(items).map(([id,row])=>`<tr class="${id==='median'?'median':id==='adaptive'?'adaptive-row':id===overlay?'selected':''}"><td>
+        ${id==='median'||(id==='adaptive'&&!finite(row[metric]))?dot(id)+model(id):`<button class="pick" data-overlay="${id}" ${active(overlay===id)}>${dot(id)}${model(id)}${overlay===id?icon('check'):''}</button>`}</td>
         ${['hi','lo','pop','precip','wind'].map(k=>`<td>${amount(row[k],k,true)}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div><p class="small sub">Peak chance is the highest hourly chance of precipitation. A dash means the source did not supply that value.</p>${publishedNote(entry)}</section>`;
 }
@@ -164,7 +166,11 @@ function forecast(){
   return `<section class="panel pad overview">${place()}${summary(entry)}
     <div class="between chartbar"><h2>${{hi:'Daily high',lo:'Daily low',precip:'Precipitation',wind:'Maximum wind'}[metric]} <span>${metric==='precip'?(unit==='C'?'mm':'in'):metric==='wind'?(unit==='C'?'km/h':'mph'):'°'+unit}</span></h2>
       ${tabs('metric',{hi:'High',lo:'Low',precip:'Precip',wind:'Wind'},metric,'Forecast metric')}</div>
-    ${legend()}${plotMarkup()}${week()}<a class="link hourlink" href="#hourly">${icon('clock')} Explore the next 48 hours ${icon('right')}</a></section>${comparison(entry)}${revisions()}`;
+    ${legend()}${plotMarkup()}${week()}<div class="week-links">
+      <a class="link" href="#hourly">${icon('clock')}Next 48 hours</a>
+      <a class="link" href="#radar">${icon('radar')}Radar</a>
+      <a class="link" href="#snow">${icon('snow')}Snowfall</a>
+    </div></section><section id="adaptive" hidden></section>${comparison(entry)}${revisions()}`;
 }
 function plotForecast(){
   const ds=dates(city), points=[];
@@ -181,7 +187,7 @@ function plotForecast(){
     const vals=WX.values(entry,metric).map(v=>convert(v,metric));
     points.push({date,fore:convert(entry.median[metric],metric),
       low:vals.length?Math.min(...vals):null,high:vals.length?Math.max(...vals):null,
-      extra:convert(entry.models[overlay]?.[metric],metric)});
+      extra:convert((overlay==='adaptive'?entry.adaptive:entry.models[overlay])?.[metric],metric)});
   });
   Charts.plot($('#plot'),points,{axis:axis(metric),format:v=>chartFormat(v,metric),focus:forecastDay,
     choose:d=>{if(d!==forecastDay){forecastDay=d;render()}}});
@@ -205,16 +211,17 @@ function grades(replay){
     <p class="sub">${scoreRows.length?'The first target is '+pretty(scoreRows[0].date)+'. Results appear once the full day is reported.':'This page will update when complete data arrives.'}</p>
     ${replay?'':'<a class="link" href="#backtest">Explore historical results '+icon('right')+'</a>'}</div>`;
   else head+=`<div class="scroll"><table><thead><tr><th>Forecast</th><th>Mean absolute error</th><th>Bias</th><th>Days</th></tr></thead><tbody>
-    ${results.map(r=>`<tr class="${r.model==='median'?'median':''}"><td>${dot(r.model)}${model(r.model)}</td><td>${val(r.mae)}</td><td>${r.bias>0?'+':''}${val(r.bias)}</td><td>${r.n}</td></tr>`).join('')}</tbody></table></div>
+    ${results.map(r=>`<tr class="${r.model==='median'?'median':r.model==='adaptive'?'adaptive-row':''}"><td>${dot(r.model)}${model(r.model)}</td><td>${val(r.mae)}</td><td>${r.bias>0?'+':''}${val(r.bias)}</td><td>${r.n}</td></tr>`).join('')}</tbody></table></div>
     <p class="small sub">Lower absolute error is better. Positive bias means the forecast ran high. Coverage varies by source, so check the day counts.</p>`;
   head+='</section>';if(results.length)head+='<section id="duel"></section>';
   if(!scoreRows.length) return head;
+  const hasAdaptive=scoreRows.some(r=>finite(r.pred.adaptive?.[scoreKey]));
   return head+`<section class="panel pad"><div class="between"><h2>${replay?'Replay':'Forecast'} record</h2><button class="link" data-act="export">${icon('download')} Export CSV</button></div>
-    <div class="scroll"><table><thead><tr><th>Target</th>${replay?'':'<th>Issued¹</th>'}<th>Lab median</th><th>Observed</th><th>Abs. error</th></tr></thead>
+    <div class="scroll"><table><thead><tr><th>Target</th>${replay?'':'<th>Issued¹</th>'}<th>Lab median</th>${hasAdaptive?'<th>Adaptive</th>':''}<th>Observed</th><th>${hasAdaptive?'Median error':'Abs. error'}</th>${hasAdaptive?'<th>Adaptive error</th>':''}</tr></thead>
     <tbody>${[...scoreRows].reverse().map(r=>{
-      const forecast=r.pred.median?.[scoreKey], actual=r.obs?.[scoreKey];
-      return `<tr><td>${pretty(r.date)}</td>${replay?'':'<td>'+esc(localTime(r.at,city))+'</td>'}<td class="violet">${amount(forecast,scoreKey,true)}</td>
-        <td>${finite(actual)?amount(actual,scoreKey,true):'Pending'}</td><td>${finite(actual)&&finite(forecast)?val(Math.abs(forecast-actual)):'—'}</td></tr>`;
+      const forecast=r.pred.median?.[scoreKey], actual=r.obs?.[scoreKey], blend=r.pred.adaptive?.[scoreKey];
+      return `<tr><td>${pretty(r.date)}</td>${replay?'':'<td>'+esc(localTime(r.at,city))+'</td>'}<td class="violet">${amount(forecast,scoreKey,true)}</td>${hasAdaptive?'<td>'+amount(blend,scoreKey,true)+'</td>':''}
+        <td>${finite(actual)?amount(actual,scoreKey,true):'Pending'}</td><td>${finite(actual)&&finite(forecast)?val(Math.abs(forecast-actual)):'—'}</td>${hasAdaptive?'<td>'+(finite(actual)&&finite(blend)?val(Math.abs(blend-actual)):'—')+'</td>':''}</tr>`;
     }).join('')}</tbody></table></div>
     <p class="small sub">${replay?'A reconstruction from archived model runs. Published scores are kept separately.':'¹ Issuance times shown in the station’s time zone.'} CSV includes every source.</p></section>`;
 }
@@ -254,9 +261,15 @@ function sources(){
     <p>The hourly view fetches the global models directly from <a href="https://open-meteo.com/en/docs">Open-Meteo</a> and takes the median of each field. It can differ from the scheduled daily forecast, which also includes NWS when available. Times are local. Precipitation, snowfall, gusts and precipitation probability describe the hour beginning at the displayed time.</p>
     <p>First wet hour means at least 0.01 inch of median precipitation. Outdoor windows use the median hourly chance and sustained wind. Daylight requires the entire hour to fall between sunrise and sunset. Missing values cannot qualify. The filters do not account for hazards or warnings. Check official alerts separately.</p>
     <p>Forecast changes use the preceding successful update for the same location and date. The original published forecast stays in the scoring record. Head-to-head comparisons count only dates with both forecasts and a station measurement. The smaller absolute error wins.</p>
+    <h3>Radar and snowfall</h3>
+    <p><a href="#radar">Radar</a> uses recent <a href="https://www.rainviewer.com/">RainViewer</a> composites from the past two hours. Times mark frame generation in the selected city’s time zone. Radar coverage is incomplete in some regions.</p>
+    <p><a href="#snow">Snowfall</a> adds up hourly forecasts of new snow over 12, 24 or 48 hours, beginning at the next whole UTC hour. Each point shows the median of at least two complete forecasts from ECMWF IFS, NOAA GFS and DWD ICON via <a href="https://open-meteo.com/">Open-Meteo</a>. Melting, drifting and settling can change the depth on the ground.</p>
+    <p>Opening Maps requests tiles for the visible area from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> and, on Radar, from RainViewer. The Snowfall view requests sample coordinates from Open-Meteo. Pan or zoom and select “Sample this area” to change the locations. Maps use <a href="https://leafletjs.com/">Leaflet</a>.</p>
+    <h3>Local model weights</h3>
+    <p>The adaptive forecast learns separately for each tracked station, forecast lead and measurement. It needs at least 14 shared days of published results from two or more models. While those scores accumulate, you see the median. Backtests are excluded. When ready, the weighted forecast gets its own score alongside the median.</p>
     <h3>How scores work</h3>
     <p>The public outlook checks for updates four times daily. Each station’s first successful run between 14:00 and 23:00 UTC locks forecasts for the next one to six local dates. The rolling 90-day record retains the original numbers. Missing measurements and incomplete days do not score.</p>
-    <p>Daily highs, lows and precipitation come from <a href="https://mesonet.agron.iastate.edu/nws/clitable.php">NWS climate reports via Iowa State</a>. Observations use local standard time all year. During daylight saving time their day is shifted by one hour from the forecast day. A trace counts as zero measurable precipitation.</p>
+    <p>Daily highs, lows and precipitation come from <a href="https://mesonet.agron.iastate.edu/nws/clitable.php">NWS climate reports via Iowa State</a>. Kansas City’s December 20, 2026 backtest uses the completed day in the <a href="https://api.weather.gov/products/94d816cb-e89f-4081-b070-2703cfda1454">NWS monthly station report</a>. Observations use local standard time all year. During daylight saving time their day is shifted by one hour from the forecast day. A trace counts as zero measurable precipitation.</p>
     <p>The backtest reconstructs highs and lows from <a href="https://open-meteo.com/en/docs/previous-runs-api">archived hourly forecasts</a> at a fixed 24-hour lead for IFS, GFS, ICON and GEM. It requires all hours for each contributing model. It uses a different issue schedule from the public record.</p>
     <h3>Data and privacy</h3>
     <p>Forecast data adapted from <a href="https://open-meteo.com/">Open-Meteo</a> under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. City search uses GeoNames via Open-Meteo. Searching worldwide sends the query and the selected coordinates to this provider. Opening Hourly sends the location’s coordinates to Open-Meteo. Tracked station views request observations and point-based alerts from NWS. Alerts refresh about every five minutes while visible. Always check the official local forecast for the latest details. Your watchlist and units stay in this browser.</p>
@@ -329,25 +342,38 @@ function hourly(){
   return `<section class="panel pad hourplace">${place()}</section>
     <div id="planner"><section class="panel pad" role="status">Loading hourly forecasts for ${esc(city.name)}…</section></div>`;
 }
+function maps(){
+  return `<section class="panel pad hourplace map-place">${place()}</section>${WeatherMaps.markup()}`;
+}
 function render(){
   if(!city) return;
   const page=view();
   Planner.unmount();
+  WeatherMaps.unmount();
   document.title=city.name+' · Weather Lab · DFE';
   for (const a of document.querySelectorAll('nav a')) {
-    if(a.hash==='#'+page)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+    if(a.hash==='#'+(mapPage(page)?'radar':page))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
   }
   for(const el of document.querySelectorAll('[data-unit]')) el.setAttribute('aria-pressed',el.dataset.unit===unit);
   if (city.at&&Date.now()-Date.parse(city.at)>12*36e5)warn('This outlook is more than 12 hours old. Refresh to check for newer data.');
   else if(archiveFailed)warn('The forecast is available, but station history could not be loaded. Refresh to retry.');
   else warn();
-  $('#main').innerHTML=page==='forecast'?forecast():page==='hourly'?hourly():page==='sources'?sources():grades(page==='backtest');
+  $('#main').innerHTML=page==='forecast'?forecast():page==='hourly'?hourly():mapPage(page)?maps():page==='sources'?sources():grades(page==='backtest');
   const selected=city.days?.[forecastDay];
-  $('#side').innerHTML=(((page==='forecast'||page==='hourly')&&city.station)?'<div id="station"></div>':'')+watchlist()+(page==='forecast'&&selected?spread(selected):`<section class="panel pad info"><h3>Weather Lab</h3><p>${cities.length} US stations with published forecasts. Search other cities worldwide for an on-demand outlook.</p><a class="link" href="#forecast">Open forecast ${icon('right')}</a></section>`);
-  if($('#duel')) Duel.mount($('#duel'),{records:scoreRows,metric:scoreKey,models,unit,replay:page==='backtest'});
+  $('#side').innerHTML=(((page==='forecast'||page==='hourly'||mapPage(page))&&city.station)?'<div id="station"></div>':'')+watchlist()+(page==='forecast'&&selected?spread(selected):`<section class="panel pad info"><h3>Weather Lab</h3><p>${cities.length} US stations with published forecasts. Search other cities worldwide for an on-demand outlook.</p><a class="link" href="#forecast">Open forecast ${icon('right')}</a></section>`);
+  if($('#duel')) Duel.mount($('#duel'),{records:scoreRows,metric:scoreKey,models:{...models,adaptive:'Adaptive'},unit,replay:page==='backtest'});
   if(page==='hourly')$('.hourplace .time').textContent='Times shown in '+city.tz.replaceAll('_',' ');
+  if(mapPage(page)){
+    const t=$('.map-place .time');
+    t.className='map-spot';
+    t.innerHTML=icon('map')+'<span>Local time · '+esc(city.tz.replaceAll('_',' '))+'</span>';
+    WeatherMaps.mount($('#mapPanel'),city,unit,page);
+  }
   livePanels();
-  if(page==='forecast')plotForecast();else if(page==='backtest')plotReplay();
+  if(page==='forecast'){
+    plotForecast();
+    Adaptive.mount($('#adaptive'),{city,forecastDay,metric,models,unit});
+  }else if(page==='backtest')plotReplay();
 }
 async function select(c,keep=false){
   if(!c)return;
@@ -358,16 +384,21 @@ async function select(c,keep=false){
   if(keep && forecastDay<WX.dayAt(c.tz)) forecastDay=null;
   if(!keep){forecastDay=null;overlay=''}
   save('city',c.id);
-  if(!city.station&&!['forecast','hourly','sources'].includes(view()))location.hash='forecast';
+  if(!keep){
+    const url=new URL(location.href);
+    if(c.station)url.searchParams.set('station',c.id);else url.searchParams.delete('station');
+    history.replaceState(null,'',url);
+  }
+  if(!city.station&&['scores','backtest'].includes(view()))location.hash='forecast';
   render();
-  if(!c.station||view()==='hourly')return;
+  if(!c.station||!needsArchive(view()))return;
   try {
     const a=await WX.request('data/'+c.id+'.json',AbortSignal.timeout(12000));
     if(t!==token)return;
     if(!a.observed||!a.issued||!a.replay)throw Error('Invalid station archive');
     archive=a;
   } catch {if(t!==token)return;archiveFailed=true}
-  if(view()!=='hourly')render();
+  if(needsArchive(view()))render();
 }
 function storeOther(c){
   other=[c,...other.filter(v=>v.id!==c.id)].filter((v,i)=>i<8||watch.includes(v.id));
@@ -384,7 +415,10 @@ async function load(announce=false){
     if(token!==t)return;
     cities=data.cities;models=data.models;
     const before=city?.at;
-    let next=getCity(city?.id||read('city','BOS'))||cities[0];
+    const station=new URL(location.href).searchParams.get('station')?.toUpperCase();
+    const linked=cities.find(c=>c.station===station||c.id===station);
+    let next=city?getCity(city.id):linked||getCity(read('city','BOS'));
+    next??=cities[0];
     if(!next.station){
       try {
         const c=await WX.international(next,models,AbortSignal.timeout(15000));
@@ -402,7 +436,7 @@ async function load(announce=false){
   }finally{busy=false;btn.disabled=false}
 }
 function matches(){
-  const q=$('#query').value.trim().toLowerCase();
+  const q=$('#query').value.trim().toLowerCase().replace(/^kci$|^kc$/,'kmci');
   return cities.filter(c=>[c.name,c.state,c.airport,c.station,c.name+', '+c.state].some(v=>v.toLowerCase().includes(q)));
 }
 function results(list,hit=false) {
@@ -476,7 +510,7 @@ document.addEventListener('click',e=>{
     watch=watch.includes(city.id)?watch.filter(id=>id!==city.id):[city.id,...watch];
     save('watch',watch);
   }else if(d.unit){unit=d.unit;save('unit',unit)}
-  else if(d.metric)metric=d.metric;
+  else if(d.metric){metric=d.metric;if(overlay==='adaptive'&&!dates(city).some(date=>finite(city.days[date].adaptive?.[metric])))overlay='';}
   else if(d.day)forecastDay=d.day;
   else if(d.scorekey)scoreKey=d.scorekey;
   else if(d.overlay)overlay=d.overlay===overlay?'':d.overlay;
@@ -491,7 +525,8 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{if(e.target.id==='lead'){lead=+e.target.value;render();$('#lead').focus({preventScroll:true})}});
 window.addEventListener('hashchange',()=>{
-  if(city?.station&&!archive&&view()!=='hourly')select(city,true);else render();
+  if(mapPage(view())&&WeatherMaps.switchLayer(view()))return;
+  if(city?.station&&!archive&&needsArchive(view()))select(city,true);else render();
   window.scrollTo(0,0);
 });
 for(const el of document.querySelectorAll('[data-icon]'))el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon));
@@ -501,6 +536,6 @@ document.addEventListener('visibilitychange',()=>{
   checkAlerts();
   if(view()==='hourly'&&(!feedCache.get('hours-'+city.id)||Date.now()-feedCache.get('hours-'+city.id).time>30*60000))livePanels();
 });
-setInterval(()=>{if(!document.hidden&&!$('#search').open){if(city?.station)load();else if(view()==='hourly')livePanels()}},900000);
+setInterval(()=>{if(!document.hidden&&!$('#search').open&&!mapPage(view())){if(city?.station)load();else if(view()==='hourly')livePanels()}},900000);
 load();
 })();

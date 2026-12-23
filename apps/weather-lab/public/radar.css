@@ -1,0 +1,37 @@
+.rv{padding-top:16px;font-size:.89rem;line-height:1.5}
+.rv-heading,.rv-transport,.rv-legend,.rv-ends{display:flex;align-items:center;gap:12px}
+.rv-heading,.rv-ends{justify-content:space-between}
+.rv-heading b{font-size:1.03rem;letter-spacing:-.02em}
+.rv-age{margin-left:12px;font-size:.83rem}
+.rv button{display:grid;place-items:center;font-weight:570;color:var(--light);background:#1a222e;border:1px solid #333d4d;border-radius:9px;min-height:40px}
+.rv button:hover:not(:disabled){color:white;border-color:#6f819e}
+.rv button:disabled{cursor:default}
+.rv .rv-refresh{font-size:.82rem;padding:6px 11px;white-space:nowrap}
+.rv-transport{margin-top:8px}
+.rv .rv-play,.rv .rv-step{flex-shrink:0;width:43px;height:43px}
+.rv .rv-play{background:var(--mint);color:#062d21;border-color:var(--mint)}
+.rv .rv-play:hover:not(:disabled){background:#83efce;color:#062d21}
+.rv .rv-step{font-size:1.7rem;line-height:1;padding-bottom:3px}
+.rv-transport>div{min-width:0;flex:1}
+.rv-transport input[type=range]{width:100%;accent-color:var(--mint);height:35px;cursor:pointer;margin:0;display:block}
+.rv-ends,.rv-credit,.rv-legend,.rv-status{color:var(--muted);font-size:.81rem}
+.rv-ends{line-height:1.25}
+.rv-status{margin:10px 0 0;min-height:1.5em}
+.rv-warning{color:#ffd188}
+.rv-legend{gap:8px;border-top:1px solid var(--stroke);padding-top:15px;margin-bottom:9px;flex-wrap:wrap}
+.rv-legend i{width:clamp(96px,25%,210px);height:9px;border-radius:4px;background:linear-gradient(90deg,#88ddee,#00a3e0,#005588 33%,#ffee00 39%,#fa0,#f40,#c10000,#ff77ff,#fff)}
+.rv-mask-key{display:inline-flex;gap:6px;align-items:center;margin-left:8px}
+.rv-mask-key:before{content:'';display:inline-block;background:#aa90de5c;width:13px;height:11px;border:1px solid #b79bff80;border-radius:2px}
+.rv-credit a{color:var(--mint)}
+.rv-credit a:hover{text-decoration:underline}
+.rv-coverage{filter:brightness(0) saturate(100%) invert(67%) sepia(18%) saturate(1040%) hue-rotate(219deg)}
+@media(max-width:720px){
+  .rv-heading small{display:block;margin:3px 0 0;font-size:.75rem}
+  .rv-heading b{font-size:.97rem}
+  .rv .rv-step,.rv .rv-play{width:37px;height:40px}
+  .rv-transport{gap:7px}
+  .rv-ends,.rv-status,.rv-legend,.rv-credit{font-size:.75rem}
+  .rv-legend{gap:5px}
+  .rv .rv-refresh{padding-inline:7px;font-size:.77rem}
+  .rv-mask-key{margin-left:3px}
+}
