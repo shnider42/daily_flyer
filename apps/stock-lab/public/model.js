@@ -48,11 +48,12 @@
     return {low, mid, high};
   }
 
-  function forecast(prices, horizon, mode = 'trend') {
+  function forecast(prices, horizon, mode = 'trend', lag = 0) {
     validate(prices, horizon, mode);
     if (prices.length <= WINDOW) throw new RangeError('A forecast needs at least 127 closes.');
     const model = fit(prices, prices.length - 1, mode);
-    return Array.from({length: horizon + 1}, (_, step) => project(model, step));
+    if (lag !== 0 && lag !== 1) throw new RangeError('Unsupported data lag.');
+    return Array.from({length: horizon + lag + 1}, (_, step) => project(model, step));
   }
 
   // Each row resolves one forecast made at the close of "origin". The rows

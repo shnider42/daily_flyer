@@ -20,7 +20,7 @@
     }
   }
 
-  function advance(previous,snapshot,now=new Date()){
+  function advance(previous,snapshot,now=new Date(),allowLag=false){
     validate(snapshot,now);
     check(previous.version===1 && Array.isArray(previous.batches),'Unknown forecast archive');
     const book=structuredClone(previous);
@@ -33,8 +33,10 @@
     // A revised entry price can indicate a split. Stop instead of silently
     // treating a change of price basis as an investment return.
     for(const b of book.batches){
-      check(!seen.has(b.origin) && index.has(b.origin),'Duplicate or unavailable origin');
+      check(!seen.has(b.origin) && calendar.isSession(b.origin),'Duplicate or unavailable origin');
       seen.add(b.origin);
+      const through=b.through||b.origin;
+      check(index.has(through) && (through===b.origin||calendar.offset(through,1)===b.origin),'Invalid input date');
       const stamp=Date.parse(b.issuedAt);
       check(stamp>=calendar.closeTime(b.origin).getTime() &&
         stamp<calendar.openTime(calendar.offset(b.origin,1)).getTime() && stamp<=now.getTime(),'Invalid issue time');
@@ -44,7 +46,7 @@
         const actual={};
         for(const [symbol,range] of Object.entries(point.predictions)){
           const series=lookup.get(symbol);
-          check(series?.[index.get(b.origin)]===range.close,'Check source revision for '+symbol+' on '+b.origin);
+          check(series?.[index.get(through)]===range.close,'Check source revision for '+symbol+' on '+b.origin);
           if(point.target<=origin)actual[symbol]=series[index.get(point.target)];
         }
         if(point.target<=origin){
@@ -54,16 +56,21 @@
       }
     }
     // Missing a run never causes hindsight forecasts for skipped sessions.
-    if(!seen.has(origin) && origin===calendar.latestClose(now) && now<calendar.openTime(calendar.offset(origin,1))){
+    const asOf=calendar.latestClose(now);
+    const lag=origin===asOf?0:1;
+    // Only the final morning attempt can use one-session-old inputs. The
+    // target is still in the future, and the extra step is explicit.
+    const eligible=!lag || (allowLag && calendar.offset(origin,1)===asOf);
+    if(!seen.has(asOf) && eligible && now<calendar.openTime(calendar.offset(asOf,1))){
       const points=horizons.map(h=>{
-        const target=calendar.offset(origin,h),predictions={};
+        const target=calendar.offset(asOf,h),predictions={};
         for(const s of stocks){
-          const end=StockModel.forecast(s.prices,h,'trend').at(-1);
+          const end=StockModel.forecast(s.prices,h,'trend',lag).at(-1);
           predictions[s.symbol]={close:s.prices.at(-1),...end};
         }
         return {h,target,predictions};
       });
-      book.batches.push({origin,issuedAt:issueTime,model,points});
+      book.batches.push({origin:asOf,...(lag?{through:origin}:{}),issuedAt:issueTime,model,points});
     }
     return book;
   }
@@ -75,7 +82,7 @@
         if(h && p.h!==h)continue;
         for(const [symbol,forecast] of Object.entries(p.predictions)){
           if(symbols&&!symbols.includes(symbol))continue;
-          const r={symbol,h:p.h,origin:b.origin,target:p.target,issuedAt:b.issuedAt,model:b.model,...forecast};
+          const r={symbol,h:p.h,origin:b.origin,through:b.through||b.origin,target:p.target,issuedAt:b.issuedAt,model:b.model,...forecast};
           if(p.result){
             const actual=p.result.actual[symbol];
             check(positive(actual),'Missing scored price');
