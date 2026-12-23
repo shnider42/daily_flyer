@@ -74,6 +74,47 @@ Reduced motion disables tilt, adaptive zoom and skate effects. The old mobile
 default upgrades once. Custom presets stay in place. **Crowd volume** adjusts
 the quieter background and reactions independently of shots and the horn.
 
+**Hybrid 2D / 3D** is the default rink style. Skater poses, boards and goal
+mesh project onto the existing ice surface in Canvas 2D. Camera defaults stay
+at **Dynamic ice** on touch and **Full view** on desktop. Under **Camera & Zoom**,
+select **Classic 2D** to switch artwork while keeping your camera and zoom.
+**Auto** adjusts the field resolution during play. **Low** and **High** use
+fixed pixel budgets. Neither the controls nor the match clock scale with it.
+
+### Hockey rendering checks
+
+Follow the [3D game performance guide](docs/3d-game-performance.md). This
+comparison used Boston vs Toronto, scripted movement, Dynamic ice at 2.05×
+and 30 seconds of foreground play after 3 seconds of warm-up. The previous
+build was `766daf5`. The hybrid build used Auto. Both ran in headless Linux
+Chromium 141.0.7390.0 with software Canvas 2D and software compositing at
+about 60 Hz. The last column gives median, 95th percentile and worst frame
+intervals. Arrows show buffer changes during sampling.
+
+| Build | Viewport @ DPR | CSS field | Field buffer | Mean FPS | Frame intervals (ms) |
+| --- | --- | --- | --- | ---: | --- |
+| Previous | 2560x1440 @ 1 | 2560x1351 | 2560x1351 | 8.04 | 116.7 / 150 / 233.4 |
+| Hybrid | 2560x1440 @ 1 | 2560x1351 | 1566x827 → 1348x711 → 1168x616 | 27.17 | 33.3 / 50 / 100 |
+| Previous | 1280x720 @ 1 | 1280x631 | 1280x631 | 29.97 | 33.3 / 50 / 116.6 |
+| Hybrid | 1280x720 @ 1 | 1280x631 | 1280x631 | 57.90 | 16.7 / 16.8 / 66.7 |
+| Previous | 390x844 @ 2 | 390x788 | 780x1576 | 18.01 | 50 / 116.6 / 166.6 |
+| Hybrid | 390x844 @ 2 | 390x788 | 780x1576 | 56.74 | 16.7 / 33.2 / 66.6 |
+| Previous | 844x390 @ 2 | 844x342 | 1688x684 | 16.81 | 50.1 / 83.3 / 216.7 |
+| Hybrid | 844x390 @ 2 | 844x342 | 1688x684 → 1538x623 → 1333x540 | 49.24 | 16.7 / 33.4 / 66.7 |
+
+At 1440p, Auto reduced the buffer to its floor and still missed the desktop
+target on this software renderer. Both phone layouts exceeded the mobile
+compatibility target here. Hardware and iPhone Safari timings remain untested.
+
+A separate 30-second local room test used the same browser backend and
+Dynamic ice with Auto, one rendered host at 1280x720 DPR 1 (1280x631 CSS,
+1280x631 → 1269x626 → 1209x596 buffer), 11 scripted clients and 50 ms of
+added delay each way. Rendering averaged 35.36 FPS with 33.3 / 50 / 133.2 ms
+frame intervals. The server averaged 59.97 ticks/s and 0.108 ms per step.
+The host received 4.73 snapshots/s, with a median round trip of 190 ms
+and a 95th percentile of 286 ms. All clients stayed connected. This test
+does not measure Render capacity or twelve simultaneous graphics workloads.
+
 Run the Node sports and shared-control suites, then the three Python route
 suites. For a 12-seat test on a locally running production-style server, use
 `node server/pocket-sports/check-six.mjs 8000 50`. A local 10-second run with

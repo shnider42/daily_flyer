@@ -33,6 +33,8 @@ export const DEFAULT_SETTINGS = {
   hockeyPad: { ...padDefaults },
   soccerTouch: { ...SPORTS_TOUCH_DEFAULTS },
   hockeyCameraVersion: 2,
+  hockeyStyle: "hybrid",
+  hockeyGraphics: "auto",
   camera: {
     hockey: defaultCameraSettings(),
     soccer: defaultCameraSettings(),
@@ -93,6 +95,8 @@ export function loadSettings() {
   return {
     ...DEFAULT_SETTINGS,
     ...s,
+    hockeyStyle: s.hockeyStyle === "classic" ? "classic" : "hybrid",
+    hockeyGraphics: ["low","auto","high"].includes(s.hockeyGraphics) ? s.hockeyGraphics : "auto",
     horn: Number.isFinite(Number(s.horn)) ? Math.max(0, Math.min(1,Number(s.horn))) : DEFAULT_SETTINGS.horn,
     crowd: Number.isFinite(Number(s.crowd)) ? Math.max(0, Math.min(1, Number(s.crowd))) : DEFAULT_SETTINGS.crowd,
     keys,

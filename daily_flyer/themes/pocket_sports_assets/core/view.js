@@ -2,6 +2,9 @@ import { screenToWorld } from "./math.js";
 import { SPORTS } from "../sports/rules.js";
 import { SportsCamera } from "./sports-camera.js";
 import { SkateIce } from "../sports/hockey-ice.js";
+import { drawSkaters } from "../sports/hockey-skaters.js";
+import { drawRinkDepth } from "../sports/hockey-rink.js";
+import { IceResolution, iceLights, puckDepth } from "../sports/hockey-detail.js";
 const TAU = Math.PI * 2;
 export class Arena {
   constructor(canvas) {
@@ -16,21 +19,31 @@ export class Arena {
     this.trail = [];
     this.skateIce = new SkateIce();
     this.camera = new SportsCamera();
+    this.resolution = new IceResolution();
+    this.quality = "auto";
     this.resize();
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(canvas);
   }
   resize() {
     // CSS perspective changes the projected bounds, never the layout size.
-    const r = (this.canvas.id === "field" ? this.canvas.parentElement : this.canvas).getBoundingClientRect(),
-      dpr = Math.min(2, devicePixelRatio || 1);
+    const r = (this.canvas.id === "field" ? this.canvas.parentElement : this.canvas).getBoundingClientRect();
     this.width = r.width;
     this.height = r.height;
-    this.canvas.width = Math.max(1, Math.round(r.width * dpr));
-    this.canvas.height = Math.max(1, Math.round(r.height * dpr));
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.resolution.reset();
+    this.sizeBuffer();
     this.camera.resize(r.width, r.height, this.rules);
     this.rotated = this.camera.rotated;
+  }
+  sizeBuffer() {
+    const {canvas,width,height} = this;
+    const dpr = this.rules.id === "hockey" ?
+      this.resolution.scale(width,height,devicePixelRatio || 1,this.quality) : Math.min(2, devicePixelRatio || 1);
+    const w = Math.max(1, Math.round(width*dpr)), h = Math.max(1, Math.round(height*dpr));
+    if (canvas.width === w && canvas.height === h) return;
+    canvas.width = w;
+    canvas.height = h;
+    this.ctx.setTransform(w/(width||1),0,0,h/(height||1),0,0);
   }
   toWorld(input) {
     return screenToWorld(input, this.rotated);
@@ -38,7 +51,8 @@ export class Arena {
   draw(
     game,
     { guide = true, aim = [], preview = false, replay = null, reduced = false,
-      camera = {}, dt = 1 / 60, icons = null } = {},
+      camera = {}, dt = 1 / 60, icons = null, hybrid = true, quality = "auto",
+      frameInterval = dt, active = true } = {},
   ) {
     if (this.rules !== game.rules) {
       this.rules = game.rules;
@@ -52,6 +66,13 @@ export class Arena {
     const hockey = game.sport === "hockey",
       r = SPORTS[game.sport],
       state = replay || game;
+    const depth = hockey && hybrid;
+    if (hockey) {
+      if (this.renderGame !== game || this.quality !== quality) this.resolution.reset();
+      this.quality = quality;
+      this.resolution.sample(frameInterval, active && !preview && quality === "auto");
+      this.sizeBuffer();
+    }
     this.camera.update({ game, state, settings: camera, dt, preview, reduced, replay: !!replay });
     if (this.tilt !== this.camera.tilt || this.tiltHeight !== h) {
       this.tilt = this.camera.tilt;
@@ -61,27 +82,12 @@ export class Arena {
     this.scale = this.camera.scale;
     this.x = this.camera.x;
     this.y = this.camera.y;
-    ctx.fillStyle = hockey ? "#111f2c" : "#102922";
-    ctx.fillRect(0, 0, w, h);
-    // Stadium seating stays quiet around the playing surface.
-    const glow = ctx.createRadialGradient(
-      w / 2,
-      h / 2,
-      0,
-      w / 2,
-      h / 2,
-      w * 0.72,
-    );
-    glow.addColorStop(0, hockey ? "#254355" : "#174839");
-    glow.addColorStop(1, hockey ? "#0b1521" : "#091b19");
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = hockey ? "#49657b44" : "#67877133";
-    if (!this.tilt) for (let row = 0; row < 4; row++)
-      for (let j = 0; j < Math.ceil(h / 13); j++) {
-        ctx.fillRect(5 + row * 8, j * 13 + (row % 2) * 6, 4, 5);
-        ctx.fillRect(w - 9 - row * 8, j * 13 + (row % 2) * 6, 4, 5);
-      }
+    if (depth) {
+      ctx.fillStyle = "#0d1d2b";
+      ctx.fillRect(0,0,w,h);
+    } else {
+      this.backdrop(ctx,w,h,hockey);
+    }
     ctx.save();
     ctx.translate(this.x, this.y);
     if (this.rotated) ctx.rotate(Math.PI / 2);
@@ -89,8 +95,7 @@ export class Arena {
     if (hockey) {
       ctx.save();
       ctx.scale(r.width / 680, r.height / 1080);
-      if (this.tilt) this.stands(ctx, game.teams[0]);
-      this.ice(ctx,game.teams);
+      this.rink(ctx,game.teams,depth,preview);
       ctx.restore();
     }
     else {
@@ -145,7 +150,9 @@ export class Arena {
       ctx.restore();
     }
     const benchView = hockey && state.controllers?.some(seat => seat.id === game.localControllerId && seat.benched);
-    state.players.filter((p) => !p.offIce).forEach((p) =>
+    if (depth) {
+      drawSkaters(ctx, state, game.teams, {rotated:this.rotated,scale:this.scale,preview,reduced,benchView});
+    } else state.players.filter((p) => !p.offIce).forEach((p) =>
       this.player(
         ctx,
         p,
@@ -167,6 +174,7 @@ export class Arena {
         ctx.translate(p.x,p.y);
         if (this.rotated) ctx.rotate(-Math.PI/2);
         ctx.scale(1/this.scale,1/this.scale);
+        if (depth) ctx.translate(0, -Math.max(17, 60*this.scale-10));
         ctx.font = "800 " + (icon ? 14 : 10) + "px system-ui";
         const half = Math.max(10,ctx.measureText(label).width/2+5);
         ctx.fillStyle = icon ? "#0c2536" : "#13435c";
@@ -181,13 +189,15 @@ export class Arena {
     const height = Math.max(0, b.z || 0);
     ctx.save();
     ctx.translate(b.x, b.y);
+    if (depth && this.rotated) ctx.rotate(-Math.PI/2);
     ctx.fillStyle = height > 8 ? "#06101860" : "#06101844";
     ctx.beginPath();
     ctx.ellipse(2, 4, (hockey ? 8 : 10) + height * 0.035, 5, 0, 0, TAU);
     ctx.fill();
     // Height always lifts the ball toward the top of the screen, including
     // the rotated landscape pitch. The shadow marks its actual ground path.
-    ctx.translate(this.rotated ? -height : 0, this.rotated ? 0 : -height);
+    const sideways = this.rotated && !depth;
+    ctx.translate(sideways ? -height : 0, sideways ? 0 : -height);
     if (height) {
       const airScale = 1 + Math.min(0.3, height / 300);
       ctx.scale(airScale, airScale);
@@ -203,14 +213,18 @@ export class Arena {
       ctx.lineWidth = Math.max(1.5, 1.25 / this.scale);
       ctx.stroke();
     }
-    ctx.fillStyle = hockey ? "#071521" : "#fffdf0";
-    ctx.strokeStyle = hockey ? "#ffffff" : "#163a25";
-    ctx.lineWidth = Math.max(2, (hockey ? 1.3 : 1) / this.scale);
-    ctx.beginPath();
     const ballRadius = preview ? (hockey ? 7 : 8) : Math.max(hockey ? 7 : 8, (hockey ? 4.8 : 4) / this.scale);
-    ctx.ellipse(0, 0, ballRadius, hockey ? ballRadius * 0.72 : ballRadius, 0, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
+    if (depth) {
+      puckDepth(ctx,ballRadius);
+    } else {
+      ctx.fillStyle = hockey ? "#071521" : "#fffdf0";
+      ctx.strokeStyle = hockey ? "#ffffff" : "#163a25";
+      ctx.lineWidth = Math.max(2, (hockey ? 1.3 : 1) / this.scale);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, ballRadius, hockey ? ballRadius * 0.72 : ballRadius, 0, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
     if (!hockey) {
       ctx.fillStyle = "#183d2a";
       ctx.beginPath();
@@ -388,6 +402,48 @@ export class Arena {
     ctx.stroke();
     ctx.restore();
   }
+  backdrop(ctx,w,h,hockey) {
+    ctx.fillStyle = hockey ? "#111f2c" : "#102922";
+    ctx.fillRect(0, 0, w, h);
+    // Stadium seating stays quiet around the playing surface.
+    const glow = ctx.createRadialGradient(
+      w / 2,
+      h / 2,
+      0,
+      w / 2,
+      h / 2,
+      w * 0.72,
+    );
+    glow.addColorStop(0, hockey ? "#254355" : "#174839");
+    glow.addColorStop(1, hockey ? "#0b1521" : "#091b19");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = hockey ? "#49657b44" : "#67877133";
+    if (!this.tilt) for (let row = 0; row < 4; row++)
+      for (let j = 0; j < Math.ceil(h / 13); j++) {
+        ctx.fillRect(5 + row * 8, j * 13 + (row % 2) * 6, 4, 5);
+        ctx.fillRect(w - 9 - row * 8, j * 13 + (row % 2) * 6, 4, 5);
+      }
+  }
+  rink(c,teams,depth,preview) {
+    // Hold one stationary rink per surface. Pan/zoom and Auto changes only
+    // resample it, keeping mesh, glass, ice scratches and blur off the hot path.
+    const factor = preview ? 1 : this.quality === "high" ? 2.5 : this.quality === "low" ? 1.25 : 2;
+    const key = [teams[0].id, teams[1].id, this.rotated, !!this.tilt, depth, factor].join("/");
+    if (this.rinkKey !== key) {
+      const layer = this.rinkLayer ||= document.createElement("canvas");
+      layer.width = 808*factor;
+      layer.height = 1208*factor;
+      const cache = layer.getContext("2d");
+      if (!cache) { this.ice(c,teams,false); return; }
+      cache.setTransform(factor,0,0,factor,64*factor,64*factor);
+      this.ice(cache,teams,depth);
+      if (depth) drawRinkDepth(cache, {rotated:this.rotated, goalWidth:this.rules.goal*680/this.rules.width, teams});
+      this.rinkKey = key;
+    }
+    if (this.tilt || depth) this.stands(c,teams[0]);
+    c.drawImage(this.rinkLayer,-64,-64,808,1208);
+  }
   stands(c, home) {
     // A small repeating tile keeps the seating attached to the rink during
     // pans without drawing every spectator on every frame.
@@ -417,7 +473,11 @@ export class Arena {
     c.save();
     c.globalAlpha = .38;
     c.fillStyle = this.standPattern;
-    c.fillRect(-420,-420,1520,1920);
+    // Keep the middle empty: at close range there is no crowd in frame.
+    c.fillRect(-420,-420,1520,420);
+    c.fillRect(-420,1080,1520,420);
+    c.fillRect(-420,0,500,1080);
+    c.fillRect(600,0,500,1080);
     c.globalAlpha = 1;
     for (const [gap,color,width] of [[47,"#091625",16],[45,home.colors[1],3],[38,"#395368",8],[32,"#d4eef6",2]]) {
       c.lineWidth = width; c.strokeStyle = color;
@@ -425,7 +485,7 @@ export class Arena {
     }
     c.restore();
   }
-  ice(c,teams) {
+  ice(c,teams,depth) {
     c.shadowColor = "#0009";
     c.shadowBlur = 35;
     c.fillStyle = "#0d111b";
@@ -454,6 +514,7 @@ export class Arena {
       this.round(c,0,0,680,1080,85); c.stroke();
       c.shadowBlur = 0;
     }
+    if (depth) iceLights(c);
     c.strokeStyle = "#9cbac330";
     c.lineWidth = 1;
     for (let i = 0; i < 80; i++) {
@@ -535,6 +596,7 @@ export class Arena {
       c.stroke();
     }
     c.restore();
+    if (depth) return;
     this.net(c, this.rules.goal * 680 / this.rules.width, true);
     c.save();
     // Visitors and home bench openings align with the simulation gates.

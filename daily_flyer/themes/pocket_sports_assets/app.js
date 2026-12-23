@@ -592,7 +592,15 @@ function showHelp(startAfter = false) {
 $("how-open").onclick = () => showHelp();
 function cameraSettingsMarkup() {
   const camera = settings.camera[sport];
-  return `<div class="settings-group camera-settings"><h3>YOUR VIEW · ${sport === "hockey" ? "HOCKEY" : "SOCCER"}</h3><label class="setting"><span>Camera</span><select id="set-camera-mode" aria-describedby="camera-mode-help">${sport === "hockey" ? `<option value="dynamic" ${camera.mode === "dynamic" ? "selected" : ""}>Dynamic ice</option>` : ""}<option value="full" ${camera.mode === "full" ? "selected" : ""}>Full view · stable</option><option value="fit" ${camera.mode === "fit" ? "selected" : ""}>Fit ${sport === "hockey" ? "boards" : "sidelines"}</option><option value="follow" ${camera.mode === "follow" ? "selected" : ""}>Follow play</option></select></label><label class="setting"><span><span id="camera-zoom-label">Zoom</span><output id="camera-zoom-out">${camera.zoom.toFixed(2)}×</output></span><input type="range" id="set-camera-zoom" min="1" max="2.2" step="0.05" value="${camera.zoom}" aria-label="Camera zoom" aria-describedby="camera-mode-help"></label><label class="setting"><span>Focus</span><select id="set-camera-focus"><option value="play" ${camera.focus === "play" ? "selected" : ""}>Play</option><option value="ball" ${camera.focus === "ball" ? "selected" : ""}>${sport === "hockey" ? "Puck" : "Ball"}</option><option value="player" ${camera.focus === "player" ? "selected" : ""}>Selected player</option></select></label><label class="setting"><span>Overview when zoomed</span><input type="checkbox" id="set-camera-minimap" ${camera.minimap ? "checked" : ""}></label><p class="settings-tip" id="camera-mode-help"></p><p class="settings-tip">The camera allows small movements before following gently. ${sport === "hockey" ? "Amber marks the puck; the blue ring marks your skater." : "The bright ring marks your player."} Edge arrows point to action outside your view. Settings save separately for each sport.</p></div>`;
+  const graphics = sport !== "hockey" ? "" : `
+    <label class="setting"><span>Rink style</span><select id="set-hockeyStyle">
+      <option value="hybrid">Hybrid 2D / 3D</option><option value="classic">Classic 2D</option>
+    </select></label>
+    <label class="setting"><span>Graphics quality</span><select id="set-hockeyGraphics">
+      <option value="auto">Auto</option><option value="low">Low</option><option value="high">High</option>
+    </select></label>
+    <p class="settings-tip">Both styles use your camera settings. Auto adjusts resolution to keep play smooth.</p>`;
+  return `<div class="settings-group camera-settings"><h3>YOUR VIEW · ${sport === "hockey" ? "HOCKEY" : "SOCCER"}</h3><label class="setting"><span>Camera</span><select id="set-camera-mode" aria-describedby="camera-mode-help">${sport === "hockey" ? `<option value="dynamic" ${camera.mode === "dynamic" ? "selected" : ""}>Dynamic ice</option>` : ""}<option value="full" ${camera.mode === "full" ? "selected" : ""}>Full view · stable</option><option value="fit" ${camera.mode === "fit" ? "selected" : ""}>Fit ${sport === "hockey" ? "boards" : "sidelines"}</option><option value="follow" ${camera.mode === "follow" ? "selected" : ""}>Follow play</option></select></label><label class="setting"><span><span id="camera-zoom-label">Zoom</span><output id="camera-zoom-out">${camera.zoom.toFixed(2)}×</output></span><input type="range" id="set-camera-zoom" min="1" max="2.2" step="0.05" value="${camera.zoom}" aria-label="Camera zoom" aria-describedby="camera-mode-help"></label><label class="setting"><span>Focus</span><select id="set-camera-focus"><option value="play" ${camera.focus === "play" ? "selected" : ""}>Play</option><option value="ball" ${camera.focus === "ball" ? "selected" : ""}>${sport === "hockey" ? "Puck" : "Ball"}</option><option value="player" ${camera.focus === "player" ? "selected" : ""}>Selected player</option></select></label><label class="setting"><span>Overview when zoomed</span><input type="checkbox" id="set-camera-minimap" ${camera.minimap ? "checked" : ""}></label><p class="settings-tip" id="camera-mode-help"></p><p class="settings-tip">The camera allows small movements before following gently. ${sport === "hockey" ? "Amber marks the puck; the blue ring marks your skater." : "The bright ring marks your player."} Edge arrows point to action outside your view. Settings save separately for each sport.</p>${graphics}</div>`;
 }
 function bindCameraSettings() {
   const camera = settings.camera[sport];
@@ -626,6 +634,14 @@ function bindCameraSettings() {
       }
       camera[key] = key === "zoom" ? +event.target.value : key === "minimap" ? event.target.checked : event.target.value;
       refresh();
+      applySettings();
+    };
+  }
+  if (sport === "hockey") for (const key of ["hockeyStyle","hockeyGraphics"]) {
+    const menu = $("set-" + key);
+    menu.value = settings[key];
+    menu.onchange = () => {
+      settings[key] = menu.value;
       applySettings();
     };
   }
@@ -1151,7 +1167,8 @@ function aimingGuides() {
   return guides;
 }
 function frame(now) {
-  const dt = Math.min(0.12, (now - lastNow) / 1000 || 0);
+  const frameInterval = (now - lastNow) / 1000 || 0;
+  const dt = Math.min(0.12, frameInterval);
   lastNow = now;
   input.pollHockeyPad();
   sound.update(game, { paused: paused || (game?.network && networkState.room?.status !== "playing"), menu: $("dialog").open || !game, dt });
@@ -1181,6 +1198,10 @@ function frame(now) {
       replay,
       reduced,
       camera: settings.camera[sport],
+      hybrid: settings.hockeyStyle === "hybrid",
+      quality: settings.hockeyGraphics,
+      frameInterval,
+      active: !paused && !document.hidden && !$("dialog").open && game.phase === "play",
       dt,
     });
     renderMinimap(replay || game, replay);
@@ -1193,6 +1214,7 @@ function frame(now) {
     preview.draw(previewGame, {
       guide: false,
       preview: true,
+      hybrid: settings.hockeyStyle === "hybrid",
       reduced: settings.reduced,
       dt,
     });
