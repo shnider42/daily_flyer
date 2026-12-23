@@ -1,4 +1,5 @@
 import { SoftCamera, easeValue, clampCameraCenter } from "./camera.js";
+import { followHockey, hockeyBounds, hockeyMotion } from "../sports/hockey-camera.js";
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
@@ -37,6 +38,7 @@ export class SportsCamera {
     this.scale = 0;
     this.center = { x: 0, y: 0 };
     this.manualCenters = { live: null, replay: null };
+    this.manualZoom = {};
   }
   resize(width, height, rules) {
     if (this.rules && this.rules !== rules) this.clearManualViews();
@@ -56,27 +58,40 @@ export class SportsCamera {
       (across - 30) / (r.width + 80),
       (along - 30) / (r.height + 110),
     ));
-    const mode = preview ? "full" : settings.mode || "full";
-    this.mode = mode;
-    const zoom = clamp(Number(settings.zoom) || 1, 1, 2.2);
-    const targetScale = mode === "fit"
-      ? Math.max(this.fullScale, (across - 24) / (r.width + 44))
-      : this.fullScale * (mode === "follow" ? zoom : 1);
+    const dynamic = !preview && game.sport === "hockey" && settings.mode === "dynamic";
+    let mode = settings.mode || "full";
+    if (preview || (mode === "dynamic" && !dynamic)) mode = "full";
+    else if (dynamic && reduced) mode = "follow";
     const newMatch = this.game !== game;
-    const cut = newMatch || this.replay !== replay;
+    const cut = newMatch || this.replay !== replay || !this.scale || this.mode !== mode;
     if (newMatch) this.clearManualViews();
     else if (replay && !this.replay) this.manualCenters.replay = null;
     if (cut) this.follow.reset();
+    this.mode = mode;
     this.game = game;
     this.replay = replay;
-    this.scale = !this.scale || cut || reduced
-      ? targetScale
-      : easeValue(this.scale, targetScale, dt, 0.22);
-    this.viewWidth = across / this.scale;
-    this.viewHeight = along / this.scale;
     const ball = state.ball || { x: r.width / 2, y: r.height / 2 };
     const candidate = state.players?.[state.controlled];
     const selected = candidate?.offIce ? null : candidate;
+    const lock = game.sport === "hockey" && game.controllers?.find(s => s.id === game.localControllerId && s.mode === "skater");
+    const followLock = lock && selected && !lock.benched && !replay && !this.manual && settings.focus !== "ball";
+    const zoom = clamp(Number(settings.zoom) || 1, 1, 2.2);
+    const motion = mode === "dynamic" ? hockeyMotion({
+      state, selected, lock: followLock, focus: settings.focus, zoom, fullScale: this.fullScale, across, along,
+    }) : null;
+    this.tilt = motion ? (this.rotated ? .08 : .12) : 0;
+    let magnification = mode === "follow" ? zoom : 1;
+    if (motion) magnification = this.manual ? this.manualZoom[replay ? "replay" : "live"] : motion.zoom;
+    else if (dynamic) magnification = Math.min(1.45, zoom);
+    const targetScale = mode === "fit"
+      ? Math.max(this.fullScale, (across - 24) / (r.width + 44))
+      : this.fullScale * magnification;
+    const smoothing = motion ? (this.scale < targetScale ? .52 : .29) : .22;
+    this.scale = cut || reduced || (motion && this.manual)
+      ? targetScale
+      : easeValue(this.scale, targetScale, dt, smoothing);
+    this.viewWidth = across / this.scale;
+    this.viewHeight = along / this.scale;
     let target = { x: ball.x, y: ball.y };
     if (settings.focus === "player" && selected) {
       target = { x: selected.x, y: selected.y };
@@ -86,8 +101,6 @@ export class SportsCamera {
       target.x += clamp(selected.x - ball.x, -this.viewWidth * 0.35, this.viewWidth * 0.35) * 0.24;
       target.y += clamp(selected.y - ball.y, -this.viewHeight * 0.35, this.viewHeight * 0.35) * 0.24;
     }
-    const lock = game.sport === "hockey" && game.controllers?.find(s => s.id === game.localControllerId && s.mode === "skater");
-    const followLock = lock && selected && !lock.benched && !replay && !this.manual && settings.focus !== "ball";
     if (followLock && settings.focus !== "player") {
       target.x = selected.x + clamp(ball.x-selected.x,-this.viewWidth*.25,this.viewWidth*.25)*.56;
       target.y = selected.y + clamp(ball.y-selected.y,-this.viewHeight*.25,this.viewHeight*.25)*.56;
@@ -100,6 +113,8 @@ export class SportsCamera {
       // requested world position across layout changes; clamp only its visible
       // framing so turning the phone cannot move the view beyond the field.
       this.center = this.clampCenter(this.manualCenter);
+    } else if (motion) {
+      this.center = followHockey(cut ? null : this.center, target, this, motion, dt);
     } else {
       if (mode === "fit") target.x = r.width / 2;
       const center = this.follow.update({
@@ -117,9 +132,12 @@ export class SportsCamera {
     if (followLock && selected.keeper && mode !== "full") {
       // Reserve room behind the crease for the controls on a handheld screen.
       const depth = this.viewHeight * (this.rotated ? .22 : .19);
-      this.center.y = selected.side ? depth : r.height - depth;
+      const crease = { x: selected.x, y: selected.side ? 0 : r.height };
+      this.center.y = motion ? hockeyBounds(crease, this).y : selected.side ? depth : r.height - depth;
     }
-    this.zoomed = this.viewWidth < r.width - 4 || this.viewHeight < r.height - 4;
+    const near = (1 - this.tilt) / (1 + this.tilt);
+    this.zoomed = this.viewWidth * (this.rotated ? 1 : near) < r.width - 4 ||
+      this.viewHeight * (this.rotated ? near : 1) < r.height - 4;
     this.x = this.rotated
       ? this.width / 2 + this.center.y * this.scale
       : this.width / 2 - this.center.x * this.scale;
@@ -135,6 +153,7 @@ export class SportsCamera {
     return this.mode !== "full" && !!this.manualCenter;
   }
   clampCenter(point) {
+    if (this.mode === "dynamic") return hockeyBounds(point, this);
     return {
       x: clampCameraCenter(point.x + 22, this.viewWidth, this.rules.width + 44) - 22,
       y: clampCameraCenter(point.y + 36, this.viewHeight, this.rules.height + 72) - 36,
@@ -144,7 +163,9 @@ export class SportsCamera {
     if (!this.game || this.mode === "full" || !this.zoomed ||
       !Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
     const center = this.clampCenter(point);
-    this.manualCenters[this.replay ? "replay" : "live"] = center;
+    const key = this.replay ? "replay" : "live";
+    this.manualCenters[key] = center;
+    this.manualZoom[key] = this.scale / this.fullScale;
     this.center = { ...center };
     return true;
   }
@@ -202,8 +223,21 @@ export class SportsCamera {
       ? { x: this.x - point.y * this.scale, y: this.y + point.x * this.scale }
       : { x: this.x + point.x * this.scale, y: this.y + point.y * this.scale };
   }
+  // The compositor tilts only the ice surface. Keep both end scanlines
+  // fixed and the far edge full width so no empty corners can appear.
+  get surfaceTransform() {
+    const d = this.tilt, half = this.height / 2;
+    return d && half ? `matrix3d(${1+d},0,0,0,0,1,0,${-d/half},0,0,1,0,0,${-d*half},0,1)` : "";
+  }
+  screen(point, inverse = false) {
+    if (!this.tilt || !this.height) return point;
+    const d = inverse ? -this.tilt : this.tilt;
+    const w = this.width / 2, h = this.height / 2, y = point.y - h;
+    const factor = 1 / (1 - d * y / h);
+    return { x: w + (point.x - w) * (1 + d) * factor, y: h + (y - d*h) * factor };
+  }
   edge(point) {
-    const p = this.project(point),
+    const p = this.screen(this.project(point)),
       w = this.width,
       h = this.height;
     if (p.x >= 14 && p.x <= w - 14 && p.y >= 24 && p.y <= h - 24) return null;
@@ -213,6 +247,7 @@ export class SportsCamera {
         Math.max(1, w / 2 - 28) / Math.max(0.01, Math.abs(dx)),
         Math.max(1, h / 2 - 42) / Math.max(0.01, Math.abs(dy)),
       );
-    return { x: w / 2 + dx * t, y: h / 2 + dy * t, angle: Math.atan2(dy, dx) };
+    const anchor = this.screen({ x: w / 2 + dx * t, y: h / 2 + dy * t }, true);
+    return { ...anchor, angle: Math.atan2(dy, dx) };
   }
 }

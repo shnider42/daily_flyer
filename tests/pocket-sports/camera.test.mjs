@@ -337,3 +337,105 @@ test("when custom controls leave too little horizontal room, the map moves above
   assert.ok(position.bottom > 10);
   assertMapClear(stage, size, controls, position);
 });
+
+test("Dynamic ice replaces only the old untouched phone hockey camera and respects an opt-out", t => {
+  const previousMedia = globalThis.matchMedia, previousStore = globalThis.localStorage;
+  t.after(() => {
+    if (previousMedia === undefined) delete globalThis.matchMedia;
+    else globalThis.matchMedia = previousMedia;
+    if (previousStore === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previousStore;
+  });
+  let saved = {};
+  globalThis.matchMedia = () => ({ matches: true });
+  globalThis.localStorage = {getItem: () => JSON.stringify(saved)};
+  const fresh = loadSettings();
+  assert.equal(fresh.camera.hockey.mode, "dynamic");
+  assert.equal(fresh.camera.soccer.mode, "follow");
+  const old = defaultCameraSettings(true);
+  saved = {camera: {hockey: old}, crowd:.15};
+  assert.deepEqual(loadSettings().camera.hockey, fresh.camera.hockey);
+  assert.equal(loadSettings().crowd,.15);
+  saved.camera.hockey = {...old, zoom:1.6};
+  assert.deepEqual(loadSettings().camera.hockey, saved.camera.hockey);
+  saved = {...fresh, camera:{hockey:old}};
+  assert.deepEqual(loadSettings().camera.hockey, old);
+  saved = {};
+  globalThis.matchMedia = () => ({matches:false});
+  assert.equal(loadSettings().camera.hockey.mode, "full");
+});
+
+for (const [width, height] of [[390,788],[844,342]]) {
+  test(`dynamic ice leads a carry, widens on a rush, eases to rest and inverts the tilt at ${width}×${height}`, () => {
+    const {camera,game}=fixture("hockey",width,height);
+    const settings = defaultCameraSettings(true,"hockey");
+    const frame = () => camera.update({game, settings});
+    game.ball.owner = 0;
+    frame();
+    const resting = camera.scale, center = {...camera.center};
+    assert.ok(camera.surfaceTransform.startsWith("matrix3d("));
+    game.players[0].vy = -290;
+    frame();
+    assert.ok(camera.center.y < center.y && camera.center.y > center.y - 15);
+    assert.ok(camera.scale < resting && camera.scale > resting * .97);
+    for (let i=0;i<60;i++) frame();
+    assert.ok(camera.scale < resting * .88);
+    assert.ok(camera.center.y < center.y - 45);
+    game.players[0].vy = 0;
+    for (let i=0;i<120;i++) frame();
+    assert.ok(camera.scale > resting * .99);
+    for (const p of [{x:0,y:0},{x:width*.85,y:height*.8},{x:width,y:height}]) {
+      const q=camera.screen(camera.screen(p),true);
+      assert.ok(Math.hypot(q.x-p.x,q.y-p.y)<1e-7);
+    }
+    assert.ok(camera.screen({x:0,y:height}).x < 0);
+    const edge = camera.edge({x:2400,y:2300});
+    const arrow = camera.screen(edge);
+    assert.ok(arrow.x>0 && arrow.x<width && arrow.y>0 && arrow.y<height);
+  });
+
+  test(`dynamic ice keeps goalmouths clear of default controls and respects goalie lock at ${width}×${height}`, () => {
+    const {camera,game}=fixture("hockey",width,height);
+    const settings = defaultCameraSettings(true,"hockey");
+    const goalie = game.players[0];
+    game.controllers = [{mode:"skater",id:"local"}];
+    game.localControllerId = "local";
+    for (const side of [0,1]) {
+      Object.assign(goalie,{side,keeper:true,y:side ? 110 : 1290});
+      game.ball.y = side ? 1400 : 0;
+      for (let i=0;i<120;i++) camera.update({game,settings});
+      const goal = camera.screen(camera.project({x:440,y:side?0:1400}));
+      const actor = camera.screen(camera.project(goalie));
+      if (camera.rotated) assert.ok(goal.x>190 && goal.x<width-210);
+      else assert.ok(goal.y>77 && goal.y<height-220);
+      assert.ok(actor.x>80 && actor.x<width-80 && actor.y>50 && actor.y<height-50);
+    }
+  });
+}
+
+test("dynamic manual pan freezes zoom and framing across replay, and reduced motion disables tilt and zoom changes",()=>{
+  const {camera, game}=fixture("hockey",390,788);
+  const settings=defaultCameraSettings(true,"hockey");
+  camera.update({game,settings});
+  camera.setManualCenter({x:360,y:740});
+  const center={...camera.center}, scale=camera.scale;
+  Object.assign(game.ball,{vx:820,y:120});
+  for(let i=0;i<60;i++) camera.update({game,settings});
+  assert.deepEqual(camera.center,center);
+  assert.equal(camera.scale,scale);
+  camera.update({game,settings,replay:true});
+  assert.equal(camera.manual,false);
+  camera.update({game,settings});
+  assert.deepEqual(camera.center,center);
+  assert.equal(camera.scale,scale);
+  camera.followPlay();
+  camera.update({game,settings,reduced:true});
+  const fixed=camera.scale;
+  assert.equal(camera.surfaceTransform,"");
+  game.ball.vx=0;
+  camera.update({game,settings,reduced:true});
+  assert.equal(camera.scale,fixed);
+  camera.update({game,settings,preview:true});
+  assert.equal(camera.mode,"full");
+  assert.equal(camera.surfaceTransform,"");
+});

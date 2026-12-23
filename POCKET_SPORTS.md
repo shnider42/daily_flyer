@@ -65,6 +65,15 @@ The rink, checking, goalie reach and specialty moves use arcade rules. There is
 no behind-net route, icing, or offside. Fighting and delay-of-game penalties
 use shortened timers. Cup progress and preferences stay in browser storage.
 
+On touch devices, **Dynamic ice** looks ahead of the puck carrier and widens
+on rushes and long passes. It keeps a locked goalie in the crease view. Tap
+or drag the overview to inspect the rink at the current zoom. **Follow play**
+on the map returns to live tracking. In **Camera & Zoom**, the **Follow play**
+preset keeps a fixed zoom, and **Full view** holds the whole rink steady.
+Reduced motion disables tilt, adaptive zoom and skate effects. The old mobile
+default upgrades once. Custom presets stay in place. **Crowd volume** adjusts
+the quieter background and reactions independently of shots and the horn.
+
 Run the Node sports and shared-control suites, then the three Python route
 suites. For a 12-seat test on a locally running production-style server, use
 `node server/pocket-sports/check-six.mjs 8000 50`. A local 10-second run with

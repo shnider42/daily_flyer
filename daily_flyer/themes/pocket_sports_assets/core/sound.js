@@ -11,9 +11,7 @@ function crowdBuffer(context, voices = false) {
     buffer = context.createBuffer(2, Math.floor(rate * seconds), rate);
   for (let channel = 0; channel < 2; channel++) {
     const data = buffer.getChannelData(channel);
-    let seed = (voices ? 613 : 977) + channel * 193,
-      low = 0,
-      darker = 0;
+    let seed = (voices ? 613 : 977) + channel * 193;
     const random = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return seed / 4294967296;
@@ -25,13 +23,7 @@ function crowdBuffer(context, voices = false) {
       offset: random() * Math.PI * 2,
     }));
     for (let i = 0; i < data.length; i++) {
-      const t = i / rate,
-        white = random() * 2 - 1;
-      low = low * 0.94 + white * 0.06;
-      darker = darker * 0.992 + white * 0.008;
-      const murmur = (low * 3.5 + darker * 4 + white * 0.08) *
-        (0.58 + 0.16 * Math.sin(t * 1.37 + channel) +
-          0.09 * Math.sin(t * 3.09 + 1.7));
+      const t = i / rate;
       let cloud = 0;
       if (voices) {
         for (const person of people) {
@@ -47,7 +39,8 @@ function crowdBuffer(context, voices = false) {
       // Short fades remove the loop seam while overlapping independent beds
       // keep it from sounding like a repeated recording.
       const seam = Math.min(1, i / 240, (data.length - 1 - i) / 240);
-      data[i] = (voices ? cloud / 13 + murmur * 0.35 : murmur) * seam;
+      // Keep room tone out of the voices so a cheer never amplifies hiss.
+      data[i] = (voices ? cloud / 13 : random() * 2 - 1) * seam;
     }
   }
   return buffer;
@@ -112,7 +105,7 @@ export class Sound {
     bus.connect(this.master);
     const sources = [];
     for (const [isVoice, destination, frequency, pan] of [
-      [false, bed, 1150, -0.2],
+      [false, bed, 480, -0.2],
       [true, voices, 2000, 0.2],
     ]) {
       const source = context.createBufferSource(),
@@ -120,9 +113,9 @@ export class Sound {
       source.buffer = crowdBuffer(context, isVoice);
       source.loop = true;
       source.playbackRate.value = isVoice ? 0.97 : 1;
-      filter.type = "lowpass";
+      filter.type = isVoice ? "lowpass" : "bandpass";
       filter.frequency.value = frequency;
-      filter.Q.value = 0.55;
+      filter.Q.value = isVoice ? 0.55 : 1.1;
       source.connect(filter);
       if (context.createStereoPanner) {
         const position = context.createStereoPanner();
@@ -151,10 +144,10 @@ export class Sound {
     this.mix();
     if (game?.sport === "hockey" && this.audible && this.ctx && game.phase === "play") {
       const p = game.user;
-      const pace = p ? Math.hypot(p.vx,p.vy) / 280 : 0;
-      if (pace > .26 && !p.offIce && this.ctx.currentTime >= (this.nextStride || 0)) {
-        this.nextStride = this.ctx.currentTime + .44 - .17 * Math.min(1,pace);
-        this.scrape(1250 + 850*pace, .105, Math.min(.066,.043*pace), p.x);
+      const pace = p ? Math.min(1, Math.hypot(p.vx, p.vy) / 280) : 0;
+      if (pace > .4 && !p.offIce && this.ctx.currentTime >= (this.nextStride || 0)) {
+        this.nextStride = this.ctx.currentTime + .54 - .16 * pace;
+        this.scrape(1150 + 650 * pace, .07, .018 * pace, p.x);
       }
     }
   }
@@ -184,11 +177,10 @@ export class Sound {
       height = finite(game.rules?.height, 1400),
       depth = clamp(finite(puck.y, height / 2) / height, 0, 1),
       danger = Math.max(0, 1 - Math.min(depth, 1 - depth) / 0.25),
-      pace = clamp(Math.hypot(finite(puck.vx), finite(puck.vy)) / 1100, 0, 1),
-      action = Math.min(1, this.energy + danger * 0.17 + pace * 0.1 + (game.fight ? 0.3 : 0));
+      action = Math.min(1, this.energy + danger * 0.17 + (game.fight ? 0.3 : 0));
     this.level(this.crowd.bus, volume, 0.18);
-    this.level(this.crowd.bed, 0.17 + action * 0.19, 0.16);
-    this.level(this.crowd.voices, 0.055 + action * 0.4, 0.18);
+    this.level(this.crowd.bed, 0.012, 0.16);
+    this.level(this.crowd.voices, 0.028 + action * 0.19, 0.18);
   }
   silence() {
     this.audible = false;

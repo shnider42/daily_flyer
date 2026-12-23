@@ -1,15 +1,16 @@
 import { hockeyKeyDefaults, normalizeHockeyKeys, normalizeHockeyPad, padDefaults } from "../sports/hockey-bindings.js";
 import { SPORTS_TOUCH_DEFAULTS, normalizeSportsSettings } from "../dfe-controls/layout.mjs";
 
-export function defaultCameraSettings(touch = false) {
+export function defaultCameraSettings(touch = false, sport) {
+  if (touch && sport === "hockey") return { mode: "dynamic", zoom: 2.05, focus: "play", minimap: true };
   return { mode: touch ? "follow" : "full", zoom: 1.45, focus: "play", minimap: true };
 }
-export function sanitizeCameraSettings(value, touch = false) {
-  const defaults = defaultCameraSettings(touch);
+export function sanitizeCameraSettings(value, touch = false, sport) {
+  const defaults = defaultCameraSettings(touch, sport);
   const saved = value && typeof value === "object" ? value : {};
   const zoom = Number(saved.zoom);
   return {
-    mode: ["full", "fit", "follow"].includes(saved.mode) ? saved.mode : defaults.mode,
+    mode: ["full", "fit", "follow"].includes(saved.mode) || (sport === "hockey" && saved.mode === "dynamic") ? saved.mode : defaults.mode,
     zoom: Number.isFinite(zoom) && zoom > 0 ? Math.max(1, Math.min(2.2, zoom)) : defaults.zoom,
     focus: ["play", "ball", "player"].includes(saved.focus) ? saved.focus : defaults.focus,
     minimap: typeof saved.minimap === "boolean" ? saved.minimap : defaults.minimap,
@@ -31,6 +32,7 @@ export const DEFAULT_SETTINGS = {
   hockeyKeys: { ...hockeyKeyDefaults },
   hockeyPad: { ...padDefaults },
   soccerTouch: { ...SPORTS_TOUCH_DEFAULTS },
+  hockeyCameraVersion: 2,
   camera: {
     hockey: defaultCameraSettings(),
     soccer: defaultCameraSettings(),
@@ -64,6 +66,11 @@ export function loadSettings() {
   const stored = readStore("settings", {});
   const s = stored && typeof stored === "object" ? stored : {};
   const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  // Earlier builds wrote the default follow view to storage even when the
+  // camera menu was never opened. Upgrade only that exact mobile preset once.
+  const oldView = s.camera?.hockey;
+  const upgradeView = touch && !s.hockeyCameraVersion && oldView?.mode === "follow" &&
+    oldView.zoom === 1.45 && oldView.focus === "play" && oldView.minimap === true;
   const savedKeys = s.keys ?? {},
     keys = { ...DEFAULT_SETTINGS.keys, ...savedKeys },
     newActions = ["lob", "through"],
@@ -107,7 +114,7 @@ export function loadSettings() {
       ...(s.soccerTouch && typeof s.soccerTouch === "object" ? s.soccerTouch : {}),
     }),
     camera: {
-      hockey: sanitizeCameraSettings(s.camera?.hockey, touch),
+      hockey: sanitizeCameraSettings(upgradeView ? null : oldView, touch, "hockey"),
       soccer: sanitizeCameraSettings(s.camera?.soccer, touch),
     },
   };

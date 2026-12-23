@@ -142,6 +142,48 @@ test("zero crowd volume leaves game effects usable and creates no crowd loops", 
   assert.equal(contexts[0].nodes.filter(n => n.kind === "oscillator").length, 1);
 });
 
+test("arena noise stays quiet at the saved volume even during a rush and a goal", t => {
+  const { sound, settings, game, contexts } = fixture(t);
+  sound.update(game);
+  sound.unlock();
+  const { bed, voices, bus, sources } = sound.crowd;
+  const noise = bed.gain.value, murmur = voices.gain.value;
+  // Conservative level before the bandpass filter, excluding the arena reflections.
+  const samples = sources[0].buffer.getChannelData(0);
+  const rms = Math.sqrt(samples.reduce((s, v) => s + v * v, 0) / samples.length);
+  assert.ok(rms * noise * bus.gain.value < .006);
+  game.ball.vy = 1100;
+  contexts[0].currentTime += .1;
+  sound.update(game);
+  assert.equal(voices.gain.value, murmur, "speed alone should not swell the crowd");
+  game.ball.y = 10;
+  sound.event("goal", "hockey");
+  assert.equal(bed.gain.value, noise);
+  assert.ok(voices.gain.value > murmur);
+  settings.crowd = .2;
+  contexts[0].currentTime += .1;
+  sound.update(game);
+  assert.equal(bus.gain.value, settings.crowd);
+});
+
+test("slow glides are silent and a burst has brief, spaced scrapes below puck cues", t => {
+  const { sound, game, contexts } = fixture(t, { crowd: 0 });
+  const clips = [];
+  sound.scrape = (hz, duration, gain) => clips.push({ duration, gain });
+  sound.unlock();
+  game.user = { x: 440, vx: 90, vy: 0 };
+  sound.update(game);
+  assert.equal(clips.length, 0);
+  game.user.vx = 320;
+  sound.update(game);
+  contexts[0].currentTime += .3;
+  sound.update(game);
+  assert.equal(clips.length, 1);
+  sound.event("pass", "hockey");
+  assert.ok(clips[0].duration <= .08);
+  assert.ok(clips[0].gain < clips[1].gain / 8);
+});
+
 test("crowd cheers rise on a goal and settle while scheduled effects clean up", t => {
   const { sound, game, contexts } = fixture(t);
   sound.update(game);

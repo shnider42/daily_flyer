@@ -37,6 +37,7 @@ const $ = (id) => document.getElementById(id),
           "'": "&#39;",
         })[c],
     );
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const settings = loadSettings(),
   sound = new Sound(settings),
   actionLabels = new Map();
@@ -166,7 +167,7 @@ function positionMinimap() {
   cameraMap.style.removeProperty("bottom");
   cameraMap.style.removeProperty("top");
 
-  const stage = $("field").getBoundingClientRect();
+  const stage = $("field").parentElement.getBoundingClientRect();
   const size = cameraMap.getBoundingClientRect();
   const controls = [...document.querySelectorAll("#controls #stick, #controls .action, #controls #switch, #controls .hockey-pad-action")]
     .filter(element => element.getClientRects().length)
@@ -591,28 +592,44 @@ function showHelp(startAfter = false) {
 $("how-open").onclick = () => showHelp();
 function cameraSettingsMarkup() {
   const camera = settings.camera[sport];
-  return `<div class="settings-group camera-settings"><h3>YOUR VIEW · ${sport === "hockey" ? "HOCKEY" : "SOCCER"}</h3><label class="setting"><span>Camera</span><select id="set-camera-mode" aria-describedby="camera-mode-help"><option value="full" ${camera.mode === "full" ? "selected" : ""}>Full view · stable</option><option value="fit" ${camera.mode === "fit" ? "selected" : ""}>Fit ${sport === "hockey" ? "boards" : "sidelines"}</option><option value="follow" ${camera.mode === "follow" ? "selected" : ""}>Follow play</option></select></label><label class="setting"><span>Zoom<output id="camera-zoom-out">${camera.zoom.toFixed(2)}×</output></span><input type="range" id="set-camera-zoom" min="1" max="2.2" step="0.05" value="${camera.zoom}" aria-label="Camera zoom" aria-describedby="camera-mode-help"></label><label class="setting"><span>Focus</span><select id="set-camera-focus"><option value="play" ${camera.focus === "play" ? "selected" : ""}>Play</option><option value="ball" ${camera.focus === "ball" ? "selected" : ""}>${sport === "hockey" ? "Puck" : "Ball"}</option><option value="player" ${camera.focus === "player" ? "selected" : ""}>Selected player</option></select></label><label class="setting"><span>Overview when zoomed</span><input type="checkbox" id="set-camera-minimap" ${camera.minimap ? "checked" : ""}></label><p class="settings-tip" id="camera-mode-help"></p><p class="settings-tip">The camera allows small movements before following gently. ${sport === "hockey" ? "Amber marks the puck; the blue ring marks your skater." : "The bright ring marks your player."} Edge arrows point to action outside your view. Settings save separately for each sport.</p></div>`;
+  return `<div class="settings-group camera-settings"><h3>YOUR VIEW · ${sport === "hockey" ? "HOCKEY" : "SOCCER"}</h3><label class="setting"><span>Camera</span><select id="set-camera-mode" aria-describedby="camera-mode-help">${sport === "hockey" ? `<option value="dynamic" ${camera.mode === "dynamic" ? "selected" : ""}>Dynamic ice</option>` : ""}<option value="full" ${camera.mode === "full" ? "selected" : ""}>Full view · stable</option><option value="fit" ${camera.mode === "fit" ? "selected" : ""}>Fit ${sport === "hockey" ? "boards" : "sidelines"}</option><option value="follow" ${camera.mode === "follow" ? "selected" : ""}>Follow play</option></select></label><label class="setting"><span><span id="camera-zoom-label">Zoom</span><output id="camera-zoom-out">${camera.zoom.toFixed(2)}×</output></span><input type="range" id="set-camera-zoom" min="1" max="2.2" step="0.05" value="${camera.zoom}" aria-label="Camera zoom" aria-describedby="camera-mode-help"></label><label class="setting"><span>Focus</span><select id="set-camera-focus"><option value="play" ${camera.focus === "play" ? "selected" : ""}>Play</option><option value="ball" ${camera.focus === "ball" ? "selected" : ""}>${sport === "hockey" ? "Puck" : "Ball"}</option><option value="player" ${camera.focus === "player" ? "selected" : ""}>Selected player</option></select></label><label class="setting"><span>Overview when zoomed</span><input type="checkbox" id="set-camera-minimap" ${camera.minimap ? "checked" : ""}></label><p class="settings-tip" id="camera-mode-help"></p><p class="settings-tip">The camera allows small movements before following gently. ${sport === "hockey" ? "Amber marks the puck; the blue ring marks your skater." : "The bright ring marks your player."} Edge arrows point to action outside your view. Settings save separately for each sport.</p></div>`;
 }
 function bindCameraSettings() {
   const camera = settings.camera[sport];
   const refresh = () => {
-    $("set-camera-zoom").disabled = camera.mode !== "follow";
+    const dynamic = camera.mode === "dynamic", zoomable = dynamic || camera.mode === "follow";
+    $("set-camera-zoom").disabled = !zoomable;
+    $("camera-zoom-label").textContent = dynamic ? "Max zoom" : "Zoom";
     $("set-camera-focus").disabled = camera.mode === "full";
     $("set-camera-minimap").disabled = camera.mode === "full";
-    $("camera-zoom-out").textContent = camera.mode === "follow" ? `${camera.zoom.toFixed(2)}×` : "Auto fit";
-    $("camera-mode-help").textContent = camera.mode === "full"
-      ? `The whole ${sport === "hockey" ? "rink" : "pitch"} stays in view with no camera movement. Zoom and focus are available in Follow play.`
-      : camera.mode === "fit"
-        ? `Keeps both ${sport === "hockey" ? "side boards" : "sidelines"} visible and follows along the ${sport === "hockey" ? "rink" : "pitch"}. Zoom is automatic; turn to landscape for a side-to-side view.`
-        : "Drag this slider to bring the play closer. Tap the bottom-right overview to center anywhere, or drag its view rectangle. The view stays there until Follow play; zoom stays unchanged.";
+    $("camera-zoom-out").textContent = zoomable ? `${camera.zoom.toFixed(2)}×` : "Auto fit";
+    const help = $("camera-mode-help");
+    if (dynamic) {
+      help.textContent = $("set-reduced").checked || reducedMotion.matches
+        ? "Reduced motion is on. The view stays level with a fixed zoom of up to 1.45×."
+        : "The camera looks ahead and pulls back on rushes. Use Follow play for a fixed zoom or Full view for a stationary camera.";
+    } else if (camera.mode === "full") {
+      help.textContent = `The whole ${sport === "hockey" ? "rink" : "pitch"} stays in view. Choose Follow play to set the zoom.`;
+    } else if (camera.mode === "fit") {
+      help.textContent = `Keeps both ${sport === "hockey" ? "side boards" : "sidelines"} visible. Turn to landscape for a side-to-side view.`;
+    } else {
+      help.textContent = "Adjust the zoom here. Tap or drag the overview to look around. Tap Follow play to return.";
+    }
   };
   for (const key of ["mode", "focus", "minimap", "zoom"]) {
     $("set-camera-" + key)[key === "zoom" ? "oninput" : "onchange"] = (event) => {
+      if (key === "mode" || (key === "zoom" && camera.mode === "dynamic")) field.camera.clearManualViews();
+      if (key === "mode") {
+        if (event.target.value === "dynamic" && camera.zoom === 1.45) camera.zoom = 2.05;
+        if (camera.mode === "dynamic" && camera.zoom === 2.05) camera.zoom = 1.45;
+        $("set-camera-zoom").value = camera.zoom;
+      }
       camera[key] = key === "zoom" ? +event.target.value : key === "minimap" ? event.target.checked : event.target.value;
       refresh();
       applySettings();
     };
   }
+  $("set-reduced").addEventListener("change", refresh);
   refresh();
 }
 function showSettings() {
@@ -700,7 +717,7 @@ function showSettings() {
     field.camera.clearManualViews();
     Object.assign(settings, structuredClone(DEFAULT_SETTINGS));
     const touch = matchMedia("(pointer: coarse)").matches;
-    settings.camera = { hockey: defaultCameraSettings(touch), soccer: defaultCameraSettings(touch) };
+    settings.camera = { hockey: defaultCameraSettings(touch, "hockey"), soccer: defaultCameraSettings(touch) };
     applySettings();
     showSettings();
   };
@@ -1151,7 +1168,8 @@ function frame(now) {
     } else clock.advance(dt);
     hud();
     let replay = null;
-    if (game.phase === "goal" && goalFrames.length > 20 && !settings.reduced) {
+    const reduced = settings.reduced || (sport === "hockey" && reducedMotion.matches);
+    if (game.phase === "goal" && goalFrames.length > 20 && !reduced) {
       const i = Math.min(goalFrames.length - 1, Math.floor(replayTime * 45));
       replay = goalFrames[i];
     }
@@ -1161,7 +1179,7 @@ function frame(now) {
       guide: settings.guidance,
       aim: replay || (sport === 'hockey' && input.hockeyPad.iconReady) ? [] : aimingGuides(),
       replay,
-      reduced: settings.reduced,
+      reduced,
       camera: settings.camera[sport],
       dt,
     });
