@@ -164,6 +164,7 @@ const parts=[];
 const axisX=new T.Vector3(),axisY=new T.Vector3(),axisZ=new T.Vector3();
 const seatPoint=new T.Vector3(),shoulders=new T.Vector3();
 const reverse=new T.Matrix4().makeTranslation(0,-.487,.073);
+const worldToRig=new T.Matrix4(),shadePlane=new T.Matrix4();
 const shadeInfo={},bikePosition=new T.Vector3(),bikePose=new T.Matrix4();
 function reflect(r,x,radius){
  const lo=radius-(r.leftGap??Infinity),hi=(r.rightGap??Infinity)-radius;
@@ -208,7 +209,8 @@ function fallPose(r,sim,add,bone,frame,root){
   angle:Math.atan2(y.x,y.z),alt:center.y,bike:bike?bikePosition:null});
  if(bottle){
   const thrown=frame(null,0,0,0).multiplyMatrices(bottle.matrix,reverse);
-  thrown.elements[12]+=reflect(r,bottle.p.x,.13)-bottle.p.x;
+  if(bottle.track)thrown.premultiply(worldToRig);
+  else thrown.elements[12]+=reflect(r,bottle.p.x,.13)-bottle.p.x;
   add('bottle',thrown)
  }
 }
@@ -242,7 +244,7 @@ function pose(r){
   bone(leg?'thigh':'sleeve',parent,start,joint,i);
   bone(leg?'shin':'forearm',parent,joint,end,i)
  }
- const ride=r.mode==='bike',speed=Math.hypot(r.speed||0,r.side||0),walk=clamp(speed/1.45);
+ const ride=r.mode==='bike',speed=fall?Math.hypot(r.speed||0,r.side||0):Math.abs(r.speed||r.side||0),walk=clamp(speed/1.45);
  const run=clamp((speed-1.7)/2.3),a=r.cycle||0,beat=sin(a),high=cos(a);
  const sprint=ride?walk*clamp(+r.sprint||0):0,tuck=ride?walk*clamp(+r.tuck||0):0;
  const lean=(r.lean||0)+(ride?-beat*sprint*.085:0);
@@ -250,7 +252,17 @@ function pose(r){
  const steer=fall?fall.bike?.steer:-(r.steer||0)*.42/(1+speed*.21);
  if(ride){
   const base=fall?bikePose.copy(fall.bike.matrix):body;
-  if(fall){
+  if(fall?.bike.track){
+   // A separate ground frame for the shadow prevents the bike from
+   // floating beside the rider after it comes to rest on a different slope.
+   worldToRig.copy(r.bodyMatrix).invert();
+   base.premultiply(worldToRig);
+   shadePlane.multiplyMatrices(worldToRig,fall.bike.shadow);
+   bikePosition.setFromMatrixPosition(shadePlane);
+   shadeInfo.altBike=fall.bike.p.y-fall.bike.floor;
+   shadeInfo.plane=shadePlane
+  }else if(fall){
+   shadeInfo.plane=null;
    bikePosition.copy(fall.bike.p);
    const gap=reflect(r,bikePosition.x,.72)-bikePosition.x;
    bikePosition.x+=gap;base.elements[12]+=gap
@@ -268,16 +280,33 @@ function pose(r){
  if(fall){
   const first=used;
   fallPose(r,fall,add,bone,frame,body.identity());
+  // Cancel the banked frame's sideways lift. Articulated motion stays
+  // local, but the airborne centre follows gravity in world coordinates.
+  if(r.fall.height>0&&r.bodyMatrix){
+   const f=r.fall,e=r.bodyMatrix.elements;
+   const nominal=4.905*f.age*(f.flight-f.age);
+   const x=e[1]*f.height,y=e[5]*f.height-nominal,z=e[9]*f.height;
+   for(let i=first;i<used;i++)if(parts[i].name!=='bottle'){
+    const m=parts[i].matrix.elements;
+    m[12]+=x;m[13]+=y;m[14]+=z
+   }
+   shadeInfo.alt+=y
+  }
   // Keep the outermost limb on the course side of the rail. Use local
   // clearance here so remote and local falls replay the same joint poses.
   let shift=0;
+  const c=cos(r.angle||0),s=sin(r.angle||0);
   for(const p of fall.nodes){
-   if(p.x-p.radius< -r.leftGap)shift=Math.max(shift,-r.leftGap-p.x+p.radius);
-   if(p.x+p.radius>r.rightGap)shift=Math.min(shift,r.rightGap-p.x-p.radius)
+   const d=p.x*c-p.z*s;
+   if(d-p.radius< -r.leftGap)shift=Math.max(shift,-r.leftGap-d+p.radius);
+   if(d+p.radius>r.rightGap)shift=Math.min(shift,r.rightGap-d-p.radius)
   }
   if(shift){
-   for(let i=first;i<used;i++)if(parts[i].name!=='bottle')parts[i].matrix.elements[12]+=shift;
-   shadeInfo.x+=shift
+   for(let i=first;i<used;i++)if(parts[i].name!=='bottle'){
+    const e=parts[i].matrix.elements;
+    e[12]+=shift*c;e[14]-=shift*s
+   }
+   shadeInfo.x+=shift*c;shadeInfo.z-=shift*s
   }
   parts.length=used;return parts
  }
@@ -399,7 +428,8 @@ export function createRider(livery){
  const number=new T.MeshBasicMaterial({map});
  const shade=new T.MeshBasicMaterial({color:0x0b101c,transparent:true,opacity:.35,depthWrite:false});
  const shadow=new T.Mesh(new T.CircleGeometry(1,20).rotateX(-Math.PI/2),shade);
- const bikeShade=new T.Mesh(shadow.geometry,shade);
+ const bikeShade=new T.Mesh(shadow.geometry,shade.clone());
+ bikeShade.matrixAutoUpdate=false;
  root.add(shadow,bikeShade);
  for(const [name,list] of Object.entries(shapes))geometryByName[name]=geometry(list);
  geometryByName.fat=geometry(shapes.wheel,true);
@@ -425,13 +455,16 @@ export function createRider(livery){
   shade.opacity=.35/(1+.4*s.alt);
   bikeShade.visible=!!s.bike;
   if(s.bike){
-   bikeShade.position.set(s.bike.x,.009,s.bike.z);
-   bikeShade.scale.set(.46,1,.57)
+   if(s.plane)bikeShade.matrix.copy(s.plane);
+   else bikeShade.matrix.makeTranslation(s.bike.x,.009,s.bike.z);
+   bikeShade.matrix.scale(scale.set(.46,1,.57));
+   bikeShade.material.opacity=.35/(1+.4*(s.plane?s.altBike:s.bike.y));
+   bikeShade.matrixWorldNeedsUpdate=true
   }
  };
  root.userData.dispose=()=>{
   for(const g of Object.values(geometryByName))g.dispose();
-  shadow.geometry.dispose();shade.dispose();cloth.dispose();number.map.dispose();number.dispose();
+  shadow.geometry.dispose();bikeShade.material.dispose();shade.dispose();cloth.dispose();number.map.dispose();number.dispose();
   root.clear()
  };
  root.userData.update({mode:'foot'});
@@ -480,21 +513,26 @@ export function drawRider(ctx,project,livery,r){
  ctx.save();
  ctx.lineCap=ctx.lineJoin='round';
  const posed=pose(r),s=shadeInfo;
- function shadow(x,z,w,h,angle,alt){
+ function shadow(x,z,w,h,angle,alt,plane){
   const shade=[];
   for(let i=0;i<18;i++){
    const a=TAU*i/18,u=w*sin(a),v=h*cos(a);
-   shade.push(project(x+u*cos(angle)+v*sin(angle),.008,z+v*cos(angle)-u*sin(angle)))
+   if(plane){
+    dir.set(u,0,v).applyMatrix4(plane);
+    shade.push(project(dir.x,dir.y,dir.z))
+   }else shade.push(project(x+u*cos(angle)+v*sin(angle),.008,z+v*cos(angle)-u*sin(angle)))
   }
   if(shade.some(p=>p[2]<.15))return;
   path(shade);ctx.fillStyle='rgba(11,16,28,'+.35/(1+.4*alt)+')';ctx.fill()
  }
  shadow(s.x,s.z,s.w,s.h,s.angle,s.alt);
- if(s.bike)shadow(s.bike.x,s.bike.z,.46,.57,0,s.bike.y);
+ if(s.bike)shadow(s.bike.x,s.bike.z,.46,.57,0,s.plane?s.altBike:s.bike.y,s.plane);
  for(const {name,matrix} of posed){
   const e=matrix.elements;
   const P=(x,y,z)=>project(x*e[0]+y*e[4]+z*e[8]+e[12],x*e[1]+y*e[5]+z*e[9]+e[13],x*e[2]+y*e[6]+z*e[10]+e[14]);
-  if(P(0,0,0)[2]<.35)continue;
+  const depth=P(0,0,0)[2];
+  if(depth<.35)continue;
+  const pixels=r.fall?px*origin[2]/depth:px;
   if(name==='bib'){
    if(near){
     const a=P(-.102,.076,0),b=P(.102,.076,0),c=P(-.102,-.076,0);
@@ -506,7 +544,7 @@ export function drawRider(ctx,project,livery,r){
    if(rim){
     const ring=[],n=near?32:14;
     for(let i=0;i<n;i++)ring.push(P(0,.320*cos(i*TAU/n),.320*sin(i*TAU/n)));
-    if(ring.every(p=>p[2]>.12))items.push({depth:P(0,0,0)[2],wheel:ring});
+    if(ring.every(p=>p[2]>.12))items.push({depth,wheel:ring,pixels});
    }else if(rows){
     if(!near){
      const [y,x,,,z=0]=rows[0],[h,,,,d=0]=rows[rows.length-1];
@@ -540,7 +578,7 @@ export function drawRider(ctx,project,livery,r){
     if(!near&&radius<.009)continue;
     const a=P(...p),b=P(...q);
     if(a[2]<.12||b[2]<.12)continue;
-    items.push({depth:(a[2]+b[2])*.5,line:[a,b],color:c,width:px*(radius+t)})
+    items.push({depth:(a[2]+b[2])*.5,line:[a,b],color:c,width:pixels*(radius+t)})
    }
   }
  }
@@ -548,10 +586,10 @@ export function drawRider(ctx,project,livery,r){
  for(const item of items){
   if(item.line)stroke(item.line,item.color,item.width);
   else if(item.wheel){
-   stroke(item.wheel,rubber,(r.electric?.067:.041)*px,true);
+   stroke(item.wheel,rubber,(r.electric?.067:.041)*item.pixels,true);
    if(near){
-    stroke(item.wheel,r.electric?bolt:gum,.018*px,true);
-    stroke(item.wheel,steel,.009*px,true)
+    stroke(item.wheel,r.electric?bolt:gum,.018*item.pixels,true);
+    stroke(item.wheel,steel,.009*item.pixels,true)
    }
   }else if(item.bib){
    const [a,b,c]=item.bib;

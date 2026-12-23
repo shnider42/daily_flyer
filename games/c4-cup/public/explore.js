@@ -1,3 +1,4 @@
+import {moveWorld,rail,wrapAngle} from './movement.js';
 // The race belongs to the parked car. A driver has separate road coordinates
 // to ensure a bicycle can never move the timing transponder or earn a place.
 import {spill,stepFall,canStand} from './spill.js';
@@ -30,22 +31,22 @@ export function changeMode(race,c,action){
   c.rider=null;c.ghost=1.65;c.rpm=c.dnf?0:940;
   c.gear=1;c.shiftTime=0;c.nextPlan=0;c.blockedFor=0;return true
  }
- if(action==='bail')return spill(race,c,'bail',Math.hypot(r.speed,r.side));
+ if(action==='bail')return spill(race,c,'bail',Math.abs(r.speed));
  if(action==='stand'){
   if(!canStand(r))return false;
-  Object.assign(r,{speed:0,side:0,fall:null,grace:2.3});
+  Object.assign(r,{speed:0,side:0,angle:0,fall:null,grace:2.3});
   action='walk'
  }else if(r.fall)return false;
  else if(action==='walk'){
   if(r.mode!=='bike'||r.speed>1.5)return false
  }else if(!['bike','ebike'].includes(action)||r.mode!=='foot')return false;
  Object.assign(r,{mode:action==='walk'?'foot':'bike',electric:action==='ebike',speed:Math.max(0,r.speed),side:0,
-  angle:0,cycle:0,wheel:0,lean:0,steer:0,sprint:false,tuck:false,cadence:0,effort:0,draft:0,assist:0,slipTime:0});
+  cycle:0,wheel:0,lean:0,steer:0,sprint:false,tuck:false,cadence:0,effort:0,draft:0,assist:0,slipTime:0});
  return true
 }
 // Adapt the power, braking, cadence and tuck model from DFE Pocket Peloton.
-// Steering chooses a line across the track. Speed and bend radius determine
-// lean and how far the front tire runs wide when grip runs out.
+// Steering changes the rider's heading in the world. The centreline is
+// sampled for surface forces and collisions, never to aim the bike.
 export function stepRider(race,c,input,dt){
  const r=c.rider,t=race.track;
  if(c.started&&!c.dnf)c.lapTime=race.time-c.lapStart;
@@ -55,7 +56,11 @@ export function stepRider(race,c,input,dt){
  const v=r.speed,ride=r.mode==='bike';
  const p=t.at(r.s),arc=clamp(1-r.d*p.curve,.5,2);
  const next=t.at(r.s+3),prev=t.at(r.s-3);
- r.grade=(next.y-prev.y+r.d*(next.bank-prev.bank))/(6*arc);
+ const grade=(next.y-prev.y+r.d*(next.bank-prev.bank))/(6*arc);
+ const slope=grade*Math.cos(r.angle)+p.bank*Math.sin(r.angle);
+ const cross=p.bank*Math.cos(r.angle)-grade*Math.sin(r.angle);
+ r.grade=slope;
+ let yaw=p.heading+r.angle,turn=0;
  r.offroad=Math.abs(r.d)>t.width*.5+.12;
  r.steer=follow(r.steer,clamp(input?.steer||0,-1,1),ride?10:16,dt);
  if(r.spent&&r.energy>.16&&!input?.handbrake)r.spent=false;
@@ -67,7 +72,7 @@ export function stepRider(race,c,input,dt){
    const lead=other.rider;
    if(lead===r||lead?.mode!=='bike'||lead.fall||lead.speed<4)continue;
    const gap=race.distance(r.s,lead.s);
-   if(gap>.7&&gap<13)draft=Math.max(draft,unit((13-gap)/9)*unit(1.42-Math.abs(lead.d-r.d)*1.35))
+   if(gap>.7&&gap<13&&Math.abs(r.angle)<.65&&Math.abs(lead.angle)<.65)draft=Math.max(draft,unit((13-gap)/9)*unit(1.42-Math.abs(lead.d-r.d)*1.35))
   }
   r.draft=draft;
   const pedal=r.sprint?1:r.tuck||brake>.05?0:power;
@@ -85,39 +90,48 @@ export function stepRider(race,c,input,dt){
   const revs=(r.sprint?115:73+Math.min(24,v*1.55))*unit(v*.36);
   r.cadence=follow(r.cadence,pedal?revs:0,8,dt);
   r.cycle+=r.cadence*Math.PI/30*dt;r.wheel+=r.speed*dt/.34;
-  const bend=v*v*p.curve/arc+9.81*p.bank,limit=r.offroad?4.3:8.65;
-  // Brief slides are recoverable. Sustained lateral overload breaks grip.
-  const overload=Math.abs(bend)+brake*2.4-(r.offroad?8.2:12.8);
-  r.slipTime=clamp(r.slipTime+dt*(v>15&&overload>0?Math.min(3,.36+overload*.2):-1.65),0,.48);
-  if(r.slipTime>=.48)return spill(race,c,'slide',v,r.side*.65-Math.sign(bend)*2.7);
-  const drift=.038*bend+Math.sign(bend)*Math.max(0,Math.abs(bend)-limit)*.69;
-  const sideLimit=Math.min(4.9,r.speed*.72);
-  const sideAccel=(clamp(r.steer*4.15-drift,-sideLimit,sideLimit)-r.side)*6.5;
-  r.side=clamp(r.side+sideAccel*dt,-sideLimit,sideLimit);
-  r.lean=follow(r.lean,clamp(Math.atan((bend+sideAccel*.28)/9.81),-.89,.89),8,dt);
-  r.angle=follow(r.angle,Math.atan2(r.side,Math.max(1.5,r.speed)),10,dt);
+  // Angular velocity comes from wheel lock and available tire force.
+  // At speed the tire can saturate before the steering reaches full lock.
+  const requested=r.steer*r.speed*r.speed/(4.6+r.speed*r.speed/16.4);
+  const downhill=-9.81*cross/(1+slope*slope+cross*cross);
+  const limit=(r.offroad?5.25:11.6)*(1-.28*brake);
+  const demand=requested-downhill,force=clamp(demand,-limit,limit);
+  const excess=Math.abs(demand)-limit;
+  r.slipTime=clamp(r.slipTime+dt*(v>10&&excess>.4?Math.min(3,.42+excess*.3):-1.65),0,.48);
+  if(r.slipTime>=.48)return spill(race,c,'slide',v);
+  turn=(force+downhill)*dt/Math.max(1,r.speed)+r.steer*1.55*dt*unit(1-r.speed/1.6);
+  r.lean=follow(r.lean,clamp(Math.atan(force/9.81),-.93,.93)*unit(r.speed*.32),8,dt)
  }else{
   const run=r.sprint?5.85:2.85,front=power-brake;
   r.sprint=r.sprint&&(Math.abs(front)+Math.abs(r.steer)>.05);
   r.speed=follow(v,front*run,11,dt);
-  r.side=follow(r.side,r.steer*run*.91,12,dt);
-  r.angle=follow(r.angle,Math.atan2(r.side,Math.abs(r.speed)+.12),12,dt);
+  turn=r.steer*2.7*dt;
   r.energy=unit(r.energy+dt*(r.sprint?-.043:.064));
-  r.cycle+=Math.hypot(r.speed,r.side)*dt*(r.sprint?2.53:3.65)*(r.speed<-.3?-1:1)
+  r.cycle+=r.speed*dt*(r.sprint?2.53:3.65)
  }
  if(r.energy===0)r.spent=true;
- const along=ride?Math.sqrt(Math.max(0,r.speed*r.speed-r.side*r.side)):r.speed;
- r.s+=along*dt/arc;
- r.d+=r.side*dt;
- const edge=wallDistance(t,r.s,r.d)-.56;
- if(Math.abs(r.d)>edge){
-  const sign=Math.sign(r.d);
-  const hit=Math.max(0,sign*r.side);
-  r.d=sign*edge;
-  if(ride&&r.speed>8&&(hit>3.2||r.speed>17&&hit>1.25||r.speed>23))
-   return spill(race,c,'wall',r.speed,-sign*(2+hit),r.speed*.61);
-  r.side=0;
-  if(ride)r.speed*=Math.exp(-1.7*dt)
+ const dx=r.speed*Math.sin(yaw+turn*.5),dz=-r.speed*Math.cos(yaw+turn*.5);
+ yaw+=turn;
+ const q=moveWorld(t,r,dx*dt,dz*dt,p);
+ r.angle=wrapAngle(yaw-q.heading);
+ r.side=r.speed*Math.sin(r.angle);
+ r.distance+=Math.abs(r.speed)*dt;
+ const normal=rail(t,r,q,.56,wallDistance);
+ if(normal){
+  const hit=dx*normal.x+dz*normal.z;
+  if(hit<=0)return;
+  if(ride&&hit>3.2&&r.speed>6){
+   const vx=.75*dx-1.04*hit*normal.x,vz=.75*dz-1.04*hit*normal.z;
+   return spill(race,c,'wall',r.speed,vx*Math.cos(q.heading)+vz*Math.sin(q.heading),
+    vx*Math.sin(q.heading)-vz*Math.cos(q.heading))
+  }
+  if(ride){
+   // At a shallow scrape shed only the outward component. A stopped
+   // cyclist can pivot away from the rail with the bars.
+   const vx=dx-1.08*hit*normal.x,vz=dz-1.08*hit*normal.z;
+   r.speed=Math.hypot(vx,vz)*.97;
+   r.angle=wrapAngle(Math.atan2(vx,-vz)-q.heading);
+   r.side=r.speed*Math.sin(r.angle)
+  }
  }
- r.distance+=Math.hypot(along,r.side)*dt
 }

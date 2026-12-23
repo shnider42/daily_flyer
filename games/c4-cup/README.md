@@ -37,9 +37,13 @@ The tracks are hand-built approximations. Each layout uses its own lap records a
 
 Stop the Corvette and select **Get out**, then **E-bike**. Hold Power for motor assist. Boost gives a short burst and uses the reserve. Coast or brake to recharge. Brake to a near stop before dismounting. The original pedal bike remains available through **Ride bike**.
 
-Bail at any speed or risk a spill by clipping a wall, carrying too much speed into a corner, colliding with another rider or stepping in front of a car. A walking driver can also be knocked down. The camera pulls out to follow the tumble. Impact speed and distance travelled appear in mph and feet. The rider, bike and loose bottle move independently. Choose **Get up** once the slide slows. You return on foot with a short grace period. Only solo play slows time for the launch.
+Bail at any speed or risk a spill by clipping a wall, asking for too much tire grip in a turn, colliding with another rider or stepping in front of a car. A walking driver can also be knocked down. The camera pulls out to follow the tumble. Impact speed and distance travelled appear in mph and feet. The rider, bike and loose bottle move independently. Choose **Get up** once the slide slows. You return on foot with a short grace period. Only solo play slows time for the launch.
 
-In a race, stop and select **Get out**. Steer and use the pedals to walk or cycle. The rider follows the course while you choose your line. Use short sprints, coast to recover, tuck on descents and draft other riders online. Slow down before dismounting. A retired solo driver can leave the wreck from the results screen.
+On foot and on either bike, turn with A/D or the left stick. The pedals move you along your chosen heading. Release the stick and the bars straighten. Steer through each bend, brake before turning hard and watch the direction arrow on the map. Use short sprints, coast to recover, tuck on descents and draft other riders online. Slow down before dismounting. A retired solo driver can leave the wreck from the results screen.
+
+Try the [Corkscrew on the e-bike](https://dfe-c4-cup.onrender.com/?walk=laguna&turn=8&ride=ebike). Carry speed toward the left turn, release the stick and bail with X on the keyboard or B on Xbox. The camera holds the launch direction. The road curves away while you continue along the line you had at release. The bike and bottle can hit the ground or the barrier separately.
+
+Cars, riders and loose objects move in world coordinates. Tire forces, slopes, surface friction and impacts can change their direction. Road coordinates track where each object is for timing and surface checks. Multiplayer clients also use world positions between server updates.
 
 The clock keeps running. Only the Corvette advances your race distance. An interrupted lap cannot set a record or save a ghost. Parked cars and riders cannot impede race cars. Passing cars can still knock riders down. Returning gives you a brief grace period, preserves damage and never reverses retirement. Online riders stay with their parked car's entry through a temporary disconnect.
 

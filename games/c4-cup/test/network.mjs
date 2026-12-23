@@ -10,7 +10,7 @@ function setup(){
   const race=new Race(tracks[0],{count:grid.length});
   const feed=new RaceFeed(race,localSlots(grid,'guest'));
   // Straight road with a known velocity so projected motion can be checked in meters.
-  race.track={at:()=>({curve:0})};
+  race.track={at:s=>({x:0,z:-s,y:0,curve:0,heading:0,bank:0})};
   const frame=(time,changes={})=>({
     phase:'race',time,limit:240,countdown:0,
     cars:grid.map((_,id)=>({id,position:id+1,s:100-id*5,d:0,speed:20,sideSpeed:0,
@@ -201,15 +201,39 @@ test('Riders interpolate independently and disappear on returning to a parked ca
 test('A fall has its own timeline, and a new fall never blends with a previous one',()=>{
   const {race,feed,frame}=setup();
   function publish(time,seed,age,travel,stamp){
-    const rider={mode:'bike',electric:true,s:20+travel,d:0,cycle:0,wheel:1,angle:0,lean:0,steer:0,
-      fall:{seed,age,travel,kind:'bail',lift:4,speed:21,side:3}};
+    const rider={mode:'bike',electric:true,s:20+travel,d:0,cycle:0,wheel:1,angle:age>1?-3.13:3.13,lean:0,steer:0,
+      fall:{seed,age,travel,height:2-age,kind:'bail',lift:4,speed:21,side:3}};
     feed.push(frame(time,{1:{rider,s:0,speed:0}}),stamp)
   }
   publish(1,30,1,17,1000);feed.sample(1000);
   publish(1.08,30,1.08,18,1080);feed.sample(1120);
   assert(Math.abs(race.cars[0].rider.fall.age-1.04)<.0001);
   assert.equal(race.cars[0].rider.fall.travel,17.5);
+  assert(Math.abs(race.cars[0].rider.fall.height-.96)<1e-6);
+  assert(Math.abs(Math.abs(race.cars[0].rider.angle)-Math.PI)<1e-6);
   publish(1.16,31,.01,.2,1160);feed.sample(1160);
   assert.equal(race.cars[0].rider.fall.age,.01);
   assert.equal(race.cars[0].rider.s,20.2)
+});
+
+test('A delayed snapshot through the Corkscrew cannot bend a rider or steer a coasting car',()=>{
+ const {race,feed,frame}=setup(),t=race.track=tracks[1];
+ const s=2449,p=t.at(s),h=p.heading;
+ const distance=a=>{
+  const q=t.at(a.s),x=q.x+a.d*Math.cos(q.heading)-p.x,z=q.z+a.d*Math.sin(q.heading)-p.z;
+  assert(Math.abs(x*Math.cos(h)+z*Math.sin(h))<.001);
+  assert(Math.abs(Math.sin(q.heading+a.angle-h))<1e-6);
+  return x*Math.sin(h)-z*Math.cos(h)
+ };
+ const testRace=new Race(t,{count:1});
+ testRace.driverAction('exit');testRace.driverAction('ebike');
+ const rider=testRace.cars[0].rider;
+ Object.assign(rider,{s,d:0,speed:24});
+ testRace.driverAction('bail');
+ const packet=(age)=>frame(2+age,{1:{s,speed:0,rider:structuredClone(rider)},0:{s,speed:24,ghost:1}});
+ feed.push(packet(0),1000);feed.sample(1000);feed.sample(1100);
+ for(let i=0;i<20;i++)testRace.step(1/120,{});
+ feed.push(packet(1/6),1000+1000/6);feed.sample(1250);
+ assert(Math.abs(distance(race.cars[0].rider)-distance(rider)/2)<.001);
+ assert(Math.abs(distance(race.cars[1])-2)<.001);
 });

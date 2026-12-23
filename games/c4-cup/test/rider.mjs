@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {Vector3} from '../public/vendor/three.module.js';
 import {liveries} from '../public/car.js';
 import {createRider,drawRider} from '../public/rider.js';
+import {sampleFall} from '../public/ragdoll.js';
 
 const lettering=[];
 const paint={fillRect(){},fillText(s){lettering.push(s)}};
@@ -118,3 +119,53 @@ console.log('All eight rider kits, footfalls, pedals, steering, tuck and freewhe
  rig.userData.dispose()
 }
 console.log('E-bike conversion, articulated falls, loose bike, bottle, clearance and late replay passed.');
+
+// Give identical throws a wide straight, a left bend and a right bend.
+// The road coordinates change, but the objects must land in the same place.
+{
+ const rig=createRider(liveries[0]);
+ function course(turn,width=80){
+  return {width,at(s){
+   const heading=turn*s/30;
+   return {heading,curve:turn/30,bank:0,y:0,x:turn*30*(1-Math.cos(heading)),
+    z:turn?-turn*30*Math.sin(heading):-s}
+  }}
+ }
+ const fall={seed:101,kind:'bail',originS:0,originD:0,heading:0,
+  vx0:0,vz0:-24,speed:24,side:0,lift:4.6,mph:54};
+ const r={mode:'bike',electric:true,speed:24,fall,bodyMatrix:rig.matrix};
+ const center=(name,...xyz)=>point(rig.children.find(o=>o.name===name),...xyz).applyMatrix4(rig.matrix);
+ function sample(age){
+  fall.age=age;
+  rig.userData.update(r);
+  const {bike,bottle}=sampleFall(r);
+  assert(center('frame',0,.49,0).distanceTo(bike.p)<1e-6);
+  assert(center('bottle',0,.487,-.073).distanceTo(bottle.p)<1e-6);
+  return [bike,bottle]
+ }
+ const positions=age=>sample(age).map(o=>o.p.clone());
+ r.track=course(0);
+ const flying=positions(.8),settled=positions(5);
+ for(const turn of [-1,1]){
+  r.track=course(turn);
+  rig.position.set(8,0,-15);rig.rotation.y=turn*.6;rig.updateMatrix();
+  assert.deepEqual(positions(.8),flying);
+  for(const o of sample(.8))assert(o.d*turn< -2);
+  drawRider(ctx,(x,y,z)=>[300+x*41,260-y*41,120-z],liveries[0],r);
+  assert.deepEqual(positions(5),settled);
+  assert(sample(5).every(o=>o.asleep))
+ }
+ // Narrow the same bend so both objects hit the outer wall. Seeking from
+ // a late packet must reproduce every impact without any rider history.
+ r.track=course(1,10);
+ for(let i=0;i<=50;i++){
+  const [bike,bottle]=sample(i/10);
+  assert(Math.abs(bike.d)<=9.5-.71&&Math.abs(bottle.d)<=9.5-.13)
+ }
+ const hit=positions(5);
+ assert(hit.every((p,i)=>p.distanceTo(settled[i])>1));
+ r.track=course(1,10);
+ assert.deepEqual(positions(5),hit);
+ rig.userData.dispose()
+}
+console.log('Detached equipment, curve independence, wall impacts and late replay passed.');

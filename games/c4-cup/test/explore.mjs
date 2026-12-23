@@ -5,8 +5,17 @@ import {courseKey,upcoming} from '../public/track-walk.js';
 import {wallDistance} from '../public/landmarks.js';
 
 const dt=1/120;
+// Test-only steering controller. A rider now needs to turn through a bend.
+// Aim at a point ahead and compute the steering to intercept that line.
+function pilot(t,b,throttle={}){
+ const p=t.at(b.s),look=t.at(b.s+Math.max(5,b.speed*.78+2.8));
+ const dx=look.x-p.x-b.d*Math.cos(p.heading),dz=look.z-p.z-b.d*Math.sin(p.heading);
+ const error=Math.atan2(dx,-dz)-p.heading-b.angle;
+ const steer=Math.sin(error)*2*(4.6+b.speed*b.speed/16.4)/Math.max(.5,Math.hypot(dx,dz));
+ return {...throttle,steer:Math.max(-1,Math.min(1,steer))}
+}
 function step(r,t,controls={}){
- for(let i=0;i<Math.round(t*120);i++)r.step(dt,controls)
+ for(let i=0;i<Math.round(t*120);i++)r.step(dt,typeof controls==='function'?controls():controls)
 }
 for(const track of tracks){
  const race=new Race(track,{count:1,manual:true}),c=race.cars[0];
@@ -20,16 +29,16 @@ for(const track of tracks){
  const damage=structuredClone(c.wear);
  assert(action('exit'));assert(!action('exit'));assert(!race.resetCar()&&!race.service());
  race.shift(1);assert.equal(c.gear,1);
- step(race,1.5,{gas:1,steer:.33});
+ step(race,1.5,{gas:1,steer:.016});
  assert(c.rider.s>track.length&&c.rider.side>0);
  assert(action('bike'));
- step(race,6,{handbrake:true});
+ step(race,6,()=>pilot(track,c.rider,{handbrake:true}));
  const cyclist=c.rider;
  assert(cyclist.sprint&&cyclist.energy<.6&&cyclist.speed>8&&cyclist.cadence>90);
  assert(!action('walk'));
- step(race,2,{tuck:true});
+ step(race,2,()=>pilot(track,c.rider,{tuck:true}));
  assert(cyclist.tuck&&!cyclist.sprint&&cyclist.cadence<.01&&cyclist.energy>.58);
- step(race,10,{handbrake:true});assert(cyclist.spent&&!cyclist.sprint);
+ step(race,10,()=>pilot(track,c.rider,{handbrake:true}));assert(cyclist.spent&&!cyclist.sprint);
  step(race,5,{brake:1});assert(cyclist.speed<.1);assert(action('walk'));
  assert.equal(c.completed,0);assert.equal(c.s,start);assert(c.lapTime>24);
  assert.deepEqual(c.wear,damage);assert(action('return'));assert(!c.rider);
@@ -40,7 +49,8 @@ for(const track of tracks){
  const r=new Race(track,{count:1});r.driverAction('exit');r.driverAction('bike');
  const b=r.cars[0].rider;
  for(let i=0;i<120*580&&b.s<track.length;i++){
-  r.step(dt,{gas:1,steer:Math.max(-1,Math.min(1,-.28*b.d))});
+  r.step(dt,pilot(track,b,{gas:1}));
+  assert(!b.fall,track.name+' fell at '+b.s);
   assert(Math.abs(b.d)<=wallDistance(track,b.s,b.d));
   assert(Number.isFinite(b.cycle)&&Number.isFinite(b.lean)&&b.speed>=0)
  }
@@ -74,9 +84,9 @@ for(const t of tracks){
  assert(r.driverAction('exit')&&r.driverAction('ebike'));
  const rider=c.rider;
  assert(rider.electric);
- step(r,6,{gas:1});
+ step(r,6,()=>pilot(t,rider,{gas:1}));
  assert(rider.speed>19.7&&!rider.fall);
- step(r,3,{gas:1,handbrake:true});
+ step(r,3,()=>pilot(t,rider,{gas:1,handbrake:true}));
  assert(rider.speed>27&&rider.energy<.65);
  const charge=rider.energy;
  step(r,.45,{brake:1});assert(rider.energy>charge);
@@ -122,8 +132,8 @@ for(const kind of ['wall','slide']){
  const race=new Race(tracks[1],{count:1});
  race.driverAction('exit');race.driverAction('ebike');
  const r=race.cars[0].rider;
- Object.assign(r,kind==='wall'?{s:34,d:10.4,side:4.8,speed:28}:{s:2449,d:0,side:0,speed:29});
- step(race,.6,{gas:1,steer:kind==='wall'?1:0});
+ Object.assign(r,kind==='wall'?{s:34,d:10.4,angle:.17,side:4.8,speed:28}:{s:2449,d:0,side:0,speed:29});
+ step(race,.8,{gas:1,steer:kind==='wall'?1:-1});
  assert.equal(r.fall?.kind,kind)
 }
 console.log('Electric assist, boost, regeneration, manual recovery, slides, traffic and bike collisions passed.');

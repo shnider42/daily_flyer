@@ -5,7 +5,7 @@ import { Race } from '../public/sim.js';
 import { tracks } from '../public/tracks.js';
 import { repairSeconds } from '../public/damage.js';
 
-const straight={width:36,length:1000,at:()=>({y:0,curve:0,heading:0,bank:0})};
+const straight={width:36,length:1000,at:s=>({x:0,z:-s,y:0,curve:0,heading:0,bank:0})};
 const dt=1/120;
 function advance(r,time,input={}) {
   for(let i=0;i<Math.round(time/dt);i++)r.step(dt,input);

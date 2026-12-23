@@ -51,14 +51,14 @@ export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=
   const obj=riders[i],r=race.cars[i]?.rider;
   if(!obj?.visible||!r||hood&&i===watching)continue;
   const delta=race.distance(s,r.s)*dir;
-  if(Math.abs(delta)<180)visible.push({obj,delta:delta-.3,l:liveries[ids[i]],rider:r})
+  if(Math.abs(delta)<180)visible.push({obj,delta:delta-.3,l:liveries[ids[i]],rider:obj.userData.rider||r})
  }
  if(ghost)visible.push({obj:ghost,delta:race.distance(s,ghost.userData.s)*dir,l:liveries[ids[0]],ghost:true});
  visible.sort((a,b)=>b.delta-a.delta);
  // At a side-on crash angle longitudinal painter order is ambiguous. Keep the
  // subject until after the road so a nearer strip cannot erase the tumble.
  const subject=race?.cars[watching];
- const special=!!subject?.rider?.fall||!subject?.rider&&(subject?.wallRun||subject?.dnf&&Math.max(...(subject.wear?.collapse||[0]))>.27);
+ const special=!!subject?.rider?.fall||Math.abs(Math.cos(yaw-t.at(s).heading))<.74||!subject?.rider&&(subject?.wallRun||subject?.dnf&&Math.max(...(subject.wear?.collapse||[0]))>.27);
  const paintCars=limit=>{
   while(visible.length&&visible[0].delta>=limit){
    const car=visible.shift(),o=car.obj;o.updateMatrix();

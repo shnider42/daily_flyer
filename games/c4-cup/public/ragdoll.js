@@ -1,7 +1,8 @@
-// The race sim owns the trajectory along the road. Solve in a translating
-// road frame so a snapshot only needs the release impulse, seed and age.
+// The race sim owns the rider trajectory. Joint constraints use a frame
+// translating with the rider, while separated equipment uses world space.
 // Both renderers advance the same fixed steps, even for a late observer.
 import {Vector3,Quaternion,Matrix4} from './vendor/three.module.js';
+import {release,advance,scrub,bikeShadow} from './loose.js';
 const dt=1/90, V=(x,y,z)=>new Vector3(x,y,z);
 const tmp=V(),dir=V(),axis=V(),dy=V(),spin=new Quaternion(),origin=V(0,.49,0);
 const headset=V(0,.817,-.35),up=V(0,1,0);
@@ -63,7 +64,7 @@ function create(r,bind){
    -side*(1.8+rand()*2.4+Math.min(2,Math.abs(f.side)*.3)));
  for(const p of nodes){
   p.vel.crossVectors(omega,tmp.subVectors(p,center));
-  p.vel.y+=f.lift
+  p.vel.y+=f.flight?4.905*f.flight:f.lift
  }
  for(const [i,l] of legs.entries()){
   const sign=i?1:-1;
@@ -75,6 +76,10 @@ function create(r,bind){
  const bike=ride?bicycle(f,side,rand):null;
  const bottle=ride&&impact>16?{p:V(0,.487,-.073),v:V(side*(.55+rand()*1.15),f.lift+.5,rand()*2-1),
   tilt:rand()*8+8,matrix:new Matrix4().makeTranslation(0,.487,-.073)}:null;
+ if(bike){
+  release(bike,r);bikeMatrix(bike);
+  if(bottle){release(bottle,r);bottleMatrix(bottle)}
+ }
  return {nodes,links,legs,head,core,bike,bottle,tick:0,power,side}
 }
 
@@ -138,64 +143,86 @@ function bodyStep(state){
 
 // A free, rotating rigid body with impulses at the handlebar, pedals, seat
 // and tire contact patches. Wheel normals follow the axle as the bike rolls.
+function bikeMatrix(b){
+ b.matrix.makeRotationFromQuaternion(b.rotation).setPosition(tmp.copy(origin).applyQuaternion(b.rotation).negate().add(b.p));
+ bikeShadow(b)
+}
 function rigidStep(b,tick){
  if(b.asleep)return;
- const {p,velocity:v,angular:w,rotation:q,contacts}=b;
- v.y-=9.81*dt;v.multiplyScalar(.997);p.addScaledVector(v,dt);
+ const {p,velocity:v,angular:w,rotation:q,contacts,normal:n}=b;
+ advance(b,v,dt);
  w.multiplyScalar(.998);
  spin.setFromAxisAngle(axis.copy(w).normalize(),dt*w.length());
  q.premultiply(spin).normalize();
  const drag=tick*dt>2.6?.78:.935;
+ let total=0;
  for(let i=0;i<contacts.length;i++){
   const a=dir.subVectors(contacts[i],origin).applyQuaternion(q);
   if(i>=5){
    if(i===5)axis.set(1,0,0);else axis.copy(b.frontAxle);
    axis.applyQuaternion(q);
-   dy.set(0,-1,0).addScaledVector(axis,axis.y).normalize().multiplyScalar(.319);
+   dy.copy(n).negate().addScaledVector(axis,axis.dot(n)).normalize().multiplyScalar(.319);
    a.add(dy)
   }
-  const depth=.021-p.y-a.y;
+  const depth=.021-(p.y-b.floor)*n.y-a.dot(n);
   if(depth<0)continue;
-  p.y+=depth;
-  const vy=v.y+w.z*a.x-w.x*a.z;
-  if(vy>=0)continue;
-  const impulse=-vy*(vy< -1.3?1.37:1)/(1+6*(a.x*a.x+a.z*a.z));
-  v.y+=impulse;
-  w.x-=6*a.z*impulse;w.z+=6*a.x*impulse;
-  w.multiplyScalar(drag);v.x*=drag;v.z*=drag
+  p.y+=depth/n.y;
+  const lever=tmp.crossVectors(a,n);
+  const vn=v.dot(n)+w.dot(lever);
+  if(vn>=0)continue;
+  const impulse=-vn*(vn< -1.3?1.37:1)/(1+6*lever.lengthSq());
+  v.addScaledVector(n,impulse);
+  w.addScaledVector(lever,6*impulse);
+  w.multiplyScalar(drag);total+=impulse;
+  if(!b.track){v.x*=drag;v.z*=drag}
  }
- b.matrix.makeRotationFromQuaternion(q).setPosition(tmp.copy(origin).applyQuaternion(q).negate().add(p));
+ if(total>0)scrub(b,v,dt,total);
+ bikeMatrix(b);
  // Avoid contact jitter once the bike has come to rest.
- if(tick*dt>2.7&&v.lengthSq()<.03&&w.lengthSq()<.12)b.asleep=true
+ if(total>0&&tick*dt>2.7&&v.lengthSq()<.03&&w.lengthSq()<.12){b.asleep=true;v.set(0,0,0);w.set(0,0,0)}
 }
-
+function bottleMatrix(b){
+ b.matrix.makeRotationX(b.rotation||0);
+ if(b.initial)b.matrix.premultiply(tmpRotation.makeRotationFromQuaternion(b.initial));
+ b.matrix.setPosition(b.p)
+}
+const tmpRotation=new Matrix4();
 function bikeStep({bike,bottle,tick}){
  rigidStep(bike,tick);
- if(bottle){
-  const {p,v}=bottle;
-  v.y-=9.81*dt;v.multiplyScalar(.997);p.addScaledVector(v,dt);
-  bottle.rotation=(bottle.rotation||0)+bottle.tilt*dt;
-  const radius=.036+.085*Math.abs(Math.cos(bottle.rotation-.865));
-  if(p.y<radius){
-   p.y=radius;v.y*=-.41;v.x*=.81;v.z*=.81;bottle.tilt*=.8;
-   if(Math.abs(v.y)<.16){
-    // The tilted mounting on the down tube puts the resting bottle at
-    // an angle of .865 rad from the local vertical.
-    const flat=.865+Math.PI*.5;
-    bottle.rotation+=.2*(flat+Math.PI*Math.round((bottle.rotation-flat)/Math.PI)-bottle.rotation)
-   }
+ if(!bottle||bottle.asleep)return;
+ const {p,v,normal:n}=bottle;
+ advance(bottle,v,dt);
+ bottle.rotation=(bottle.rotation||0)+bottle.tilt*dt;
+ // Length of the bottle axis projected onto the current floor normal.
+ axis.set(0,Math.cos(bottle.rotation-.865),Math.sin(bottle.rotation-.865));
+ if(bottle.initial)axis.applyQuaternion(bottle.initial);
+ const radius=.036+.085*Math.abs(n.dot(axis));
+ const depth=radius-(p.y-bottle.floor)*n.y;
+ if(depth>0){
+  p.y+=depth/n.y;
+  const impulse=Math.max(0,-v.dot(n)*1.41);
+  v.addScaledVector(n,impulse);bottle.tilt*=.8;
+  if(bottle.track)scrub(bottle,v,dt,impulse);
+  else{v.x*=.81;v.z*=.81}
+  if(Math.abs(v.dot(n))<.16){
+   // Roll onto the side nearest the ground.
+   const local=axis.copy(n);
+   if(bottle.initial)local.applyQuaternion(spin.copy(bottle.initial).invert());
+   const flat=.865+Math.PI*.5+Math.atan2(local.z,local.y);
+   bottle.rotation+=.2*(flat+Math.PI*Math.round((bottle.rotation-flat)/Math.PI)-bottle.rotation)
   }
-  bottle.matrix.makeRotationX(bottle.rotation).setPosition(p)
+  if(tick*dt>2.7&&v.lengthSq()<.01&&Math.abs(bottle.tilt)<.03){bottle.asleep=true;v.set(0,0,0);bottle.tilt=0}
  }
+ bottleMatrix(bottle)
 }
 
 export function sampleFall(r,bind){
- const f=r.fall,key=[r.mode,f.seed,f.kind,f.lift,f.speed,f.side,f.mph].join(':');
+ const f=r.fall,key=[r.mode,f.seed,f.kind,f.lift,f.speed,f.side,f.mph,f.originS,f.originD,f.flight,f.heading,f.vx0,f.vz0,r.track?.id].join(':');
  const tick=Math.round(Math.min(5,Math.max(0,f.age))/dt);
  let sim=falls.get(key);
- if(!sim||sim.tick>tick){
+ if(!sim||sim.tick>tick||sim.track!==r.track){
   if(falls.size>=12)falls.delete(falls.keys().next().value);
-  sim=create(r,bind);falls.set(key,sim)
+  sim=create(r,bind);sim.track=r.track;falls.set(key,sim)
  }
  while(sim.tick<tick){
   bodyStep(sim);if(sim.bike)bikeStep(sim);

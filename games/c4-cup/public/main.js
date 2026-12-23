@@ -143,11 +143,18 @@ function mapOn(canvas,live){
  ctx.closePath();ctx.strokeStyle='#11192399';ctx.lineWidth=live?16:21;ctx.stroke();ctx.strokeStyle='#fff';ctx.lineWidth=live?8:14;ctx.stroke();
  const p=track.at(0);
  if(live){
+  const position=o=>{
+   const q=track.at(o.s);
+   return {x:q.x+Math.cos(q.heading)*o.d,z:q.z+Math.sin(q.heading)*o.d,yaw:q.heading+o.angle}
+  };
   dot(p,8,'#27282a','#fff');
-  for(let c of race.cars)if(c.id)dot(track.at(c.s),c.id===watching?13:8,c.dnf?'#777':client&&!roster[c.id].bot?'#73edff':'#ffcd57',c.id===watching?'#fff':'#141a1e');
-  for(const c of race.cars)if(c.id&&c.rider)dot(track.at(c.rider.s),8,'#67edd3');
-  if(car.rider)dot(track.at(car.s),11,'#0d151a','#fff');
-  dot(track.at((car.rider||car).s),13,car.rider?'#27dfc2':'#ff2920','#fff')
+  for(let c of race.cars)if(c.id)dot(position(c),c.id===watching?13:8,c.dnf?'#777':client&&!roster[c.id].bot?'#73edff':'#ffcd57',c.id===watching?'#fff':'#141a1e');
+  for(const c of race.cars)if(c.id&&c.rider)dot(position(c.rider),8,'#67edd3');
+  if(car.rider)dot(position(car),11,'#0d151a','#fff');
+  const me=position(car.rider||car);
+  ctx.save();ctx.translate(w/2+me.x*sc,h/2+me.z*sc);ctx.rotate(me.yaw);
+  ctx.beginPath();ctx.moveTo(0,-19);ctx.lineTo(13,13);ctx.lineTo(0,8);ctx.lineTo(-13,13);ctx.closePath();
+  ctx.fillStyle=car.rider?'#27dfc2':'#ff2920';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.stroke();ctx.restore()
  }else dot(p,15,'#ee2524','#fff')
 }
 function setTrack(n){
@@ -211,7 +218,7 @@ function settings(){
 function controls(){
  openSheet('controls','Controls','<table><thead><tr><th>Action</th><th>Keys</th><th>Xbox</th></tr></thead><tbody>'+
  [['Steer','A / D','Left stick'],['Gas / brake','W / S','RT / LT'],['Handbrake','Space','A'],['Shift up / down','E / Q','B / X'],['Camera','C','Y'],['Look back','V','LB'],['Recover','R','View'],['Full repair','F','RB'],['Tires & fluids','T','D-pad down'],['Pause / menu','Esc','Menu'],['Track walk in garage','G','Left stick click'],['Exit / back to C4','G','D-pad up'],['Ride / dismount','B','D-pad right'],['E-bike on foot','E','RB'],['Bail / get up','X','B'],['Run / sprint / boost','Space','A'],['Tuck','Shift','X'],['Corners in Track walk','N','D-pad left']].map(row=>'<tr>'+row.map(str=>'<td>'+str+'</td>').join('')+'</tr>').join('')+
- '</tbody></table><p>Arrow keys also drive. Hold brake at a stop to reverse. In manual, shift up as the rev bar turns red.</p><p>On touchscreens, drag the left stick sideways and hold the pedals on the right. Use the camera and recovery buttons up top.</p><p>Stop to get out. Walk with the pedals and steer with the stick. On the bike hold Gas to pedal, release to coast, or hold Sprint to attack a climb. Tuck on descents. Brake to dismount. On foot choose E-bike for motor assist. Hold Boost for a burst of speed. Coast or brake to recharge. A hard hit, a slide or passing traffic can throw you off. Bail jumps off the bike. When the slide ends, choose Get up. Back to C4 returns you to the parked car. Time keeps running and only the car counts for scoring.</p><p>Use Track walk in the garage to scout an empty circuit. Corners lets you jump to an approach and see the elevation profile.</p><p>Recovery puts you back on track with damage intact. A quick stop changes tires and tops up fluids. Full repairs also fix the suspension, brakes, cooling and driveline. The crew cannot undo frame, body or internal engine damage. Open the race menu to compare costs. A severe impact or a seized engine ends your race.</p><p>In the garage press L or View for Crash test. Use the D-pad to change location and speed, Y to hit again, X to reset, Menu to drive and B to return. A opens Wall test. Select the approach with left and right, set speed with up and down and press A to run.</p><p>Open Multiplayer with O or X in the garage. In a shared race, AI drives while your menu is open unless you have parked.</p><p>In the garage, use left and right for tracks, up and down for laps, and the bumpers for liveries. Press A or Enter to race.</p><p>In Cup series, race all five layouts from your selected start. Points run from 10 for first to 1 for eighth.</p><button id="done" class="go">Done</button>');
+ '</tbody></table><p>Arrow keys also drive. Hold brake at a stop to reverse. In manual, shift up as the rev bar turns red.</p><p>On touchscreens, drag the left stick sideways and hold the pedals on the right. Use the camera and recovery buttons up top.</p><p>Stop to get out. Turn with the stick and walk with the pedals. A bike holds its heading when you let go of the stick. Steer through each bend and brake before sharp turns. On the bike hold Gas to pedal, release to coast, or hold Sprint to attack a climb. Tuck on descents. Brake to dismount. On foot choose E-bike for motor assist. Hold Boost for a burst of speed. Coast or brake to recharge. A hard hit, a slide or passing traffic can throw you off. Bail jumps off the bike. When the slide ends, choose Get up. Back to C4 returns you to the parked car. Time keeps running and only the car counts for scoring.</p><p>Use Track walk in the garage to scout an empty circuit. Corners lets you jump to an approach and see the elevation profile.</p><p>Recovery puts you back on track with damage intact. A quick stop changes tires and tops up fluids. Full repairs also fix the suspension, brakes, cooling and driveline. The crew cannot undo frame, body or internal engine damage. Open the race menu to compare costs. A severe impact or a seized engine ends your race.</p><p>In the garage press L or View for Crash test. Use the D-pad to change location and speed, Y to hit again, X to reset, Menu to drive and B to return. A opens Wall test. Select the approach with left and right, set speed with up and down and press A to run.</p><p>Open Multiplayer with O or X in the garage. In a shared race, AI drives while your menu is open unless you have parked.</p><p>In the garage, use left and right for tracks, up and down for laps, and the bumpers for liveries. Press A or Enter to race.</p><p>In Cup series, race all five layouts from your selected start. Points run from 10 for first to 1 for eighth.</p><button id="done" class="go">Done</button>');
  click('done',dismiss)
 }
 function action(a){
@@ -570,6 +577,7 @@ function hud(){
    if(!canStand(rider)){msg={traffic:'Car hit',wall:'Wall hit',bike:'Clipped wheels',slide:'Lost grip',bail:'Bail'}[f.kind]+' · '+f.mph+' mph';warn=true}
    else msg=''
   }else if(!msg&&rider.slipTime>.08){msg='Sliding';warn=true}
+  else if(!msg&&rider.mode==='bike'&&Math.abs(Math.cos(rider.angle)+1)<.65&&rider.speed>2)msg='Wrong way';
   else if(!msg&&rider.offroad)msg='Off track';
   if(!msg&&!rider.fall&&rider.mode==='bike'&&cfg.hints&&rider.speed>race.profile.speeds[i]*.76){msg='Brake';warn=true}
  }else if(!msg&&countdown<=0){

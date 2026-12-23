@@ -98,7 +98,7 @@ export function walkInterface(){
   btn('tripMiles',(r.distance/1609.344).toFixed(2));
   btn('grade',(r.grade>.0049?'+':'')+Math.round(r.grade*100)+'%');
   btn('travelMode',r.electric?'E-bike':ride?'Bike':'Foot');
-  btn('speed',String(Math.round(Math.hypot(r.speed,ride?0:r.side)*2.23694)));
+  btn('speed',String(Math.round(Math.abs(r.speed)*2.23694)));
   btn('motionInfo',r.electric?(r.sprint?'Boost':r.tuck?'Tucked':r.draft>.23?'Draft':r.assist>.01?'Motor':'Regen'):ride?(r.tuck?'Tucked':r.sprint?'Sprint':r.draft>.23?'Draft':r.cadence>2?Math.round(r.cadence)+' rpm':'Coast'):r.sprint?'Running':'On foot');
   btn('reserve',(r.spent?'Recover · ':'')+Math.round(r.energy*100)+'%');
   $('rev').style.width=r.energy*100+'%';

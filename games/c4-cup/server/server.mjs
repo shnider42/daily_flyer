@@ -70,7 +70,9 @@ function carFrame(c) {
   const w=c.wear,r=c.rider;
   return {
     rider:r?{mode:r.mode,electric:r.electric,assist:rnd(r.assist),slipTime:rnd(r.slipTime),
-      ...(r.fall?{fall:{...r.fall,age:rnd(r.fall.age),travel:rnd(r.fall.travel)}}:{}),s:rnd(r.s),d:rnd(r.d),speed:rnd(r.speed),side:rnd(r.side),
+      ...(r.fall?{fall:{...r.fall,age:rnd(r.fall.age),travel:rnd(r.fall.travel),
+        originS:rnd(r.fall.originS),originD:rnd(r.fall.originD),height:rnd(r.fall.height),
+        vx0:rnd(r.fall.vx0),vz0:rnd(r.fall.vz0),heading:rnd(r.fall.heading),flight:rnd(r.fall.flight)}}:{}),s:rnd(r.s),d:rnd(r.d),speed:rnd(r.speed),side:rnd(r.side),
       angle:rnd(r.angle),lean:rnd(r.lean),steer:rnd(r.steer),cycle:rnd(r.cycle),
       wheel:rnd(r.wheel),sprint:r.sprint,tuck:r.tuck,grade:rnd(r.grade),draft:rnd(r.draft),
       cadence:rnd(r.cadence),energy:rnd(r.energy),spent:r.spent,effort:Math.round(r.effort),

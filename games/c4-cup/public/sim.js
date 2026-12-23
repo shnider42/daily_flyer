@@ -1,3 +1,4 @@
+import {moveWorld} from './movement.js';
 import {riderContacts} from './spill.js';
 import {changeMode,stepRider} from './explore.js';
 import {wallDistance} from './landmarks.js';
@@ -74,6 +75,22 @@ function setVelocity(c, along, across) {
   const co = Math.cos(c.angle), si = Math.sin(c.angle);
   c.speed = along * co + across * si;
   c.sideSpeed = across * co - along * si;
+}
+
+// World displacement uses the same yaw as the stored body-frame velocity.
+// Only after moving do we locate the car in the next section's road frame.
+function moveCar(track,c,from,dt){
+  const heading=from.heading+c.angle;
+  const si=Math.sin(heading),co=Math.cos(heading);
+  const dx=dt*(c.speed*si+c.sideSpeed*co),dz=dt*(c.sideSpeed*si-c.speed*co);
+  const dest=moveWorld(track,c,dx,dz,from);
+  c.angle=wrap(c.angle+wrap(from.heading-dest.heading));
+}
+
+// A runoff can narrow into the trajectory even when there is no lateral speed.
+function wallAngle(track,s,side,edge){
+  const slope=(wallDistance(track,s+1,side)-wallDistance(track,s-1,side))*.5*side;
+  return Math.atan2(slope,Math.max(.42,1-side*edge*track.at(s).curve));
 }
 
 // Positive steering turns right. Distorting a rear toe link steers the rear
@@ -250,35 +267,39 @@ export class Race {
       return;
     }
     const from = this.track.at(c.s);
-    const co = Math.cos(c.angle), si = Math.sin(c.angle);
-    // A broadside wreck or a car dragging a hub slows more quickly than a car
-    // rolling straight on all four tires after an engine failure.
+    // Rotate the shell independently of its momentum. While the car is in
+    // the air neither the banking nor a turn in the pavement can steer it.
+    const flying=c.wreckActive && c.vy!==0;
     const scrub = Math.abs(c.sideSpeed) / v;
     const broken = c.wear.wheels.some(value=>value>=.98);
-    const loss = c.lift>.55 ? 1.5 : 5.2 + 3.8*scrub + (broken ? 2.8 : 0) + (c.offroad ? 1.4 : 0);
-    const scale = Math.max(0,1-loss*dt/v);
-    let along = (co*c.speed - si*c.sideSpeed)*scale;
-    let across = (si*c.speed + co*c.sideSpeed)*scale;
-    c.s += dt*along/Math.max(.42,1-c.d*from.curve);
-    c.d += dt*across;
-    const turn = wrap(this.track.at(c.s).heading-from.heading);
-    c.angle = wrap(c.angle + c.yawRate*dt - turn);
+    const loss = flying ? 1.5 : 5.2 + 3.8*scrub + (broken ? 2.8 : 0) + (c.offroad ? 1.4 : 0);
+    const ca=Math.cos(c.angle),sa=Math.sin(c.angle);
+    let along=ca*c.speed-sa*c.sideSpeed,across=sa*c.speed+ca*c.sideSpeed;
+    if(!flying){
+      const plan=this.profile;
+      const grade=plan.slopes[(Math.round(c.s/plan.spacing)%plan.n+plan.n)%plan.n];
+      const bank=from.bank||0,g=9.81/(1+grade*grade+bank*bank);
+      along-=g*grade*dt;
+      across-=g*bank*dt;
+    }
+    const scale=Math.max(0,1-loss*dt/Math.max(.00001,Math.hypot(along,across)));
+    c.angle=wrap(c.angle+c.yawRate*dt);
+    setVelocity(c,along*scale,across*scale);
     c.yawRate *= Math.exp(-dt*((c.wreckActive?.42:1.1)+6/(v+1)));
-    // Rotate the road-frame velocity through the bend. Without this a wreck
-    // would follow a corner even though nobody is steering.
-    const ct = Math.cos(turn), st = Math.sin(turn);
-    [along,across] = [ct*along+st*across, ct*across-st*along];
+    moveCar(this.track,c,from,dt);
     const edge = wallDistance(this.track,c.s,c.d) - Math.abs(Math.cos(c.angle))*HALF_W - Math.abs(Math.sin(c.angle))*HALF_L;
     if (Math.abs(c.d)>edge) {
-      const side = stepSign(c.d);
-      c.d = side*edge;
-      if (side*across>0) {
-        along = approach(along,0,Math.abs(across)*.4);
-        c.yawRate -= clamp(across*Math.sin(c.angle)*.09,-1.8,1.8);
-        across *= -.14;
+      const side=stepSign(c.d),theta=wallAngle(this.track,c.s,side,edge);
+      const co=Math.cos(c.angle-theta),si=Math.sin(c.angle-theta);
+      const normal=si*c.speed+co*c.sideSpeed;
+      c.d=side*edge;
+      if(side*normal>0){
+        const tangent=approach(co*c.speed-si*c.sideSpeed,0,Math.abs(normal)*.4);
+        c.yawRate-=clamp(normal*si*.09,-1.8,1.8);
+        c.speed=co*tangent-si*normal*.14;
+        c.sideSpeed=-si*tangent-co*normal*.14;
       }
     }
-    setVelocity(c,along,across);
     c.offroad = Math.abs(c.d)>this.track.width*.5;
     c.slip = Math.min(1,v/5)*Math.min(1,(broken?.88:.32)+scrub+.2*Math.abs(c.yawRate));
   }
@@ -405,10 +426,16 @@ export class Race {
     let fwd = c.speed, lateral = c.sideSpeed;
     const v = Math.abs(fwd);
     const from = this.track.at(c.s);
-    const banking = bankGrip(from.bank);
+    // When grip goes, replace the tire's banking bonus with gravity down
+    // the slope. This component is signed and follows the surface gradient.
+    const sliding=Math.max(ebrake?1:c.drift,clamp((Math.abs(lateral)-1.8)/5,0,1));
+    const banking=1+(bankGrip(from.bank)-1)*(1-sliding);
     const plan = this.profile;
     const grade = plan.slopes[(Math.round(c.s / plan.spacing) % plan.n + plan.n) % plan.n];
-    const gravity = -9.81 * grade * Math.cos(c.angle) * Math.min(1, v / 3);
+    const bank=(from.bank||0)*sliding;
+    const g=9.81*Math.min(1,Math.hypot(fwd,lateral)/3)/(1+grade*grade+bank*bank);
+    const gravity=-g*(grade*Math.cos(c.angle)+bank*Math.sin(c.angle));
+    const acrossGravity=g*(grade*sliding*Math.sin(c.angle)-bank*Math.cos(c.angle));
     const steer = clamp(input.steer || 0, -1, 1);
     const wheelRate = bot ? 8.1 : (c.steer * steer <= 0 || Math.abs(steer) < Math.abs(c.steer)) ?
       6.6 : 4.45 - Math.min(1.45, v * .036);
@@ -501,6 +528,7 @@ export class Race {
       *(1-brake*.235)*Math.max(.28,1-.29*front-.26*rear)*adhesion;
     const slide=crab-1.08*c.yawRate*Math.min(1,v*.21);
     const cornering = clamp(fwd * c.yawRate + (slide - lateral) * (assist ? 9.5 : 7.2), -grip, grip);
+    lateral+=acrossGravity*dt;
     const energy = Math.hypot(fwd, lateral);
     lateral += cornering * dt;
     const norm = Math.min(1, energy / Math.max(.00001, Math.hypot(fwd, lateral)));
@@ -512,14 +540,10 @@ export class Race {
       + c.drift * .75 + dirt * .38 + (front+rear)*.19 + .11*(frontLinks+rearLinks) + lockFront + lockRear, 0, 1) * Math.min(1, energy / 7);
     c.slip += (scrub - c.slip) * Math.min(1, dt * 11);
 
-    const co = Math.cos(c.angle), si = Math.sin(c.angle);
-    let along = co * c.speed - si * c.sideSpeed;
-    let across = si * c.speed + co * c.sideSpeed;
-    c.s += along * dt / Math.max(.42, 1 - c.d * from.curve);
-    c.d += across * dt;
-    const headingChange = wrap(this.track.at(c.s).heading - from.heading);
-    c.angle = wrap(c.angle + dyaw - headingChange);
-    this.barrier(c,along,across,dt);
+    c.angle=wrap(c.angle+dyaw);
+    moveCar(this.track,c,from,dt);
+    const co=Math.cos(c.angle),si=Math.sin(c.angle);
+    this.barrier(c,co*c.speed-si*c.sideSpeed,si*c.speed+co*c.sideSpeed,dt);
   }
 
   // Only the approach is staged. It uses the same wall, energy transfer,
@@ -554,11 +578,7 @@ export class Race {
   barrier(c,along,across,dt){
     const edge=wallDistance(this.track,c.s,c.d)-Math.abs(Math.cos(c.angle))*HALF_W-Math.abs(Math.sin(c.angle))*HALF_L;
     if(Math.abs(c.d)<=edge)return;
-    // The edge of a gravel trap can converge on a car travelling parallel
-    // to the asphalt. Resolve contact in the actual barrier's tangent frame.
-    const side=stepSign(c.d);
-    const slope=(wallDistance(this.track,c.s+1,side)-wallDistance(this.track,c.s-1,side))*.5*side;
-    const theta=Math.atan2(slope,Math.max(.42,1-side*edge*this.track.at(c.s).curve));
+    const side=stepSign(c.d),theta=wallAngle(this.track,c.s,side,edge);
     const co=Math.cos(theta),si=Math.sin(theta);
     [along,across]=[co*along+si*across,co*across-si*along];
     const normal=across*side;
@@ -620,8 +640,12 @@ export class Race {
       if (overlap < least) { least = overlap; nx = x * stepSign(sep); ny = y * stepSign(sep); }
     }
     const push = .501 * least;
+    // Separating overlapping bodies must not add yaw from the road.
+    const headA=this.track.at(a.s).heading,headB=this.track.at(b.s).heading;
     a.s -= nx * push / scale; b.s += nx * push / scale;
     a.d -= ny * push; b.d += ny * push;
+    a.angle=wrap(a.angle+wrap(headA-this.track.at(a.s).heading));
+    b.angle=wrap(b.angle+wrap(headB-this.track.at(b.s).heading));
     const va = a.speed * ca - a.sideSpeed * sa, ua = a.speed * sa + a.sideSpeed * ca;
     const vb = b.speed * cb - b.sideSpeed * sb, ub = b.speed * sb + b.sideSpeed * cb;
     // Locate the common contact patch on the collision tangent. Parallel

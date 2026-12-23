@@ -1,3 +1,4 @@
+import {moveWorld,rail} from './movement.js';
 import {simpleCircuit,liteShow} from './lite.js';
 import * as T from './vendor/three.module.js';
 import {circuit,xyz,clamp} from './course.js';
@@ -107,7 +108,10 @@ function incidentCamera(view,c,ref,dt,approach){
   };
   const sign=score(1)<score(-1)?1:-1;
   const bearing=approach?Math.PI+.27:shot?.car===c?shot.bearing:candidate(sign);
-  shot=view.shot={car:c,bearing:free(bearing),sign,approach}
+  shot=view.shot={car:c,bearing:free(bearing),sign,approach,roadYaw:ref.yaw}
+ }else{
+  shot.bearing-=diff(shot.roadYaw,ref.yaw);
+  shot.roadYaw=ref.yaw
  }
  if(!reduced&&age>1.1&&!approach){
   // A damaged door changes sides when the car comes to rest on its roof.
@@ -321,10 +325,16 @@ export class View{
    body.visible=!(c===car&&!r.fall&&!back&&mode===2);
    if(!body.visible)continue;
    const p=onRoad(t,r.s,r.d,.026);
-   if(r.fall){r.leftGap=wallDistance(t,r.s,-1)+r.d;r.rightGap=wallDistance(t,r.s,1)-r.d}
    body.position.set(...p.point);body.rotation.set(p.pitch,-p.yaw,p.bank,'YXZ');
    body.rotateY(-r.angle);
-   if(!this.lite)body.userData.update(r)
+   let pose=r;
+   if(r.fall){
+    body.updateMatrix();
+    pose={...r,bodyMatrix:body.matrix,track:t,leftGap:wallDistance(t,r.s,-1)+r.d,
+     rightGap:wallDistance(t,r.s,1)-r.d}
+   }
+   if(!this.lite)body.userData.update(pose);
+   else body.userData.rider=pose
   }
   if(ghost){
    if(!this.ghostCar){
@@ -356,37 +366,38 @@ export class View{
   const wreck=!rider&&car.dnf&&Math.max(...(car.wear?.collapse||[0]))>.27;
   const approach=!!car.wallRun&&!car.dnf;
   const isHood=!wreck&&!approach&&!rider?.fall&&mode===2&&!back;
-  if(rider?.fall){
-   // Pull out of the helmet view and track the flight from inside the walls.
-   // Keep the horizon steady on the banking and let the bike leave the frame.
-   const r=rider,f=r.fall,sign=back?-1:1,a=f.age;
-   const dir=r.d>2?-1:r.d<-2?1:(f.seed&4?1:-1);
-   if(this.spillSeed!==f.seed){this.spillSeed=f.seed;this.spillDir=dir}
-   const swing=reduced?0:Math.min(1,a*.84);
-   const lift=Math.max(0,f.lift*a-4.905*a*a);
-   const dist=sign*(6.15+Math.min(1.3,Math.abs(f.speed)*.043)-1.75*swing);
-   const s=r.s-dist,offset=clamp(r.d+this.spillDir*(1.1+2.3*swing),
-     -wallDistance(t,s,-1)+.6,wallDistance(t,s,1)-.6);
-   const p=t.at(s),base=t.at(r.s),bump=this.shake*(Math.random()-.5)*.26;
-   this.yaw=undefined;this.shot=null;
-   const rise=3.15+.68*swing+lift*.56+Math.max(0,(r.d-offset)*p.bank);
-   cam.position.set(...xyz(p,offset,rise+bump));cam.up.set(0,1,0);
-   cam.lookAt(...xyz(base,r.d,.53+lift*.78));
-   cam.fov=55+(cam.aspect<1?22:0)
-  }else if(rider){
+  if(rider){
+   // Keep the view behind the rider's actual heading. A fall holds the
+   // release bearing while the road turns beneath us. Only the rails can
+   // constrain the boom. No look-ahead along the centreline.
    this.shot=null;this.yaw=undefined;
-   const r=rider,hood=mode===2&&!back;
-   const depth=hood?-.12:mode===3?7.3:mode===1?3.68:4.95;
-   const sign=back?-1:1;
-   const dist=depth*sign;
-   const eyeHeight=hood?(r.mode==='foot'?1.66:r.tuck?1.12:1.43):mode===3?4.45:mode===1?1.92:2.38;
-   const offset=clamp(r.d-.24*dist*Math.sin(r.angle),-wallDistance(t,r.s-dist,-1)+.36,wallDistance(t,r.s-dist,1)-.36);
-   cam.position.set(...xyz(t.at(r.s-dist),offset,eyeHeight));
-   const ahead=hood?12:mode===3?5:2.85;
-   const sight=t.at(r.s+ahead*sign);
-   cam.up.set(0,1,0);
-   cam.lookAt(...xyz(sight,r.d+.18*ahead*sign*Math.sin(r.angle),hood?eyeHeight-.95:1.02));
-   cam.fov=(hood?72:mode===1?57:51)+Math.min(8,r.speed*.34)+(cam.aspect<1?17:0)
+   const r=rider,f=r.fall,p=t.at(r.s),[x,y,z]=xyz(p,r.d),sign=back?-1:1;
+   const hood=isHood,high=mode===3,close=mode===1;
+   const release=f&&Math.hypot(f.vx0,f.vz0)>1?Math.atan2(f.vx0,-f.vz0):p.heading+r.angle;
+   const si=Math.sin(release),co=Math.cos(release);
+   let side=0,along=sign*(hood?-.12:high?7.3:close?3.68:4.95);
+   let rise=hood?(r.mode==='foot'?1.66:r.tuck?1.12:1.43):high?4.45:close?1.92:2.38;
+   let aim=hood?rise-.95:1.02,lead=sign*(hood?12:high?5:2.85);
+   if(f){
+    const settle=reduced?0:clamp((f.age-1.3)*.54,0,1);
+    const lift=f.height??Math.max(0,f.lift*f.age-4.905*f.age*f.age);
+    if(this.spillSeed!==f.seed){
+     this.spillSeed=f.seed;
+     this.spillDir=r.d>2?-1:r.d<-2?1:(f.seed&4?1:-1)
+    }
+    along=sign*(6.15+Math.min(1.3,Math.hypot(f.speed,f.side)*.043)-1.75*settle);
+    side=this.spillDir*(1.2+2.3*settle);
+    rise=3.15+.68*settle+lift*.56+this.shake*(Math.random()-.5)*.26;
+    aim=.53+lift*.78;lead=0
+   }
+   const eye={s:r.s,d:r.d};
+   const floor=moveWorld(t,eye,co*side-si*along,si*side+co*along,p);
+   rail(t,eye,floor,.44,wallDistance);
+   const [cx,cy,cz]=xyz(floor,eye.d);
+   cam.position.set(cx,Math.max(y+rise-.94,cy+rise),cz);
+   const grade=f?0:clamp(r.grade||0,-.26,.26);
+   cam.up.set(0,1,0);cam.lookAt(x+si*lead,y+aim+grade*lead,z-co*lead);
+   cam.fov=f?55+(cam.aspect<1?22:0):(hood?72:close?57:51)+Math.min(8,Math.abs(r.speed)*.34)+(cam.aspect<1?17:0)
   }else if(wreck||approach){
    incidentCamera(this,car,ref,dt,approach);
    this.yaw=undefined
@@ -397,7 +408,8 @@ export class View{
    const dist=back?6.4:isHood?-.49:close?5.95:wide?10:7.65;
    const rise=back?2.45:isHood?1.06:close?1.92:wide?5.15:3.14;
    const h=ref.yaw+car.angle;
-   const targetYaw=h-(isHood?0:clamp(car.angle,-.42,.42)*.4);
+   const speedAngle=Math.atan2(car.sideSpeed,Math.max(3,car.speed));
+   const targetYaw=h+(isHood?0:clamp(speedAngle,-1.08,1.08)*.64);
    if(this.yaw===undefined||isHood||dt===0)this.yaw=targetYaw;
    this.yaw+=diff(this.yaw,targetYaw)*(1-Math.exp(-dt*12));
    const yaw=this.yaw+(back?Math.PI:0),co=Math.cos(yaw),si=Math.sin(yaw);
@@ -410,8 +422,7 @@ export class View{
    cam.up.set(-co*(bank*.5+this.kick*.14),1,-si*(bank*.5+this.kick*.14));
    const grade=t.turns?clamp((t.at(car.s+(back?-13:13)).y-ref.point[1]+car.d*Math.tan(ref.bank))/13,-.19,.19):0;
    const angle=(back?-.17:isHood?-.075:close?-.119:wide?-.306:-.205)-(innerHeight<500&&!isHood?.04:0)+grade*.86;
-   const bend=t.at(car.s+18+sp*18).curve;
-   let lead=back||isHood?0:clamp(bend*8,-.16,.16);
+   const lead=back||isHood?0:clamp(car.yawRate*.12,-.12,.12)*(1-car.slip);
    cam.lookAt(cam.position.x+si+co*lead,cam.position.y+angle+(back?-1:1)*ref.pitch,cam.position.z-co+si*lead);
    cam.fov=(isHood?63:close?61:wide?53:55)+sp*6+(cam.aspect<1?13:0);
   }

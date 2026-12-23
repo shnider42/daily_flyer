@@ -88,3 +88,18 @@ Final empty-track scenery draws in @napi-rs/canvas at 840 × 480 included one pi
 Four connected e-bikes bailed at once with four AI cars, including a 36 m/s impact, on a local GP server. Over five seconds of controls at 30 Hz each client received 75 snapshots at 21.04–21.17 kB/s compressed. Round-trip median and p95 were 0.16 and 0.39 ms. The 600 server physics steps took 0.049 ms median, 0.122 ms p95 and 1.75 ms maximum. Steps exclude serialization, transport and rendering. Each client reconstructs joints and detached equipment at 90 Hz from a shared compact launch record.
 
 Both phone layouts passed a flow through the five courses including mount, boost, bail, stand, return, no scoring and retirement preservation. The simulation suite covers all five layouts at all three AI difficulties, car and rider collisions across the start line, independent bike contacts, excessive corner speed, hard wall hits, recovery protection and late observation of a fall.
+
+## World-space motion and crash camera
+
+The same GP e-bike launch at 24 m/s with seven AI cars ran in managed Chrome at DPR 1. Each viewport warmed for six foreground frames and ran for at least 30 seconds. The managed browser still scheduled most frames about one second apart. These results verify the exercise of each renderer setting. Physical phone, controller and hardware WebGL checks remain open.
+
+| CSS viewport | Renderer | Buffer | Average FPS | p50 / p95 / worst (ms) |
+| --- | --- | --- | ---: | --- |
+| 2560 × 1440 | Auto / Canvas 2D | 869 × 488 | 0.98 | 1016 / 1017 / 1017 |
+| 1280 × 720 | Auto / Canvas 2D | 869 × 488 | 0.98 | 1016 / 1017 / 1017 |
+| 430 × 932 | Auto / Canvas 2D | 430 × 932 | 0.98 | 1016 / 1017 / 1017 |
+| 844 × 390 | Classic 3D / Canvas 2D | 844 × 390 | 1.88 | 917 / 1017 / 1017 |
+
+A four-client local GP room with four additional AI cars ran five seconds with 30 Hz input, a 36 m/s car impact and four e-bike bails. Each client received 75 snapshots at 22.64–22.77 kB/s compressed. The 19 ping samples measured 0.17 ms median and 28.76 ms p95. Across 601 physics steps, median time was 0.058 ms, p95 was 0.224 ms and the highest was 4.58 ms, excluding transport, serialization and rendering. Separate delayed-packet tests check the interpolated rider position and predicted car heading on Laguna Seca.
+
+For a 24 m/s bail at Laguna Seca station 2449 m, horizontal displacement perpendicular to the initial direction of travel at 0.5 seconds fell from 2.054 m to under 0.001 m. The new heading stays fixed as the track changes direction by 27.87°. The tests also cover mirrored bends, seam crossings, high-speed washout, banked terrain, sideways car skids, spinning wrecks and loose equipment. Portrait and landscape checks passed the five-course flow through mounting, bailing, getting up, returning and preserving race results.

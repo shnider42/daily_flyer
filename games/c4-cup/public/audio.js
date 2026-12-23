@@ -469,7 +469,7 @@ export class Sound {
     if(r){
       // A stationary C4 is silent. Bearings, shoes and the coasting
       // freewheel take over, with race traffic heard from the rider's seat.
-      const ride=r.mode==='bike',motion=clamp(Math.hypot(r.speed,r.side)/(ride?23:6));
+      const ride=r.mode==='bike',motion=clamp((r.fall?Math.hypot(r.speed,r.side):Math.abs(r.speed))/(ride?23:6));
       set(this.wind.level,.25*motion*motion,t);
       set(this.wind.freq,380+900*motion,t);
       set(this.road.level,ride?.10*motion:0,t);
@@ -488,10 +488,10 @@ export class Sound {
         if(ride)this.burst('sine',1180,710,.13,.21,.056,-.35)
        }
        this.lastSpill=f.seed;
-       if(f.age>2*f.lift/9.81){
+       if(f.age>(f.flight??2*f.lift/9.81)){
         set(this.grit.level,.48*motion,t);
         set(this.grit.freq,1020+1200*motion,t);
-        if(this.riderLanded!==f.seed&&f.age<2*f.lift/9.81+.42){
+        if(this.riderLanded!==f.seed&&f.age<(f.flight??2*f.lift/9.81)+.42){
          this.burst('sine',154,41,.7*force,.26);
          this.burst('noise',1380,295,.66*force,.32);
          if(ride)for(let i=0;i<3;i++)this.burst('noise',3100,750,.3/(i+1),.13,.17+i*.13,.36);

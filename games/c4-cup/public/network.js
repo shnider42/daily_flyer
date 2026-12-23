@@ -1,3 +1,4 @@
+import {moveWorld,wrapAngle as shortest} from './movement.js';
 import {newWear} from './damage.js';
 // Room and resume credentials are separate. Only the public code belongs in a URL.
 export const productionServer='wss://dfe-c4-cup-race.onrender.com/ws';
@@ -112,7 +113,22 @@ export function localSlots(grid,id){
  if(me<0)return [];
  return [me,...grid.map((_,i)=>i).filter(i=>i!==me)]
 }
-const shortest=x=>Math.atan2(Math.sin(x),Math.cos(x));
+// Packets carry station/offset for compactness. Reconstruct the actual
+// chord and world yaw so a dropped packet cannot steer a crash around a turn.
+function blendPose(track,out,a,b,f){
+ const p=track.at(a.s),q=track.at(b.s);
+ const dx=q.x-p.x+b.d*Math.cos(q.heading)-a.d*Math.cos(p.heading);
+ const dz=q.z-p.z+b.d*Math.sin(q.heading)-a.d*Math.sin(p.heading);
+ out.s=a.s;out.d=a.d;
+ const r=moveWorld(track,out,dx*f,dz*f,p),yaw=p.heading+a.angle;
+ out.angle=shortest(yaw+shortest(q.heading+b.angle-yaw)*f-r.heading)
+}
+function project(track,origin,vx,vz,t,p){
+ const pos={s:origin.s,d:origin.d};
+ const q=moveWorld(track,pos,vx*t,vz*t,p);
+ pos.heading=q.heading;
+ return pos
+}
 export class RaceFeed{
  constructor(race,slots){
   this.race=race;this.slots=slots;this.latest=null;this.lastRendered=0;
@@ -146,9 +162,11 @@ export class RaceFeed{
      const f=Math.min(1,age/delta);
      if(r.fall){
       const a=prev.fall,b=r.fall;
-      r.fall={...b,age:a.age+(b.age-a.age)*f,travel:a.travel+(b.travel-a.travel)*f}
+      r.fall={...b,age:a.age+(b.age-a.age)*f,travel:a.travel+(b.travel-a.travel)*f};
+      if(b.height!=null)r.fall.height=a.height+(b.height-a.height)*f
      }
-     for(const k of ['s','d','cycle','wheel','angle','lean','steer']){
+     blendPose(race.track,r,prev,src.rider,f);
+     for(const k of ['cycle','wheel','lean','steer']){
       r[k]=prev[k]+(r[k]-prev[k])*f
      }
     }
@@ -160,30 +178,32 @@ export class RaceFeed{
     const interval=msg.time-this.prior.time;
     if(interval>.01&&interval<.21){
      const f=Math.min(1,age/interval);
-     for(const k of ['roll','pitch','lift','s','d','wreckAge']){
+     for(const k of ['roll','pitch','lift','wreckAge']){
       if(Number.isFinite(old[k])&&Number.isFinite(src[k]))dst[k]=old[k]+(src[k]-old[k])*f
      }
-     dst.angle=old.angle+shortest(src.angle-old.angle)*f
+     blendPose(race.track,dst,old,src,f)
     }
    }
    if(!inRace||dst.dnf||dst.serviceTime>0)continue;
-   const ca=Math.cos(src.angle),sa=Math.sin(src.angle);
-   const along=(ca*src.speed-sa*src.sideSpeed)/Math.max(.42,1-src.d*race.track.at(src.s).curve);
-   const lateral=sa*src.speed+ca*src.sideSpeed;
+   const track=race.track,p=track.at(src.s),yaw=p.heading+src.angle;
+   const ca=Math.cos(yaw),sa=Math.sin(yaw);
+   const vx=sa*src.speed+ca*src.sideSpeed,vz=-ca*src.speed+sa*src.sideSpeed;
    const delta=msg.time-(this.prior?.time??msg.time);
-   const turning=old&&delta>.008&&delta<.22?shortest(src.angle-old.angle)/delta:0;
-   const s=src.s+along*ahead,d=src.d+lateral*ahead;
+   const turning=old&&delta>.008&&delta<.22?shortest(yaw-track.at(old.s).heading-old.angle)/delta:0;
+   const target=project(track,src,vx,vz,ahead,p);
+   const {s,d}=target;
    // A small steering preview bridges the input trip without predicting contact.
    const steerAhead=i===0&&!src.ghost&&src.speed>4?
     ((controls.steer||0)-src.steer)*Math.min(.055,ahead)*Math.min(1,src.speed/14):0;
-   const angle=src.angle+turning*ahead+steerAhead;
+   target.angle=shortest(yaw+turning*ahead+steerAhead-target.heading);
    if(snap||Math.abs(s-prevS)>12||Math.abs(d-prevD)>3||src.impact>.2||src.ghost>0){
-    dst.s=s;dst.d=d;dst.angle=angle
+    dst.s=s;dst.d=d;dst.angle=target.angle
    }else{
     const k=1-Math.exp(-dt*(i===0?28:20));
-    const predicted=prevS+along*dt,across=prevD+lateral*dt;
-    dst.s=predicted+(s-predicted)*k;dst.d=across+(d-across)*k;
-    dst.angle=prevHeading+turning*dt+shortest(angle-prevHeading-turning*dt)*k
+    const before=track.at(prevS);
+    const predicted=project(track,{s:prevS,d:prevD},vx,vz,dt,before);
+    predicted.angle=before.heading+prevHeading+turning*dt-predicted.heading;
+    blendPose(track,dst,predicted,target,k)
    }
    dst.angle=shortest(dst.angle);
    if(dst.started&&!dst.finishTime)dst.lapTime+=ahead;
