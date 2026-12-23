@@ -1,0 +1,143 @@
+#planner{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap)}
+.hourhead,.hourbar,.hourselect,.hourcaption,.hourmeta,.match,.hourlabel,.planform,.checkbox{display:flex;align-items:center}
+.hourlink{margin:16px auto -4px;display:flex;width:fit-content}
+.hourplace{padding-block:22px}
+.events,.hourstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.events{margin:23px 0 25px;gap:12px}
+.events button{text-align:left;border-radius:11px;border:1px solid var(--stroke);background:#181e28;padding:15px 18px;transition:border-color .15s}
+.events button:disabled{opacity:1;cursor:default}
+.events button:hover:not(:disabled){border-color:#7886a0}
+.events b{display:block;font-size:clamp(1.24rem,1.6vw,1.62rem);font-weight:610;letter-spacing:-.035em;margin:3px 0}
+.events span{color:#94c6ff;font-size:.83rem}
+.events button:last-child span{color:var(--muted)}
+.hourbar{margin:0 0 14px}
+.hourbar .legend{margin:0}
+.legend .aux:before{background:none;height:0;border-top:2px dashed #ffcb78}
+.legend .rainbar:before{background:#76beff}
+.hourplot{position:relative;height:clamp(218px,18vw,282px);touch-action:pan-y;cursor:crosshair;user-select:none;-webkit-user-select:none}
+.hourplot text{fill:var(--muted);font-size:.8rem}
+.hourplot .hair,.hourplot .point{position:absolute;pointer-events:none}
+.hair{inset-block:8px 34px;border-left:1px dashed #c6d1df}
+.point{height:13px;width:13px;background:#101626;border:3px solid var(--mint);box-shadow:0 0 0 5px #54e3b42a;border-radius:50%;transform:translate(-50%,-50%)}
+.hourselect,.hourcaption,.hourmeta,.match{justify-content:space-between;gap:12px}
+.hourselect{margin:3px 0 15px;color:var(--muted);font-size:.81rem;text-align:center}
+.hourselect .iconbtn{border:1px solid var(--stroke);height:34px;width:39px}
+.hourselect .iconbtn:disabled{cursor:default}
+[data-step="-1"] svg{transform:rotate(180deg)}
+.hourdetails{border-top:1px solid var(--stroke);padding-top:19px}
+.hourlabel{gap:12px}
+.hourlabel .weather{width:46px;flex:none}
+.hourlabel b,.hourlabel small,.match small,.hourstats strong{display:block}
+.hourlabel b{font-size:1.12rem}
+.sunclock{font-size:.897rem;color:#ffd280;text-align:right}
+.hourstats{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:21px 0 17px}
+.hourstats strong{font-size:clamp(1.1rem,1.3vw,1.42rem);margin-top:3px;white-space:nowrap;letter-spacing:-.03em}
+.hourmeta,.snowline{font-size:.85rem;color:var(--muted);flex-wrap:wrap;gap:6px}
+.snowline{color:#b6d8ff;margin-top:10px}
+.hourtable tr.chosen td,.changes tr.chosen td:first-child{color:var(--mint)}
+.hourtable .weather{width:28px;flex:none;margin-right:9px}
+.hourtable td{padding:10px 9px}
+.planform{justify-content:space-between;flex-wrap:wrap;align-items:end;gap:16px;margin:21px 0}
+.planform label{flex:1;white-space:nowrap;font-size:.87rem;color:var(--light)}
+.planform select{display:block;margin-top:6px;width:100%;font-size:.96rem}
+.checkbox{gap:7px;min-height:42px}
+.checkbox input{width:19px;height:19px;min-height:0;accent-color:var(--mint);cursor:pointer}
+.match{width:100%;border-top:1px solid var(--stroke);text-align:left;padding-block:15px}
+.match:last-child{padding-bottom:0}
+.match .ico,.match:hover b{color:var(--mint)}
+.match small{margin-top:3px;line-height:1.65}
+.record{margin-top:18px;padding-top:17px;border-top:1px solid var(--stroke)}
+.record summary{font-weight:530;font-size:.93rem;color:var(--mint);cursor:pointer}
+.changes .flat{color:#8190a5}
+.changes .higher{color:#ffc784}
+.changes .lower{color:#8fcaff}
+.changes .between{flex-wrap:wrap}
+.changes .pick:hover{color:var(--mint)}
+#planner .btn{margin-top:16px}
+@media (max-width:1150px){
+  .head{gap:24px}
+  nav{gap:16px}
+  .events{gap:9px}
+  .events button{padding:13px}
+  .hourstats{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .hourbar{flex-wrap:wrap}
+  .hourtable td{padding:10px 7px}
+}
+@media(min-width:941px) and (max-width:1040px){nav .ico{display:none}}
+@media(max-width:940px){
+  #workspace:has(#station) :is(#main,#side,#planner){display:contents}
+  #workspace:has(#station) .overview,#workspace .hourplace,#workspace .hourpanel{order:-4}
+  #workspace:has(#station) #station{order:-3}
+  #workspace:has(#station) .watch{order:2}
+  #workspace:has(#station) .spread{order:1}
+  .station dl{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #station .station-main{margin-block:11px}
+}
+@media(max-width:670px){
+  nav{gap:0}
+  nav a .ico{display:none}
+  .station dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hourlabel{gap:8px}
+  .hourlabel b{font-size:1rem}
+  .hourlabel .weather{width:39px}
+  .hourhead h2{font-size:1.04rem}
+  .hourhead .switch button{padding-inline:10px}
+  .hourcaption{flex-wrap:wrap;gap:7px}
+  .hourstats{margin:13px 0 12px;row-gap:10px}
+  .hourstats small,.hourmeta,.sunclock{font-size:.787rem}
+  .hourstats strong{margin-top:0}
+  .hourplace{padding-block:15px}
+  .hourplot{height:207px}
+  .hourplot text{font-size:.72rem}
+  .hourlink{font-size:.84rem;margin-bottom:2px}
+  .hourselect{font-size:.75rem;margin-bottom:13px}
+  .events{margin:17px 0;gap:6px}
+  .events button{padding:9px}
+  .events small,.events span{font-size:.74rem;display:block;line-height:1.4}
+  .events b{font-size:1rem;margin:5px 0;line-height:1.38}
+  .planform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .planform label{font-size:.79rem}
+  .planform select{font-size:1rem;padding-inline:9px}
+  .hourtable .scroll td:first-child{white-space:nowrap}
+  .hourtable .weather{width:23px;margin-right:4px}
+  .hourmeta span{display:block}
+}
+@media(max-width:480px){
+  nav a{font-size:.816rem}
+  .hourhead .switch button{padding-inline:8px}
+  .hourplace .time{margin-top:4px}
+  .events button{padding:10px 6px}
+  .events small,.events span{font-size:.686rem}
+  .events b{font-size:.914rem;white-space:nowrap}
+  .hourmeta{display:grid}
+  .hourselect{font-size:.71rem}
+  .sunclock{font-size:.76rem}
+  .changes .between{gap:4px}
+  .hourlabel b{font-size:.954rem}
+}
+@media(max-width:376px){
+  nav a{font-size:.74rem}
+  .events b{font-size:.82rem;white-space:normal}
+  .events small,.events span{font-size:.656rem}
+  .events button{padding-inline:4px}
+  .hourhead .switch button{padding-inline:6px}
+  .events{gap:4px}
+  .hourhead h2{font-size:.98rem}
+  .planform label{font-size:.72rem}
+}
+.nws-status{font-size:.8rem;color:var(--muted);margin-top:10px}
+.nws-alert{font-size:.9rem;background:#29231c;color:#ffcf81;border:1px solid #58422a;border-radius:9px;margin-top:17px}
+.nws-alert summary{cursor:pointer;padding:10px 14px;line-height:1.5}
+.nws-alert summary b{margin-right:10px}
+.nws-alert p{font-size:.85rem;color:#e6d3bf;margin:0 14px 12px}
+.nws-alert article{padding:15px;border-top:1px solid #58422a}
+.nws-alert h3{font-size:.95rem;line-height:1.5}
+.nws-alert article p{margin:6px 0 12px}
+.nws-alert article div,.nws-alert article strong{white-space:pre-wrap;color:#eae1d8;line-height:1.6;display:block;margin-top:8px}
+#alerts a{text-decoration:underline;text-underline-offset:3px}
+@media(max-width:940px){.head{gap:0}}
+@media(max-width:540px){
+.nws-alert{font-size:.8rem;margin-top:12px}
+.nws-alert summary{padding:8px 10px}
+.nws-status{font-size:.74rem}
+}

@@ -10,7 +10,7 @@ const pretty=d=>fmt(d,{weekday:'short',month:'short',day:'numeric'});
 const name=c=>esc(c.name)+(c.state?', '+esc(c.state):'');
 const localTime=(stamp,c)=>new Date(stamp).toLocaleString('en-US',{timeZone:c.tz,month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
 const root='https://github.com/shnider42/daily_flyer';
-const supported=['forecast','scores','backtest','sources'];
+const supported=['forecast','hourly','scores','backtest','sources'];
 const view=()=>supported.includes(location.hash.slice(1))?location.hash.slice(1):'forecast';
 const model=id=>id==='median'?'Lab median':id==='nws'?'US NWS':esc(models[id]);
 const active=v=>v?' aria-pressed="true"':' aria-pressed="false"';
@@ -21,7 +21,6 @@ let cities=[],models={},city,archive,forecastDay,metric='hi',scoreKey='hi',lead=
 let other=read('other',[]), searchHits=[], searchController, token=0, archiveFailed=false;
 let scoreRows=[];
 const getCity=id=>[...cities,...other].find(c=>c.id===id);
-const temp=v=>WX.convert(v,'hi',unit);
 const convert=(v,k,delta=false)=>WX.convert(v,k,unit,delta);
 function amount(v,k,exact=false,delta=false){
   if (!finite(v)) return '—';
@@ -57,7 +56,8 @@ function place(){
     <button class="city" data-act="search" title="Choose location"><h1>${name(city)}</h1>${icon('down')}</button>
     <button class="iconbtn favorite" data-act="favorite" aria-label="${fav?'Remove from':'Add to'} watchlist"${active(fav)}>${icon('star')}</button>
     </div><div class="meta">${icon('pin')}${city.station?esc(city.airport)+' · '+esc(city.station):'On demand · '+esc(city.tz)}</div></div>
-    <div class="time">${city.at?`<span class="dot ${Date.now()-Date.parse(city.at)>12*36e5?'stale':''}"></span>Updated ${esc(localTime(city.at,city))}`:'Awaiting data'}</div></div>`;
+    <div class="time">${city.at?`<span class="dot ${Date.now()-Date.parse(city.at)>12*36e5?'stale':''}"></span>Updated ${esc(localTime(city.at,city))}`:'Awaiting data'}</div></div>
+    ${city.station&&['forecast','hourly'].includes(view())?'<div id="alerts"></div>':''}`;
 }
 function watchlist(){
   const list=watch.map(getCity).filter(Boolean);
@@ -71,17 +71,55 @@ function watchlist(){
     <p class="small">${list.length?'Today’s highs · 7-day trend':'Star a location to save it here.'}</p>
   </section>`;
 }
+function revisions(){
+  const before=city.previous;
+  if(!before?.days)return '';
+  const ds=dates(city).filter(d=>before.days[d]);
+  if(!ds.length)return '';
+  const metrics=['hi','lo','pop','precip','wind'];
+  const precision={hi:1,lo:1,pop:1,wind:1,precip:unit==='C'?1:2};
+  const suffix={hi:'°',lo:'°',pop:' pp',precip:unit==='C'?' mm':' in',wind:unit==='C'?' km/h':' mph'};
+  const delta=(date,k)=>{
+    const a=before.days[date]?.[k], b=city.days[date].median[k];
+    if(!finite(a)||!finite(b))return null;
+    return +convert(b-a,k,true).toFixed(precision[k]);
+  };
+  const changes=ds.flatMap(date=>metrics.map(k=>({date,k,amount:delta(date,k)}))).filter(x=>x.amount);
+  const count=new Set(changes.map(c=>c.date)).size;
+  const cells=(d,k)=>{
+    const a=before.days[d]?.[k], b=city.days[d].median[k], v=delta(d,k);
+    if(v===null)return '<td>—</td>';
+    const title=amount(a,k,true)+' → '+amount(b,k,true);
+    return `<td title="${title}" class="${v===0?'flat':v>0?'higher':'lower'}">${v===0?'0':(v>0?'+':'')+v+suffix[k]}</td>`;
+  };
+  return `<section class="panel pad changes"><div class="between"><h2>Forecast changes</h2><small>${count} of ${ds.length} days changed</small></div>
+    <p class="small sub">Compared with ${esc(localTime(before.at,city))}. Chance changes are in percentage points.</p>
+    <div class="scroll"><table><thead><tr><th>Date</th><th>High</th><th>Low</th><th>Peak chance</th><th>Precip.</th><th>Wind</th></tr></thead>
+    <tbody>${ds.map(d=>`<tr class="${d===forecastDay?'chosen':''}"><td><button class="pick" data-revision="${d}">${pretty(d)}</button></td>${metrics.map(k=>cells(d,k)).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="small sub">Select a date to see its latest outlook. Changes can reflect models entering or leaving the forecast. Zero means no change at the precision shown.</p></section>`;
+}
+function publishedNote(entry){
+  if(!archive)return '';
+  const history=Object.values(archive.issued).filter(b=>b.targets[forecastDay]?.median).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
+  if(!history.length)return '';
+  const first=history[0], m=first.targets[forecastDay].median;
+  return `<details class="record"><summary>First published forecast for ${pretty(forecastDay)}</summary>
+    <p class="small sub">Saved ${esc(localTime(first.at,city))}. The original prediction stays fixed for scoring.</p>
+    <div class="scroll"><table><thead><tr><th>Outlook</th><th>High</th><th>Low</th><th>Precip.</th></tr></thead>
+      <tbody>${[['First published',m],['Latest',entry.median]].map(([name,r])=>`<tr><td>${name}</td>${['hi','lo','precip'].map(k=>`<td>${amount(r[k],k,true)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+}
 function spread(entry) {
-  const vals=WX.values(entry,'hi');
-  const low=Math.min(...vals),high=Math.max(...vals), mid=entry.median.hi,range=high-low;
-  const sorted=entries(entry.models).sort((a,b)=>a[1].hi-b[1].hi);
+  const k=metric,vals=WX.values(entry,k);
+  if(!vals.length)return '';
+  const low=Math.min(...vals), high=Math.max(...vals), mid=entry.median[k],range=high-low;
+  const sorted=entries(entry.models).filter(([,m])=>finite(m[k])).sort((a,b)=>a[1][k]-b[1][k]);
   const pos=v=>range?3+94*(v-low)/range:50;
   const wet=WX.values(entry,'precip');
   const n=wet.filter(x=>x>=.01).length;
-  return `<section class="panel pad spread"><div class="between"><h2>Model spread</h2><small>${fmt(forecastDay)}</small></div>
-    <div class="range"><b>${amount(range,'hi',true,true)}</b> across ${vals.length} highs</div>
-    <div class="rail">${sorted.map(([id,m])=>`<i title="${model(id)} · ${amount(m.hi,'hi',true)}" style="left:${pos(m.hi)}%"></i>`).join('')}<em style="left:${pos(mid)}%"></em></div>
-    <div class="between bounds"><span>${amount(low,'hi',true)}<small>${model(sorted[0][0])}</small></span><span>${amount(high,'hi',true)}<small>${model(sorted.at(-1)[0])}</small></span></div>
+  return `<section class="panel pad spread"><div class="between"><h2>${{hi:'High',lo:'Low',precip:'Precipitation',wind:'Wind'}[k]} spread</h2><small>${fmt(forecastDay)}</small></div>
+    <div class="range"><b>${amount(range,k,true,true)}</b> across ${vals.length} forecasts</div>
+    <div class="rail">${sorted.map(([id,m])=>`<i title="${model(id)} · ${amount(m[k],k,true)}" style="left:${pos(m[k])}%"></i>`).join('')}<em style="left:${pos(mid)}%"></em></div>
+    <div class="between bounds"><span>${amount(low,k,true)}<small>${model(sorted[0][0])}</small></span><span>${amount(high,k,true)}<small>${model(sorted.at(-1)[0])}</small></span></div>
     ${wet.length?`<p class="wet">${icon('rain')}<span><b>${n} of ${wet.length}</b> predict measurable precipitation.</span></p>`:''}
     <a class="link" href="#sources">How the median works ${icon('right')}</a></section>`;
 }
@@ -110,7 +148,7 @@ function comparison(entry){
       <tbody>${entries(items).map(([id,row])=>`<tr class="${id==='median'?'median':id===overlay?'selected':''}"><td>
         ${id==='median'?dot(id)+model(id):`<button class="pick" data-overlay="${id}" ${active(overlay===id)}>${dot(id)}${model(id)}${overlay===id?icon('check'):''}</button>`}</td>
         ${['hi','lo','pop','precip','wind'].map(k=>`<td>${amount(row[k],k,true)}</td>`).join('')}</tr>`).join('')}</tbody>
-    </table></div><p class="small sub">Peak chance is the highest hourly chance of precipitation. A dash means the source did not supply that value.</p></section>`;
+    </table></div><p class="small sub">Peak chance is the highest hourly chance of precipitation. A dash means the source did not supply that value.</p>${publishedNote(entry)}</section>`;
 }
 function legend(replay=false){
   return `<div class="legend">${archive&&(replay||metric!=='wind')?'<span class="observed">Observed</span>':''}<span class="predicted">${replay?'Replay median':'Forecast median'}</span><span class="band">Model range</span>${overlay&&!replay?`<button class="overlay" data-overlay="${overlay}">${model(overlay)} ${icon('close')}</button>`:''}</div>`;
@@ -126,7 +164,7 @@ function forecast(){
   return `<section class="panel pad overview">${place()}${summary(entry)}
     <div class="between chartbar"><h2>${{hi:'Daily high',lo:'Daily low',precip:'Precipitation',wind:'Maximum wind'}[metric]} <span>${metric==='precip'?(unit==='C'?'mm':'in'):metric==='wind'?(unit==='C'?'km/h':'mph'):'°'+unit}</span></h2>
       ${tabs('metric',{hi:'High',lo:'Low',precip:'Precip',wind:'Wind'},metric,'Forecast metric')}</div>
-    ${legend()}${plotMarkup()}${week()}</section>${comparison(entry)}`;
+    ${legend()}${plotMarkup()}${week()}<a class="link hourlink" href="#hourly">${icon('clock')} Explore the next 48 hours ${icon('right')}</a></section>${comparison(entry)}${revisions()}`;
 }
 function plotForecast(){
   const ds=dates(city), points=[];
@@ -169,7 +207,7 @@ function grades(replay){
   else head+=`<div class="scroll"><table><thead><tr><th>Forecast</th><th>Mean absolute error</th><th>Bias</th><th>Days</th></tr></thead><tbody>
     ${results.map(r=>`<tr class="${r.model==='median'?'median':''}"><td>${dot(r.model)}${model(r.model)}</td><td>${val(r.mae)}</td><td>${r.bias>0?'+':''}${val(r.bias)}</td><td>${r.n}</td></tr>`).join('')}</tbody></table></div>
     <p class="small sub">Lower absolute error is better. Positive bias means the forecast ran high. Coverage varies by source, so check the day counts.</p>`;
-  head+='</section>';
+  head+='</section>';if(results.length)head+='<section id="duel"></section>';
   if(!scoreRows.length) return head;
   return head+`<section class="panel pad"><div class="between"><h2>${replay?'Replay':'Forecast'} record</h2><button class="link" data-act="export">${icon('download')} Export CSV</button></div>
     <div class="scroll"><table><thead><tr><th>Target</th>${replay?'':'<th>Issued¹</th>'}<th>Lab median</th><th>Observed</th><th>Abs. error</th></tr></thead>
@@ -211,18 +249,90 @@ function sources(){
     <h3>Reading the forecast</h3>
     <p>Each plotted estimate is the median of the available forecasts for that variable. The shaded band spans the lowest and highest values. Models share inputs and can be wrong together. The range has no guaranteed probability of covering the outcome.</p>
     <p>The weather icon shows the most common condition group. Peak chance uses the median of the sources’ highest hourly precipitation probabilities. Precipitation is the daily water equivalent of rain and frozen precipitation. A wet model predicts at least 0.01 inch. Wind is the maximum sustained speed at 10 m.</p>
+    <h3>Station readings and hourly forecasts</h3>
+    <p>Observed conditions come directly from the <a href="https://www.weather.gov/documentation/services-web-api">NWS station feed</a>. Reports may arrive late. The large daily temperature is the predicted high. Only complete daily station reports are used for scoring.</p>
+    <p>The hourly view fetches the global models directly from <a href="https://open-meteo.com/en/docs">Open-Meteo</a> and takes the median of each field. It can differ from the scheduled daily forecast, which also includes NWS when available. Times are local. Precipitation, snowfall, gusts and precipitation probability describe the hour beginning at the displayed time.</p>
+    <p>First wet hour means at least 0.01 inch of median precipitation. Outdoor windows use the median hourly chance and sustained wind. Daylight requires the entire hour to fall between sunrise and sunset. Missing values cannot qualify. The filters do not account for hazards or warnings. Check official alerts separately.</p>
+    <p>Forecast changes use the preceding successful update for the same location and date. The original published forecast stays in the scoring record. Head-to-head comparisons count only dates with both forecasts and a station measurement. The smaller absolute error wins.</p>
     <h3>How scores work</h3>
     <p>The public outlook checks for updates four times daily. Each station’s first successful run between 14:00 and 23:00 UTC locks forecasts for the next one to six local dates. The rolling 90-day record retains the original numbers. Missing measurements and incomplete days do not score.</p>
     <p>Daily highs, lows and precipitation come from <a href="https://mesonet.agron.iastate.edu/nws/clitable.php">NWS climate reports via Iowa State</a>. Observations use local standard time all year. During daylight saving time their day is shifted by one hour from the forecast day. A trace counts as zero measurable precipitation.</p>
     <p>The backtest reconstructs highs and lows from <a href="https://open-meteo.com/en/docs/previous-runs-api">archived hourly forecasts</a> at a fixed 24-hour lead for IFS, GFS, ICON and GEM. It requires all hours for each contributing model. It uses a different issue schedule from the public record.</p>
     <h3>Data and privacy</h3>
-    <p>Forecast data adapted from <a href="https://open-meteo.com/">Open-Meteo</a> under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. City search uses GeoNames via Open-Meteo. Searching worldwide sends the query and the selected coordinates to this provider. Your watchlist and units stay in this browser.</p>
+    <p>Forecast data adapted from <a href="https://open-meteo.com/">Open-Meteo</a> under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. City search uses GeoNames via Open-Meteo. Searching worldwide sends the query and the selected coordinates to this provider. Opening Hourly sends the location’s coordinates to Open-Meteo. Tracked station views request observations and point-based alerts from NWS. Alerts refresh about every five minutes while visible. Always check the official local forecast for the latest details. Your watchlist and units stay in this browser.</p>
     <p>Use <a href="https://www.weather.gov/">official weather alerts</a> for hazardous conditions. <a href="${root}/commits/feat/weather-lab/apps/weather-lab/public/data">Inspect the public record</a> or <a href="${root}/actions/workflows/weather-lab.yml">check the refresh schedule</a>.</p>
   </section>`;
+}
+const feedCache=new Map();
+const activeFeeds=new Map();
+function cancelFeeds(clear=false){
+  for(const job of activeFeeds.values())job.ctrl.abort();
+  activeFeeds.clear();
+  if(clear)feedCache.clear();
+}
+function feed(name,c,fetcher,ttl,show){
+  const key=name+'-'+c.id, saved=feedCache.get(key);
+  if(saved && Date.now()-saved.time<(saved.value?ttl:45000) &&
+    !(name==='hours'&&saved.value&&saved.value.hours[0].at+3600000<=Date.now())){
+    show(saved.value);
+    return;
+  }
+  const running=activeFeeds.get(key);
+  if(running){running.show=show;return}
+  const job={show,ctrl:new AbortController()};
+  activeFeeds.set(key,job);
+  const timeout=setTimeout(()=>job.ctrl.abort(),22000);
+  fetcher(job.ctrl.signal).catch(()=>null).then(value=>{
+    clearTimeout(timeout);
+    if(activeFeeds.get(key)!==job)return;
+    activeFeeds.delete(key);
+    if(!value && saved?.value && name==='station')value=saved.value;
+    feedCache.set(key,{time:Date.now(),value});
+    if(feedCache.size>36)feedCache.delete(feedCache.keys().next().value);
+    if(city?.id===c.id)job.show(value);
+  });
+}
+function checkAlerts(){
+  const box=$('#alerts'), c=city;
+  if(!box||!c.station||document.hidden)return;
+  if(!box.textContent)box.innerHTML=Notices.html(c,undefined);
+  feed('alerts',c,s=>Notices.load(c,s),4*60000,data=>{
+    if(!box.isConnected)return;
+    const open=box.querySelector('details')?.open;
+    box.innerHTML=Notices.html(c,data);
+    if(open&&box.querySelector('details'))box.querySelector('details').open=true;
+  });
+}
+function livePanels(){
+  checkAlerts();
+  const c=city, station=$('#station'), planner=$('#planner');
+  if(station && c.station){
+    station.innerHTML=Station.html(undefined,c,unit);
+    feed('station',c,s=>Station.load(c,s),10*60000,data=>{
+      if(station.isConnected)station.innerHTML=Station.html(data,c,unit);
+    });
+  }
+  if(planner){
+    feed('hours',c,s=>Hourly.load(c,models,s),30*60000,data=>{
+      if(!planner.isConnected)return;
+      if(!data){
+        planner.innerHTML='<section class="pad panel"><h2>Hourly data unavailable</h2><p class="sub">The seven-day forecast is still available. Try the hourly feed again in a moment.</p><button class="btn" data-act="retryHours">Retry hourly forecast</button></section>';
+        return;
+      }
+      const time=$('.place .time');
+      time.textContent='Hourly data fetched '+localTime(data.at,c);
+      Planner.mount(planner,{data,city:c,models,unit,amount});
+    });
+  }
+}
+function hourly(){
+  return `<section class="panel pad hourplace">${place()}</section>
+    <div id="planner"><section class="panel pad" role="status">Loading hourly forecasts for ${esc(city.name)}…</section></div>`;
 }
 function render(){
   if(!city) return;
   const page=view();
+  Planner.unmount();
   document.title=city.name+' · Weather Lab · DFE';
   for (const a of document.querySelectorAll('nav a')) {
     if(a.hash==='#'+page)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
@@ -231,29 +341,33 @@ function render(){
   if (city.at&&Date.now()-Date.parse(city.at)>12*36e5)warn('This outlook is more than 12 hours old. Refresh to check for newer data.');
   else if(archiveFailed)warn('The forecast is available, but station history could not be loaded. Refresh to retry.');
   else warn();
-  $('#main').innerHTML=page==='forecast'?forecast():page==='sources'?sources():grades(page==='backtest');
+  $('#main').innerHTML=page==='forecast'?forecast():page==='hourly'?hourly():page==='sources'?sources():grades(page==='backtest');
   const selected=city.days?.[forecastDay];
-  $('#side').innerHTML=watchlist()+(page==='forecast'&&selected?spread(selected):`<section class="panel pad info"><h3>Weather Lab</h3><p>${cities.length} US stations with published forecasts. Search other cities worldwide for an on-demand outlook.</p><a class="link" href="#forecast">Open forecast ${icon('right')}</a></section>`);
+  $('#side').innerHTML=(((page==='forecast'||page==='hourly')&&city.station)?'<div id="station"></div>':'')+watchlist()+(page==='forecast'&&selected?spread(selected):`<section class="panel pad info"><h3>Weather Lab</h3><p>${cities.length} US stations with published forecasts. Search other cities worldwide for an on-demand outlook.</p><a class="link" href="#forecast">Open forecast ${icon('right')}</a></section>`);
+  if($('#duel')) Duel.mount($('#duel'),{records:scoreRows,metric:scoreKey,models,unit,replay:page==='backtest'});
+  if(page==='hourly')$('.hourplace .time').textContent='Times shown in '+city.tz.replaceAll('_',' ');
+  livePanels();
   if(page==='forecast')plotForecast();else if(page==='backtest')plotReplay();
 }
 async function select(c,keep=false){
   if(!c)return;
   const t=++token;
   if(!keep) searchController?.abort();
+  if(c.id!==city?.id)cancelFeeds();
   city=c;archive=null;archiveFailed=false;
   if(keep && forecastDay<WX.dayAt(c.tz)) forecastDay=null;
   if(!keep){forecastDay=null;overlay=''}
   save('city',c.id);
-  if(!city.station&&view()!=='forecast'&&view()!=='sources')location.hash='forecast';
+  if(!city.station&&!['forecast','hourly','sources'].includes(view()))location.hash='forecast';
   render();
-  if(!c.station)return;
+  if(!c.station||view()==='hourly')return;
   try {
     const a=await WX.request('data/'+c.id+'.json',AbortSignal.timeout(12000));
     if(t!==token)return;
     if(!a.observed||!a.issued||!a.replay)throw Error('Invalid station archive');
     archive=a;
   } catch {if(t!==token)return;archiveFailed=true}
-  render();
+  if(view()!=='hourly')render();
 }
 function storeOther(c){
   other=[c,...other.filter(v=>v.id!==c.id)].filter((v,i)=>i<8||watch.includes(v.id));
@@ -279,8 +393,9 @@ async function load(announce=false){
       }catch{if(city)throw Error('Refresh failed')}
     }
     if(t!==token)return;
+    if(announce)cancelFeeds(true);
     await select(next,true);
-    if(announce)toast(next.at===before?'Already showing the latest published outlook.':'Outlook refreshed.');
+    if(announce)toast(view()==='hourly'?'Checking hourly forecasts…':next.at===before?'Already showing the latest published outlook.':'Outlook refreshed.');
   }catch {
     if(city)warn('Refresh failed. Showing the last available outlook.');
     else $('#main').innerHTML='<div class="panel pad"><h2>Forecast unavailable</h2><p class="sub">Could not load weather data. Check your connection and try again.</p><button class="btn" data-act="refresh">Retry</button></div>';
@@ -346,6 +461,8 @@ document.addEventListener('click',e=>{
   const d=b.dataset;
   if(d.act==='refresh')return load(true);
   if(!city)return;
+  if(d.act==='retryHours'){feedCache.delete('hours-'+city.id);render();return}
+  if(d.revision){forecastDay=d.revision;render();window.scrollTo(0,0);return}
   if(d.act==='search')return openSearch();
   if(d.act==='close')return $('#search').close();
   if(d.act==='export')return exportCSV();
@@ -373,8 +490,17 @@ document.addEventListener('click',e=>{
   }
 });
 document.addEventListener('change',e=>{if(e.target.id==='lead'){lead=+e.target.value;render();$('#lead').focus({preventScroll:true})}});
-window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{
+  if(city?.station&&!archive&&view()!=='hourly')select(city,true);else render();
+  window.scrollTo(0,0);
+});
 for(const el of document.querySelectorAll('[data-icon]'))el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon));
-setInterval(()=>{if(!document.hidden&&!$('#search').open&&city?.station)load()},900000);
+setInterval(checkAlerts,5*60000);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden||!city)return;
+  checkAlerts();
+  if(view()==='hourly'&&(!feedCache.get('hours-'+city.id)||Date.now()-feedCache.get('hours-'+city.id).time>30*60000))livePanels();
+});
+setInterval(()=>{if(!document.hidden&&!$('#search').open){if(city?.station)load();else if(view()==='hourly')livePanels()}},900000);
 load();
 })();

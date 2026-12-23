@@ -66,6 +66,16 @@ def freeze(archive, days, today, stamp):
         archive["issued"][iso(today)] = {"at": stamp.isoformat(), "targets":targets}
 
 
+def next_outlook(previous, days, stamp):
+    """Keep one prior snapshot for the change display, outside of the score archive."""
+    current = {'at':stamp.isoformat(), 'days':days}
+    overlap = {date:{**entry['median'], 'count':len(entry['models'])}
+               for date,entry in previous.get('days',{}).items() if date in days}
+    if overlap and previous.get('at') and datetime.fromisoformat(previous['at']) < stamp:
+        current['previous'] = {'at':previous['at'], 'days':overlap}
+    return current
+
+
 def update(city, old):
     site = city['id']
     path = ROOT / (site+'.json')
@@ -77,10 +87,10 @@ def update(city, old):
     previous = old.get(site, {})
     fresh = len(days) >= 2 and iso(today,1) in days
     if fresh:
-        current = {'at':now.isoformat(), 'days':days}
+        current = next_outlook(previous, days, now)
         freeze(a, days, today, now)
     else:
-        current = {k:previous[k] for k in ('at','days') if k in previous}
+        current = {k:previous[k] for k in ('at','days','previous') if k in previous}
         logging.warning('%s insufficient guidance, keeping last dated outlook',site)
     yesterday = iso(today,-1)
     first = min(a['issued'],default=iso(today))

@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 import unittest
 from zoneinfo import ZoneInfo
 
-from publish import freeze, outlook, compact
+from publish import freeze, outlook, next_outlook
 from replay import parse, VAR, MODELS
 
 
@@ -24,6 +24,21 @@ class Publishing(unittest.TestCase):
         self.assertEqual(saved['b']['hi'],27)
         self.assertEqual(saved['median'],{'hi':27,'lo':1,'precip':0.21})
         self.assertNotIn('precip',saved['c'])
+
+    def test_revisions_keep_one_prior_snapshot_for_overlapping_dates_only(self):
+        initial = outlook(self.fc,self.day)
+        saved = next_outlook({}, initial, self.now)
+        self.assertNotIn('previous',saved)
+        saved['days']['2026-12-31'] = initial['2027-01-01']
+        self.fc['b']['2027-01-01']['hi'] = 48
+        changed = outlook(self.fc,self.day)
+        update = next_outlook(saved, changed, self.now.replace(hour=20))
+        self.assertEqual(list(update['previous']['days']), ['2027-01-01'])
+        self.assertEqual(update['previous']['days']['2027-01-01']['hi'],27)
+        self.assertEqual(update['days']['2027-01-01']['median']['hi'],48)
+        self.assertNotIn('previous',next_outlook(update,changed,self.now))
+        later = next_outlook(update,changed,self.now.replace(hour=21))
+        self.assertNotIn('previous',later['previous'])
 
     def test_no_retroactive_predictions(self):
         self.fc['a']['2026-12-31'] = self.fc['b']['2026-12-31'] = {'hi':1,'lo':0}

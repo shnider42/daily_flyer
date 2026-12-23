@@ -25,3 +25,10 @@ Render serves `apps/weather-lab/public` on `feat/weather-lab`. GitHub runs [weat
 ## Data and licensing
 
 Eight global models from [Open-Meteo](https://open-meteo.com/en/docs), plus complete hourly days from [NWS](https://www.weather.gov/documentation/services-web-api) at tracked stations. Open-Meteo data are adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Geocoding by GeoNames via Open-Meteo. This deployment assumes noncommercial use of the [free service](https://open-meteo.com/en/pricing). No paid feeds. Inter is bundled under the SIL Open Font License in public/inter-license.txt.
+
+## Hourly, observations and changes
+
+- The Forecast and Hourly tabs request the latest observation and active point alerts directly from NWS for tracked stations. The app shows timestamps and links to the NWS. Reports more than 90 minutes old are marked delayed and those older than six hours are omitted. Active alerts refresh approximately every five minutes while visible. This is a planning tool and cannot replace official warnings.
+- Hourly requests 48 hours from the same global centers on demand. Time is displayed in the selected location's zone. Open-Meteo stamps precipitation, snowfall, gusts and probability at interval end, so the chart aligns them with the start of each hour. Counts and medians are per field. No hourly values feed the daily score ledger.
+- The planner returns uninterrupted full future hours with known hourly median precipitation chance and wind within the selected limits. Daylight mode requires each hour to fit completely between sunrise and sunset. It does not evaluate weather hazards.
+- The published index includes one previous successful outlook per station, restricted to overlapping dates. Recent changes and original issued forecasts are independent. The head-to-head view compares absolute errors only where both forecasts and an observation exist.
