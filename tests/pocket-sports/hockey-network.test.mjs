@@ -23,7 +23,6 @@ test("four seats can mix team control and skater locks without sharing a skater"
   const fourth = f.rooms.request({ op: "join", code: f.room.code });
   assert.deepEqual(f.room.players.map(p => [p.side, p.mode]), [[0, "team"], [1, "team"], [0, "skater"], [1, "skater"]]);
   assert.equal(new Set(f.room.players.map(p => p.playerId)).size, 4);
-  invalid(() => f.rooms.request({ op: "join", code: f.room.code }), 409);
   for (const seat of [f.host, f.guest, third, fourth]) f.call(seat, "ready");
   f.call(f.host, "start");
   assert.equal(f.room.game.controllers.length, 4);
@@ -287,5 +286,147 @@ test("a failed poll stops prediction without inventing match outcomes", async ()
   n.step(0.05);
   assert.equal(n.game.user.x, x);
   assert.deepEqual(n.game.score, score);
+  n.stop();
+});
+
+function fullRink() {
+  const f = fixture({ start: false });
+  const seats = [f.host, f.guest];
+  while (seats.length < 12) seats.push(f.rooms.request({ op: "join", code: f.room.code }));
+  invalid(() => f.rooms.request({ op: "join", code: f.room.code }), 409);
+  for (const seat of seats) f.call(seat, "ready");
+  f.call(f.host, "start");
+  return { ...f, seats };
+}
+
+test("six humans per side occupy distinct positions, including both goalies", () => {
+  const f = fullRink(), g = f.room.game;
+  assert.equal(f.rooms.request({ op: "health" }).maxPlayers, 12);
+  assert.equal(g.controllers.length, 12);
+  assert.equal(new Set(g.controllers.map(c => c.playerId)).size, 12);
+  assert.deepEqual(g.controllers.filter(c => g.players[c.playerId].keeper).map(c => c.side), [0, 1]);
+  const starts = g.players.map(p => p.x);
+  for (const seat of f.seats)
+    f.call(seat, "poll", { seq: 0, input: { x: 1 }, actions: [{ seq: 0, name: "hockey-block" }] });
+  f.rooms.step(1 / 60);
+  for (const p of g.players) {
+    assert.ok(p.x > starts[p.id]);
+    if (p.keeper) assert.ok(p.butterfly > 0);
+  }
+});
+
+test("lobby protects locks while allowing a switcher's opening center to be claimed", () => {
+  const f = fixture({ start: false });
+  f.call(f.host, "ready");
+  const center = f.room.players[0].playerId;
+  const teammate = f.rooms.request({ op: "join", code: f.room.code, side: 0, mode: "skater", playerId: center });
+  assert.equal(f.room.players[2].playerId, center);
+  assert.notEqual(f.room.players[0].playerId, center);
+  assert.equal(f.room.players[0].ready, true);
+  invalid(() => f.rooms.request({ op: "join", code: f.room.code, side: 0, mode: "skater", playerId: center }), 409);
+  f.call(teammate, "configure", { mode: "skater", playerId: 0 });
+  assert.equal(f.room.players[2].playerId, 0);
+  for (let i = 0; i < 4; i++) f.rooms.request({ op: "join", code: f.room.code, side: 0 });
+  invalid(() => f.rooms.request({ op: "join", code: f.room.code, side: 0 }), 409, "SIDE_FULL");
+  assert.equal(f.room.players.length, 7);
+});
+
+test("a team game hands off stalls and background tabs to the CPU, then restores exclusive seats", () => {
+  const f = fullRink(), locked = f.seats[3], game = f.room.game;
+  const c = game.controllers[3], slot = c.playerId;
+  f.call(locked, "poll", { seq: 0, input: { x: 1 }, away: true });
+  assert.equal(c.detached, true);
+  assert.equal(f.room.players[3].input.x, 0);
+  f.call(locked, "poll", { seq: 1, input: { x: -1 } });
+  assert.equal(c.detached, false);
+  f.advance(CONNECTION_TTL + 5);
+  for (const seat of f.seats.filter(s => s !== locked)) f.call(seat, "poll");
+  f.rooms.step(1 / 60);
+  assert.equal(c.detached, true);
+  assert.equal(f.room.status, "playing");
+  const result = f.rooms.request({ op: "join", code: f.room.code, token: locked.token });
+  assert.equal(result.seatId, c.id);
+  assert.equal(c.playerId, slot);
+  assert.equal(c.detached, false);
+  assert.equal(f.room.status, "playing");
+  f.call(f.host, "leave");
+  assert.equal(f.room.players.length, 11);
+  assert.equal(f.room.hostId, f.guest.seatId);
+  assert.equal(game.controllers.length, 11);
+  assert.equal(f.call(f.guest, "poll").room.status, "playing");
+});
+
+test("losing a player while paused never strands the remaining team", () => {
+  const f = fullRink(), locked = f.seats.at(-1);
+  f.call(locked, "pause");
+  for (const seat of f.seats.slice(0, -1)) f.call(seat, "resume");
+  f.call(locked, "poll", { away: true });
+  assert.equal(f.room.status, "playing");
+  f.advance(CONNECTION_TTL + 5);
+  for (const seat of f.seats.slice(0, -1)) f.call(seat, "poll");
+  f.rooms.step(1 / 60);
+  f.advance(RECONNECT_TTL + 5);
+  for (const seat of f.seats.slice(0, -1)) f.call(seat, "poll");
+  f.rooms.step(1 / 60);
+  assert.equal(f.room.players.length, 11);
+  assert.equal(f.room.game.controllers.length, 11);
+  invalid(() => f.call(locked, "poll"), 403);
+  assert.equal(f.call(f.guest, "poll").room.status, "playing");
+});
+
+test("a delayed action cannot jump to a new shift or replay on a subsequent fresh input", () => {
+  const f = fixture(), g = f.room.game;
+  const actions = [{ name: "hockey-lines-f", seq: 0, actorId: 5, rosterIndex: 500 }];
+  f.call(f.host, "poll", { seq: 0, input: {}, actions });
+  assert.equal(f.room.players[0].commands.length, 0);
+  f.room.tick = 80;
+  const old = { seq: 1, input: { x: 1 }, actions: [{ name: "hockey-forecheck", seq: 1 }], matchId: f.room.matchId };
+  const ack = f.call(f.host, "poll", { ...old, tick: 5 });
+  assert.equal(ack.actionAck, 1);
+  assert.equal(f.room.players[0].input.x, 0);
+  f.call(f.host, "poll", { ...old, tick: 80, seq: 2 });
+  f.rooms.step(1 / 60);
+  assert.equal(g.tactics[0].forecheck, 0);
+});
+
+test("compact updates preserve roster exchanges, goalie prediction, events and seat ownership", async () => {
+  const f = fullRink(), g = f.room.game;
+  const slot = g.players[4], beforeName = slot.name;
+  const goalie = f.seats[10], locked = f.seats[2];
+  const messages = [];
+  const n = new HockeyNetwork({ now: f.now, fetchImpl: async (_path, options) => {
+    const payload = JSON.parse(options.body);
+    const response = f.rooms.request({ ...payload, code: f.room.code });
+    messages.push(response);
+    return { ok: true, json: async () => JSON.parse(JSON.stringify(response)) };
+  } });
+  n.accept(f.call(goalie, "poll"));
+  n.token = goalie.token;
+  n.running = true;
+  n.schedule = () => {};
+  assert.equal(n.largeRoom, true);
+  const x = n.game.user.x;
+  n.setInput({ x: 1 });
+  n.step(1 / 60);
+  assert.ok(n.game.user.x > x, "local goalie is predicted");
+  slot.x = 22; slot.y = g.rules.height * .605 + 30;
+  f.call(locked, "poll", { seq: 0, input: {}, actions: [{ name: "hockey-lines-f", seq: 0 }] });
+  f.rooms.step(1 / 60);
+  await n.flush();
+  assert.ok(messages[0].frame);
+  assert.ok(JSON.stringify(messages[0]).length < JSON.stringify(f.call(goalie, "poll")).length / 2);
+  assert.notEqual(slot.name, beforeName);
+  assert.equal(n.game.players[4].name, slot.name);
+  assert.deepEqual(n.game.players[4].ratings, slot.ratings);
+  assert.equal(n.game.controllers[2].benched, true);
+  assert.equal(n.game.user.keeper, true);
+  assert.equal(n.game.events.filter(e => e.type === "line-change").length, 1);
+  await n.flush();
+  assert.deepEqual(messages.at(-1).frame.events, []);
+  f.call(f.host, "leave");
+  await n.flush();
+  assert.ok(messages.at(-1).state, "removed controller changes frame shape and forces a full refresh");
+  assert.equal(n.game.controllers.length, 11);
+  assert.equal(n.game.user.keeper, true);
   n.stop();
 });

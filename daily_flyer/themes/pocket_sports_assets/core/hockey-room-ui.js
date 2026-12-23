@@ -25,12 +25,14 @@ export class HockeyRoomUI {
     });
     byId("online-side").onchange = () => this.populateSkaters();
     byId("online-control-mode").onchange = () => this.populateSkaters();
-    byId("online-seat-save").onclick = () => this.run(() => this.network.configure({
-      name: this.name(), side: Number(byId("online-side").value),
-      mode: byId("online-control-mode").value,
-      playerId: Number(byId("online-player").value),
-    }));
-    byId("online-ready").onclick = () => this.run(() => this.network.ready(!this.me()?.ready));
+    byId("online-player").onchange = () => this.renderButtons();
+    byId("online-seat-save").onclick = () => this.run(() => this.network.configure(this.selection()));
+    byId("online-ready").onclick = () => this.run(async () => {
+      if (this.pendingSelection()) {
+        await this.network.configure(this.selection());
+        await this.network.ready(true);
+      } else await this.network.ready(!this.me()?.ready);
+    });
     byId("online-start").onclick = () => this.run(() => this.network.start());
     byId("online-leave").onclick = () => this.run(() => this.network.leave());
     byId("online-copy").onclick = async () => {
@@ -58,15 +60,17 @@ export class HockeyRoomUI {
     byId("online-code").value = new URLSearchParams(location.search).get("room") || resumeCode || "";
     const soccer = sport === "soccer";
     byId("hockey-online").setAttribute("aria-label", soccer ? "Private soccer 1v1 match" : "Private hockey match");
-    document.querySelector(".online-heading h2").textContent = soccer ? "Your team. Their team." : "Your side. Your skater.";
+    document.querySelector(".online-heading h2").textContent = soccer ? "Your team. Their team." : "Bring your line.";
     document.querySelector(".online-heading > p").textContent = soccer
       ? "Online 1v1. Pick two clubs, create a match, then send your friend the invite. You each control a team, with the CPU handling your other players."
-      : "Create a private match for up to four players. Play against a friend, share a side, or each stay with one skater.";
+      : "Play 1v1, team up against the CPU, or fill all 12 positions. Each side has five skaters and a goalie.";
     document.querySelector(".online-seat-options").hidden = soccer;
+    byId("online-control-mode").options[1].textContent = "Lock one player";
+    document.querySelector(".online-player-choice").firstChild.textContent = "YOUR PLAYER";
     byId("online-seat-save").hidden = soccer;
     document.querySelector(".online-help").textContent = soccer
       ? "You control the team shown beside your name. Both players mark ready before the host kicks off. No account needed."
-      : "Unclaimed skaters are controlled by the CPU. A teammate can switch among the remaining skaters.";
+      : "Play your shifts, stay in goal, or switch among open skaters. In groups of three or more, the CPU covers disconnects.";
     byId("online-start").querySelector("span").textContent = soccer ? "KICK OFF" : "DROP THE PUCK";
     this.render(network.state());
   }
@@ -82,6 +86,7 @@ export class HockeyRoomUI {
   async run(action) {
     if (this.busy) return;
     this.busy = true;
+    this.renderKey = null;
     this.error = "";
     byId("online-status").textContent = "Connecting…";
     this.renderButtons();
@@ -89,23 +94,42 @@ export class HockeyRoomUI {
     catch (error) { this.error = error.message || "Could not reach this match. Try again."; byId("online-status").textContent = this.error; }
     finally { this.busy = false; this.renderButtons(); this.onChanged(); }
   }
+  selection() {
+    const mode = byId("online-control-mode").value;
+    return { side: Number(byId("online-side").value), mode,
+      ...(mode === "skater" ? { playerId: Number(byId("online-player").value) } : {}) };
+  }
+  pendingSelection() {
+    const me = this.me();
+    if (this.sport !== "hockey" || !me || this.state.room.status !== "lobby") return false;
+    const { side, mode, playerId } = this.selection();
+    return side !== me.side || mode !== me.mode || (mode === "skater" && playerId !== me.playerId);
+  }
   populateSkaters(preferred) {
     const room = this.state?.room;
-    if (!room) return;
+    if (!room || this.sport === "soccer") return;
     const side = Number(byId("online-side").value);
-    const mode = byId("online-control-mode").value;
+    const modes = byId("online-control-mode");
     const select = byId("online-player");
-    const previous = preferred ?? Number(select.value);
-    const reserved = new Set(room.players.filter((seat) => seat.id !== this.state.seatId).map((seat) => seat.playerId));
-    const skaters = room.lineups.filter((p) => p.side === side && !p.keeper && !reserved.has(p.id));
-    select.replaceChildren(...skaters.map((p) => {
+    const previous = preferred ?? (select.value === "" ? null : Number(select.value));
+    const others = room.players.filter(seat => seat.id !== this.state.seatId && seat.side === side);
+    const switching = others.find(seat => seat.mode === "team");
+    const reserved = new Set(others.map(seat => seat.playerId));
+    const open = room.lineups.filter(p => p.side === side && !reserved.has(p.id));
+    const canSwitch = open.some(p => !p.keeper);
+    modes.options[0].disabled = !!switching || !canSwitch;
+    if (modes.options[0].disabled) modes.value = "skater";
+    const players = room.lineups.filter(p => p.side === side &&
+      (!reserved.has(p.id) || (p.id === switching?.playerId && canSwitch)));
+    select.replaceChildren(...players.reverse().map(p => {
       const option = document.createElement("option");
       option.value = p.id;
-      option.textContent = `${p.number} · ${p.name} · ${p.role}`;
+      option.textContent = `${p.role} · #${p.number} ${p.name}`;
       return option;
     }));
-    if (skaters.some((p) => p.id === previous)) select.value = previous;
-    select.disabled = mode !== "skater" || room.status !== "lobby" || this.busy;
+    if (players.some(p => p.id === previous)) select.value = previous;
+    if (!players.length) select.add(new Option("Side full", ""));
+    this.renderButtons();
   }
   render(state) {
     this.state = state;
@@ -115,10 +139,11 @@ export class HockeyRoomUI {
     this.renderKey = renderKey;
     const connected = !!room && room.status !== "closed";
     byId("online-room").hidden = !connected;
+    byId("hockey-online").classList.toggle("hockey-room-open", connected && this.sport === "hockey");
     document.querySelector(".online-connect").hidden = connected;
     if (!connected) {
       this.seatKey = null;
-      byId("online-status").textContent = this.error || room?.reason || (this.sport === "soccer" ? "Choose your clubs below before creating a match, or enter your friend’s code to join." : "Use an invite link or a match code. Up to four players, on either side.");
+      byId("online-status").textContent = this.error || room?.reason || (this.sport === "soccer" ? "Choose your clubs below before creating a match, or enter your friend’s code to join." : "Choose the matchup before creating a room, or enter a friend’s code to join.");
       this.renderButtons();
       this.onChanged();
       return;
@@ -142,30 +167,38 @@ export class HockeyRoomUI {
       const team = room.teams[Number(option.value)];
       option.textContent = `${Number(option.value) ? "Away" : "Home"} · ${team.short || team.name}`;
     }
-    const rows = room.players.map((seat) => {
+    const rows = [...room.players].sort((a, b) => a.side - b.side).map((seat) => {
       const row = document.createElement("li");
       row.className = "online-seat";
       row.dataset.side = seat.side;
       const description = document.createElement("span");
       const player = room.lineups.find((p) => p.id === seat.playerId);
-      description.textContent = `${seat.name}${seat.id === state.seatId ? " (you)" : ""}${seat.id === room.hostId ? " · host" : ""} — ${room.teams[seat.side].short} · ${seat.mode === "skater" ? player?.name || "Locked skater" : this.sport === "soccer" ? "Full team" : "Switch skaters"}`;
+      const control = seat.mode === "skater" && player ? `${player.role} · ${player.name}`
+        : this.sport === "soccer" ? "Full team" : "Switch skaters";
+      const name = document.createElement("strong");
+      name.textContent = `${seat.name}${seat.id === state.seatId ? " (you)" : ""}${seat.id === room.hostId ? " · host" : ""}`;
+      const detail = document.createElement("small");
+      detail.textContent = `${room.teams[seat.side].short} · ${control}`;
+      description.append(name, detail);
       const status = document.createElement("span");
       status.className = `seat-status${seat.ready ? " ready" : ""}`;
       status.textContent = !seat.connected ? "Reconnecting" : seat.ready ? "Ready" : "Choosing";
       row.append(description, status);
       return row;
     });
-    while (rows.length < (this.sport === "soccer" ? 2 : 4)) {
+    const open = (this.sport === "soccer" ? 2 : 12) - rows.length;
+    if (open) {
       const row = document.createElement("li");
       row.className = "online-seat";
-      row.textContent = "Open spot · invite a friend";
+      row.textContent = this.sport === "soccer" ? "Open spot · invite a friend"
+        : `${open} open • CPU fills at puck drop`;
       rows.push(row);
     }
     byId("online-seats").replaceChildren(...rows);
     byId("online-status").textContent = this.error || (!state.connected
       ? "Reconnecting to the match… Your spot is held briefly."
       : room.status === "paused" ? room.reason || "Match paused."
-      : room.status === "lobby" ? (this.sport === "soccer" ? room.players.length < 2 ? "Share the invite with a friend. You can mark ready while they join." : "Both players mark ready. The host starts the match." : "Choose your side and control mode, save your spot, then mark ready. One switching player per side; teammates lock a skater.")
+      : room.status === "lobby" ? (this.sport === "soccer" ? room.players.length < 2 ? "Share the invite with a friend. You can mark ready while they join." : "Both players mark ready. The host starts the match." : `${room.players.length}/12 joined · ${room.players.filter(s => s.ready).length} ready. ${room.players.length < 2 ? "Share the link with at least one friend." : "Everyone marks ready, then the host starts."}`)
       : room.status === "finished" ? (this.sport === "soccer" ? "Full time. Both players mark ready for a rematch; the host kicks off again." : "Match complete. Create a new room for the next game.")
       : "Match in progress.");
     this.renderButtons();
@@ -178,12 +211,15 @@ export class HockeyRoomUI {
     byId("online-join").disabled = this.busy;
     for (const id of ["online-side", "online-control-mode", "online-seat-save", "online-ready"])
       byId(id).disabled = this.busy || !lobby;
-    byId("online-player").disabled = this.busy || !lobby || byId("online-control-mode").value !== "skater";
-    byId("online-ready").textContent = me?.ready ? "NOT READY" : "I’M READY";
-    byId("online-ready").setAttribute("aria-pressed", String(!!me?.ready));
+    const full = this.sport === "hockey" && byId("online-player").value === "";
+    byId("online-player").disabled = this.busy || !lobby || full || byId("online-control-mode").value !== "skater";
+    if (full) byId("online-seat-save").disabled = byId("online-ready").disabled = true;
+    const pending = this.pendingSelection();
+    byId("online-ready").textContent = pending ? "SAVE & READY" : me?.ready ? "NOT READY" : "I’M READY";
+    byId("online-ready").setAttribute("aria-pressed", String(!pending && !!me?.ready));
     byId("online-start").hidden = !!room && room.hostId !== this.state.seatId;
     if (this.sport === "soccer") byId("online-start").querySelector("span").textContent = room?.status === "finished" ? "START REMATCH" : "KICK OFF";
-    byId("online-start").disabled = this.busy || !lobby || room.players.length < 2 || !room.players.every((seat) => seat.ready && seat.connected);
+    byId("online-start").disabled = this.busy || !lobby || pending || room.players.length < 2 || !room.players.every((seat) => seat.ready && seat.connected);
     byId("online-leave").disabled = this.busy;
   }
 }

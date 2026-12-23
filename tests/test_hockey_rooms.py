@@ -1,3 +1,5 @@
+import gzip
+import json
 import shutil
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -85,7 +87,7 @@ class HockeyAuthorityIntegration(unittest.TestCase):
         try:
             health = bridge.call({"op": "health"})["result"]
             self.assertEqual(health["authority"], "server")
-            self.assertEqual(health["maxPlayers"], 4)
+            self.assertEqual(health["maxPlayers"], 12)
             live_process = bridge.process
             self.assertEqual(bridge.call({"op": "create", "name": "\ud800"})["error"]["status"], 400)
             self.assertEqual(bridge.call({"op": "create", "duration": float("inf")})["error"]["status"], 400)
@@ -98,7 +100,7 @@ class HockeyAuthorityIntegration(unittest.TestCase):
             self.assertEqual(host["room"]["players"][0]["name"], "雪" * 24)
             code = host["room"]["code"]
             guest = bridge.call({"op": "join", "code": code})["result"]
-            teammates = [bridge.call({"op": "join", "code": code})["result"] for _ in range(2)]
+            teammates = [bridge.call({"op": "join", "code": code})["result"] for _ in range(10)]
             seats = [host, guest, *teammates]
             for seat in seats:
                 bridge.call({"op": "ready", "code": code, "token": seat["token"]})
@@ -110,9 +112,28 @@ class HockeyAuthorityIntegration(unittest.TestCase):
             polled = replies[1]
             self.assertEqual(started["matchId"], polled["matchId"])
             self.assertEqual(polled["room"]["status"], "playing")
-            self.assertEqual(len(polled["state"]["controllers"]), 4)
+            self.assertEqual(len(polled["state"]["controllers"]), 12)
             self.assertEqual(polled["state"]["score"], [0, 0])
             self.assertNotIn("token", polled)
+            # Real Flask paths must negotiate compression and fall back to
+            # full JSON on a baseline mismatch without exposing an RPC header.
+            app = Flask(__name__)
+            app.register_blueprint(create_hockey_rooms_blueprint(ROOT, authority=bridge))
+            client = app.test_client()
+            message = {"op": "poll", "token": host["token"], "baseline": "ice1:12:12",
+                       "matchId": started["matchId"], "tick": polled["tick"], "seq": 2}
+            zipped = client.post(PREFIX + "/" + code, json=message, headers={"Accept-Encoding": "gzip"})
+            self.assertEqual(zipped.status_code, 200)
+            self.assertEqual(zipped.headers["Content-Encoding"], "gzip")
+            self.assertEqual(zipped.headers["Cache-Control"], "no-store")
+            public = gzip.decompress(zipped.data)
+            self.assertNotIn(host["token"].encode(), public)
+            self.assertEqual(len(json.loads(public)["frame"]["p"]), 12)
+            plain = client.post(PREFIX + "/" + code, json={**message, "seq": 3})
+            self.assertNotIn("Content-Encoding", plain.headers)
+            self.assertEqual(len(plain.json["frame"]["c"]), 12)
+            refresh = client.post(PREFIX + "/" + code, json={**message, "baseline": "old", "seq": 4})
+            self.assertEqual(len(refresh.json["state"]["controllers"]), 12)
             process = bridge.process
         finally:
             bridge.close()

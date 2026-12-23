@@ -1,3 +1,6 @@
+import { addStat } from "./hockey-stats.js";
+import { assignReserve, hockeyBenchAction, goalieAction } from "./hockey-lines.js";
+import { hockeyMove, stepHockeyMoves } from "./hockey-moves.js";
 import { clamp, distance, norm, segmentDistance } from "../core/math.js";
 import { planAction, releaseAction } from "../core/ballistics.js";
 
@@ -18,9 +21,10 @@ export function resetHockeyFlight(ball) {
 }
 
 export function canPlayHockeyPuck(g, p = g.user) {
-  if (g.sport !== "hockey" || g.phase !== "play" || !hockeyActive(p) || p.stun > 0)
+  if (g.sport !== "hockey" || g.phase !== "play" || !hockeyActive(p) || p.changing || p.stun > 0)
     return false;
   if (g.ball.owner === p.id) return true;
+  if (p.keeper) return false;
   return g.ball.owner === null && !(g.ball.lock > 0) &&
     !(g.ball.passer === p.id && g.ball.passerLock > 0) &&
     (g.ball.z || 0) <= HOCKEY.stickHeight && distance(p, g.ball) <= HOCKEY.reach;
@@ -29,7 +33,7 @@ export function canPlayHockeyPuck(g, p = g.user) {
 export function hockeyControlContext(g, p = g.user) {
   // Picking up the same reachable loose puck keeps a windup intact. Releases,
   // checks and stoppages advance the epoch, so a later possession cannot revive it.
-  return canPlayHockeyPuck(g, p) ? `${p.id}:${g.puckEpoch || 0}` : null;
+  return canPlayHockeyPuck(g, p) ? `${p.id}:${p.rosterIndex ?? "-"}:${g.puckEpoch || 0}` : null;
 }
 
 function claim(g, p) {
@@ -54,7 +58,7 @@ export function setHockeyControllers(g, seats = [], localSeatId = null) {
   const ids = new Set(), claimed = new Set(), teamSides = new Set();
   const previous = new Map((g.controllers || []).map((seat) => [seat.id, seat]));
   const requested = [];
-  for (const proposed of seats.slice(0, 4)) {
+  for (const proposed of seats.slice(0, 12)) {
     const id = String(proposed.id || "").slice(0, 80);
     const side = proposed.side === 1 ? 1 : 0;
     const mode = proposed.mode === "skater" ? "skater" : "team";
@@ -62,7 +66,7 @@ export function setHockeyControllers(g, seats = [], localSeatId = null) {
     ids.add(id);
     if (mode === "team") teamSides.add(side);
     const prior = previous.get(id);
-    const valid = (p) => p && p.side === side && !p.keeper && !p.retired &&
+    const valid = (p) => p && p.side === side && (mode === "skater" || !p.keeper) && !p.retired &&
       (mode === "skater" || hockeyActive(p));
     let preferred = g.players.find((p) => p.id === proposed.playerId && valid(p));
     if (!preferred && prior?.side === side && prior.mode === mode)
@@ -81,7 +85,12 @@ export function setHockeyControllers(g, seats = [], localSeatId = null) {
     if (seat.preferred) pendingLocks.delete(seat.preferred.id);
     if (!player) continue;
     claimed.add(player.id);
-    assigned.set(seat.id, { id: seat.id, side: seat.side, mode: seat.mode, playerId: player.id });
+    const prev = previous.get(seat.id);
+    const locked = seat.mode === "skater";
+    const same = locked && prev?.mode === "skater" && prev.playerId === player.id;
+    assigned.set(seat.id, { id: seat.id, side: seat.side, mode: seat.mode, playerId: player.id,
+      ...(locked ? { lockIndex: same ? prev.lockIndex : player.rosterIndex,
+        benched: same && !!prev.benched, energy: same ? prev.energy : player.stamina } : {}) });
   }
   const controllers = requested.map((seat) => assigned.get(seat.id)).filter(Boolean);
   g.controllers = controllers;
@@ -95,6 +104,7 @@ export function hockeyHumanInputs(g, input, inputsBySeat = {}) {
   const result = new Map();
   if (g.controllers?.length) {
     for (const seat of g.controllers) {
+      if (seat.benched || seat.detached || g.players[seat.playerId]?.changing) continue;
       const value = inputsBySeat[seat.id] || (seat.id === g.localControllerId ? input : neutral());
       result.set(seat.playerId, value);
     }
@@ -109,7 +119,7 @@ export function hockeySwitchPlayer(g, seat = null) {
   const current = seat ? g.players[seat.playerId] : g.user;
   const side = seat?.side ?? current?.side ?? 0;
   const reserved = new Set((g.controllers || []).filter((s) => s !== seat).map((s) => s.playerId));
-  let choices = g.players.filter((p) => p.side === side && !p.keeper && hockeyActive(p) && !reserved.has(p.id));
+  let choices = g.players.filter((p) => p.side === side && !p.keeper && hockeyActive(p) && !p.changing && !reserved.has(p.id));
   if (!choices.length) return false;
   const owner = g.owner;
   let next = owner?.side === side && choices.includes(owner) ? owner : null;
@@ -141,7 +151,8 @@ export function callHockeyPass(g, p) {
   p.callFlash = 0.75;
   g.emit("call-pass", { side: p.side, player: p.id });
   const owner = g.owner;
-  if (!owner || owner.side !== p.side || owner.id === p.id || seatForPlayer(g, owner.id) ||
+  const carrier = seatForPlayer(g, owner?.id);
+  if (!owner || owner.changing || owner.side !== p.side || owner.id === p.id || (carrier && !carrier.benched && !carrier.detached) ||
       distance(owner, p) > g.rules.width * 0.9) return true;
   const blocked = g.players.some((q) => q.side !== p.side && hockeyActive(q) &&
     segmentDistance(q, owner, p) < 28 && distance(owner, q) < distance(owner, p));
@@ -204,6 +215,7 @@ function launch(g, p, input, power, kind) {
 export function hockeyContact(g, p, input = {}, poke = false) {
   if (g.phase !== "play" || !hockeyActive(p) || p.keeper || p.stun > 0 || p.tackleCooldown > 0 || canPlayHockeyPuck(g, p))
     return false;
+  if (g.owner?.protectTime > 0) return false;
   p.tackleCooldown = poke ? 0.45 : 0.8;
   p.decision = Math.max(p.decision, p.tackleCooldown);
   const owner = g.owner;
@@ -216,14 +228,15 @@ export function hockeyContact(g, p, input = {}, poke = false) {
     p.vx += aim.x * 170; p.vy += aim.y * 170;
     p.stamina = Math.max(0, p.stamina - 0.06);
   }
-  const reach = poke ? 59 : 73;
+  const reach = poke ? 59 + ((p.defense ?? 80) - 80)*.26 : 73 + ((p.physical ?? 80)-80)*.24;
   const dx = target.x - p.x, dy = target.y - p.y;
   if (distance(p, target) > reach || (dx * aim.x + dy * aim.y) < -12 || (g.ball.z || 0) > HOCKEY.stickHeight)
     return true;
   if (owner && owner.side === p.side) return true;
   if (owner) {
-    owner.stun = poke ? 0.1 : 0.65;
+    owner.stun = poke ? 0.1 : clamp(.65 + ((p.physical ?? 80) - (owner.physical ?? 80))*.009,.42,.93);
     g.stats[p.side].tackles++;
+    if (!poke) addStat(g,p,"hits");
   }
   g.puckEpoch = (g.puckEpoch || 0) + 1;
   resetHockeyFlight(g.ball);
@@ -241,8 +254,13 @@ export function hockeyContact(g, p, input = {}, poke = false) {
 export function hockeyAction(g, name, input = {}, power = 0.65, details = {}, seat = null) {
   if (g.sport !== "hockey" || g.phase !== "play") return false;
   const p = seat ? g.players[seat.playerId] : g.user;
-  if (!p || !hockeyActive(p)) return false;
+  if (!p || seat?.detached) return false;
+  if (["hockey-lines-f","hockey-lines-d","hockey-forecheck","hockey-breakout"].includes(name))
+    return hockeyBenchAction(g,seat,p,name);
+  if (seat?.benched || !hockeyActive(p)) return false;
+  if (p.keeper) return goalieAction(g,p,name,input);
   if (name === "switch") return hockeySwitchPlayer(g, seat);
+  if (p.changing) return seat?.mode !== "skater" && name === "hockey-pass" && hockeySwitchPlayer(g,seat);
   if (name === "hockey-pass" || name === "pass") {
     if (claim(g, p)) return g.pass(p, input);
     return hockeySwitchPlayer(g, seat);
@@ -255,7 +273,7 @@ export function hockeyAction(g, name, input = {}, power = 0.65, details = {}, se
   if (name === "hockey-hit") return hockeyContact(g, p, input);
   if (name === "hockey-poke") return hockeyContact(g, p, input, true);
   if (name === "hockey-fight" && p.fightHold >= HOCKEY.fightHold) return attemptFight(g, p);
-  return false;
+  return hockeyMove(g,p,name,input,power,details);
 }
 
 function substitute(g, player) {
@@ -269,6 +287,7 @@ function substitute(g, player) {
     offIce: false, retired: false, penalty: null, stun: 0, vx: 0, vy: 0, stamina: 1,
     pendingShot: null, shotWindup: 0, fightHold: 0, fightTriggered: false, fightBlocked: false,
   });
+  assignReserve(g,player,reserve);
   return reserve;
 }
 
@@ -280,6 +299,7 @@ export function addHockeyPenalty(g, player, kind, minutes = 2, coincidental = fa
     queued: !coincidental && g.players.filter((p) => p.side === player.side && !p.keeper && hockeyActive(p)).length <= 3,
   };
   if (coincidental || penalty.queued) substitute(g, player);
+  player.nextIndex = null; player.changing = false;
   player.offIce = true;
   player.penalty = penalty;
   player.pendingShot = null; player.shotWindup = 0;
@@ -341,6 +361,7 @@ function releasePenalty(g, penalty) {
   for (const retired of retiring) {
     retired.offIce = true; retired.retired = true;
   }
+  returning.freshShift = true;
   returning.offIce = false; returning.retired = false; returning.stun = 0;
   if (displacedSeat) hockeySwitchPlayer(g, displacedSeat);
   g.emit("penalty-over", { side: p.side, player: p.id });
@@ -469,6 +490,8 @@ export function stepHockeyDiscipline(g, dt, humanInputs) {
 }
 
 export function stepHockeyPlayer(g, p, dt) {
+  p.butterfly = Math.max(0,(p.butterfly || 0)-dt);
+  stepHockeyMoves(g,p,dt);
   p.hitTime = Math.max(0, (p.hitTime || 0) - dt);
   p.pokeTime = Math.max(0, (p.pokeTime || 0) - dt);
   p.shotPoseTime = Math.max(0, (p.shotPoseTime || 0) - dt);
@@ -531,7 +554,7 @@ export function hockeyHeightAt(old, ball, fraction) {
 export function hockeyReachable(p, old, b) {
   const dx = b.x - old.x, dy = b.y - old.y;
   const t = ((p.x - old.x) * dx + (p.y - old.y) * dy) / (dx * dx + dy * dy || 1);
-  return hockeyHeightAt(old, b, t) <= (p.keeper ? HOCKEY.keeperHeight : HOCKEY.stickHeight);
+  return hockeyHeightAt(old, b, t) <= (p.keeper ? HOCKEY.keeperHeight : p.blockTime > 0 ? 32 : HOCKEY.stickHeight);
 }
 
 export function hockeyBoundary(g, old) {

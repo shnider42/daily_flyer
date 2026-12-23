@@ -18,23 +18,60 @@ as a blueprint. No build step or paid API is needed for the playable client.
   Hold Q to contain in soccer; Q switches skaters in hockey. Actions are
   remappable. P/Esc pauses.
 
-The NHL lineups use a **2025-10-07 opening-roster snapshot** (including some
-injured-list players), not live November 2026 rosters. The original football XIs are
-representative selections from official March 2026 R16 match squads. Dortmund has
-separate dated records: 2026/27 (7 November 2026), the actual 25 May 2013 final
-starting XI, and a representative 2015/16 XI. Classic teams do not change ratings. Sources and
-snapshot dates travel with each JSON catalogue and appear in the lineup dialog.
-There are 192 hockey and 209 football player entries; full benches are not modeled.
-Player identities are factual, while behavior is balanced arcade behavior, not
-official ratings or a real-world statistical model.
+## Pocket Hockey 2.0 · Shift play
 
-## Boundaries of the original release
+Open [Pocket Hockey](https://dfe-pocket-soccer.onrender.com/sports/?sport=hockey).
+Use **View lineup** to see season totals, measured speeds where available, and
+estimated abilities. Pick a dressed player there to start Player Lock. The
+[December 23 roster](docs/hockey-rosters.md) covers 797 players and 32 clubs.
+Four forward trios, three defensive pairs and two goalies dress per club.
+The soccer catalogue retains the original 209 entries and historical teams.
 
-Solo vs CPU. Hockey does not yet enforce icing, offside or penalties. Soccer does
-not yet implement offside, cards or substitutions. Cup ties are one-match arcade
-rounds with golden goal, not the UEFA two-legged competition or NHL series.
-Cup state and settings live in browser storage. There is no live roster refresh,
-franchise economy, online leaderboard or multiplayer transport in this release.
+Solo play lets you choose any dressed skater or either goalie. Online, choose
+**Online 6v6**, create or join a match, and save a side and an opening player.
+Choose team control to switch among available skaters. The CPU covers open
+positions. A minimum of two people can play, including on the same side.
+[Server notes](server/pocket-sports/README.md) cover private room lifetime,
+prediction, compressed updates, reconnects and the twelve-client check.
+Twelve human seats are experimental on the free server.
+
+| Action | Standard gamepad | Touch | Default keyboard |
+| --- | --- | --- | --- |
+| Skate / hustle | Left stick / click stick | Stick / outer edge | WASD or arrows / K |
+| Pass / switch / call | RT | A | J |
+| Wrist / slap | Right stick up / hold down then up | B / hold and release | Space / hold and release |
+| Saucer / poke | RB | X | L |
+| Dump / challenge | Hold right stick click | Hold Y | Hold I |
+| Change forwards / defense | D-pad right / left | F LINE / D LINE | F / G |
+| Forecheck / breakout | D-pad up / down | SKILL then PRESS / BREAK | 1 / 2 |
+| Deke / block | LB | SKILL then DEKE / BLOCK | E |
+| Track the play | LT | SKILL then VISION | Left Shift |
+
+The gamepad layout adapts [NHL 26 Total Control](https://www.ea.com/games/nhl/nhl-26/controls-hub).
+In possession the face buttons A, B, X and Y trigger reverse hit, between
+the legs, toe drag and a close-range scoop. Without possession they lift the
+stick, check, hip check and pin. On touch, tap SKILL to use these four moves.
+Trigger plus a face button chooses a receiver. Gamepad and keyboard assignments
+are adjustable. Goalie lock supports skating, pad drops, pokes and distribution.
+After a catch, pass before the whistle.
+
+Change with the puck safely away. A carrier finishes the play before leaving.
+In a lock, either D-pad line command requests your relief and later requests
+your return. The CPU covers the shift and you return automatically at high
+energy. Recovery continues on the bench and during intermissions. Fatigue
+affects burst availability, acceleration, top speed and accuracy. Final results
+show a scoring log and individual shifts, time on ice, shots, assists and saves.
+The rink, checking, goalie reach and specialty moves use arcade rules. There is
+no behind-net route, icing, or offside. Fighting and delay-of-game penalties
+use shortened timers. Cup progress and preferences stay in browser storage.
+
+Run the Node sports and shared-control suites, then the three Python route
+suites. For a 12-seat test on a locally running production-style server, use
+`node server/pocket-sports/check-six.mjs 8000 50`. A local 10-second run with
+50 ms added each way processed 1,102 polls at 59.8 simulation ticks/s with
+no client errors. The median compressed response was 1,397 bytes. This
+measures a single local match. Independent network and hardware tests are
+still needed to determine production capacity.
 
 ## Shared implementation
 
@@ -159,7 +196,7 @@ Use the existing Flask application on branch `feat/pocket-hockey-soccer`:
 - Environment: `DEFAULT_THEME=pocket_soccer`
 - Auto-deploy the branch. `/` opens football; `/hockey/` opens hockey.
 
-Verify `/api/v1/sports` reports engine `1.9.0`, both catalogue routes return
+Verify `/api/v1/sports` reports engine `2.0.0`, both catalogue routes return
 teams, and the browser can start a match after a successful deploy. The service
 needs no database, secrets, persistent disk or scheduled roster scraping.
 

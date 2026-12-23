@@ -1,4 +1,5 @@
 import { Match } from "./engine.js";
+import { decodeHockeyFrame, hockeyBaseline } from "./hockey-wire.js";
 import { SPORTS } from "../sports/rules.js";
 import { movePlayer } from "./movement.js";
 import { footballContainAxes } from "../sports/football-controls.js";
@@ -41,7 +42,16 @@ export class HockeyNetwork {
     this.targets = new Map(); this.ballTarget = null; this.correction = null;
     this.lastReply = -1; this.lastReceived = 0; this.matchId = null;
     this.timer = null; this.inflight = false; this.running = false; this.errorShown = false;
-    this.generation = 0;
+    this.generation = 0; this.tick = 0; this.urgent = false; this.pollHint = 0;
+  }
+  get largeRoom() { return this.sport === "hockey" && !!this.room?.largeRoom; }
+  pollInterval() {
+    if (this.sport === "soccer") return POLL_MS;
+    if (this.room?.status !== "playing") return this.room?.status === "paused" ? 400 : 650;
+    // Leave headroom for pass/shot edges and limit load on the shared worker.
+    if (this.largeRoom && globalThis.document?.hidden) return 1000;
+    const cadence = this.largeRoom ? this.room.players.length > 8 ? 105 : 90 : POLL_MS;
+    return Math.max(cadence, this.pollHint);
   }
   state() { return { room: this.room, game: this.game, seatId: this.seatId,
     rtt: this.rtt == null ? null : Math.round(this.rtt), connected: this.connected }; }
@@ -130,8 +140,9 @@ export class HockeyNetwork {
     this.clearInput();
   }
   clearInput() {
+    const changed = this.actions.length || Object.values(this.input).some(Boolean);
     this.input = neutral(this.sport); this.actions = []; this.history = []; this.correction = null;
-    if (this.running) this.schedule(0);
+    if (this.running && changed) this.schedule(0);
   }
   setInput(vector) {
     const next = networkVector(vector, this.sport);
@@ -144,23 +155,33 @@ export class HockeyNetwork {
     if (name === "hockey-fight") return; // Fight intent is the server-timed held Y input.
     this.setInput(vector); // Release edges must travel with their action, not a later render frame.
     this.actions.push({ seq: this.actionSeq++, name, input: networkVector(vector, this.sport),
+      ...(this.sport === "hockey" && this.game?.user ? {
+        actorId: this.game.user.id, rosterIndex: this.game.user.rosterIndex,
+      } : {}),
       power: clamp(finite(power, 0.22), 0, 1), details: { heldSeconds: clamp(finite(details.heldSeconds), 0, 4) } });
     if (this.actions.length > 12) this.actions.splice(0, this.actions.length - 12);
     this.schedule(0);
   }
   schedule(delay = POLL_MS) {
     if (!this.running) return;
+    if (this.inflight && delay === 0) this.urgent = true;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), delay);
   }
   async flush() {
     if (!this.running || !this.room) return;
     if (this.inflight) { this.schedule(20); return; }
-    this.inflight = true;
+    this.inflight = true; this.urgent = false;
     const generation = this.generation, begin = this.now();
     try {
       const result = await this.request(`/${this.room.code}`, { op: "poll", token: this.token,
-        seq: this.inputSeq++, input: this.input, actions: this.actions.slice(0, 6) });
+        seq: this.inputSeq++, input: this.input, actions: this.actions.slice(0, 6),
+        ...(this.largeRoom && globalThis.document?.hidden ? { away: true } : {}),
+        ...(this.sport === "hockey" && this.game && this.room.status === "playing" ? {
+          matchId: this.matchId, tick: this.tick, baseline: hockeyBaseline(this.game),
+          eventId: this.game.events.at(-1)?.networkId ?? 0,
+        } : {}),
+      });
       if (!this.running || generation !== this.generation) return;
       this.connected = true; this.errorShown = false; this.accept(result);
     } catch (error) {
@@ -175,12 +196,18 @@ export class HockeyNetwork {
     } finally {
       this.inflight = false;
       if (this.running && generation === this.generation)
-        this.schedule(this.connected ? Math.max(0, POLL_MS - (this.now() - begin)) : 1000);
+        this.schedule(!this.connected ? 1000 : this.urgent ? 0 : Math.max(0, this.pollInterval() - (this.now() - begin)));
     }
   }
   accept(result) {
     if (result.closed) return;
     if (Number.isFinite(result.replySeq) && result.replySeq < this.lastReply) return;
+    if (result.frame) {
+      if (!this.game || result.matchId !== this.matchId) return;
+      result = { ...result, ...decodeHockeyFrame(this.game, this.room, result.frame) };
+    }
+    this.tick = result.tick;
+    this.pollHint = clamp(finite(result.pollHint), 0, 190);
     this.lastReply = finite(result.replySeq, this.lastReply + 1);
     this.lastReceived = this.now(); this.connected = true;
     this.room = result.room; this.seatId = result.seatId;
@@ -205,6 +232,7 @@ export class HockeyNetwork {
     const first = !this.game;
     const game = this.game || Object.create(Match.prototype);
     const priorControlled = game.controlled, priorPhase = game.phase, priorOwner = game.ball?.owner;
+    const priorSeat = game.controllers?.find(c => c.id === this.seatId);
     const oldPlayers = game.players || [], oldBall = game.ball || {};
     const { players, ball, ...rest } = state;
     Object.assign(game, rest);
@@ -215,15 +243,17 @@ export class HockeyNetwork {
     game.step = () => {}; // Only the Node authority advances a network Match.
     // Prediction/interpolation only runs in live play. Dead-ball snapshots
     // must apply their positions immediately so takers and markers keep moving.
-    const reset = first || state.phase !== "play" || priorControlled !== game.controlled || priorPhase !== state.phase || priorOwner !== ball.owner || this.room.status !== "playing";
+    const swap = this.sport === "hockey" && (priorSeat?.benched !== controller?.benched ||
+      priorSeat?.detached !== controller?.detached || oldPlayers[game.controlled]?.rosterIndex !== players[game.controlled]?.rosterIndex);
+    const reset = first || swap || state.phase !== "play" || priorControlled !== game.controlled || priorPhase !== state.phase || priorOwner !== ball.owner || this.room.status !== "playing";
     this.history = reset ? [] : this.history.filter(frame => frame.seq > ack);
     this.targets.clear();
     game.players = players.map(snapshot => {
       const p = oldPlayers.find(old => old.id === snapshot.id) || {};
-      const previous = { x: p.x, y: p.y };
+      const previous = { x: p.x, y: p.y, rosterIndex: p.rosterIndex };
       Object.assign(p, snapshot);
       this.targets.set(p.id, { ...snapshot });
-      if (!reset && Number.isFinite(previous.x) && Math.hypot(previous.x - snapshot.x, previous.y - snapshot.y) < 180) {
+      if (!reset && previous.rosterIndex === snapshot.rosterIndex && Number.isFinite(previous.x) && Math.hypot(previous.x - snapshot.x, previous.y - snapshot.y) < 180) {
         p.x = previous.x; p.y = previous.y;
       }
       return p;
@@ -232,7 +262,7 @@ export class HockeyNetwork {
     game.ball = oldBall; this.ballTarget = { ...ball };
     this.game = game;
     const actor = game.user;
-    if (actor && !reset) {
+    if (actor && !reset && !controller?.benched && !controller?.detached && !actor.changing) {
       const predicted = { ...players.find(p => p.id === actor.id) };
       for (const frame of this.history)
         movePlayer(predicted, game.rules, frame.dt, frame.input, ball.owner === actor.id);
@@ -249,12 +279,17 @@ export class HockeyNetwork {
     const seconds = clamp(finite(dt), 0, 0.05);
     const live = this.connected && this.room.status === "playing" && game.phase === "play" && this.now() - this.lastReceived < 800;
     const actor = game.user;
-    const age = clamp((this.now() - this.lastReceived) / 1000, 0, 0.1);
+    const seat = game.controllers?.find(c => c.id === this.seatId);
+    // Use half the smoothed RTT for in-flight motion, bounded during spikes.
+    const latency = this.sport === "hockey" ? clamp(this.rtt / 2000, 0, 0.055) : 0;
+    const horizon = Math.max(0.1, this.pollHint / 1000);
+    const age = clamp((this.now() - this.lastReceived) / 1000 + latency, 0, horizon + latency);
     const ease = 1 - Math.exp(-seconds * 15);
     for (const p of game.players) {
       const target = this.targets.get(p.id);
       if (!target) continue;
-      if (p === actor && live && !p.keeper && game.isPlayerActive(p) && !p.fighting && !(p.slideTimer > 0)) {
+      if (p === actor && live && (this.sport === "hockey" || !p.keeper) && game.isPlayerActive(p) &&
+          !seat?.benched && !seat?.detached && !p.changing && !p.fighting && !(p.slideTimer > 0)) {
         const movement = this.sport === "soccer" && this.input.contain && !game.hasBall
           ? { ...this.input, ...footballContainAxes(game, p, this.input) } : this.input;
         movePlayer(p, game.rules, seconds, movement, game.ball.owner === p.id);

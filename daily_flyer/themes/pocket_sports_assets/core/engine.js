@@ -1,3 +1,5 @@
+import { createScorecard, trackShifts, addStat, recordTouch, recordGoal } from "../sports/hockey-stats.js";
+import { setupLines, stepLines, skateToBench, lockFor } from "../sports/hockey-lines.js";
 import { movePlayer } from "./movement.js";
 import { playerActionRatings, planAction, releaseAction } from "./ballistics.js";
 import {
@@ -32,7 +34,7 @@ import {
   setSoccerControllers, soccerHumanInputs, soccerSwitchPlayer,
   soccerPossessionControl, soccerControlContext,
 } from "../sports/soccer-controllers.js";
-export const ENGINE_VERSION = "1.9.0";
+export const ENGINE_VERSION = "2.0.0";
 export class Match {
   constructor({
     sport = "hockey",
@@ -44,6 +46,7 @@ export class Match {
     cup = false,
     seed = 42,
     autoplay = false,
+    starter = null,
     controlMode = "keyboard",
     touchAssist = true,
   }) {
@@ -147,6 +150,7 @@ export class Match {
         }),
       );
     });
+    if (sport === "hockey") { setupLines(this,starter); createScorecard(this); }
     this.controlled = this.autoplay ? -1 : this.rules.count - 1;
     this.kickoff(0);
   }
@@ -239,8 +243,10 @@ export class Match {
         this.rules.width / 2,
         this.rules.height / 2,
       );
+    this.ledger.recent.length = 0;
     this.players.forEach((p) => {
       if (!hockeyActive(p)) return;
+      p.changing = false;
       const f = this.rules.formation[p.slot];
       p.x = f[0] * this.rules.width;
       p.y = (p.side ? 1 - f[1] : f[1]) * this.rules.height;
@@ -299,13 +305,17 @@ export class Match {
     if (choices[0]) this.controlled = choices[0].id;
   }
   release(p, dx, dy, speed, shot, kind = "pass") {
+    if (this.sport === "hockey") {
+      recordTouch(this,p);
+      if (shot) addStat(this,p,"attempts");
+    }
     const v = norm(dx, dy);
     this.ball.owner = null;
     this.ball.x = p.x + v.x * (this.sport === "soccer" ? 0 : 21);
     this.ball.y = p.y + v.y * (this.sport === "soccer" ? 0 : 21);
     this.ball.vx = v.x * speed;
     this.ball.vy = v.y * speed;
-    this.ball.lock = 0.18;
+    this.ball.lock = this.sport === "hockey" && shot ? .015 : .18;
     this.ball.shot = shot;
     this.ball.shooter = p.side;
     this.ball.intendedTarget = null;
@@ -332,6 +342,10 @@ export class Match {
       this.ball.passTarget = null;
       this.ball.passer = p.id;
       this.ball.passerLock = 0.24;
+      // A point-blank release must begin on the playing surface so the
+      // swept goal-line test still observes the crossing on the next step.
+      this.ball.x = clamp(this.ball.x,1,this.rules.width-1);
+      this.ball.y = clamp(this.ball.y,1,this.rules.height-1);
     }
     this.lastTouch = p.side;
     if (shot) {
@@ -379,6 +393,7 @@ export class Match {
     // switch. Manual touch tackles instead have their own anti-spam cooldown.
     if (manualTouch || onlineHuman ? p.tackleCooldown > 0 : p.decision > 0.05) return false;
     const o = this.owner;
+    if (this.sport === "hockey" && o?.protectTime > 0) return false;
     if (
       profile &&
       p.side === 1 &&
@@ -397,6 +412,7 @@ export class Match {
       : this.sport === "hockey" ? 67 : 52;
     if (o && o.side !== p.side && distance(p, o) < reach) {
       this.stats[p.side].tackles++;
+      if (this.sport === "hockey") addStat(this,p,"hits");
       o.stun = this.sport === "hockey" ? 0.65 : 0.38;
       this.ball.owner = null;
       if (this.sport === "hockey") {
@@ -482,6 +498,7 @@ export class Match {
       x: clamp(x, 28, this.rules.width - 28),
       y: clamp(y, 25, this.rules.height - 25),
     };
+    this.ledger.recent.length = 0;
     this.message = type;
     this.emit("restart", { label: type });
   }
@@ -490,7 +507,8 @@ export class Match {
     const ps = this.players
       .filter((p) => p.side === r.side && !p.keeper && hockeyActive(p))
       .sort((a, b) => distance(a, r) - distance(b, r));
-    const p = ps[0];
+    const p = ps.find(q => !q.changing) || ps[0];
+    p.changing = false;
     p.x = r.x;
     p.y = r.y;
     p.vx = p.vy = 0;
@@ -518,7 +536,8 @@ export class Match {
     this.timer = this.sport === "soccer" ? 1.8 : 2.8;
     this.nextSide = 1 - side;
     this.message = "GOAL";
-    this.emit("goal", { side, score: [...this.score] });
+    const scorer = this.sport === "hockey" ? recordGoal(this,side) : null;
+    this.emit("goal", { side, score: [...this.score], ...(scorer ? {scorer} : {}) });
     if (this.period > this.rules.periods) this.winner = side;
   }
   finish() {
@@ -530,12 +549,14 @@ export class Match {
         : this.score[0] > this.score[1]
           ? 0
           : 1;
+    if (this.sport === "hockey") this.scorecard = {rows:this.ledger.rows,goals:this.ledger.goals};
     this.emit("finished", { winner: this.winner });
   }
   step(dt, input = { x: 0, y: 0, sprint: false }, controllerInputs = {}) {
     if (!Number.isFinite(dt) || dt <= 0 || dt > 0.1) return;
     if (this.phase === "finished") return;
     this.time += dt;
+    if (this.sport === "hockey") stepLines(this,dt);
     const hockeyInputs = this.sport === "hockey" ? hockeyHumanInputs(this, input, controllerInputs) : null;
     const soccerInputs = this.sport === "soccer" ? soccerHumanInputs(this, input, controllerInputs) : null;
     if (this.sport === "hockey" && stepHockeyDiscipline(this, dt, hockeyInputs)) return;
@@ -598,12 +619,13 @@ export class Match {
       this.ball.firstTouch = Math.max(0, (this.ball.firstTouch || 0) - dt);
       this.ball.passerLock = Math.max(0, (this.ball.passerLock || 0) - dt);
     } else this.ball.passerLock = Math.max(0, (this.ball.passerLock || 0) - dt);
+    if (this.sport === "hockey") trackShifts(this,dt);
     const profile = this.touchProfile;
     const owner = this.owner;
     if (owner) this.stats[owner.side].possession += dt;
     const nearest = [0, 1].map((side) =>
       this.players
-        .filter((p) => p.side === side && !p.keeper && (this.sport !== "hockey" || hockeyActive(p)))
+        .filter((p) => p.side === side && !p.keeper && (this.sport !== "hockey" || (hockeyActive(p) && !p.changing)))
         .sort((a, b) => distance(a, this.ball) - distance(b, this.ball))
         .map((p) => p.id),
     );
@@ -612,7 +634,11 @@ export class Match {
       p.stun = Math.max(0, p.stun - dt);
       p.decision -= dt;
       p.tackleCooldown = Math.max(0, p.tackleCooldown - dt);
-      if (this.sport === "hockey") stepHockeyPlayer(this, p, dt);
+      if (this.sport === "hockey") {
+        stepHockeyPlayer(this,p,dt);
+        p.receiveGrace = Math.max(0,(p.receiveGrace || 0)-dt);
+        if (p.changing && p.id !== this.ball.owner) return skateToBench(this,p,dt);
+      }
       if (this.sport === "soccer") {
         p.containing = false;
         p.keeperRushing = false;
@@ -676,17 +702,19 @@ export class Match {
             y: p.side ? this.rules.height - 20 : 20,
           };
           const fromGoal = Math.abs(p.y - (p.side ? this.rules.height : 0));
-          if (p.decision <= 0 && this.cooldown <= 0) {
+          if (p.decision <= 0 && p.stun <= 0 && this.cooldown <= 0) {
             if (
               fromGoal < (this.sport === "soccer" ? 360 : 410) &&
               Math.abs(p.x - this.rules.width / 2) < 210
             ) {
               this.shoot(p, 0.65, {
-                x: (this.random() - 0.5) * 0.9,
+                x: this.sport === "hockey" ?
+                  (this.random() < .5 ? 1 : -1) * (.38 + this.random()*.74) :
+                  (this.random() - 0.5) * 0.9,
                 y: attack,
               });
               p.decision = this.difficulty.reaction;
-            } else if (this.random() < 0.24) {
+            } else if (this.random() < (this.sport === "hockey" && p.nextIndex != null ? 1 : .24)) {
               this.pass(p);
               p.decision = this.sport === "soccer" ? 1.1 : 0.7;
             } else
@@ -712,14 +740,20 @@ export class Match {
             ),
           };
         } else if (
-          nearest[p.side].slice(0, owner ? 1 : 2).includes(p.id) &&
+          nearest[p.side].slice(0, owner && this.tactics?.[p.side].forecheck !== 1 ? 1 : 2).includes(p.id) &&
           (!own || !owner)
         ) {
           target = this.ball;
+          if (!owner && this.sport === "hockey") {
+            const lead = Math.min(.32,distance(p,this.ball)/600);
+            target = { x:clamp(this.ball.x+lead*this.ball.vx,18,this.rules.width-18),
+              y:clamp(this.ball.y+lead*this.ball.vy,18,this.rules.height-18) };
+          }
           if (
             owner &&
             owner.side !== p.side &&
             distance(p, owner) < 48 &&
+            !(this.sport === "hockey" && owner.receiveGrace > 0) &&
             p.decision <= 0 &&
             this.cooldown <= 0 &&
             (!touchPressure || p.tackleReadyIn <= 0)
@@ -727,7 +761,9 @@ export class Match {
             this.tackle(p);
         } else {
           const f = this.rules.formation[p.slot];
-          const baseY = (p.side ? 1 - f[1] : f[1]) * this.rules.height;
+          const plan = this.tactics?.[p.side];
+          const tactic = !plan ? 0 : own ? [0,135,-92][plan.breakout] : [0,85,-130][plan.forecheck];
+          const baseY = (p.side ? 1 - f[1] : f[1]) * this.rules.height + attack * tactic;
           target = {
             x: clamp(
               f[0] * this.rules.width +
@@ -792,7 +828,12 @@ export class Match {
       this.ball.x = p.x + facing.x * 16;
       this.ball.y = p.y + facing.y * 16;
       this.ball.vx = this.ball.vy = 0;
-      if (this.sport === "hockey") this.ball.z = 0;
+      if (this.sport === "hockey") {
+        this.ball.z = 0;
+        if (p.keeper && (p.freeze -= dt) <= 0) {
+          this.restart("GOALIE COVER · FACE-OFF",p.side,this.rules.width*(p.x < this.rules.width/2 ? .3 : .7),this.rules.height*(p.side ? .2 : .8));
+        }
+      }
       if (this.sport === "soccer") {
         this.ball.z = 0;
         // A rushing keeper can claim a carried ball too; the loose-ball loop
@@ -823,7 +864,7 @@ export class Match {
         .filter(
           (p) =>
             p.stun <= 0 &&
-            (this.sport !== "hockey" || (hockeyActive(p) && hockeyReachable(p, old, b))) &&
+            (this.sport !== "hockey" || (hockeyActive(p) && !p.changing && hockeyReachable(p, old, b))) &&
             !(b.passerLock > 0 && b.passer === p.id) &&
             !(
               this.sport === "soccer" &&
@@ -831,7 +872,9 @@ export class Match {
                 p.slideTimer > 0 || !footballReachable(p, old, b))
             ) &&
             segmentDistance(p, old, b) <
-              (p.keeper ? 25 :
+              (p.keeper ? (this.sport === "hockey" ? 25 + ((p.overall ?? 80)-80)*.18 + (p.butterfly > 0 ? 16 : 0) : 25) :
+                this.sport === "hockey" && !b.shot ? (b.receiver === p.id ? 33 : 26) :
+                this.sport === "hockey" && p.blockTime > 0 && b.shot ? 39 :
                 profile && !p.side && b.receiver === p.id && !b.shot
                   ? profile.receiveRadius : 19),
         )
@@ -864,6 +907,7 @@ export class Match {
         }
         if (p.keeper && b.shot) {
           this.stats[p.side].saves++;
+          if (this.sport === "hockey") addStat(this,p,"saves");
           this.emit("save", { side: p.side });
           if (this.sport === "soccer" && speed < 630) {
             setupFootballRestart(this, "KEEPER BALL", p.side, p.x, p.y);
@@ -878,6 +922,15 @@ export class Match {
             resetHockeyFlight(b);
             b.receiver = null;
             b.passTarget = null;
+          }
+          if (this.sport === "hockey" && lockFor(this,p) && !lockFor(this,p).detached &&
+              (p.butterfly > 0 || speed < 750)) {
+            b.owner = p.id;
+            b.shot = false;
+            p.freeze = 2.2;
+            this.lastTouch = p.side;
+            this.puckEpoch++;
+            break;
           }
           b.vx = (b.x - p.x) * 18 + (this.random() - 0.5) * 150;
           b.vy = p.side ? 280 : -280;
@@ -906,13 +959,25 @@ export class Match {
           }
           b.shot = false;
           this.lastTouch = p.side;
-          if (this.sport === "hockey") hockeyPossessionControl(this, p);
+          if (this.sport === "hockey") {
+            // Give the new carrier a beat to act before a CPU check. A human
+            // defender can still intervene immediately.
+            p.receiveGrace = .24 + this.difficulty.reaction;
+            recordTouch(this,p);
+            hockeyPossessionControl(this,p);
+          }
           else soccerPossessionControl(this, p);
-          p.decision = this.difficulty.reaction;
+          p.decision = this.sport === "hockey" ? this.difficulty.reaction * .65 : this.difficulty.reaction;
           break;
         } else {
           if (this.sport === "soccer") {
             setupFootballRestart(this, "KEEPER BALL", p.side, p.x, p.y);
+            break;
+          }
+          if (lockFor(this,p) && !lockFor(this,p).detached) {
+            b.owner = p.id; b.receiver = null; b.passTarget = null;
+            resetHockeyFlight(b);
+            this.lastTouch = p.side; p.freeze = 2.2; this.puckEpoch++;
             break;
           }
           b.vx = (this.rules.width / 2 - p.x) * 2;

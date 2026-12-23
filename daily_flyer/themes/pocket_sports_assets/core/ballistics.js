@@ -18,9 +18,9 @@ const HOCKEY_RATINGS = {
   wing: { passing: 79, crossing: 78, shooting: 85, lofting: 78 },
 };
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
-const active = (p) => p && !p.offIce && !p.retired;
+const active = (p) => p && !p.offIce && !p.retired && !p.changing;
 const humanControlled = (g, p) => g.controllers?.length
-  ? g.controllers.some((seat) => seat.playerId === p.id)
+  ? g.controllers.some((seat) => seat.playerId === p.id && !seat.benched && !seat.detached)
   : !g.autoplay && p.id === g.controlled;
 
 export function playerActionRatings(player = {}, sport = "soccer") {

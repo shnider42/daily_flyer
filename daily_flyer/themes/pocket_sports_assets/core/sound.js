@@ -149,6 +149,14 @@ export class Sound {
     this.scene = { game, paused: Boolean(paused), menu: Boolean(menu) };
     this.energy *= Math.exp(-clamp(finite(dt, 1 / 60), 0, 0.25) / 1.8);
     this.mix();
+    if (game?.sport === "hockey" && this.audible && this.ctx && game.phase === "play") {
+      const p = game.user;
+      const pace = p ? Math.hypot(p.vx,p.vy) / 280 : 0;
+      if (pace > .26 && !p.offIce && this.ctx.currentTime >= (this.nextStride || 0)) {
+        this.nextStride = this.ctx.currentTime + .44 - .17 * Math.min(1,pace);
+        this.scrape(1250 + 850*pace, .105, Math.min(.066,.043*pace), p.x);
+      }
+    }
   }
   mix(force = false) {
     const hidden = Boolean(globalThis.document?.hidden),
@@ -233,8 +241,81 @@ export class Sound {
     source.start(time);
     source.stop(time + 0.11);
   }
-  event(type, sport) {
+  // One reusable noise sample, filtered and panned for skate edges, twigs,
+  // boards and pad saves. Each source cleans up at the end of its envelope.
+  scrape(hz, duration, level, x, delay = 0) {
+    const c = this.ctx;
+    if (!this.audible || !c || c.state !== "running" || !this.settings.sound || globalThis.document?.hidden) return;
+    if (!this.iceNoise) {
+      this.iceNoise = c.createBuffer(1,8000,24000);
+      const data = this.iceNoise.getChannelData(0);
+      let seed = 9037;
+      for (let i=0; i<data.length; i++) {
+        seed = (Math.imul(1664525,seed)+1013904223)>>>0;
+        data[i] = seed/2147483648-1;
+      }
+    }
+    const source = c.createBufferSource(), filter = c.createBiquadFilter(), gain = c.createGain();
+    const pan = c.createStereoPanner?.(), at = c.currentTime+delay;
+    source.buffer = this.iceNoise;
+    source.playbackRate.value = .95 + .08 * Math.sin(at * 15);
+    filter.type = "bandpass"; filter.Q.value = .72;
+    filter.frequency.setValueAtTime(hz,at);
+    filter.frequency.exponentialRampToValueAtTime(hz*.43,at+duration);
+    gain.gain.setValueAtTime(.001,at);
+    gain.gain.exponentialRampToValueAtTime(level,at+.005);
+    gain.gain.exponentialRampToValueAtTime(.001,at+duration);
+    source.connect(filter); filter.connect(gain);
+    if (pan) {
+      const game = this.scene?.game;
+      const width = game?.rules?.width || 880;
+      pan.pan.value = clamp((finite(x,width/2)/width-.5)*1.2,-.75,.75);
+      gain.connect(pan); pan.connect(this.effects);
+    } else gain.connect(this.effects);
+    source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); pan?.disconnect(); };
+    source.start(at); source.stop(at+duration+.01);
+  }
+  horn(side) {
+    const c = this.ctx;
+    if (!this.audible || !c || c.state !== "running" || !this.settings.sound || globalThis.document?.hidden) return;
+    const code = this.scene?.game?.teams?.[side]?.short || "ICE";
+    const base = 107 + [...code].reduce((n,ch)=>n+ch.charCodeAt(0),0)%32;
+    const level = clamp(finite(this.settings.horn,.65),0,1) * (side ? .44 : 1);
+    if (!level) return;
+    // A brass chord, with the pressure falling at the end of the blast.
+    for (const [ratio, volume] of [[1,.075],[1.49,.046],[2.015,.034]]) {
+      const o = c.createOscillator(), gain = c.createGain(), filter = c.createBiquadFilter();
+      const t = c.currentTime, f = base*ratio;
+      o.type = "sawtooth";
+      o.frequency.setValueAtTime(f*.93,t);
+      o.frequency.exponentialRampToValueAtTime(f,t+.055);
+      o.frequency.exponentialRampToValueAtTime(f*.99,t+.73);
+      o.frequency.exponentialRampToValueAtTime(f*.89,t+1.03);
+      filter.type = "lowpass"; filter.frequency.value = 950+ratio*180;
+      gain.gain.setValueAtTime(.001,t);
+      gain.gain.exponentialRampToValueAtTime(volume*level,t+.065);
+      gain.gain.setValueAtTime(volume*level,t+.71);
+      gain.gain.exponentialRampToValueAtTime(.001,t+1.1);
+      o.connect(filter); filter.connect(gain); gain.connect(this.effects);
+      o.onended = () => { o.disconnect(); filter.disconnect(); gain.disconnect(); };
+      o.start(t); o.stop(t+1.12);
+    }
+  }
+  event(type, sport, detail = {}) {
     if (sport === "hockey" && this.audible) {
+      const game = this.scene?.game;
+      const x = game?.ball?.x;
+      const texture = {
+        pass:[2950,.055,.19], poke:[3300,.045,.2], slapshot:[1800,.105,.31],
+        save:[430,.17,.29], hit:[310,.21,.42], block:[710,.12,.22], tackle:[500,.15,.31],
+        saucer:[2600,.045,.15], dump:[1450,.08,.16],
+      }[type];
+      if (texture) this.scrape(...texture,x);
+      if (type === "board" && performance.now()-this.last > 120) this.scrape(570,.15,.29,x);
+      if (type === "call-pass" || (type === "line-change" && detail.player === game?.controlled)) {
+        this.scrape(2150,.058,.19,game?.user?.x);
+        this.scrape(2380,.05,.18,game?.user?.x,.095);
+      }
       const reaction = {
         goal: 1, save: 0.65, shot: 0.24, slapshot: 0.4, tackle: 0.4,
         hit: 0.4, board: 0.04, dump: 0.12, saucer: 0.08,
@@ -249,9 +330,9 @@ export class Sound {
       }
     }
     if (type === "goal") {
+      if (sport === "hockey") return this.horn(detail.side ?? 0);
       [0, 0.15, 0.3].forEach((delay, i) =>
-        this.tone(sport === "hockey" ? 220 + i * 55 : 440 + i * 110,
-          0.45, "triangle", 0.1, sport === "hockey" ? 220 + i * 55 : 440 + i * 110, delay));
+        this.tone(440 + i * 110,0.45,"triangle",0.1,440+i*110,delay));
       return;
     }
     if (type === "shot") this.tone(130, 0.1, "triangle", 0.08, 60);

@@ -7,6 +7,7 @@ Rooms are transient and end when this process is redeployed or restarted.
 from __future__ import annotations
 
 import atexit
+import gzip
 import json
 import os
 from pathlib import Path
@@ -16,7 +17,7 @@ import subprocess
 import threading
 from urllib.parse import urlsplit
 
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, Response, g, jsonify, request
 
 
 class AuthorityUnavailable(RuntimeError):
@@ -57,12 +58,12 @@ class HockeyAuthority:
         except OSError as exc:
             raise AuthorityUnavailable(f"The {self.sport} authority could not start. Solo still works.") from exc
 
-    def call(self, payload: dict):
+    def call(self, payload: dict, *, forward_frame=False):
         with self.lock:
             self.counter += 1
             message_id = self.counter
             try:
-                wire = json.dumps({"id": message_id, "payload": payload},
+                wire = json.dumps({"id": message_id, "payload": payload, "forwardFrame": forward_frame},
                     separators=(",", ":"), ensure_ascii=False, allow_nan=False)
                 if len(wire.encode("utf-8")) > 20000:
                     raise ValueError("Oversized room request")
@@ -79,6 +80,14 @@ class HockeyAuthority:
                 line = self.process.stdout.readline()
                 if not line:
                     raise RuntimeError(f"{self.sport} authority exited")
+                # The worker already serialized this public snapshot. Only the
+                # opt-in frame path bypasses Python decoding and re-encoding.
+                # Keep the private, sequential response ID check on both paths.
+                if forward_frame and line.startswith("frame "):
+                    header, _, frame = line.partition("\t")
+                    if header != f"frame {message_id}":
+                        raise RuntimeError("Hockey frame response mismatch")
+                    return frame.encode("utf-8")
                 response = json.loads(line)
                 if response.get("id") != message_id:
                     raise RuntimeError(f"{self.sport} authority response mismatch")
@@ -128,7 +137,18 @@ def _create_sports_rooms_blueprint(repo_root: Path, *, sport: str, authority=Non
 
     def perform(payload):
         try:
-            result = bridge.call(payload)
+            if sport == "hockey" and payload["op"] == "poll" and payload.get("baseline") and isinstance(bridge, HockeyAuthority):
+                result = bridge.call(payload, forward_frame=True)
+                if isinstance(result, bytes):
+                    response = Response(mimetype="application/json")
+                    response.vary.add("Accept-Encoding")
+                    if request.accept_encodings["gzip"] > 0:
+                        result = gzip.compress(result, compresslevel=1)
+                        response.headers["Content-Encoding"] = "gzip"
+                    response.set_data(result)
+                    return response
+            else:
+                result = bridge.call(payload)
         except AuthorityUnavailable as exc:
             return jsonify({"ok": False, "error": str(exc), "code": "AUTHORITY_UNAVAILABLE"}), 503
         if "error" in result:

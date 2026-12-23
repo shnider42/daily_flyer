@@ -1,3 +1,8 @@
+import { normalizeHockeyKeys } from "./sports/hockey-bindings.js";
+import { hockeyHelp, hockeyKeyRows, hockeyHUD } from "./sports/hockey-controls.js";
+import { hockeyIcons } from "./sports/hockey-moves.js";
+import { slotFor, localSeat } from "./sports/hockey-lines.js";
+import { scoreSheet, buildPlayerChoices, updateLockNote, hockeyRoster, shiftHUD, shiftNotice } from "./sports/hockey-display.js";
 import { loadCatalogue } from "./core/catalogue.js";
 import { SPORTS } from "./sports/rules.js";
 import { Match, ENGINE_VERSION } from "./core/engine.js";
@@ -83,8 +88,9 @@ const input = new Input({
   },
   autoSprint: () => game?.sport === "soccer" && settings.touchAssist,
   footballControls: () => game?.sport === "soccer",
+  hockeyGame: () => game,
   hockeyControls: () => game?.sport === "hockey",
-  hockeyActor: () => game?.sport === "hockey" && game.phase === "play" && game.isPlayerActive(game.user) ? game.user?.id : null,
+  hockeyActor: () => game?.sport === "hockey" && game.phase === "play" && game.isPlayerActive(game.user) && !game.user?.changing && !localSeat(game)?.benched ? game.user?.id : null,
   defending: () =>
     game?.sport === "soccer" && game.phase === "play" && !game.hasBall,
   canChargeShot: () => game?.sport === "hockey" ? game.canPlayPuck() :
@@ -98,6 +104,7 @@ const input = new Input({
       : game?.puckControlContext(),
   active: () => matchControlsActive(game, paused || (game?.network && (networkState.room?.status !== "playing" || !networkState.connected)), $("dialog").open),
   onAction: (a, v, p, details) => {
+    if (game?.sport === "hockey" && localSeat(game)?.benched && !a.startsWith("hockey-lines-")) return;
     if (game?.network) matchNetwork.action(a, field.toWorld(v), p, details);
     else game?.action(a, field.toWorld(v), p, details);
     input.syncShotContext();
@@ -152,18 +159,27 @@ cameraFollow.addEventListener("keydown", (event) => {
 });
 function positionMinimap() {
   const landscape = matchMedia("(max-height:520px) and (orientation:landscape)").matches;
-  const key = `${landscape}:${field.width}:${field.height}:${innerWidth}:${innerHeight}:${sport}:${settings.stick}:${settings.buttons}:${settings.leftHanded}:${JSON.stringify(settings.soccerTouch)}`;
+  const key = `${landscape}:${field.width}:${field.height}:${innerWidth}:${innerHeight}:${sport}:${settings.stick}:${settings.buttons}:${settings.leftHanded}:${JSON.stringify(settings.soccerTouch)}:${JSON.stringify(settings.hockeyTouch)}:${sport === "hockey" ? [input.hockeyPad.layer,input.hockeyPad.iconReady,game.canPlayPuck(),field.camera.manual].join("-") : ""}`;
   if (minimapPlacementKey === key) return;
   minimapPlacementKey = key;
   cameraMap.style.removeProperty("right");
   cameraMap.style.removeProperty("bottom");
-  if (!landscape && sport !== "soccer") return;
+  cameraMap.style.removeProperty("top");
+
   const stage = $("field").getBoundingClientRect();
   const size = cameraMap.getBoundingClientRect();
-  const controls = [...document.querySelectorAll(sport === "soccer"
-    ? "#controls #stick, #controls .action, #controls #switch"
-    : "#controls .move-control, #controls .action-controls, #controls .center-control")]
+  const controls = [...document.querySelectorAll("#controls #stick, #controls .action, #controls #switch, #controls .hockey-pad-action")]
+    .filter(element => element.getClientRects().length)
     .map((element) => element.getBoundingClientRect());
+  // Leave the lower corners free for the two thumbs and the skills layer.
+  if (sport === "hockey" && controls.every(r => r.right <= stage.right - size.width - 16 ||
+      r.top >= stage.top + size.height + 16)) {
+    cameraMap.style.right = "8px";
+    cameraMap.style.bottom = "auto";
+    cameraMap.style.top = "8px";
+    return;
+  }
+  cameraMap.style.removeProperty("top");
   const placement = placeSportsMinimap(stage, size, controls);
   cameraMap.style.right = `${placement.right}px`;
   cameraMap.style.bottom = `${placement.bottom}px`;
@@ -180,8 +196,8 @@ function renderMinimap(state, replay) {
     return;
   }
   cameraMap.classList.toggle("landscape", field.rotated);
-  positionMinimap();
   updateMinimapLabel();
+  positionMinimap();
   field.overview(cameraOverview, state, sport === "hockey");
 }
 const clock = new FixedClock((dt) => {
@@ -286,7 +302,7 @@ function applySettings() {
     "--landscape-action-space",
     buttonSize * 2.55 + 24 + "px",
   );
-  document.body.classList.toggle("left-handed", sport === "soccer" ? settings.soccerTouch.leftHanded : settings.leftHanded);
+  document.body.classList.toggle("left-handed", sport === "soccer" ? settings.soccerTouch.leftHanded : settings.hockeyTouch.leftHanded);
   document.body.classList.toggle("reduced", settings.reduced);
   $("sound-toggle").textContent = settings.sound ? "♪" : "×";
   $("sound-toggle").setAttribute(
@@ -301,15 +317,9 @@ function applySettings() {
   if (!writeStore("settings", settings))
     toast("Settings work for this visit; browser storage is unavailable.");
   const touch = matchMedia("(max-width:760px)").matches;
-  const size = Math.max(155, Math.ceil(buttonSize * 2.55 + 20), stickSize + 40);
-  $("game").style.setProperty(
-    "grid-template-rows",
-    sport === "soccer"
-      ? `${touch ? 56 : 64}px minmax(0,1fr) ${touch ? 0 : 25}px`
-      : matchMedia("(max-height:520px) and (orientation:landscape)").matches
-      ? "48px 1fr"
-      : `${touch ? 56 : 64}px minmax(0,1fr) ${size}px ${touch ? 0 : 25}px`,
-  );
+  const compact = matchMedia("(max-height:520px) and (orientation:landscape)").matches;
+  $("game").style.setProperty("grid-template-rows",
+    `${compact && sport === "hockey" ? 48 : touch ? 56 : 64}px minmax(0,1fr) ${touch || compact ? 0 : 25}px`);
   applySoccerTouchLayout(settings, sport === "soccer");
   sound.update(game, { paused: paused || (game?.network && networkState.room?.status !== "playing"), menu: $("dialog").open || !game });
 }
@@ -341,7 +351,10 @@ function selectSport(next) {
   document.querySelector(".center-control").append($("sprint"));
   for (const id of ["lob", "through"]) $(id).hidden = false;
   $("online-tab").hidden = false;
-  $("online-tab").textContent = soccer ? "ONLINE 1v1" : "ONLINE";
+  $("online-tab").textContent = soccer ? "ONLINE 1v1" : "ONLINE 6v6";
+  document.querySelector(".edition").textContent = soccer ? "VOL. 01" : "2026 / 27";
+  document.querySelector(".preview-bottom span:last-child").textContent = soccer ? "READY FOR A KEYBOARD." : "GAMEPAD READY.";
+  document.querySelector(".desktop-hint").textContent = soccer ? "WASD / ARROWS · MOVE     /     HOLD SHOT TO CHARGE     /     P OR ESC · PAUSE" : "WASD · MOVE     /     J · PASS     /     SPACE · SHOOT     /     F · FORWARDS     /     G · DEFENSE     /     ESC · PAUSE";
   $("hockey-status").hidden = false;
   $("hockey-network-status").textContent = "";
   $("hockey-hold-status").hidden = soccer;
@@ -376,7 +389,7 @@ function selectSport(next) {
 }
 function populate() {
   const teams = data[sport].teams,
-    defaults = sport === "hockey" ? ["bos", "mtl"] : ["liv", "rma"];
+    defaults = sport === "hockey" ? ["bos", "tor"] : ["liv", "rma"];
   const saved = readStore(sport + ".teams", defaults);
   for (const [i, id] of ["home", "away"].entries()) {
     const el = $(id);
@@ -434,11 +447,8 @@ function updateTeams(changed = "home") {
   previewGame.time = 1;
   previewTick = 0;
   if (sport === "hockey") {
-    const select = $("hockey-player"), previous = Number(select.value) || readStore("hockey.player", 1);
-    select.innerHTML = previewGame.players.filter((p) => p.side === 0 && !p.keeper)
-      .map((p) => `<option value="${p.id}">${p.number} · ${esc(p.name)} · ${esc(p.role)}</option>`).join("");
-    if ([...select.options].some((option) => Number(option.value) === previous)) select.value = previous;
-    select.disabled = $("hockey-control-mode").value !== "skater";
+    buildPlayerChoices(team($("home").value),readStore("hockey.starter",0));
+    updateLockNote();
   }
 }
 function updateMode() {
@@ -460,7 +470,7 @@ function updateMode() {
   $("duration").disabled = mode === "practice" || inRoom;
   $("difficulty").disabled = inRoom;
   $("mode-note").textContent =
-    online ? sport === "soccer" ? "Online 1v1 · One team each · Mobile and desktop" : "Private hockey · Up to four players · Any mix of sides and locked skaters"
+    online ? sport === "soccer" ? "Online 1v1 · One team each · Mobile and desktop" : "Private match · Up to 6 per side · CPU fills open spots"
       : mode === "cup"
       ? "Four wins to the cup · Single-match ties · Saved between rounds"
       : mode === "practice"
@@ -482,10 +492,13 @@ function updateMode() {
 }
 $("hockey-control-mode").value = readStore("hockey.control-mode", "team");
 $("hockey-control-mode").onchange = () => {
-  $("hockey-player").disabled = $("hockey-control-mode").value !== "skater";
+  updateLockNote();
   writeStore("hockey.control-mode", $("hockey-control-mode").value);
 };
-$("hockey-player").onchange = () => writeStore("hockey.player", Number($("hockey-player").value));
+$("hockey-player").onchange = () => {
+  updateLockNote();
+  writeStore("hockey.starter", Number($("hockey-player").value));
+};
 for (const b of document.querySelectorAll(".sport-switch button"))
   b.onclick = () => selectSport(b.dataset.sport);
 for (const b of document.querySelectorAll("[data-mode]"))
@@ -504,6 +517,7 @@ function modal(title, subtitle, html) {
   $("dialog-content").innerHTML =
     `<div class="dialog-top"><h2>${title}</h2><button class="close" aria-label="Close dialog">×</button></div>${subtitle ? `<p class="dialog-subtitle">${subtitle}</p>` : ""}${html}`;
   if (!$("dialog").open) $("dialog").showModal();
+  $("dialog").scrollTop = 0;
   $("dialog").querySelector(".close").onclick = closeModal;
 }
 function closeModal() {
@@ -523,6 +537,7 @@ $("dialog").addEventListener("cancel", (e) => {
 });
 function showRoster(side) {
   const t = team($(side).value);
+  if (sport === "hockey" && hockeyRoster(t,side === "home" && mode !== "online",modal,closeModal,esc)) return;
   const aerial = sport === "soccer" ? "crossing" : "lofting";
   const rows = t.players.map((p) => {
     const ratings = playerActionRatings(p, sport);
@@ -533,7 +548,7 @@ function showRoster(side) {
     (sport === "hockey"
       ? "Representative arcade lineup · "
       : "Representative arcade XI · ") + (t.season || data[sport].season),
-    `<p class="settings-tip">Action ratings out of 99. These are arcade ratings based on position, shared across clubs. Higher ratings mean more accurate execution; pressure, fatigue and difficult deliveries still matter.</p><table class="roster-table action-ratings"><thead><tr><th scope="col">No.</th><th scope="col">Player</th><th scope="col">Pass</th><th scope="col">${sport === "soccer" ? "Cross" : "Loft"}</th><th scope="col">Shot</th></tr></thead><tbody>${rows}</tbody></table><p class="settings-tip">Snapshot: ${esc(t.asOf || data[sport].asOf)}. ${sport === "hockey" ? "One playable line and a goalie; line changes are not included." : "Representative XI; availability and substitutions are not modelled."}</p>${t.notes ? `<p class="settings-tip">${esc(t.notes)}</p>` : ""}${t.sourceUrls.map((s, i) => `<a class="dialog-link" target="_blank" rel="noopener" href="${esc(s)}">Official roster source ${i + 1} →</a>`).join("")}`,
+    `<p class="settings-tip">Action ratings out of 99. These are arcade ratings based on position, shared across clubs. Higher ratings mean more accurate execution; pressure, fatigue and difficult deliveries still matter.</p><table class="roster-table action-ratings"><thead><tr><th scope="col">No.</th><th scope="col">Player</th><th scope="col">Pass</th><th scope="col">${sport === "soccer" ? "Cross" : "Loft"}</th><th scope="col">Shot</th></tr></thead><tbody>${rows}</tbody></table><p class="settings-tip">Snapshot: ${esc(t.asOf || data[sport].asOf)}. ${sport === "hockey" ? "Starting unit only. Full bench data unavailable." : "Representative XI; availability and substitutions are not modelled."}</p>${t.notes ? `<p class="settings-tip">${esc(t.notes)}</p>` : ""}${t.sourceUrls.map((s, i) => `<a class="dialog-link" target="_blank" rel="noopener" href="${esc(s)}">Official roster source ${i + 1} →</a>`).join("")}`,
   );
 }
 $("home-roster").onclick = () => showRoster("home");
@@ -542,7 +557,7 @@ function showAbout() {
   modal(
     "ROSTERS & RULES",
     `Pocket Sports · DailyFlyer · ${ENGINE_VERSION}`,
-    `<div class="settings-group"><h3>THE GAME</h3><p class="dialog-subtitle">${SPORTS[sport].rules}</p></div><div class="settings-group"><h3>THE TEAMS</h3><p class="dialog-subtitle">${esc(data[sport]?.notes || "Loading roster information.")}</p><p class="settings-tip">Player names and numbers are roster facts. Action ratings are balanced by playing position, with the same role values across clubs. They are arcade ratings, not official player rankings. Your direction sets the intended placement; ability and the difficulty of the attempt affect execution. The away team wears a light kit for readability. This is an independent fan-made game.${sport === "hockey" ? " Matching fighting penalties bring generic bench skaters onto the ice." : ""}</p></div><div class="settings-group"><h3>YOUR PROGRESS</h3><p class="dialog-subtitle">Settings, completed matches and your cup are saved in this browser. ${sport === "hockey" ? "Private online matches support up to four players on either side, switching skaters or locking one player. Rooms are temporary; use the invite link to play on the same server." : "Online 1v1 lets two people control opposing teams. Create a room and share its invite; both players mark ready before kick-off. Rooms are temporary and reconnect credentials stay in your browser tab."}</p></div>`,
+    `<div class="settings-group"><h3>THE GAME</h3><p class="dialog-subtitle">${SPORTS[sport].rules}</p></div><div class="settings-group"><h3>THE TEAMS</h3><p class="dialog-subtitle">${esc(data[sport]?.notes || "Loading roster information.")}</p><p class="settings-tip">Player names and numbers are roster facts. ${sport === "hockey" ? "Pocket Hockey estimates individual skills from season statistics. Lineups are a dated snapshot." : "Action ratings are balanced by playing position, with the same role values across clubs."} Your direction sets the intended placement; ability and the difficulty of the attempt affect execution. The away team wears a light kit for readability. This is an independent fan-made game.${sport === "hockey" ? " Matching majors bring replacement skaters onto the ice." : ""}</p></div><div class="settings-group"><h3>YOUR PROGRESS</h3><p class="dialog-subtitle">Settings, completed matches and your cup are saved in this browser. ${sport === "hockey" ? "Private rooms support six per side, including goalies. Lock a starter or switch among unclaimed skaters. Invite friends with the room link. A server restart ends temporary rooms." : "Online 1v1 lets two people control opposing teams. Create a room and share its invite; both players mark ready before kick-off. Rooms are temporary and reconnect credentials stay in your browser tab."}</p></div>`,
   );
 }
 $("about-open").onclick = showAbout;
@@ -555,15 +570,21 @@ function showHelp(startAfter = false) {
     ? `<span class="help-action a">A</span> Switch player<br><span class="help-action b">B</span> Standing tackle<br><span class="help-action x">X</span> Sliding tackle<br>Hold <span class="help-action y">Y</span> to rush your keeper`
     : `<span class="help-action a">A</span> Switch skater, or call for a pass when locked<br><span class="help-action b">B</span> Body check<br><span class="help-action x">X</span> Poke check<br><span class="help-action y">Y</span> Hold for 3 seconds to challenge a nearby opponent`;
   modal(
-    "FOUR BUTTONS. YOUR GAME.",
+    soccer ? "FOUR BUTTONS. YOUR GAME." : "ON THE ICE",
     soccer
       ? "Y on top. B right. A below. X left. The letters stay put; their jobs change with possession."
-      : "Y on top. B right. A below. X left. Your own skater’s puck reach decides the action.",
-    `<div class="help-grid"><div class="help-card"><b>LEFT THUMB</b><p>Move your highlighted player. Point toward a teammate to choose a pass; the same stick adds lead in that direction. Ease the stick toward the middle for a pass closer to their feet. ${soccer && settings.touchAssist ? "On touch, push to the outer edge to sprint; ease back to save stamina." : "Push further for a full stride."} Attack toward the arrow.</p></div><div class="help-card"><b>IN POSSESSION</b><p class="control-lines">${attackHelp}</p></div><div class="help-card"><b>WITHOUT THE ${soccer ? "BALL" : "PUCK"}</b><p class="control-lines">${defenceHelp}</p>${soccer ? '<p>Contain helps you stay goal-side; it does not tackle. A slide commits your player, so time it carefully.</p>' : '<p>Reachable loose pucks count as playable. A teammate’s possession does not turn your own buttons into passes or shots.</p>'}</div><div class="help-card"><b>${soccer ? "CONTAIN & SPRINT" : "YOUR SKATER"}</b><p>${soccer ? "Hold the separate CONTAIN button to stay goal-side while defending. Release it to move freely. Hold SPRINT for a burst of speed. Release Y to bring your keeper back toward goal." : "Switch skaters to run a team, or lock one skater in the lobby. In a lock, A asks an AI teammate for a pass. Hold BURST for speed; a little glide is part of skating."}</p></div></div>${soccer ? `<p class="dialog-subtitle help-note">X crosses into the box from an attacking wing; elsewhere it sends a lofted pass. Steer to place it ahead, behind or across the runner. Y plays further into space along the ground. Hold B for power and aim as you release; steer across goal to choose a side.</p><p class="dialog-subtitle">At restarts, keep aiming and choose a pass or kick; you can queue it during the brief setup. For throw-ins, A is short, X is long and Y leads a runner. On an opponent’s restart, move to mark and tap A to switch defenders.</p>` : '<p class="dialog-subtitle help-note">Hold B for about half a second to wind up a slap shot. Aim with the stick as you release B or Y. Longer Y holds give a higher, longer dump; aiming it straight over the glass from your defensive zone brings a delay-of-game minor. Aim up ice or play it off the boards.</p><p class="dialog-subtitle">Off the puck, Y needs an uninterrupted three-second hold near an opponent. Human opponents accept by holding Y themselves; an AI can decline. Fighting brings matching majors. Penalty clocks are shortened for arcade matches; a locked skater stays in the box until released. No icing or offside yet.</p>'}<p class="dialog-subtitle help-note"><b>PLACEMENT &amp; ACCURACY</b> · The small cross marks your intended target; its letter matches the action button and its number is that player’s action rating. The shaded area shows room for error. Pressure, tired legs, awkward movement and long or powerful attempts widen it. Even a 99 can miss under pressure. See your lineup for Pass, ${soccer ? "Cross" : "Loft"} and Shot ratings. Turn aiming guides off in settings for a cleaner view.</p><p class="settings-tip"><b>KEYBOARD</b> · WASD / arrows move. ${keyLabel(settings.keys.pass)} = A, ${keyLabel(settings.keys.shoot)} = B, ${keyLabel(settings.keys.lob)} = X, ${keyLabel(settings.keys.through)} = Y. ${soccer ? "Hold " : ""}${keyLabel(settings.keys.switch)} ${soccer ? "to contain while defending" : "switches or calls"}; ${keyLabel(settings.keys.sprint)} ${soccer ? "sprints" : "bursts"}. Remap in settings.</p><button class="start-button" id="help-done"><span>${startAfter ? "LET’S PLAY" : "GOT IT"}</span><span>→</span></button>`,
+      : "Touch, keyboard and controller · In Player Lock, rest on the bench while a teammate covers your shift. Return early with a second change or wait for recovery.",
+    soccer ? `<div class="help-grid"><div class="help-card"><b>LEFT THUMB</b><p>Move your highlighted player. Point toward a teammate to choose a pass; the same stick adds lead in that direction. Ease the stick toward the middle for a pass closer to their feet. ${soccer && settings.touchAssist ? "On touch, push to the outer edge to sprint; ease back to save stamina." : "Push further for a full stride."} Attack toward the arrow.</p></div><div class="help-card"><b>IN POSSESSION</b><p class="control-lines">${attackHelp}</p></div><div class="help-card"><b>WITHOUT THE ${soccer ? "BALL" : "PUCK"}</b><p class="control-lines">${defenceHelp}</p>${soccer ? '<p>Contain helps you stay goal-side; it does not tackle. A slide commits your player, so time it carefully.</p>' : '<p>Reachable loose pucks count as playable. A teammate’s possession does not turn your own buttons into passes or shots.</p>'}</div><div class="help-card"><b>${soccer ? "CONTAIN & SPRINT" : "YOUR SKATER"}</b><p>${soccer ? "Hold the separate CONTAIN button to stay goal-side while defending. Release it to move freely. Hold SPRINT for a burst of speed. Release Y to bring your keeper back toward goal." : "Switch skaters to run a team, or lock one skater in the lobby. In a lock, A asks an AI teammate for a pass. Hold BURST for speed; a little glide is part of skating."}</p></div></div>${soccer ? `<p class="dialog-subtitle help-note">X crosses into the box from an attacking wing; elsewhere it sends a lofted pass. Steer to place it ahead, behind or across the runner. Y plays further into space along the ground. Hold B for power and aim as you release; steer across goal to choose a side.</p><p class="dialog-subtitle">At restarts, keep aiming and choose a pass or kick; you can queue it during the brief setup. For throw-ins, A is short, X is long and Y leads a runner. On an opponent’s restart, move to mark and tap A to switch defenders.</p>` : '<p class="dialog-subtitle help-note">Hold B for about half a second to wind up a slap shot. Aim with the stick as you release B or Y. Longer Y holds give a higher, longer dump; aiming it straight over the glass from your defensive zone brings a delay-of-game minor. Aim up ice or play it off the boards.</p><p class="dialog-subtitle">Off the puck, Y needs an uninterrupted three-second hold near an opponent. Human opponents accept by holding Y themselves; an AI can decline. Fighting brings matching majors. Penalty clocks are shortened for arcade matches; a locked skater stays in the box until released. No icing or offside yet.</p>'}<p class="dialog-subtitle help-note"><b>PLACEMENT &amp; ACCURACY</b> · The small cross marks your intended target; its letter matches the action button and its number is that player’s action rating. The shaded area shows room for error. Pressure, tired legs, awkward movement and long or powerful attempts widen it. Even a 99 can miss under pressure. See your lineup for Pass, ${soccer ? "Cross" : "Loft"} and Shot ratings. Turn aiming guides off in settings for a cleaner view.</p><p class="settings-tip"><b>KEYBOARD</b> · WASD / arrows move. ${keyLabel(settings.keys.pass)} = A, ${keyLabel(settings.keys.shoot)} = B, ${keyLabel(settings.keys.lob)} = X, ${keyLabel(settings.keys.through)} = Y. ${soccer ? "Hold " : ""}${keyLabel(settings.keys.switch)} ${soccer ? "to contain while defending" : "switches or calls"}; ${keyLabel(settings.keys.sprint)} ${soccer ? "sprints" : "bursts"}. Remap in settings.</p><button class="start-button" id="help-done"><span>${startAfter ? "LET’S PLAY" : "GOT IT"}</span><span>→</span></button>`
+    : `<div class="help-grid"><div class="help-card"><b>TOUCH · PUCK</b><p class="control-lines">${attackHelp}</p></div>
+      <div class="help-card"><b>TOUCH · DEFENSE</b><p class="control-lines">${defenceHelp}</p></div></div>
+      <p class="settings-tip">Aim with the left stick. Release the puck before changing. Energy affects speed, acceleration and accuracy. F shows the forward line, D shows the defensive pair.</p>
+      ${hockeyHelp(settings)}
+      <p class="settings-tip">Use WASD or arrows. ${keyLabel(settings.keys.pass)} passes or switches, ${keyLabel(settings.keys.shoot)} shoots or checks, ${keyLabel(settings.keys.lob)} sauces or pokes, ${keyLabel(settings.keys.through)} dumps or challenges, ${keyLabel(settings.keys.sprint)} hustles. P or Esc pauses.</p>
+      <button class="start-button" id="help-done"><span>${startAfter ? "LET’S PLAY" : "GOT IT"}</span><span>→</span></button>`,
   );
   $("help-done").onclick = () => {
     writeStore(sport + ".learned", true);
-    if (sport === "hockey") writeStore("hockey.abxy-learned", true);
+    if (sport === "hockey") writeStore("hockey.shifts-learned", true);
     closeModal();
   };
 }
@@ -598,21 +619,15 @@ function showSettings() {
   modal(
     "CAMERA & CONTROLS",
     `Changes save automatically in this browser.${game?.network && networkState.room?.status === "playing" ? " The online match continues while this menu is open." : ""}`,
-    `${sport === "soccer" ? touchSettingsMarkup(settings) : ""}${cameraSettingsMarkup()}<div class="settings-group"><h3>${sport === "soccer" ? "GAMEPLAY & SOUND" : "YOUR THUMBS"}</h3>${[
-      ...(sport === "soccer" ? [] : [
-        ["stick", "Joystick size", 72, 126, 1, "px"],
-        ["buttons", "Action button size", 44, 74, 1, "px"],
-        ["sensitivity", "Stick sensitivity", 0.6, 1.6, 0.1, "×"],
-      ]),
+    `${touchSettingsMarkup(settings,sport)}${cameraSettingsMarkup()}<div class="settings-group"><h3>GAMEPLAY & SOUND</h3>${[
       ["assist", game?.network ? "Shot assist · shared online" : "Shot assist", 0, 1, 0.05, ""],
-      ...(sport === "hockey" ? [["crowd", "Crowd volume", 0, 1, 0.05, ""]] : []),
+      ...(sport === "hockey" ? [["crowd", "Crowd volume", 0, 1, 0.05, ""],["horn","Goal horn",0,1,.05,""]] : []),
     ]
       .map(
         ([id, label, min, max, step, unit]) =>
           `<label class="setting"><span>${label}<output id="${id}-out">${settings[id]}${unit}</output></span><input type="range" id="set-${id}" min="${min}" max="${max}" step="${step}" value="${settings[id]}" aria-label="${label}"></label>`,
       )
       .join("")}${sport === "soccer" ? `<label class="setting"><span>Touch assistance</span><input type="checkbox" id="set-touchAssist" aria-describedby="touch-assist-help" ${settings.touchAssist ? "checked" : ""}></label><p class="settings-tip touch-assist-tip" id="touch-assist-help">More time to react and automatic sprinting at the stick’s outer edge.</p>` : ""}${[
-      ...(sport === "soccer" ? [] : [["leftHanded", "Swap control sides"]]),
       ["guidance", "Aiming guides"],
       ["sound", sport === "hockey" ? "Arena sound" : "Sound effects"],
       ["reduced", "Reduce animation"],
@@ -634,10 +649,11 @@ function showSettings() {
         : [["lob", "X · Saucer pass / poke check"], ["through", "Y · Dump / hold to fight"]]),
       ["sprint", sport === "hockey" ? "Burst" : "Sprint"],
       ["switch", sport === "soccer" ? "Hold contain" : "Switch player"],
+      ...(sport === "hockey" ? hockeyKeyRows : []),
     ]
       .map(
         ([id, label]) =>
-          `<div class="setting"><span>${label}</span><button class="binding" data-key="${id}">${keyLabel(settings.keys[id])}</button></div>`,
+          `<div class="setting"><span>${label}</span><button class="binding" data-key="${id}">${esc(keyLabel(settings.keys[id] || settings.hockeyKeys[id]))}</button></div>`,
       )
       .join(
         "",
@@ -650,7 +666,7 @@ function showSettings() {
     $("set-assist").value = game.aimAssist;
     $("assist-out").textContent = game.aimAssist;
   }
-  for (const id of ["assist", ...(sport === "hockey" ? ["stick", "buttons", "sensitivity", "crowd"] : [])])
+  for (const id of ["assist", ...(sport === "hockey" ? ["crowd","horn"] : [])])
     $("set-" + id).oninput = (e) => {
       settings[id] = +e.target.value;
       $(id + "-out").textContent =
@@ -663,7 +679,6 @@ function showSettings() {
       applySettings();
     };
   for (const id of [
-    ...(sport === "hockey" ? ["leftHanded"] : []),
     "guidance",
     "sound",
     "reduced",
@@ -715,14 +730,15 @@ window.addEventListener(
       toast("That key is reserved for movement or navigation.");
       return;
     }
-    const conflict = Object.entries(settings.keys).find(
+    const conflict = Object.entries(sport === "hockey" ? {...settings.keys,...settings.hockeyKeys} : settings.keys).find(
       ([a, c]) => c === e.code && a !== activeBinding,
     );
     if (conflict) {
       toast("Already used by " + conflict[0] + ". Choose another key.");
       return;
     }
-    settings.keys[activeBinding] = e.code;
+    (Object.hasOwn(settings.keys,activeBinding) ? settings.keys : settings.hockeyKeys)[activeBinding] = e.code;
+    settings.hockeyKeys = normalizeHockeyKeys(settings.hockeyKeys,settings.keys);
     activeBinding = null;
     applySettings();
     showSettings();
@@ -744,7 +760,7 @@ async function togglePause() {
   modal(
     "TIME OUT",
     `${game.teams[0].name} ${game.score[0]} — ${game.score[1]} ${game.teams[1].name}`,
-    `<button class="start-button" id="resume"><span>RESUME MATCH</span><span>→</span></button><button class="secondary" id="pause-settings">CAMERA, CONTROLS & SOUND</button><button class="secondary" id="pause-help">HOW TO PLAY</button><button class="secondary" id="leave">LEAVE MATCH</button><a class="sports-home-link" href="/pocket-sports/">← POCKET SPORTS HOME</a><p class="settings-tip">${game.network ? "Pausing stops play for the whole room. Everyone chooses Resume when ready. Leaving this match ends the room; a brief connection interruption allows reconnection from this tab." : cup ? "Completed cup rounds are saved. Leaving this match lets you restart this round." : "Leaving or returning home discards this match."}</p>`,
+    `<button class="start-button" id="resume"><span>RESUME MATCH</span><span>→</span></button><button class="secondary" id="pause-settings">CAMERA, CONTROLS & SOUND</button><button class="secondary" id="pause-help">HOW TO PLAY</button><button class="secondary" id="leave">LEAVE MATCH</button><a class="sports-home-link" href="/pocket-sports/">← POCKET SPORTS HOME</a><p class="settings-tip">${game.network ? matchNetwork.largeRoom ? "Pausing stops play for everyone. An AI can cover a disconnected seat." : "Pausing stops play for the whole room. Everyone chooses Resume when ready. Leaving this match ends the room; a brief connection interruption allows reconnection from this tab." : cup ? "Completed cup rounds are saved. Leaving this match lets you restart this round." : "Leaving or returning home discards this match."}</p>`,
   );
   $("resume").onclick = closeModal;
   $("pause-settings").onclick = showSettings;
@@ -797,14 +813,15 @@ function startMatch(resume = false) {
     seconds: cup?.seconds || +$("duration").value,
     practice: mode === "practice",
     cup: !!cup,
+    starter: sport === "hockey" && $("hockey-control-mode").value === "skater" ? Number($("hockey-player").value) : null,
     seed: Date.now(),
   });
   if (sport === "hockey") {
     game.setControllers([{ id: "local", side: 0, mode: $("hockey-control-mode").value,
-      playerId: Number($("hockey-player").value) }], "local");
+      playerId: $("hockey-control-mode").value === "skater" ? slotFor(Number($("hockey-player").value)) : 5 }], "local");
   }
   enterMatchView(game);
-  if (!readStore(sport === "hockey" ? "hockey.abxy-learned" : sport + ".learned", false)) showHelp(true);
+  if (!readStore(sport === "hockey" ? "hockey.shifts-learned" : sport + ".learned", false)) showHelp(true);
   else if (cup) showCupRound();
 }
 function enterMatchView(match) {
@@ -904,7 +921,7 @@ function result() {
   modal(
     title,
     `${game.teams[0].name} vs ${game.teams[1].name}`,
-    `<div class="result-score">${game.score[0]} — ${game.score[1]}</div>${["shots", "saves", "passes", "tackles"].map((key) => `<div class="stat-row"><b>${game.stats[0][key]}</b><span>${key.toUpperCase()}</span><b>${game.stats[1][key]}</b></div>`).join("")}<div class="stat-row"><b>${Math.round((game.stats[0].possession / total) * 100)}%</b><span>POSSESSION</span><b>${Math.round((game.stats[1].possession / total) * 100)}%</b></div><button class="start-button" style="margin-top:22px" id="result-next"><span>${game.network ? sport === "soccer" ? "REMATCH LOBBY" : "BACK TO MULTIPLAYER" : advance ? "NEXT ROUND" : cup ? "BACK TO CLUBHOUSE" : "PLAY AGAIN"}</span><span>→</span></button><button class="secondary" id="result-home">BACK TO CLUBHOUSE</button>`,
+    `<div class="result-score">${game.score[0]} — ${game.score[1]}</div>${sport === "hockey" ? scoreSheet(game,esc) : ""}${["shots", "saves", "passes", "tackles"].map((key) => `<div class="stat-row"><b>${game.stats[0][key]}</b><span>${key.toUpperCase()}</span><b>${game.stats[1][key]}</b></div>`).join("")}<div class="stat-row"><b>${Math.round((game.stats[0].possession / total) * 100)}%</b><span>POSSESSION</span><b>${Math.round((game.stats[1].possession / total) * 100)}%</b></div><button class="start-button" style="margin-top:22px" id="result-next"><span>${game.network ? sport === "soccer" ? "REMATCH LOBBY" : "BACK TO MULTIPLAYER" : advance ? "NEXT ROUND" : cup ? "BACK TO CLUBHOUSE" : "PLAY AGAIN"}</span><span>→</span></button><button class="secondary" id="result-home">BACK TO CLUBHOUSE</button>`,
   );
   $("result-next").onclick = () => {
     closeModal();
@@ -1025,7 +1042,7 @@ function hud() {
   } else {
     const playable = game.canPlayPuck(), actor = game.user;
     const locked = game.controllers?.find((seat) => seat.id === game.localControllerId)?.mode === "skater";
-    const available = game.phase === "play" && game.isPlayerActive(actor) && (!game.network || networkState.room?.status === "playing");
+    const available = game.phase === "play" && !localSeat(game)?.benched && !actor?.changing && game.isPlayerActive(actor) && (!game.network || networkState.room?.status === "playing");
     const slap = input.chargeKind === "hockey-shot" && input.chargeStart !== null &&
       (game.network ? (actor?.shotHold || 0) >= 0.45 : (performance.now() - input.chargeStart) >= 450);
     const progress = input.hockeyProgress();
@@ -1058,18 +1075,13 @@ function hud() {
     $("hockey-network-status").textContent = game.network
       ? !networkState.connected ? "Reconnecting…"
         : networkState.room?.status === "paused" ? networkState.room.players.find((seat) => seat.id === networkState.seatId)?.ready ? "PAUSED · Waiting for everyone to resume" : "PAUSED · Open pause and choose Resume"
-        : `${game.teams[game.localSide].short} · ${locked ? "Locked skater" : "Switch skaters"}${networkState.rtt == null ? "" : ` · ${networkState.rtt}ms`}`
-      : locked ? "LOCKED SKATER · A calls for a pass" : "";
-    const switchLabel = locked ? "CALL" : "SWITCH";
-    if ($("switch").dataset.label !== switchLabel) {
-      $("switch").dataset.label = switchLabel;
-      $("switch").innerHTML = `${switchLabel} <kbd>${keyLabel(settings.keys.switch)}</kbd>`;
-      $("switch").setAttribute("aria-label", locked ? "Call for a pass" : "Switch player");
-    }
+        : `${game.teams[game.localSide].short} · ${locked ? actor?.keeper ? "Goalie" : "Player lock" : "Team"}${networkState.rtt == null ? "" : ` · ${networkState.rtt}ms`}`
+      : "";
+    shiftHUD(game);
+    hockeyHUD(input,game);
   }
   $("charge").style.height = input.power() * 100 + "%";
-  $("sprint").querySelector(".action-label").textContent =
-    sport === "hockey" ? "BURST" : "SPRINT";
+  if (sport === "soccer") $("sprint").querySelector(".action-label").textContent = "SPRINT";
   const announce = ["goal", "break", "restart", "restart_ready", "fight"].includes(
     game.phase,
   );
@@ -1078,13 +1090,14 @@ function hud() {
   $("announcement").textContent =
     game.phase === "goal"
       ? (game.nextSide === 1 ? game.teams[0].short : game.teams[1].short) +
-        " GOAL!"
+        " GOAL!" + (sport === "hockey" ? "\n"+(game.events.findLast(e=>e.type === "goal")?.scorer || "") : "")
       : restart
         ? `${restart.type} · ${game.teams[restart.side].short}\n${restart.side !== (game.localSide ?? 0) ? "Move to mark · A switches player" : restart.pending ? "Restart queued · Keep aiming" : game.phase === "restart" ? "Getting set · Tap A to queue" : "Aim with the stick · Tap A to " + (restart.type === "THROW-IN" ? "throw" : "pass")}`
         : game.message;
   const ev = game.events.filter((e) => (game.network ? e.networkId : e.time) > lastEvent);
   for (const e of ev) {
     sound.event(e.type, sport, e);
+    if (sport === "hockey") shiftNotice(game,e,toast);
     if (e.type === "goal") {
       goalFrames = frames.slice();
       replayTime = 0;
@@ -1123,6 +1136,7 @@ function aimingGuides() {
 function frame(now) {
   const dt = Math.min(0.12, (now - lastNow) / 1000 || 0);
   lastNow = now;
+  input.pollHockeyPad();
   sound.update(game, { paused: paused || (game?.network && networkState.room?.status !== "playing"), menu: $("dialog").open || !game, dt });
   if (game) {
     if (game.network) {
@@ -1143,8 +1157,9 @@ function frame(now) {
     }
     $("replay-tag").classList.toggle("hidden", !replay);
     field.draw(game, {
+      icons: sport === "hockey" && input.hockeyPad?.iconReady && !replay ? hockeyIcons(game,game.user) : null,
       guide: settings.guidance,
-      aim: replay ? [] : aimingGuides(),
+      aim: replay || (sport === 'hockey' && input.hockeyPad.iconReady) ? [] : aimingGuides(),
       replay,
       reduced: settings.reduced,
       camera: settings.camera[sport],
@@ -1170,7 +1185,8 @@ document.addEventListener("visibilitychange", () => {
   input.clear();
   clock.reset();
   lastNow = performance.now();
-  if (document.hidden && game && !paused && game.phase !== "finished")
+  if (document.hidden && game?.network) matchNetwork.clearInput();
+  if (document.hidden && game && !paused && game.phase !== "finished" && !(game.network && matchNetwork.largeRoom))
     togglePause();
 });
 if (new URLSearchParams(location.search).has("room") || HockeyNetwork.savedRoom(null, sport)) mode = "online";

@@ -1,8 +1,22 @@
+import { bindPadSettings, padSettingsMarkup } from "../sports/hockey-controls.js";
 import { SPORTS_TOUCH_DEFAULTS, normalizeSportsSettings, fitSportsLayout } from "../dfe-controls/layout.mjs";
 
 const $ = (id) => document.getElementById(id);
 const targets = { move: "stick", pass: "pass", shoot: "shoot", lob: "lob", through: "through", sprint: "sprint", contain: "switch" };
-const geometryKeys = ["left", "top", "width", "height", "right", "bottom"];
+// The middle and corner cells are always contained in the same fitted
+// diamond. No second toolbar, no overlap with any face or scoreboard.
+function skillRects(controls) {
+  const { pass, shoot, lob, through } = controls;
+  const square = (x, y) => {
+    const size = Math.max(44, Math.round(pass.width * .8));
+    const offset = (pass.width - size) / 2;
+    return { left: x + offset, top: y + offset, width: size, height: size };
+  };
+  return {
+    skills: square(pass.left, shoot.top), modifier: square(lob.left, through.top),
+    vision: square(shoot.left, through.top), icons: square(lob.left, pass.top),
+  };
+}
 const sliders = [
   ["opacity", "Control opacity", 10, 100, 1, "%", 100],
   ["moveSize", "Movement stick size", 72, 160, 2, "px", 1],
@@ -31,21 +45,16 @@ function safeArea() {
   return Object.fromEntries(["top", "right", "bottom", "left"].map(side => [side, parseFloat(style.getPropertyValue(`padding-${side}`)) || 0]));
 }
 
-export function applySoccerTouchLayout(settings, enabled) {
-  document.body.classList.toggle("soccer-touch", enabled);
-  for (const [name, id] of Object.entries(targets)) {
-    const element = $(id);
-    element.classList.toggle(name === "move" ? "dfe-touch-stick" : "dfe-touch-button", enabled);
-    if (!enabled) for (const property of geometryKeys) element.style.removeProperty(property);
+export function applySoccerTouchLayout(settings, soccer) {
+  document.body.classList.toggle("soccer-touch", soccer);
+  document.body.classList.toggle("hockey-touch", !soccer);
+  for (const [name, id] of Object.entries(targets))
+    $(id).classList.add(name === "move" ? "dfe-touch-stick" : "dfe-touch-button");
+  $("knob").classList.add("dfe-touch-knob");
+  const touch = soccer ? settings.soccerTouch : settings.hockeyTouch;
+  if (soccer) {
+    document.querySelector(".desktop-hint").textContent = "WASD / ARROWS · MOVE    ·    HOLD SHOT TO CHARGE    ·    P / ESC · PAUSE";
   }
-  $("knob").classList.toggle("dfe-touch-knob", enabled);
-  if (!enabled) {
-    for (const element of [$("move-caption"), document.querySelector(".center-control .stamina")]) {
-      for (const property of geometryKeys) element.style.removeProperty(property);
-    }
-    return null;
-  }
-  const touch = settings.soccerTouch;
   const width = document.documentElement.clientWidth;
   const height = $("game").getBoundingClientRect().height || window.innerHeight;
   const layout = fitSportsLayout({ width, height, safe: safeArea(), settings: touch });
@@ -55,6 +64,11 @@ export function applySoccerTouchLayout(settings, enabled) {
   root.setProperty("--button", `${layout.controls.pass.width}px`);
   root.setProperty("--touch-dead-zone", `${touch.moveDeadZone * 68 / touch.sensitivity}%`);
   for (const [name, id] of Object.entries(targets)) position($(id), layout.controls[name]);
+  if (!soccer) {
+    const extra = skillRects(layout.controls);
+    for (const [name, rect] of Object.entries(extra)) position($("hockey-" + name), rect);
+    position($("hockey-hold-status"), extra.skills);
+  }
   const move = layout.controls.move;
   position($("move-caption"), { left: move.left, top: move.top + move.height - 20, width: move.width, height: 16 });
   position(document.querySelector(".center-control .stamina"), {
@@ -66,21 +80,23 @@ export function applySoccerTouchLayout(settings, enabled) {
 }
 
 const valueFor = (touch, [key, , , , , , multiplier]) => +(touch[key] * multiplier).toFixed(2);
-export function touchSettingsMarkup(settings) {
-  const touch = settings.soccerTouch;
+export function touchSettingsMarkup(settings, sport = "soccer") {
+  const hockey = sport === "hockey";
+  const touch = hockey ? settings.hockeyTouch : settings.soccerTouch;
   const preview = [
     ["pass", "A", "PASS", "a"], ["shoot", "B", "SHOOT", "b"],
-    ["lob", "X", "LOFT", "x"], ["through", "Y", "LEAD", "y"],
+    ["lob", "X", hockey ? "SAUCER" : "LOFT", "x"], ["through", "Y", hockey ? "DUMP" : "LEAD", "y"],
   ].map(([name, letter, label, face]) => `<span data-preview-control="${name}" class="dfe-touch-button touch-preview-face face-${face}"><b class="button-letter">${letter}</b><span class="action-label">${label}</span></span>`).join("");
   return `<section class="settings-group touch-settings" aria-labelledby="touch-settings-title">
     <h3 id="touch-settings-title">TOUCH CONTROLS</h3>
-    <div id="touch-preview" class="touch-preview" role="img" aria-label="Passive preview of your touch controls over the pitch">
+    <div id="touch-preview" class="touch-preview" data-sport="${sport}" role="img" aria-label="Preview of your touch controls">
       <span class="touch-preview-note">PREVIEW · CONTROLS AT REST</span>
       <span class="touch-preview-line"></span><span class="touch-preview-circle"></span>
       <span data-preview-control="move" class="dfe-touch-stick"><span class="touch-dead-zone"></span><span class="dfe-touch-knob"></span></span>
       ${preview}
-      <span data-preview-control="sprint" class="dfe-touch-button touch-preview-utility">SPRINT</span>
-      <span data-preview-control="contain" class="dfe-touch-button touch-preview-utility">CONTAIN</span>
+      ${hockey ? '<span data-preview-control="skills" class="dfe-touch-button hockey-pad-action">SKILL</span>' : ""}
+      <span data-preview-control="sprint" class="dfe-touch-button touch-preview-utility">${hockey ? "F LINE" : "SPRINT"}</span>
+      <span data-preview-control="contain" class="dfe-touch-button touch-preview-utility">${hockey ? "D LINE" : "CONTAIN"}</span>
     </div>
     <p class="settings-tip">The whole control fades; a held control brightens. The ring inside the stick shows its neutral area.</p>
     ${sliders.map(row => {
@@ -90,18 +106,20 @@ export function touchSettingsMarkup(settings) {
     <label class="setting"><span>Swap control sides</span><input id="touch-leftHanded" type="checkbox" ${touch.leftHanded ? "checked" : ""}></label>
     <p id="touch-fit-note" class="settings-tip"></p>
     <button id="reset-touch-controls" class="secondary" type="button">RESET TOUCH CONTROLS</button>
-  </section>`;
+  </section>${hockey ? padSettingsMarkup(settings) : ""}`;
 }
 
 export function updateTouchPreview(settings) {
   const preview = $("touch-preview");
   if (!preview) return;
-  const touch = settings.soccerTouch;
+  const hockey = preview.dataset.sport === "hockey";
+  const touch = hockey ? settings.hockeyTouch : settings.soccerTouch;
   const layout = fitSportsLayout({ width: preview.clientWidth, height: preview.clientHeight, settings: touch });
   preview.style.setProperty("--dfe-touch-opacity", touch.opacity);
   preview.style.setProperty("--button", `${layout.controls.pass.width}px`);
   preview.style.setProperty("--touch-dead-zone", `${touch.moveDeadZone * 68 / touch.sensitivity}%`);
   for (const [name, rect] of Object.entries(layout.controls)) position(preview.querySelector(`[data-preview-control="${name}"]`), rect);
+  if (hockey) position(preview.querySelector('[data-preview-control="skills"]'), skillRects(layout.controls).skills);
   const fitted = $("controls").dataset.fitted === "true";
   $("touch-fit-note").textContent = fitted
     ? "Fitted to this screen to keep every button reachable. Your preferred sizes return when there is more room."
@@ -110,29 +128,31 @@ export function updateTouchPreview(settings) {
 
 export function bindTouchSettings(settings, onChange) {
   if (!$("touch-preview")) return;
+  const field = $("touch-preview").dataset.sport === "hockey" ? "hockeyTouch" : "soccerTouch";
+  if (field === "hockeyTouch") bindPadSettings(settings, onChange);
   const refreshValues = () => {
     for (const row of sliders) {
-      const [key, , , , , unit] = row, value = valueFor(settings.soccerTouch, row);
+      const [key, , , , , unit] = row, value = valueFor(settings[field], row);
       $("touch-" + key).value = value;
       $("touch-" + key + "-out").textContent = `${value}${unit}`;
     }
-    $("touch-leftHanded").checked = settings.soccerTouch.leftHanded;
+    $("touch-leftHanded").checked = settings[field].leftHanded;
   };
   for (const row of sliders) {
     const [key, , , , , unit, multiplier] = row;
     $("touch-" + key).addEventListener("input", event => {
-      settings.soccerTouch = normalizeSportsSettings({ ...settings.soccerTouch, [key]: Number(event.target.value) / multiplier });
-      $("touch-" + key + "-out").textContent = `${valueFor(settings.soccerTouch, row)}${unit}`;
+      settings[field] = normalizeSportsSettings({ ...settings[field], [key]: Number(event.target.value) / multiplier });
+      $("touch-" + key + "-out").textContent = `${valueFor(settings[field], row)}${unit}`;
       // Keep native range elements mounted throughout the gesture (iOS Safari).
       onChange();
     });
   }
   $("touch-leftHanded").addEventListener("change", event => {
-    settings.soccerTouch.leftHanded = event.target.checked;
+    settings[field].leftHanded = event.target.checked;
     onChange();
   });
   $("reset-touch-controls").addEventListener("click", () => {
-    settings.soccerTouch = { ...SPORTS_TOUCH_DEFAULTS };
+    settings[field] = { ...SPORTS_TOUCH_DEFAULTS };
     refreshValues();
     onChange();
   });

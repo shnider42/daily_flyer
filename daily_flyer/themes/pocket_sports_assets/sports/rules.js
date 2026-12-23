@@ -3,7 +3,7 @@ export const SPORTS = {
     id: "hockey",
     title: "Pocket Hockey",
     eyebrow: "THE ICE IS YOURS",
-    league: "NHL · 32 teams",
+    league: "NHL · 32 teams · 6v6 online",
     noun: "puck",
     start: "DROP THE PUCK",
     periods: 3,
@@ -29,9 +29,9 @@ export const SPORTS = {
       [0.5, 0.48],
     ],
     positions: ["G", "D", "D", "LW", "RW", "C"],
-    description: "Fast ice. Tight corners. One more pass.",
+    description: "Run the bench, take a shift or play in net.",
     rules:
-      "6-on-6 arcade hockey on a larger rink. Three periods, board rebounds, wrist and slap shots, aerial dumps, saucer passes, checks and goalie saves. Direct puck-over-glass from your defensive zone brings a delay-of-game minor; mutual fights bring matching majors. Penalties use shorter arcade countdowns, with matching fight penalties keeping teams at even strength. No icing or offside yet. Golden-goal overtime settles ties.",
+      "6-on-6 arcade hockey. Four forward lines, three defensive pairs and two goalies per club. Tired skaters lose pace and accuracy. Change while the puck is safe. Three periods, board rebounds, wrist and slap shots, aerial dumps, saucer passes, checks and goalie saves. Direct puck-over-glass from your defensive zone brings a delay-of-game minor; mutual fights bring matching majors. Penalties use shorter arcade countdowns, with matching fight penalties keeping teams at even strength. No icing or offside yet. Golden-goal overtime settles ties.",
   },
   soccer: {
     id: "soccer",

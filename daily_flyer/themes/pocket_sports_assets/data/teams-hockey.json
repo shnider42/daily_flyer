@@ -1,8 +1,8 @@
 {
-  "season": "2025/26 NHL",
-  "asOf": "2025-10-07",
-  "researchedAt": "2026-11-07",
-  "notes": "All 32 NHL clubs, using representative six-player selections from the 2025/26 opening roster snapshot, including injured-list players. This is not a live November 2026 roster. C/LW/RW are arcade line assignments; some natural centers occupy a wing. Display colors approximate familiar home identities. Full bench, changing lines, injuries, transfers and official ratings are not included.",
+  "season": "2026/27 NHL",
+  "asOf": "2026-12-23",
+  "researchedAt": "2026-12-23",
+  "notes": "Six starters per club. Full lines, pairs, goalies and reserves in clubs.js. Assignments use recent NHL.com projections where available, with ratings-based substitutions. Statistics cover the regular season through the snapshot date. Ratings are Pocket Hockey estimates. Injured players may appear on rosters.",
   "teams": [
     {
       "id": "ana",
@@ -17,36 +17,74 @@
         {
           "name": "Leo Carlsson",
           "number": 91,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 91,
+            "shooting": 84,
+            "crossing": 91,
+            "lofting": 89
+          }
+        },
+        {
+          "name": "Nikita Nesterenko",
+          "number": 13,
+          "position": "LW",
+          "ratings": {
+            "passing": 67,
+            "shooting": 76,
+            "crossing": 67,
+            "lofting": 70
+          }
         },
         {
           "name": "Cutter Gauthier",
           "number": 61,
-          "position": "LW"
-        },
-        {
-          "name": "Troy Terry",
-          "number": 19,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 79,
+            "shooting": 99,
+            "crossing": 79,
+            "lofting": 85
+          }
         },
         {
           "name": "Jackson LaCombe",
           "number": 2,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 99,
+            "shooting": 71,
+            "crossing": 99,
+            "lofting": 91
+          }
         },
         {
-          "name": "Radko Gudas",
-          "number": 7,
-          "position": "D"
+          "name": "Ian Moore",
+          "number": 3,
+          "position": "D",
+          "ratings": {
+            "passing": 74,
+            "shooting": 81,
+            "crossing": 74,
+            "lofting": 76
+          }
         },
         {
-          "name": "Lukas Dostal",
-          "number": 1,
-          "position": "G"
+          "name": "Ville Husso",
+          "number": 33,
+          "position": "G",
+          "ratings": {
+            "passing": 72,
+            "shooting": 52,
+            "crossing": 72,
+            "lofting": 66
+          }
         }
       ],
       "sourceUrls": [
-        "https://www.nhl.com/ducks/news/ducks-announce-2025-26-season-opening-roster"
+        "https://api-web.nhle.com/v1/roster/ANA/20262027",
+        "https://api-web.nhle.com/v1/club-stats/ANA/20262027/2",
+        "https://www.nhl.com/news/vegas-golden-knights-anaheim-ducks-game-preview-december-22-2026"
       ]
     },
     {
@@ -60,38 +98,76 @@
       ],
       "players": [
         {
-          "name": "Pavel Zacha",
-          "number": 18,
-          "position": "C"
+          "name": "Fraser Minten",
+          "number": 93,
+          "position": "C",
+          "ratings": {
+            "passing": 74,
+            "shooting": 86,
+            "crossing": 74,
+            "lofting": 77
+          }
         },
         {
-          "name": "Elias Lindholm",
-          "number": 28,
-          "position": "LW"
+          "name": "Marat Khusnutdinov",
+          "number": 92,
+          "position": "LW",
+          "ratings": {
+            "passing": 69,
+            "shooting": 72,
+            "crossing": 69,
+            "lofting": 70
+          }
         },
         {
           "name": "David Pastrnak",
           "number": 88,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 91,
+            "shooting": 95,
+            "crossing": 91,
+            "lofting": 92
+          }
         },
         {
-          "name": "Hampus Lindholm",
-          "number": 27,
-          "position": "D"
+          "name": "Jonathan Aspirot",
+          "number": 45,
+          "position": "D",
+          "ratings": {
+            "passing": 71,
+            "shooting": 80,
+            "crossing": 71,
+            "lofting": 74
+          }
         },
         {
           "name": "Charlie McAvoy",
           "number": 73,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 89,
+            "shooting": 79,
+            "crossing": 89,
+            "lofting": 86
+          }
         },
         {
           "name": "Jeremy Swayman",
           "number": 1,
-          "position": "G"
+          "position": "G",
+          "ratings": {
+            "passing": 73,
+            "shooting": 52,
+            "crossing": 73,
+            "lofting": 67
+          }
         }
       ],
       "sourceUrls": [
-        "https://thehockeynews.com/nhl/boston-bruins/latest-news/bruins-reveal-2025-26-opening-night-roster"
+        "https://api-web.nhle.com/v1/roster/BOS/20262027",
+        "https://api-web.nhle.com/v1/club-stats/BOS/20262027/2",
+        "https://www.nhl.com/news/boston-bruins-new-york-islanders-game-preview-december-22-2026"
       ]
     },
     {
@@ -107,36 +183,74 @@
         {
           "name": "Tage Thompson",
           "number": 72,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 84,
+            "shooting": 99,
+            "crossing": 84,
+            "lofting": 88
+          }
         },
         {
-          "name": "Jason Zucker",
-          "number": 17,
-          "position": "LW"
+          "name": "Zach Benson",
+          "number": 6,
+          "position": "LW",
+          "ratings": {
+            "passing": 91,
+            "shooting": 89,
+            "crossing": 91,
+            "lofting": 90
+          }
         },
         {
-          "name": "Alex Tuch",
-          "number": 89,
-          "position": "RW"
+          "name": "Josh Doan",
+          "number": 91,
+          "position": "RW",
+          "ratings": {
+            "passing": 73,
+            "shooting": 84,
+            "crossing": 73,
+            "lofting": 76
+          }
+        },
+        {
+          "name": "Olen Zellweger",
+          "number": 8,
+          "position": "D",
+          "ratings": {
+            "passing": 73,
+            "shooting": 74,
+            "crossing": 73,
+            "lofting": 73
+          }
         },
         {
           "name": "Rasmus Dahlin",
           "number": 26,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 92,
+            "shooting": 88,
+            "crossing": 92,
+            "lofting": 91
+          }
         },
         {
-          "name": "Bowen Byram",
-          "number": 4,
-          "position": "D"
-        },
-        {
-          "name": "Ukko-Pekka Luukkonen",
-          "number": 1,
-          "position": "G"
+          "name": "Colten Ellis",
+          "number": 92,
+          "position": "G",
+          "ratings": {
+            "passing": 72,
+            "shooting": 52,
+            "crossing": 72,
+            "lofting": 66
+          }
         }
       ],
       "sourceUrls": [
-        "https://www.nhl.com/sabres/news/buffalo-sabres-training-camp-roster-announcement-injuries"
+        "https://api-web.nhle.com/v1/roster/BUF/20262027",
+        "https://api-web.nhle.com/v1/club-stats/BUF/20262027/2",
+        "https://www.nhl.com/news/buffalo-sabres-pittsburgh-penguins-game-preview-december-22-2026"
       ]
     },
     {
@@ -150,38 +264,76 @@
       ],
       "players": [
         {
-          "name": "Nazem Kadri",
-          "number": 91,
-          "position": "C"
+          "name": "Martin Pospisil",
+          "number": 76,
+          "position": "C",
+          "ratings": {
+            "passing": 72,
+            "shooting": 81,
+            "crossing": 72,
+            "lofting": 75
+          }
         },
         {
-          "name": "Blake Coleman",
-          "number": 20,
-          "position": "LW"
+          "name": "Jonathan Huberdeau",
+          "number": 10,
+          "position": "LW",
+          "ratings": {
+            "passing": 76,
+            "shooting": 72,
+            "crossing": 76,
+            "lofting": 75
+          }
         },
         {
-          "name": "Matt Coronato",
-          "number": 27,
-          "position": "RW"
+          "name": "Matvei Gridin",
+          "number": 92,
+          "position": "RW",
+          "ratings": {
+            "passing": 77,
+            "shooting": 83,
+            "crossing": 77,
+            "lofting": 79
+          }
         },
         {
-          "name": "Rasmus Andersson",
-          "number": 4,
-          "position": "D"
+          "name": "Jake Middleton",
+          "number": 55,
+          "position": "D",
+          "ratings": {
+            "passing": 72,
+            "shooting": 71,
+            "crossing": 72,
+            "lofting": 72
+          }
         },
         {
-          "name": "MacKenzie Weegar",
-          "number": 52,
-          "position": "D"
+          "name": "Zach Whitecloud",
+          "number": 28,
+          "position": "D",
+          "ratings": {
+            "passing": 73,
+            "shooting": 72,
+            "crossing": 73,
+            "lofting": 73
+          }
         },
         {
           "name": "Dustin Wolf",
           "number": 32,
-          "position": "G"
+          "position": "G",
+          "ratings": {
+            "passing": 72,
+            "shooting": 52,
+            "crossing": 72,
+            "lofting": 66
+          }
         }
       ],
       "sourceUrls": [
-        "https://www.nhl.com/flames/news/flames-announce-opening-night-roster"
+        "https://api-web.nhle.com/v1/roster/CGY/20262027",
+        "https://api-web.nhle.com/v1/club-stats/CGY/20262027/2",
+        "https://www.nhl.com/news/calgary-flames-dallas-stars-game-preview-december-22-2026"
       ]
     },
     {
@@ -197,36 +349,74 @@
         {
           "name": "Sebastian Aho",
           "number": 20,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 92,
+            "shooting": 98,
+            "crossing": 92,
+            "lofting": 94
+          }
+        },
+        {
+          "name": "William Carrier",
+          "number": 28,
+          "position": "LW",
+          "ratings": {
+            "passing": 76,
+            "shooting": 77,
+            "crossing": 76,
+            "lofting": 76
+          }
         },
         {
           "name": "Andrei Svechnikov",
           "number": 37,
-          "position": "LW"
-        },
-        {
-          "name": "Seth Jarvis",
-          "number": 24,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 78,
+            "shooting": 95,
+            "crossing": 78,
+            "lofting": 83
+          }
         },
         {
           "name": "Jaccob Slavin",
           "number": 74,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 74,
+            "shooting": 78,
+            "crossing": 74,
+            "lofting": 75
+          }
         },
         {
-          "name": "Shayne Gostisbehere",
-          "number": 4,
-          "position": "D"
+          "name": "Jalen Chatfield",
+          "number": 5,
+          "position": "D",
+          "ratings": {
+            "passing": 75,
+            "shooting": 72,
+            "crossing": 75,
+            "lofting": 74
+          }
         },
         {
-          "name": "Frederik Andersen",
-          "number": 31,
-          "position": "G"
+          "name": "Brandon Bussi",
+          "number": 32,
+          "position": "G",
+          "ratings": {
+            "passing": 74,
+            "shooting": 52,
+            "crossing": 74,
+            "lofting": 68
+          }
         }
       ],
       "sourceUrls": [
-        "https://www.nhl.com/news/carolina-hurricanes-roster-changes-for-2025-26-season"
+        "https://api-web.nhle.com/v1/roster/CAR/20262027",
+        "https://api-web.nhle.com/v1/club-stats/CAR/20262027/2",
+        "https://www.nhl.com/news/carolina-hurricanes-vegas-golden-knights-game-preview-december-21-2026"
       ]
     },
     {
@@ -240,38 +430,76 @@
       ],
       "players": [
         {
-          "name": "Connor Bedard",
-          "number": 98,
-          "position": "C"
+          "name": "Roman Kantserov",
+          "number": 80,
+          "position": "C",
+          "ratings": {
+            "passing": 76,
+            "shooting": 87,
+            "crossing": 76,
+            "lofting": 79
+          }
+        },
+        {
+          "name": "Anton Frondell",
+          "number": 16,
+          "position": "LW",
+          "ratings": {
+            "passing": 75,
+            "shooting": 85,
+            "crossing": 75,
+            "lofting": 78
+          }
         },
         {
           "name": "Tyler Bertuzzi",
           "number": 59,
-          "position": "LW"
-        },
-        {
-          "name": "Teuvo Teravainen",
-          "number": 86,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 74,
+            "shooting": 80,
+            "crossing": 74,
+            "lofting": 76
+          }
         },
         {
           "name": "Alex Vlasic",
           "number": 72,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 77,
+            "shooting": 69,
+            "crossing": 77,
+            "lofting": 75
+          }
         },
         {
-          "name": "Connor Murphy",
-          "number": 5,
-          "position": "D"
+          "name": "Sam Rinzel",
+          "number": 6,
+          "position": "D",
+          "ratings": {
+            "passing": 84,
+            "shooting": 75,
+            "crossing": 84,
+            "lofting": 81
+          }
         },
         {
-          "name": "Spencer Knight",
-          "number": 30,
-          "position": "G"
+          "name": "Drew Commesso",
+          "number": 33,
+          "position": "G",
+          "ratings": {
+            "passing": 74,
+            "shooting": 52,
+            "crossing": 74,
+            "lofting": 68
+          }
         }
       ],
       "sourceUrls": [
-        "https://www.nhl.com/blackhawks/news/release-blackhawks-announce-2025-26-opening-night-roster"
+        "https://api-web.nhle.com/v1/roster/CHI/20262027",
+        "https://api-web.nhle.com/v1/club-stats/CHI/20262027/2",
+        "https://www.nhl.com/news/ottawa-senators-chicago-blackhawks-game-preview-december-20-2026"
       ]
     },
     {
@@ -287,36 +515,74 @@
         {
           "name": "Nathan MacKinnon",
           "number": 29,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 94,
+            "shooting": 99,
+            "crossing": 94,
+            "lofting": 95
+          }
         },
         {
           "name": "Artturi Lehkonen",
           "number": 62,
-          "position": "LW"
+          "position": "LW",
+          "ratings": {
+            "passing": 79,
+            "shooting": 96,
+            "crossing": 79,
+            "lofting": 84
+          }
         },
         {
           "name": "Martin Necas",
           "number": 88,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 87,
+            "shooting": 92,
+            "crossing": 87,
+            "lofting": 88
+          }
         },
         {
-          "name": "Devon Toews",
-          "number": 7,
-          "position": "D"
+          "name": "Brett Kulak",
+          "number": 27,
+          "position": "D",
+          "ratings": {
+            "passing": 74,
+            "shooting": 70,
+            "crossing": 74,
+            "lofting": 73
+          }
         },
         {
           "name": "Cale Makar",
           "number": 8,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 98,
+            "shooting": 91,
+            "crossing": 98,
+            "lofting": 96
+          }
         },
         {
-          "name": "Mackenzie Blackwood",
-          "number": 39,
-          "position": "G"
+          "name": "Ilya Nabokov",
+          "number": 30,
+          "position": "G",
+          "ratings": {
+            "passing": 73,
+            "shooting": 52,
+            "crossing": 73,
+            "lofting": 67
+          }
         }
       ],
       "sourceUrls": [
-        "https://www.nhl.com/news/colorado-avalanche-roster-changes-for-2025-26-season"
+        "https://api-web.nhle.com/v1/roster/COL/20262027",
+        "https://api-web.nhle.com/v1/club-stats/COL/20262027/2",
+        "https://www.nhl.com/news/seattle-kraken-colorado-avalanche-game-preview-december-20-2026"
       ]
     },
     {
@@ -332,36 +598,74 @@
         {
           "name": "Adam Fantilli",
           "number": 19,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 74,
+            "shooting": 91,
+            "crossing": 74,
+            "lofting": 79
+          }
         },
         {
-          "name": "Sean Monahan",
-          "number": 23,
-          "position": "LW"
+          "name": "Matthew Knies",
+          "number": 89,
+          "position": "LW",
+          "ratings": {
+            "passing": 78,
+            "shooting": 86,
+            "crossing": 78,
+            "lofting": 80
+          }
         },
         {
-          "name": "Kirill Marchenko",
-          "number": 86,
-          "position": "RW"
+          "name": "Conor Garland",
+          "number": 83,
+          "position": "RW",
+          "ratings": {
+            "passing": 71,
+            "shooting": 70,
+            "crossing": 71,
+            "lofting": 71
+          }
         },
         {
           "name": "Zach Werenski",
           "number": 8,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 92,
+            "shooting": 87,
+            "crossing": 92,
+            "lofting": 91
+          }
         },
         {
-          "name": "Ivan Provorov",
-          "number": 9,
-          "position": "D"
+          "name": "Damon Severson",
+          "number": 78,
+          "position": "D",
+          "ratings": {
+            "passing": 80,
+            "shooting": 79,
+            "crossing": 80,
+            "lofting": 80
+          }
         },
         {
-          "name": "Elvis Merzlikins",
-          "number": 90,
-          "position": "G"
+          "name": "Jet Greaves",
+          "number": 73,
+          "position": "G",
+          "ratings": {
+            "passing": 73,
+            "shooting": 52,
+            "crossing": 73,
+            "lofting": 67
+          }
         }
       ],
       "sourceUrls": [
-        "https://www.nhl.com/bluejackets/news/blue-jackets-opening-night-roster-2025-26-season"
+        "https://api-web.nhle.com/v1/roster/CBJ/20262027",
+        "https://api-web.nhle.com/v1/club-stats/CBJ/20262027/2",
+        "https://www.nhl.com/news/montreal-canadiens-columbus-blue-jackets-game-preview-december-22-2026"
       ]
     },
     {
@@ -377,36 +681,74 @@
         {
           "name": "Roope Hintz",
           "number": 24,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 82,
+            "shooting": 85,
+            "crossing": 82,
+            "lofting": 83
+          }
         },
         {
           "name": "Jason Robertson",
           "number": 21,
-          "position": "LW"
+          "position": "LW",
+          "ratings": {
+            "passing": 89,
+            "shooting": 98,
+            "crossing": 89,
+            "lofting": 92
+          }
         },
         {
-          "name": "Mikko Rantanen",
-          "number": 96,
-          "position": "RW"
+          "name": "Arttu Hyry",
+          "number": 25,
+          "position": "RW",
+          "ratings": {
+            "passing": 71,
+            "shooting": 84,
+            "crossing": 71,
+            "lofting": 75
+          }
+        },
+        {
+          "name": "Esa Lindell",
+          "number": 23,
+          "position": "D",
+          "ratings": {
+            "passing": 74,
+            "shooting": 67,
+            "crossing": 74,
+            "lofting": 72
+          }
         },
         {
           "name": "Miro Heiskanen",
           "number": 4,
-          "position": "D"
-        },
-        {
-          "name": "Thomas Harley",
-          "number": 55,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 86,
+            "shooting": 79,
+            "crossing": 86,
+            "lofting": 84
+          }
         },
         {
           "name": "Jake Oettinger",
           "number": 29,
-          "position": "G"
+          "position": "G",
+          "ratings": {
+            "passing": 75,
+            "shooting": 52,
+            "crossing": 75,
+            "lofting": 69
+          }
         }
       ],
       "sourceUrls": [
-        "https://www.nhl.com/stars/news/topic/press-releases/dallas-stars-announce-opening-night-roster-for-2025-26-season-100625"
+        "https://api-web.nhle.com/v1/roster/DAL/20262027",
+        "https://api-web.nhle.com/v1/club-stats/DAL/20262027/2",
+        "https://www.nhl.com/news/calgary-flames-dallas-stars-game-preview-december-22-2026"
       ]
     },
     {
@@ -420,38 +762,76 @@
       ],
       "players": [
         {
-          "name": "Dylan Larkin",
-          "number": 71,
-          "position": "C"
+          "name": "Emmitt Finnie",
+          "number": 58,
+          "position": "C",
+          "ratings": {
+            "passing": 74,
+            "shooting": 88,
+            "crossing": 74,
+            "lofting": 78
+          }
         },
         {
           "name": "Alex DeBrincat",
           "number": 93,
-          "position": "LW"
+          "position": "LW",
+          "ratings": {
+            "passing": 79,
+            "shooting": 96,
+            "crossing": 79,
+            "lofting": 84
+          }
         },
         {
-          "name": "Lucas Raymond",
-          "number": 23,
-          "position": "RW"
+          "name": "Michael Brandsegg-Nygård",
+          "number": 28,
+          "position": "RW",
+          "ratings": {
+            "passing": 74,
+            "shooting": 83,
+            "crossing": 74,
+            "lofting": 77
+          }
+        },
+        {
+          "name": "Albert Johansson",
+          "number": 20,
+          "position": "D",
+          "ratings": {
+            "passing": 73,
+            "shooting": 75,
+            "crossing": 73,
+            "lofting": 74
+          }
         },
         {
           "name": "Moritz Seider",
           "number": 53,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 89,
+            "shooting": 79,
+            "crossing": 89,
+            "lofting": 86
+          }
         },
         {
-          "name": "Simon Edvinsson",
-          "number": 77,
-          "position": "D"
-        },
-        {
-          "name": "Cam Talbot",
-          "number": 39,
-          "position": "G"
+          "name": "Michal Postava",
+          "number": 35,
+          "position": "G",
+          "ratings": {
+            "passing": 75,
+            "shooting": 52,
+            "crossing": 75,
+            "lofting": 69
+          }
         }
       ],
       "sourceUrls": [
-        "https://www.nhl.com/redwings/news/red-wings-reduce-roster-to-23-2025"
+        "https://api-web.nhle.com/v1/roster/DET/20262027",
+        "https://api-web.nhle.com/v1/club-stats/DET/20262027/2",
+        "https://www.nhl.com/news/toronto-maple-leafs-detroit-red-wings-game-preview-december-22-2026"
       ]
     },
     {
@@ -467,36 +847,74 @@
         {
           "name": "Connor McDavid",
           "number": 97,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 99,
+            "shooting": 99,
+            "crossing": 99,
+            "lofting": 99
+          }
+        },
+        {
+          "name": "Vasily Podkolzin",
+          "number": 92,
+          "position": "LW",
+          "ratings": {
+            "passing": 77,
+            "shooting": 92,
+            "crossing": 77,
+            "lofting": 81
+          }
         },
         {
           "name": "Leon Draisaitl",
           "number": 29,
-          "position": "LW"
-        },
-        {
-          "name": "Ryan Nugent-Hopkins",
-          "number": 93,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 97,
+            "shooting": 99,
+            "crossing": 97,
+            "lofting": 98
+          }
         },
         {
           "name": "Mattias Ekholm",
           "number": 14,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 80,
+            "shooting": 79,
+            "crossing": 80,
+            "lofting": 80
+          }
         },
         {
           "name": "Evan Bouchard",
           "number": 2,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 99,
+            "shooting": 92,
+            "crossing": 99,
+            "lofting": 97
+          }
         },
         {
-          "name": "Stuart Skinner",
-          "number": 74,
-          "position": "G"
+          "name": "Devon Levi",
+          "number": 27,
+          "position": "G",
+          "ratings": {
+            "passing": 74,
+            "shooting": 52,
+            "crossing": 74,
+            "lofting": 68
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/EDM/20262027",
+        "https://api-web.nhle.com/v1/club-stats/EDM/20262027/2",
+        "https://www.nhl.com/news/anaheim-ducks-edmonton-oilers-game-preview-december-20-2026"
       ]
     },
     {
@@ -512,36 +930,74 @@
         {
           "name": "Aleksander Barkov",
           "number": 16,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 83,
+            "shooting": 79,
+            "crossing": 83,
+            "lofting": 82
+          }
         },
         {
-          "name": "Matthew Tkachuk",
-          "number": 19,
-          "position": "LW"
+          "name": "Brady Tkachuk",
+          "number": 8,
+          "position": "LW",
+          "ratings": {
+            "passing": 82,
+            "shooting": 99,
+            "crossing": 82,
+            "lofting": 87
+          }
         },
         {
           "name": "Sam Reinhart",
           "number": 13,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 83,
+            "shooting": 95,
+            "crossing": 83,
+            "lofting": 86
+          }
         },
         {
           "name": "Gustav Forsling",
           "number": 42,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 74,
+            "shooting": 78,
+            "crossing": 74,
+            "lofting": 75
+          }
         },
         {
           "name": "Aaron Ekblad",
           "number": 5,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 79,
+            "shooting": 74,
+            "crossing": 79,
+            "lofting": 78
+          }
         },
         {
-          "name": "Sergei Bobrovsky",
-          "number": 72,
-          "position": "G"
+          "name": "Jacob Markstrom",
+          "number": 25,
+          "position": "G",
+          "ratings": {
+            "passing": 74,
+            "shooting": 52,
+            "crossing": 74,
+            "lofting": 68
+          }
         }
       ],
       "sourceUrls": [
-        "https://www.nhl.com/panthers/news/florida-panthers-announce-2025-26-opening-night-roster"
+        "https://api-web.nhle.com/v1/roster/FLA/20262027",
+        "https://api-web.nhle.com/v1/club-stats/FLA/20262027/2",
+        "https://www.nhl.com/news/st-louis-blues-florida-panthers-game-preview-december-21-2025"
       ]
     },
     {
@@ -555,38 +1011,76 @@
       ],
       "players": [
         {
-          "name": "Anze Kopitar",
-          "number": 11,
-          "position": "C"
+          "name": "Alex Laferriere",
+          "number": 14,
+          "position": "C",
+          "ratings": {
+            "passing": 85,
+            "shooting": 94,
+            "crossing": 85,
+            "lofting": 88
+          }
         },
         {
-          "name": "Kevin Fiala",
-          "number": 22,
-          "position": "LW"
+          "name": "Artemi Panarin",
+          "number": 10,
+          "position": "LW",
+          "ratings": {
+            "passing": 95,
+            "shooting": 95,
+            "crossing": 95,
+            "lofting": 95
+          }
         },
         {
           "name": "Adrian Kempe",
           "number": 9,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 85,
+            "shooting": 96,
+            "crossing": 85,
+            "lofting": 88
+          }
         },
         {
-          "name": "Mikey Anderson",
-          "number": 44,
-          "position": "D"
+          "name": "Erik Gustafsson",
+          "number": 64,
+          "position": "D",
+          "ratings": {
+            "passing": 82,
+            "shooting": 75,
+            "crossing": 82,
+            "lofting": 80
+          }
         },
         {
-          "name": "Drew Doughty",
-          "number": 8,
-          "position": "D"
+          "name": "Brandt Clarke",
+          "number": 92,
+          "position": "D",
+          "ratings": {
+            "passing": 83,
+            "shooting": 74,
+            "crossing": 83,
+            "lofting": 80
+          }
         },
         {
-          "name": "Darcy Kuemper",
-          "number": 35,
-          "position": "G"
+          "name": "Anton Forsberg",
+          "number": 31,
+          "position": "G",
+          "ratings": {
+            "passing": 74,
+            "shooting": 52,
+            "crossing": 74,
+            "lofting": 68
+          }
         }
       ],
       "sourceUrls": [
-        "https://www.nhl.com/kings/news/kings-announce-2025-26-season-opening-roster"
+        "https://api-web.nhle.com/v1/roster/LAK/20262027",
+        "https://api-web.nhle.com/v1/club-stats/LAK/20262027/2",
+        "https://www.nhl.com/news/los-angeles-kings-minnesota-wild-game-preview-december-22-2026"
       ]
     },
     {
@@ -602,36 +1096,74 @@
         {
           "name": "Joel Eriksson Ek",
           "number": 14,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 82,
+            "shooting": 93,
+            "crossing": 82,
+            "lofting": 85
+          }
         },
         {
           "name": "Kirill Kaprizov",
           "number": 97,
-          "position": "LW"
+          "position": "LW",
+          "ratings": {
+            "passing": 95,
+            "shooting": 99,
+            "crossing": 95,
+            "lofting": 96
+          }
         },
         {
           "name": "Matt Boldy",
           "number": 12,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 89,
+            "shooting": 99,
+            "crossing": 89,
+            "lofting": 92
+          }
+        },
+        {
+          "name": "Quinn Hughes",
+          "number": 43,
+          "position": "D",
+          "ratings": {
+            "passing": 99,
+            "shooting": 85,
+            "crossing": 99,
+            "lofting": 95
+          }
         },
         {
           "name": "Brock Faber",
           "number": 7,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 81,
+            "shooting": 77,
+            "crossing": 81,
+            "lofting": 80
+          }
         },
         {
-          "name": "Jared Spurgeon",
-          "number": 46,
-          "position": "D"
-        },
-        {
-          "name": "Filip Gustavsson",
-          "number": 32,
-          "position": "G"
+          "name": "Jesper Wallstedt",
+          "number": 30,
+          "position": "G",
+          "ratings": {
+            "passing": 74,
+            "shooting": 52,
+            "crossing": 74,
+            "lofting": 68
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/MIN/20262027",
+        "https://api-web.nhle.com/v1/club-stats/MIN/20262027/2",
+        "https://www.nhl.com/news/los-angeles-kings-minnesota-wild-game-preview-december-22-2026"
       ]
     },
     {
@@ -647,36 +1179,74 @@
         {
           "name": "Nick Suzuki",
           "number": 14,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 88,
+            "shooting": 90,
+            "crossing": 88,
+            "lofting": 89
+          }
         },
         {
           "name": "Cole Caufield",
           "number": 13,
-          "position": "LW"
+          "position": "LW",
+          "ratings": {
+            "passing": 77,
+            "shooting": 92,
+            "crossing": 77,
+            "lofting": 81
+          }
         },
         {
-          "name": "Juraj Slafkovsky",
+          "name": "Juraj Slafkovský",
           "number": 20,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 82,
+            "shooting": 85,
+            "crossing": 82,
+            "lofting": 83
+          }
         },
         {
           "name": "Lane Hutson",
           "number": 48,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 95,
+            "shooting": 81,
+            "crossing": 95,
+            "lofting": 91
+          }
         },
         {
-          "name": "Mike Matheson",
-          "number": 8,
-          "position": "D"
+          "name": "Noah Dobson",
+          "number": 53,
+          "position": "D",
+          "ratings": {
+            "passing": 76,
+            "shooting": 76,
+            "crossing": 76,
+            "lofting": 76
+          }
         },
         {
-          "name": "Samuel Montembeault",
-          "number": 35,
-          "position": "G"
+          "name": "Jacob Fowler",
+          "number": 32,
+          "position": "G",
+          "ratings": {
+            "passing": 74,
+            "shooting": 52,
+            "crossing": 74,
+            "lofting": 68
+          }
         }
       ],
       "sourceUrls": [
-        "https://www.nhl.com/news/topic/team-resets/montreal-canadiens-roster-changes-for-2025-26-season"
+        "https://api-web.nhle.com/v1/roster/MTL/20262027",
+        "https://api-web.nhle.com/v1/club-stats/MTL/20262027/2",
+        "https://www.nhl.com/news/montreal-canadiens-columbus-blue-jackets-game-preview-december-22-2026"
       ]
     },
     {
@@ -690,38 +1260,76 @@
       ],
       "players": [
         {
-          "name": "Ryan O’Reilly",
+          "name": "Ryan O'Reilly",
           "number": 90,
-          "position": "C"
-        },
-        {
-          "name": "Filip Forsberg",
-          "number": 9,
-          "position": "LW"
+          "position": "C",
+          "ratings": {
+            "passing": 88,
+            "shooting": 87,
+            "crossing": 88,
+            "lofting": 88
+          }
         },
         {
           "name": "Steven Stamkos",
           "number": 91,
-          "position": "RW"
+          "position": "LW",
+          "ratings": {
+            "passing": 84,
+            "shooting": 97,
+            "crossing": 84,
+            "lofting": 88
+          }
+        },
+        {
+          "name": "Mavrik Bourque",
+          "number": 22,
+          "position": "RW",
+          "ratings": {
+            "passing": 79,
+            "shooting": 81,
+            "crossing": 79,
+            "lofting": 80
+          }
         },
         {
           "name": "Roman Josi",
           "number": 59,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 95,
+            "shooting": 89,
+            "crossing": 95,
+            "lofting": 93
+          }
         },
         {
-          "name": "Brady Skjei",
-          "number": 76,
-          "position": "D"
+          "name": "Adam Wilsby",
+          "number": 2,
+          "position": "D",
+          "ratings": {
+            "passing": 79,
+            "shooting": 74,
+            "crossing": 79,
+            "lofting": 78
+          }
         },
         {
           "name": "Juuse Saros",
           "number": 74,
-          "position": "G"
+          "position": "G",
+          "ratings": {
+            "passing": 75,
+            "shooting": 52,
+            "crossing": 75,
+            "lofting": 69
+          }
         }
       ],
       "sourceUrls": [
-        "https://www.nhl.com/predators/news/topic/press-releases/predators-set-2025-26-opening-night-roster-nashville-begins-season-against-columbus-on-thursday-2025-10-06"
+        "https://api-web.nhle.com/v1/roster/NSH/20262027",
+        "https://api-web.nhle.com/v1/club-stats/NSH/20262027/2",
+        "https://www.nhl.com/news/winnipeg-jets-nashville-predators-game-preview-december-22-2026"
       ]
     },
     {
@@ -737,36 +1345,74 @@
         {
           "name": "Jack Hughes",
           "number": 86,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 95,
+            "shooting": 95,
+            "crossing": 95,
+            "lofting": 95
+          }
         },
         {
-          "name": "Jesper Bratt",
-          "number": 63,
-          "position": "LW"
+          "name": "Timo Meier",
+          "number": 28,
+          "position": "LW",
+          "ratings": {
+            "passing": 77,
+            "shooting": 97,
+            "crossing": 77,
+            "lofting": 83
+          }
         },
         {
-          "name": "Nico Hischier",
-          "number": 13,
-          "position": "RW"
+          "name": "Connor Brown",
+          "number": 16,
+          "position": "RW",
+          "ratings": {
+            "passing": 78,
+            "shooting": 92,
+            "crossing": 78,
+            "lofting": 82
+          }
+        },
+        {
+          "name": "Jonas Siegenthaler",
+          "number": 71,
+          "position": "D",
+          "ratings": {
+            "passing": 79,
+            "shooting": 69,
+            "crossing": 79,
+            "lofting": 76
+          }
         },
         {
           "name": "Luke Hughes",
           "number": 43,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 83,
+            "shooting": 91,
+            "crossing": 83,
+            "lofting": 85
+          }
         },
         {
-          "name": "Dougie Hamilton",
-          "number": 7,
-          "position": "D"
-        },
-        {
-          "name": "Jacob Markstrom",
-          "number": 25,
-          "position": "G"
+          "name": "Connor Hellebuyck",
+          "number": 37,
+          "position": "G",
+          "ratings": {
+            "passing": 74,
+            "shooting": 52,
+            "crossing": 74,
+            "lofting": 68
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/NJD/20262027",
+        "https://api-web.nhle.com/v1/club-stats/NJD/20262027/2",
+        "https://www.nhl.com/news/new-jersey-devils-new-york-rangers-game-preview-december-22-2026"
       ]
     },
     {
@@ -780,38 +1426,76 @@
       ],
       "players": [
         {
-          "name": "Bo Horvat",
-          "number": 14,
-          "position": "C"
-        },
-        {
-          "name": "Anders Lee",
-          "number": 27,
-          "position": "LW"
-        },
-        {
           "name": "Mathew Barzal",
           "number": 13,
-          "position": "RW"
+          "position": "C",
+          "ratings": {
+            "passing": 80,
+            "shooting": 80,
+            "crossing": 80,
+            "lofting": 80
+          }
         },
         {
-          "name": "Adam Pelech",
-          "number": 3,
-          "position": "D"
+          "name": "Simon Holmstrom",
+          "number": 92,
+          "position": "LW",
+          "ratings": {
+            "passing": 78,
+            "shooting": 88,
+            "crossing": 78,
+            "lofting": 81
+          }
         },
         {
-          "name": "Ryan Pulock",
-          "number": 6,
-          "position": "D"
+          "name": "Ondrej Palat",
+          "number": 81,
+          "position": "RW",
+          "ratings": {
+            "passing": 70,
+            "shooting": 77,
+            "crossing": 70,
+            "lofting": 72
+          }
         },
         {
-          "name": "Ilya Sorokin",
-          "number": 30,
-          "position": "G"
+          "name": "Logan Stanley",
+          "number": 8,
+          "position": "D",
+          "ratings": {
+            "passing": 77,
+            "shooting": 75,
+            "crossing": 77,
+            "lofting": 76
+          }
+        },
+        {
+          "name": "Matthew Schaefer",
+          "number": 48,
+          "position": "D",
+          "ratings": {
+            "passing": 90,
+            "shooting": 96,
+            "crossing": 90,
+            "lofting": 92
+          }
+        },
+        {
+          "name": "Semyon Varlamov",
+          "number": 40,
+          "position": "G",
+          "ratings": {
+            "passing": 73,
+            "shooting": 52,
+            "crossing": 73,
+            "lofting": 67
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/NYI/20262027",
+        "https://api-web.nhle.com/v1/club-stats/NYI/20262027/2",
+        "https://www.nhl.com/news/boston-bruins-new-york-islanders-game-preview-december-22-2026"
       ]
     },
     {
@@ -827,36 +1511,74 @@
         {
           "name": "Mika Zibanejad",
           "number": 93,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 85,
+            "shooting": 91,
+            "crossing": 85,
+            "lofting": 87
+          }
         },
         {
-          "name": "Artemi Panarin",
-          "number": 10,
-          "position": "LW"
+          "name": "Gabe Perreault",
+          "number": 94,
+          "position": "LW",
+          "ratings": {
+            "passing": 74,
+            "shooting": 81,
+            "crossing": 74,
+            "lofting": 76
+          }
         },
         {
-          "name": "Alexis Lafreniere",
+          "name": "Alexis Lafrenière",
           "number": 13,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 85,
+            "shooting": 87,
+            "crossing": 85,
+            "lofting": 86
+          }
+        },
+        {
+          "name": "Vladislav Gavrikov",
+          "number": 44,
+          "position": "D",
+          "ratings": {
+            "passing": 78,
+            "shooting": 75,
+            "crossing": 78,
+            "lofting": 77
+          }
         },
         {
           "name": "Adam Fox",
           "number": 23,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 97,
+            "shooting": 70,
+            "crossing": 97,
+            "lofting": 89
+          }
         },
         {
-          "name": "Braden Schneider",
-          "number": 4,
-          "position": "D"
-        },
-        {
-          "name": "Igor Shesterkin",
-          "number": 31,
-          "position": "G"
+          "name": "Joonas Korpisalo",
+          "number": 70,
+          "position": "G",
+          "ratings": {
+            "passing": 73,
+            "shooting": 52,
+            "crossing": 73,
+            "lofting": 67
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/NYR/20262027",
+        "https://api-web.nhle.com/v1/club-stats/NYR/20262027/2",
+        "https://www.nhl.com/news/new-jersey-devils-new-york-rangers-game-preview-december-22-2026"
       ]
     },
     {
@@ -872,36 +1594,74 @@
         {
           "name": "Tim Stützle",
           "number": 18,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 87,
+            "shooting": 95,
+            "crossing": 87,
+            "lofting": 89
+          }
         },
         {
-          "name": "Brady Tkachuk",
-          "number": 7,
-          "position": "LW"
+          "name": "Andre Burakovsky",
+          "number": 95,
+          "position": "LW",
+          "ratings": {
+            "passing": 68,
+            "shooting": 72,
+            "crossing": 68,
+            "lofting": 69
+          }
         },
         {
-          "name": "Claude Giroux",
-          "number": 28,
-          "position": "RW"
-        },
-        {
-          "name": "Thomas Chabot",
-          "number": 72,
-          "position": "D"
+          "name": "Dylan Cozens",
+          "number": 24,
+          "position": "RW",
+          "ratings": {
+            "passing": 77,
+            "shooting": 87,
+            "crossing": 77,
+            "lofting": 80
+          }
         },
         {
           "name": "Jake Sanderson",
           "number": 85,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 86,
+            "shooting": 81,
+            "crossing": 86,
+            "lofting": 85
+          }
+        },
+        {
+          "name": "Artem Zub",
+          "number": 2,
+          "position": "D",
+          "ratings": {
+            "passing": 77,
+            "shooting": 72,
+            "crossing": 77,
+            "lofting": 76
+          }
         },
         {
           "name": "Linus Ullmark",
           "number": 35,
-          "position": "G"
+          "position": "G",
+          "ratings": {
+            "passing": 76,
+            "shooting": 52,
+            "crossing": 76,
+            "lofting": 69
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/OTT/20262027",
+        "https://api-web.nhle.com/v1/club-stats/OTT/20262027/2",
+        "https://www.nhl.com/news/ottawa-senators-chicago-blackhawks-game-preview-december-20-2026"
       ]
     },
     {
@@ -915,38 +1675,76 @@
       ],
       "players": [
         {
-          "name": "Sean Couturier",
-          "number": 14,
-          "position": "C"
+          "name": "Christian Dvorak",
+          "number": 22,
+          "position": "C",
+          "ratings": {
+            "passing": 79,
+            "shooting": 77,
+            "crossing": 79,
+            "lofting": 78
+          }
+        },
+        {
+          "name": "Trevor Zegras",
+          "number": 46,
+          "position": "LW",
+          "ratings": {
+            "passing": 77,
+            "shooting": 77,
+            "crossing": 77,
+            "lofting": 77
+          }
         },
         {
           "name": "Travis Konecny",
           "number": 11,
-          "position": "LW"
-        },
-        {
-          "name": "Matvei Michkov",
-          "number": 39,
-          "position": "RW"
-        },
-        {
-          "name": "Cam York",
-          "number": 8,
-          "position": "D"
+          "position": "RW",
+          "ratings": {
+            "passing": 78,
+            "shooting": 85,
+            "crossing": 78,
+            "lofting": 80
+          }
         },
         {
           "name": "Travis Sanheim",
           "number": 6,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 78,
+            "shooting": 80,
+            "crossing": 78,
+            "lofting": 79
+          }
         },
         {
-          "name": "Samuel Ersson",
-          "number": 33,
-          "position": "G"
+          "name": "Rasmus Ristolainen",
+          "number": 55,
+          "position": "D",
+          "ratings": {
+            "passing": 73,
+            "shooting": 80,
+            "crossing": 73,
+            "lofting": 75
+          }
+        },
+        {
+          "name": "Joseph Woll",
+          "number": 53,
+          "position": "G",
+          "ratings": {
+            "passing": 73,
+            "shooting": 52,
+            "crossing": 73,
+            "lofting": 67
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/PHI/20262027",
+        "https://api-web.nhle.com/v1/club-stats/PHI/20262027/2",
+        "https://www.nhl.com/news/columbus-blue-jackets-philadelphia-flyers-game-preview-december-21-2026"
       ]
     },
     {
@@ -962,36 +1760,74 @@
         {
           "name": "Sidney Crosby",
           "number": 87,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 79,
+            "shooting": 87,
+            "crossing": 79,
+            "lofting": 81
+          }
         },
         {
-          "name": "Evgeni Malkin",
-          "number": 71,
-          "position": "LW"
+          "name": "Tommy Novak",
+          "number": 18,
+          "position": "LW",
+          "ratings": {
+            "passing": 75,
+            "shooting": 86,
+            "crossing": 75,
+            "lofting": 78
+          }
         },
         {
-          "name": "Rickard Rakell",
-          "number": 67,
-          "position": "RW"
+          "name": "Bryan Rust",
+          "number": 17,
+          "position": "RW",
+          "ratings": {
+            "passing": 75,
+            "shooting": 82,
+            "crossing": 75,
+            "lofting": 77
+          }
+        },
+        {
+          "name": "Spencer Stastney",
+          "number": 24,
+          "position": "D",
+          "ratings": {
+            "passing": 72,
+            "shooting": 68,
+            "crossing": 72,
+            "lofting": 71
+          }
         },
         {
           "name": "Erik Karlsson",
           "number": 65,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 92,
+            "shooting": 84,
+            "crossing": 92,
+            "lofting": 90
+          }
         },
         {
-          "name": "Kris Letang",
-          "number": 58,
-          "position": "D"
-        },
-        {
-          "name": "Tristan Jarry",
-          "number": 35,
-          "position": "G"
+          "name": "Sergei Murashov",
+          "number": 1,
+          "position": "G",
+          "ratings": {
+            "passing": 73,
+            "shooting": 52,
+            "crossing": 73,
+            "lofting": 67
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/PIT/20262027",
+        "https://api-web.nhle.com/v1/club-stats/PIT/20262027/2",
+        "https://www.nhl.com/news/buffalo-sabres-pittsburgh-penguins-game-preview-december-22-2026"
       ]
     },
     {
@@ -1007,36 +1843,74 @@
         {
           "name": "Macklin Celebrini",
           "number": 71,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 99,
+            "shooting": 99,
+            "crossing": 99,
+            "lofting": 99
+          }
         },
         {
-          "name": "William Eklund",
-          "number": 72,
-          "position": "LW"
+          "name": "Ivar Stenberg",
+          "number": 41,
+          "position": "LW",
+          "ratings": {
+            "passing": 80,
+            "shooting": 89,
+            "crossing": 80,
+            "lofting": 83
+          }
         },
         {
           "name": "Will Smith",
           "number": 2,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 80,
+            "shooting": 92,
+            "crossing": 80,
+            "lofting": 83
+          }
         },
         {
-          "name": "Mario Ferraro",
-          "number": 38,
-          "position": "D"
+          "name": "Darnell Nurse",
+          "number": 25,
+          "position": "D",
+          "ratings": {
+            "passing": 74,
+            "shooting": 72,
+            "crossing": 74,
+            "lofting": 73
+          }
         },
         {
-          "name": "Dmitry Orlov",
-          "number": 9,
-          "position": "D"
+          "name": "Michael Kesselring",
+          "number": 7,
+          "position": "D",
+          "ratings": {
+            "passing": 75,
+            "shooting": 73,
+            "crossing": 75,
+            "lofting": 74
+          }
         },
         {
-          "name": "Yaroslav Askarov",
-          "number": 30,
-          "position": "G"
+          "name": "Alex Nedeljkovic",
+          "number": 33,
+          "position": "G",
+          "ratings": {
+            "passing": 73,
+            "shooting": 52,
+            "crossing": 73,
+            "lofting": 67
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/SJS/20262027",
+        "https://api-web.nhle.com/v1/club-stats/SJS/20262027/2",
+        "https://www.nhl.com/news/san-jose-sharks-seattle-kraken-game-preview-december-22-2026"
       ]
     },
     {
@@ -1052,36 +1926,74 @@
         {
           "name": "Matty Beniers",
           "number": 10,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 81,
+            "shooting": 86,
+            "crossing": 81,
+            "lofting": 82
+          }
         },
         {
-          "name": "Jared McCann",
-          "number": 19,
-          "position": "LW"
+          "name": "Kaapo Kakko",
+          "number": 84,
+          "position": "LW",
+          "ratings": {
+            "passing": 81,
+            "shooting": 76,
+            "crossing": 81,
+            "lofting": 80
+          }
         },
         {
           "name": "Jordan Eberle",
           "number": 7,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 79,
+            "shooting": 86,
+            "crossing": 79,
+            "lofting": 81
+          }
         },
         {
           "name": "Vince Dunn",
           "number": 29,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 80,
+            "shooting": 81,
+            "crossing": 80,
+            "lofting": 80
+          }
         },
         {
-          "name": "Brandon Montour",
-          "number": 62,
-          "position": "D"
+          "name": "Ryker Evans",
+          "number": 41,
+          "position": "D",
+          "ratings": {
+            "passing": 76,
+            "shooting": 77,
+            "crossing": 76,
+            "lofting": 76
+          }
         },
         {
-          "name": "Joey Daccord",
-          "number": 35,
-          "position": "G"
+          "name": "Philipp Grubauer",
+          "number": 31,
+          "position": "G",
+          "ratings": {
+            "passing": 73,
+            "shooting": 52,
+            "crossing": 73,
+            "lofting": 67
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/SEA/20262027",
+        "https://api-web.nhle.com/v1/club-stats/SEA/20262027/2",
+        "https://www.nhl.com/news/san-jose-sharks-seattle-kraken-game-preview-december-22-2026"
       ]
     },
     {
@@ -1097,36 +2009,74 @@
         {
           "name": "Robert Thomas",
           "number": 18,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 95,
+            "shooting": 80,
+            "crossing": 95,
+            "lofting": 91
+          }
         },
         {
-          "name": "Pavel Buchnevich",
-          "number": 89,
-          "position": "LW"
+          "name": "Jake Neighbours",
+          "number": 63,
+          "position": "LW",
+          "ratings": {
+            "passing": 79,
+            "shooting": 80,
+            "crossing": 79,
+            "lofting": 79
+          }
         },
         {
-          "name": "Jordan Kyrou",
-          "number": 25,
-          "position": "RW"
+          "name": "Jimmy Snuggerud",
+          "number": 21,
+          "position": "RW",
+          "ratings": {
+            "passing": 77,
+            "shooting": 99,
+            "crossing": 77,
+            "lofting": 83
+          }
+        },
+        {
+          "name": "Philip Broberg",
+          "number": 6,
+          "position": "D",
+          "ratings": {
+            "passing": 86,
+            "shooting": 81,
+            "crossing": 86,
+            "lofting": 85
+          }
         },
         {
           "name": "Colton Parayko",
           "number": 55,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 76,
+            "shooting": 79,
+            "crossing": 76,
+            "lofting": 77
+          }
         },
         {
-          "name": "Justin Faulk",
-          "number": 72,
-          "position": "D"
-        },
-        {
-          "name": "Jordan Binnington",
-          "number": 50,
-          "position": "G"
+          "name": "Joel Hofer",
+          "number": 30,
+          "position": "G",
+          "ratings": {
+            "passing": 76,
+            "shooting": 52,
+            "crossing": 76,
+            "lofting": 69
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/STL/20262027",
+        "https://api-web.nhle.com/v1/club-stats/STL/20262027/2",
+        "https://www.nhl.com/news/st-louis-blues-tampa-bay-lightning-game-preview-december-22-2026"
       ]
     },
     {
@@ -1142,36 +2092,74 @@
         {
           "name": "Brayden Point",
           "number": 21,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 84,
+            "shooting": 79,
+            "crossing": 84,
+            "lofting": 83
+          }
         },
         {
-          "name": "Brandon Hagel",
-          "number": 38,
-          "position": "LW"
+          "name": "Jake Guentzel",
+          "number": 59,
+          "position": "LW",
+          "ratings": {
+            "passing": 85,
+            "shooting": 91,
+            "crossing": 85,
+            "lofting": 87
+          }
         },
         {
           "name": "Nikita Kucherov",
           "number": 86,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 94,
+            "shooting": 96,
+            "crossing": 94,
+            "lofting": 95
+          }
         },
         {
-          "name": "Victor Hedman",
-          "number": 77,
-          "position": "D"
+          "name": "Charle-Edouard D'Astous",
+          "number": 51,
+          "position": "D",
+          "ratings": {
+            "passing": 78,
+            "shooting": 80,
+            "crossing": 78,
+            "lofting": 79
+          }
         },
         {
-          "name": "Ryan McDonagh",
-          "number": 27,
-          "position": "D"
+          "name": "John Carlson",
+          "number": 74,
+          "position": "D",
+          "ratings": {
+            "passing": 84,
+            "shooting": 86,
+            "crossing": 84,
+            "lofting": 85
+          }
         },
         {
           "name": "Andrei Vasilevskiy",
           "number": 88,
-          "position": "G"
+          "position": "G",
+          "ratings": {
+            "passing": 74,
+            "shooting": 52,
+            "crossing": 74,
+            "lofting": 68
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/TBL/20262027",
+        "https://api-web.nhle.com/v1/club-stats/TBL/20262027/2",
+        "https://www.nhl.com/news/st-louis-blues-tampa-bay-lightning-game-preview-december-22-2026"
       ]
     },
     {
@@ -1187,36 +2175,74 @@
         {
           "name": "Auston Matthews",
           "number": 34,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 86,
+            "shooting": 98,
+            "crossing": 86,
+            "lofting": 89
+          }
         },
         {
-          "name": "John Tavares",
-          "number": 91,
-          "position": "LW"
+          "name": "Jack Roslovic",
+          "number": 96,
+          "position": "LW",
+          "ratings": {
+            "passing": 79,
+            "shooting": 88,
+            "crossing": 79,
+            "lofting": 82
+          }
         },
         {
-          "name": "William Nylander",
-          "number": 88,
-          "position": "RW"
-        },
-        {
-          "name": "Morgan Rielly",
-          "number": 44,
-          "position": "D"
+          "name": "Kirill Marchenko",
+          "number": 86,
+          "position": "RW",
+          "ratings": {
+            "passing": 79,
+            "shooting": 85,
+            "crossing": 79,
+            "lofting": 81
+          }
         },
         {
           "name": "Jake McCabe",
           "number": 22,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 74,
+            "shooting": 72,
+            "crossing": 74,
+            "lofting": 73
+          }
         },
         {
-          "name": "Joseph Woll",
-          "number": 60,
-          "position": "G"
+          "name": "Darren Raddysh",
+          "number": 43,
+          "position": "D",
+          "ratings": {
+            "passing": 88,
+            "shooting": 83,
+            "crossing": 88,
+            "lofting": 87
+          }
+        },
+        {
+          "name": "Anthony Stolarz",
+          "number": 41,
+          "position": "G",
+          "ratings": {
+            "passing": 74,
+            "shooting": 52,
+            "crossing": 74,
+            "lofting": 68
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/TOR/20262027",
+        "https://api-web.nhle.com/v1/club-stats/TOR/20262027/2",
+        "https://www.nhl.com/news/toronto-maple-leafs-detroit-red-wings-game-preview-december-22-2026"
       ]
     },
     {
@@ -1230,38 +2256,76 @@
       ],
       "players": [
         {
-          "name": "Logan Cooley",
-          "number": 92,
-          "position": "C"
+          "name": "Vincent Trocheck",
+          "number": 16,
+          "position": "C",
+          "ratings": {
+            "passing": 77,
+            "shooting": 81,
+            "crossing": 77,
+            "lofting": 78
+          }
         },
         {
           "name": "Clayton Keller",
           "number": 9,
-          "position": "LW"
+          "position": "LW",
+          "ratings": {
+            "passing": 92,
+            "shooting": 84,
+            "crossing": 92,
+            "lofting": 90
+          }
         },
         {
-          "name": "Dylan Guenther",
-          "number": 11,
-          "position": "RW"
+          "name": "Nick Schmaltz",
+          "number": 8,
+          "position": "RW",
+          "ratings": {
+            "passing": 81,
+            "shooting": 90,
+            "crossing": 81,
+            "lofting": 84
+          }
         },
         {
           "name": "Mikhail Sergachev",
           "number": 98,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 89,
+            "shooting": 86,
+            "crossing": 89,
+            "lofting": 88
+          }
         },
         {
-          "name": "Sean Durzi",
-          "number": 50,
-          "position": "D"
+          "name": "Andrew Peeke",
+          "number": 20,
+          "position": "D",
+          "ratings": {
+            "passing": 74,
+            "shooting": 71,
+            "crossing": 74,
+            "lofting": 73
+          }
         },
         {
           "name": "Karel Vejmelka",
           "number": 70,
-          "position": "G"
+          "position": "G",
+          "ratings": {
+            "passing": 73,
+            "shooting": 52,
+            "crossing": 73,
+            "lofting": 67
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/UTA/20262027",
+        "https://api-web.nhle.com/v1/club-stats/UTA/20262027/2",
+        "https://www.nhl.com/news/utah-mammoth-vancouver-canucks-game-preview-december-21-2026"
       ]
     },
     {
@@ -1275,38 +2339,76 @@
       ],
       "players": [
         {
-          "name": "Elias Pettersson",
-          "number": 40,
-          "position": "C"
+          "name": "Marco Rossi",
+          "number": 23,
+          "position": "C",
+          "ratings": {
+            "passing": 76,
+            "shooting": 80,
+            "crossing": 76,
+            "lofting": 77
+          }
         },
         {
-          "name": "Jake DeBrusk",
-          "number": 74,
-          "position": "LW"
+          "name": "Liam Ohgren",
+          "number": 92,
+          "position": "LW",
+          "ratings": {
+            "passing": 74,
+            "shooting": 84,
+            "crossing": 74,
+            "lofting": 77
+          }
         },
         {
           "name": "Brock Boeser",
           "number": 6,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 86,
+            "shooting": 85,
+            "crossing": 86,
+            "lofting": 86
+          }
         },
         {
-          "name": "Quinn Hughes",
-          "number": 43,
-          "position": "D"
+          "name": "Elias Pettersson",
+          "number": 25,
+          "position": "D",
+          "ratings": {
+            "passing": 70,
+            "shooting": 77,
+            "crossing": 70,
+            "lofting": 72
+          }
         },
         {
           "name": "Filip Hronek",
           "number": 17,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 89,
+            "shooting": 76,
+            "crossing": 89,
+            "lofting": 85
+          }
         },
         {
-          "name": "Thatcher Demko",
-          "number": 35,
-          "position": "G"
+          "name": "Leevi Meriläinen",
+          "number": 31,
+          "position": "G",
+          "ratings": {
+            "passing": 72,
+            "shooting": 52,
+            "crossing": 72,
+            "lofting": 66
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/VAN/20262027",
+        "https://api-web.nhle.com/v1/club-stats/VAN/20262027/2",
+        "https://www.nhl.com/news/utah-mammoth-vancouver-canucks-game-preview-december-21-2026"
       ]
     },
     {
@@ -1322,36 +2424,74 @@
         {
           "name": "Jack Eichel",
           "number": 9,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 93,
+            "shooting": 93,
+            "crossing": 93,
+            "lofting": 93
+          }
         },
         {
-          "name": "Tomas Hertl",
-          "number": 48,
-          "position": "LW"
+          "name": "Ivan Barbashev",
+          "number": 49,
+          "position": "LW",
+          "ratings": {
+            "passing": 79,
+            "shooting": 78,
+            "crossing": 79,
+            "lofting": 79
+          }
         },
         {
           "name": "Mark Stone",
           "number": 61,
-          "position": "RW"
+          "position": "RW",
+          "ratings": {
+            "passing": 83,
+            "shooting": 90,
+            "crossing": 83,
+            "lofting": 85
+          }
         },
         {
-          "name": "Noah Hanifin",
-          "number": 15,
-          "position": "D"
+          "name": "Brayden McNabb",
+          "number": 3,
+          "position": "D",
+          "ratings": {
+            "passing": 78,
+            "shooting": 70,
+            "crossing": 78,
+            "lofting": 76
+          }
         },
         {
           "name": "Shea Theodore",
           "number": 27,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 75,
+            "shooting": 80,
+            "crossing": 75,
+            "lofting": 76
+          }
         },
         {
-          "name": "Adin Hill",
-          "number": 33,
-          "position": "G"
+          "name": "Carter Hart",
+          "number": 79,
+          "position": "G",
+          "ratings": {
+            "passing": 73,
+            "shooting": 52,
+            "crossing": 73,
+            "lofting": 67
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/VGK/20262027",
+        "https://api-web.nhle.com/v1/club-stats/VGK/20262027/2",
+        "https://www.nhl.com/news/vegas-golden-knights-anaheim-ducks-game-preview-december-22-2026"
       ]
     },
     {
@@ -1365,38 +2505,76 @@
       ],
       "players": [
         {
-          "name": "Dylan Strome",
-          "number": 17,
-          "position": "C"
+          "name": "Pierre-Luc Dubois",
+          "number": 80,
+          "position": "C",
+          "ratings": {
+            "passing": 77,
+            "shooting": 81,
+            "crossing": 77,
+            "lofting": 78
+          }
         },
         {
-          "name": "Alex Ovechkin",
-          "number": 8,
-          "position": "LW"
+          "name": "Aliaksei Protas",
+          "number": 21,
+          "position": "LW",
+          "ratings": {
+            "passing": 79,
+            "shooting": 79,
+            "crossing": 79,
+            "lofting": 79
+          }
         },
         {
-          "name": "Tom Wilson",
-          "number": 43,
-          "position": "RW"
+          "name": "Jordan Kyrou",
+          "number": 25,
+          "position": "RW",
+          "ratings": {
+            "passing": 77,
+            "shooting": 80,
+            "crossing": 77,
+            "lofting": 78
+          }
         },
         {
-          "name": "John Carlson",
-          "number": 74,
-          "position": "D"
+          "name": "Rasmus Sandin",
+          "number": 38,
+          "position": "D",
+          "ratings": {
+            "passing": 76,
+            "shooting": 68,
+            "crossing": 76,
+            "lofting": 74
+          }
         },
         {
-          "name": "Jakob Chychrun",
-          "number": 6,
-          "position": "D"
+          "name": "Matt Roy",
+          "number": 3,
+          "position": "D",
+          "ratings": {
+            "passing": 78,
+            "shooting": 72,
+            "crossing": 78,
+            "lofting": 76
+          }
         },
         {
           "name": "Logan Thompson",
           "number": 48,
-          "position": "G"
+          "position": "G",
+          "ratings": {
+            "passing": 73,
+            "shooting": 52,
+            "crossing": 73,
+            "lofting": 67
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/WSH/20262027",
+        "https://api-web.nhle.com/v1/club-stats/WSH/20262027/2",
+        "https://www.nhl.com/news/washington-capitals-toronto-maple-leafs-game-preview-december-21-2026"
       ]
     },
     {
@@ -1412,36 +2590,74 @@
         {
           "name": "Mark Scheifele",
           "number": 55,
-          "position": "C"
+          "position": "C",
+          "ratings": {
+            "passing": 92,
+            "shooting": 89,
+            "crossing": 92,
+            "lofting": 91
+          }
         },
         {
           "name": "Kyle Connor",
           "number": 81,
-          "position": "LW"
+          "position": "LW",
+          "ratings": {
+            "passing": 85,
+            "shooting": 99,
+            "crossing": 85,
+            "lofting": 89
+          }
         },
         {
-          "name": "Gabriel Vilardi",
-          "number": 13,
-          "position": "RW"
+          "name": "Viggo Björck",
+          "number": 61,
+          "position": "RW",
+          "ratings": {
+            "passing": 73,
+            "shooting": 74,
+            "crossing": 73,
+            "lofting": 73
+          }
         },
         {
           "name": "Josh Morrissey",
           "number": 44,
-          "position": "D"
+          "position": "D",
+          "ratings": {
+            "passing": 85,
+            "shooting": 80,
+            "crossing": 85,
+            "lofting": 84
+          }
         },
         {
-          "name": "Neal Pionk",
-          "number": 4,
-          "position": "D"
+          "name": "Mario Ferraro",
+          "number": 38,
+          "position": "D",
+          "ratings": {
+            "passing": 71,
+            "shooting": 77,
+            "crossing": 71,
+            "lofting": 73
+          }
         },
         {
-          "name": "Connor Hellebuyck",
-          "number": 37,
-          "position": "G"
+          "name": "Stuart Skinner",
+          "number": 74,
+          "position": "G",
+          "ratings": {
+            "passing": 74,
+            "shooting": 52,
+            "crossing": 74,
+            "lofting": 68
+          }
         }
       ],
       "sourceUrls": [
-        "https://media.nhl.com/site/vasset/public/attachments/2025/10/19177/rosters100725.pdf"
+        "https://api-web.nhle.com/v1/roster/WPG/20262027",
+        "https://api-web.nhle.com/v1/club-stats/WPG/20262027/2",
+        "https://www.nhl.com/news/winnipeg-jets-nashville-predators-game-preview-december-22-2026"
       ]
     }
   ]

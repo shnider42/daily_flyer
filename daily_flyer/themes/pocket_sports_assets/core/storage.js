@@ -1,3 +1,4 @@
+import { hockeyKeyDefaults, normalizeHockeyKeys, normalizeHockeyPad, padDefaults } from "../sports/hockey-bindings.js";
 import { SPORTS_TOUCH_DEFAULTS, normalizeSportsSettings } from "../dfe-controls/layout.mjs";
 
 export function defaultCameraSettings(touch = false) {
@@ -22,9 +23,13 @@ export const DEFAULT_SETTINGS = {
   touchAssist: true,
   sound: true,
   crowd: 0.55,
+  horn: 0.65,
   guidance: true,
   reduced: false,
   leftHanded: false,
+  hockeyTouch: { ...SPORTS_TOUCH_DEFAULTS },
+  hockeyKeys: { ...hockeyKeyDefaults },
+  hockeyPad: { ...padDefaults },
   soccerTouch: { ...SPORTS_TOUCH_DEFAULTS },
   camera: {
     hockey: defaultCameraSettings(),
@@ -81,10 +86,19 @@ export function loadSettings() {
   return {
     ...DEFAULT_SETTINGS,
     ...s,
+    horn: Number.isFinite(Number(s.horn)) ? Math.max(0, Math.min(1,Number(s.horn))) : DEFAULT_SETTINGS.horn,
     crowd: Number.isFinite(Number(s.crowd)) ? Math.max(0, Math.min(1, Number(s.crowd))) : DEFAULT_SETTINGS.crowd,
     keys,
     // Adopt the shared controls without losing old sizes, sensitivity or sides.
-    // Hockey retains its separate, legacy flat preferences.
+    hockeyKeys: normalizeHockeyKeys(s.hockeyKeys, keys),
+    hockeyPad: normalizeHockeyPad(s.hockeyPad),
+    hockeyTouch: normalizeSportsSettings({
+      moveSize: s.stick,
+      buttonSize: s.buttons,
+      sensitivity: s.sensitivity,
+      leftHanded: s.leftHanded,
+      ...(s.hockeyTouch && typeof s.hockeyTouch === "object" ? s.hockeyTouch : {}),
+    }),
     soccerTouch: normalizeSportsSettings({
       moveSize: s.stick,
       buttonSize: s.buttons,

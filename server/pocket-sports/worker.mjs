@@ -9,8 +9,20 @@ const configuredLimit = process.env[sport === "soccer" ? "SOCCER_MAX_ROOMS" : "H
 const rooms = new RoomAuthority({ maxRooms: Math.max(1, Math.min(16, Number(configuredLimit) || 8)) });
 const lines = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 let last = performance.now(), accumulator = 0;
+let intervalStart = last, stalledMs = 0;
 const timer = setInterval(() => {
   const now = performance.now();
+  // Bursty CPU throttling delays timers. Reduce background polls across the
+  // worker until the loop is healthy again. Action edges still go immediately.
+  if (sport === "hockey") {
+    stalledMs += Math.max(0, now - last - 38);
+    if (now - intervalStart >= 1500) {
+      const pressure = stalledMs / (now - intervalStart);
+      if (pressure > .12) rooms.pollHint = Math.min(190, Math.max(110, rooms.pollHint + 25));
+      else if (pressure < .025) rooms.pollHint = Math.max(0, rooms.pollHint - 15);
+      intervalStart = now; stalledMs = 0;
+    }
+  }
   accumulator += Math.min(0.12, Math.max(0, (now - last) / 1000)); last = now;
   try {
     while (accumulator >= 1 / 60) { rooms.step(1 / 60); accumulator -= 1 / 60; }
@@ -25,7 +37,9 @@ lines.on("line", line => {
     if (line.length > 20000) throw new RoomError("Room request is too large.", 413);
     request = JSON.parse(line);
     const result = rooms.request(request.payload);
-    process.stdout.write(JSON.stringify({ id: request.id, result }) + "\n");
+    if (request.forwardFrame && result.frame)
+      process.stdout.write(`frame ${request.id}\t${JSON.stringify(result)}\n`);
+    else process.stdout.write(JSON.stringify({ id: request.id, result }) + "\n");
   } catch (error) {
     const known = error instanceof RoomError;
     process.stdout.write(JSON.stringify({ id: request?.id ?? null, error: {

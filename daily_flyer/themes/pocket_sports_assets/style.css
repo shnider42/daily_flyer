@@ -130,3 +130,123 @@ body[data-sport=soccer] .online-seat[data-side="1"]{border-left-color:#f0eee5}
 body[data-sport=soccer] .hockey-status .hockey-network-status{border-color:var(--accent);background:#0d231cdb;color:#edf5db;font-size:11px}
 .score-team.your-team{box-shadow:0 3px 0 var(--accent)}
 @media(max-width:440px){.online-panel{padding:15px}.lobby-tabs{gap:5px}.lobby-tabs button{font-size:10px;letter-spacing:0}.online-panel .online-seat{grid-template-columns:minmax(0,1fr);gap:5px}.online-panel .seat-status{justify-self:start}}
+
+/* Hockey 2.0. Keep match setup and the active shift readable at phone width. */
+body[data-sport=hockey] {
+  --muted:#a3bbcb;
+  --ice-edge:#375267;
+}
+body[data-sport=hockey] .masthead {height:clamp(64px,8vh,88px)}
+body[data-sport=hockey] .intro {padding:clamp(18px,3vh,36px) 0 12px}
+body[data-sport=hockey] h1 {font-size:clamp(62px,6.3vw,94px);margin:14px 0 12px;line-height:.94}
+body[data-sport=hockey] .lobby-tabs {margin:12px 0 16px}
+body[data-sport=hockey] .lobby-tabs button {font-size:clamp(10px,1vw,13px);min-height:44px;padding:8px 0;letter-spacing:.6px}
+body[data-sport=hockey] .team-badge {margin:10px 0 3px;height:53px;width:54px}
+body[data-sport=hockey] .team-choice select {font-size:15px;min-height:44px;padding-right:2px}
+body[data-sport=hockey] :is(.match-options select,.hockey-control-options select) {min-height:44px;font-size:14px}
+body[data-sport=hockey] .match-options {margin:9px 0 13px}
+body[data-sport=hockey] .hockey-control-options {grid-template-columns:minmax(0,1fr) minmax(0,1fr);row-gap:8px;margin:0}
+body[data-sport=hockey] .arena-preview {margin:clamp(18px,3vh,36px) 0 22px;min-height:590px;max-height:940px}
+body[data-sport=hockey] .preview-label,body[data-sport=hockey] .control-preview {font-size:11px}
+body[data-sport=hockey] .text-button {font-size:11px;min-height:44px}
+body[data-sport=hockey] :is(.team-choice label,.match-options label,.online-field) {font-size:10px;letter-spacing:1px}
+body[data-sport=hockey] .start-button {padding:12px 18px}
+body[data-sport=hockey] :is(.settings-tip,.small-note,.help-card p,.dialog-subtitle) {font-size:13px;line-height:1.5}
+body[data-sport=hockey] :is(.close,.icon-button) {height:44px;width:44px}
+body[data-sport=hockey] .desktop-hint {font-size:11px;letter-spacing:.4px}
+body[data-sport=hockey] .play-status {display:none}
+#shift-note {grid-column:1/-1;color:var(--muted);margin:0;font-size:13px;line-height:1.5}
+.hockey-roster {width:100%;border-collapse:collapse;text-align:right;table-layout:auto;font-size:13px;font-variant-numeric:tabular-nums}
+.hockey-roster tr>* {padding:4px 5px}
+.hockey-roster tr>:first-child {text-align:left}
+.hockey-roster thead {color:var(--muted);font-size:11px;position:sticky;top:0;background:var(--bg);z-index:1}
+.hockey-roster thead th {padding-block:10px}
+.hockey-roster .unit-title {background:#234156;color:var(--accent);text-transform:uppercase;font-size:11px;letter-spacing:1px}
+.hockey-roster .unit-title th {padding:8px}
+.hockey-roster .attributes {color:var(--muted);font-size:11px;border-bottom:1px solid var(--border)}
+.hockey-roster .attributes td {padding-top:0;padding-bottom:10px}
+.hockey-roster span {display:block;font-size:10px;color:var(--muted);letter-spacing:.6px;margin-bottom:3px}
+.hockey-roster b {color:var(--accent)}
+.lock-choice {display:block;color:var(--fg);border:none;text-align:left;background:transparent;min-height:44px;padding:0;font-weight:700;font-size:14px}
+.lock-choice:hover,.lock-choice:focus {color:var(--accent)}
+.hockey-status #shift-meter {width:182px;max-width:100%;padding:8px 10px 6px;font:600 11px/1.32 'DM Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums;box-shadow:0 1px 5px #0e293524;background:#0d2034ed;--bar:#78ecf8;border-color:var(--bar)}
+#shift-meter div {display:flex;align-items:center;gap:6px;justify-content:space-between}
+#shift-meter[data-level=low] {--bar:#ff8769}
+#shift-meter[data-level=mid] {--bar:#ffc863}
+#shift-meter[data-level=rest] {--bar:#97e38b}
+#shift-meter i {display:block;height:4px;background:linear-gradient(to right,var(--bar) var(--energy),#426077 var(--energy));margin:5px 0}
+#shift-who {font-size:13px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#shift-energy {white-space:nowrap;flex:none;color:var(--bar)}
+#shift-lines {color:#d3e4ef;white-space:pre}
+body[data-sport=hockey] .hockey-status {top:9px;max-width:190px}
+body[data-sport=hockey] .hockey-network-status {font-size:10px}
+body[data-sport=hockey] .camera-map {width:72px;border-radius:4px;background:#0b202bc9}
+body[data-sport=hockey] .camera-map.landscape {width:104px}
+body[data-sport=hockey] .camera-map:not(.manual) :is(#camera-follow,.camera-map-state) {display:none}
+body[data-sport=hockey] .camera-map #camera-overview {height:92px}
+body[data-sport=hockey] .camera-map.landscape #camera-overview {height:64px}
+body[data-sport=hockey] .camera-map #camera-follow {min-height:44px}
+body[data-sport=hockey] .toast {pointer-events:none;bottom:30%;max-width:80vw;width:max-content;border-radius:4px;background:#091d30ed;border:1px solid #6adaa8;color:#e6fbff;font-weight:600}
+body[data-sport=hockey] #announcement {white-space:normal;text-align:center;width:max-content;max-width:90vw}
+@media(max-height:960px),(max-width:1000px) {
+  body[data-sport=hockey] #title br {display:none}
+  body[data-sport=hockey] #title em {margin-left:.16em}
+  body[data-sport=hockey] h1 {font-size:clamp(39px,5.5vw,78px)}
+}
+@media(max-width:760px) {
+  body[data-sport=hockey] #lobby {padding-inline:16px}
+  body[data-sport=hockey] .intro {padding-top:15px}
+  body[data-sport=hockey] h1 {font-size:clamp(36px,13.4vw,74px);margin:11px 0}
+  body[data-sport=hockey] #tagline {margin-bottom:7px}
+  body[data-sport=hockey] .lobby-tabs {gap:6px;margin:8px 0 12px}
+  body[data-sport=hockey] .lobby-tabs button {font-size:10px;letter-spacing:0}
+  body[data-sport=hockey] :is(.match-options,.hockey-control-options) {column-gap:10px}
+  body[data-sport=hockey] .match-options {margin:4px 0 10px}
+  body[data-sport=hockey] .matchup {grid-template-columns:1fr 15px 1fr;gap:7px}
+  body[data-sport=hockey] :is(.team-choice select,.match-options select,.hockey-control-options select) {font-size:13px}
+  body[data-sport=hockey] .team-badge {width:48px;height:46px;margin:8px 0 0}
+  body[data-sport=hockey] :is(.text-button,.hockey-control-options .online-field) {font-size:10px}
+  body[data-sport=hockey] #dialog-content {padding:16px}
+  body[data-sport=hockey] .arena-preview {min-height:490px}
+  body[data-sport=hockey] .hockey-status {left:6px;top:23px;max-width:48%}
+  .hockey-status #shift-meter {padding:5px 7px;width:146px;font-size:10px}
+  #shift-who {font-size:11px}
+  body[data-sport=hockey] #shift-note {font-size:12px}
+  body[data-sport=hockey] .masthead {gap:5px;padding:0 14px}
+  body[data-sport=hockey] .hockey-roster tr>* {padding-inline:3px;font-size:12px}
+  body[data-sport=hockey] .hockey-roster .attributes td {font-size:10px}
+  body[data-sport=hockey] .lock-choice {font-size:13px}
+}
+@media(max-height:520px) and (orientation:landscape) {
+  body[data-sport=hockey] .hockey-status {top:6px;left:6px;max-width:28%}
+  .hockey-status #shift-meter {padding:4px 6px;font-size:10px;width:145px}
+  body[data-sport=hockey] .hockey-network-status {font-size:9px}
+  body[data-sport=hockey] .camera-map.landscape {width:90px}
+  body[data-sport=hockey] .camera-map.landscape #camera-overview {height:51px}
+}
+@media(max-width:360px) {
+  body[data-sport=hockey] .scoreboard {gap:8px}
+  body[data-sport=hockey] .score-team {gap:5px}
+  body[data-sport=hockey] .lobby-tabs button {font-size:9px}
+}
+
+/* Keep setup above the roster so a late arrival never moves a Ready button. */
+.hockey-room-open .online-heading{display:none}
+.hockey-room-open .online-status{margin:0;font-size:13px}
+.hockey-room-open .online-room{display:flex;flex-direction:column;gap:12px;padding-top:12px;margin-top:10px}
+.hockey-room-open .online-room-heading,.hockey-room-open .online-invite-field,.hockey-room-open .online-room-actions,.hockey-room-open .online-help,.hockey-room-open #online-seat-save{margin:0}
+.hockey-room-open .online-field select{font-size:16px}
+.hockey-room-open .online-seats{order:2;max-height:min(36svh,330px);overflow-y:auto;overscroll-behavior:contain;margin:0;gap:5px}
+.hockey-room-open .online-help{order:1;font-size:13px;line-height:1.45}
+.hockey-room-open #online-leave{order:3}
+.hockey-room-open .online-seat{grid-template-columns:minmax(0,1fr) auto;min-height:44px;line-height:1.3;padding:8px 10px}
+.hockey-room-open .online-seat small{font-size:12px}
+.hockey-room-open .online-seat .seat-status{justify-self:end;font-size:11px}
+.hockey-room-open .online-room-actions .start-button{order:0}
+@media(max-width:400px){.hockey-room-open .online-seat-options{grid-template-columns:minmax(0,1fr)}.hockey-room-open .online-seat-options .online-field{gap:4px}}
+body[data-sport=hockey] #announcement:not(.set-piece) {white-space:pre-line;font-size:clamp(23px,5vw,40px)}
+.ice-sheet {font-size:13px;color:var(--muted)}
+.ice-sheet summary {cursor:pointer;min-height:44px;padding-block:12px;font-weight:700;color:var(--accent)}
+.ice-sheet p {line-height:1.6}
+.ice-sheet strong,.ice-sheet b {color:var(--fg)}
+.ice-sheet h3 {margin-top:10px}

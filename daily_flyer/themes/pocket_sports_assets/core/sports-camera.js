@@ -86,6 +86,12 @@ export class SportsCamera {
       target.x += clamp(selected.x - ball.x, -this.viewWidth * 0.35, this.viewWidth * 0.35) * 0.24;
       target.y += clamp(selected.y - ball.y, -this.viewHeight * 0.35, this.viewHeight * 0.35) * 0.24;
     }
+    const lock = game.sport === "hockey" && game.controllers?.find(s => s.id === game.localControllerId && s.mode === "skater");
+    const followLock = lock && selected && !lock.benched && !replay && !this.manual && settings.focus !== "ball";
+    if (followLock && settings.focus !== "player") {
+      target.x = selected.x + clamp(ball.x-selected.x,-this.viewWidth*.25,this.viewWidth*.25)*.56;
+      target.y = selected.y + clamp(ball.y-selected.y,-this.viewHeight*.25,this.viewHeight*.25)*.56;
+    }
     if (mode === "full") {
       this.center = { x: r.width / 2, y: r.height / 2 };
       this.follow.reset();
@@ -107,6 +113,11 @@ export class SportsCamera {
         steady: reduced,
       });
       this.center = { x: center.x - 22, y: center.y - 36 };
+    }
+    if (followLock && selected.keeper && mode !== "full") {
+      // Reserve room behind the crease for the controls on a handheld screen.
+      const depth = this.viewHeight * (this.rotated ? .22 : .19);
+      this.center.y = selected.side ? depth : r.height - depth;
     }
     this.zoomed = this.viewWidth < r.width - 4 || this.viewHeight < r.height - 4;
     this.x = this.rotated

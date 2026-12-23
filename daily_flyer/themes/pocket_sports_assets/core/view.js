@@ -36,7 +36,7 @@ export class Arena {
   draw(
     game,
     { guide = true, aim = [], preview = false, replay = null, reduced = false,
-      camera = {}, dt = 1 / 60 } = {},
+      camera = {}, dt = 1 / 60, icons = null } = {},
   ) {
     if (this.rules !== game.rules) {
       this.rules = game.rules;
@@ -82,7 +82,7 @@ export class Arena {
     if (hockey) {
       ctx.save();
       ctx.scale(r.width / 680, r.height / 1080);
-      this.ice(ctx);
+      this.ice(ctx,game.teams);
       ctx.restore();
     }
     else {
@@ -132,18 +132,40 @@ export class Arena {
       ctx.stroke();
       ctx.restore();
     }
+    const benchView = hockey && state.controllers?.some(seat => seat.id === game.localControllerId && seat.benched);
     state.players.filter((p) => !p.offIce).forEach((p) =>
       this.player(
         ctx,
         p,
         game.teams[p.side],
-        p.id === state.controlled,
+        !benchView && p.id === state.controlled,
         hockey,
         state.time ?? game.time,
         preview,
         hockey && state.fight?.players?.includes(p.id),
       ),
     );
+    if (hockey && !preview) {
+      for (const p of state.players) {
+        if (p.offIce) continue;
+        const icon = icons?.get(p.id);
+        const label = icon || (p.changing ? "↻" : p.callFlash > 0 ? "PASS" : p.moveTime > 0 ? p.skillName : "");
+        if (!label) continue;
+        ctx.save();
+        ctx.translate(p.x,p.y);
+        if (this.rotated) ctx.rotate(-Math.PI/2);
+        ctx.scale(1/this.scale,1/this.scale);
+        ctx.font = "800 " + (icon ? 14 : 10) + "px system-ui";
+        const half = Math.max(10,ctx.measureText(label).width/2+5);
+        ctx.fillStyle = icon ? "#0c2536" : "#13435c";
+        this.round(ctx,-half,-34,2*half,20,6);
+        ctx.fill();
+        ctx.fillStyle = ({A:"#a3ef89",B:"#ff9286",X:"#92ccff",Y:"#ffda70"})[icon] || "#fff";
+        ctx.textAlign = "center";
+        ctx.fillText(label,0,-20);
+        ctx.restore();
+      }
+    }
     const height = Math.max(0, b.z || 0);
     ctx.save();
     ctx.translate(b.x, b.y);
@@ -191,7 +213,7 @@ export class Arena {
       if (this.camera.zoomed) {
         this.edgeIndicator(ctx, state.ball, hockey ? "PUCK" : "BALL", "#ffd279");
         const selected = state.players[state.controlled];
-        if (selected && !selected.offIce) this.edgeIndicator(ctx, selected, "YOU", hockey ? "#83e6ff" : "#e0ff8a");
+        if (!benchView && selected && !selected.offIce) this.edgeIndicator(ctx, selected, "YOU", hockey ? "#83e6ff" : "#e0ff8a");
       }
       ctx.textAlign = "center";
       ctx.fillStyle = "#0a1d26db";
@@ -349,7 +371,7 @@ export class Arena {
     ctx.stroke();
     ctx.restore();
   }
-  ice(c) {
+  ice(c,teams) {
     c.shadowColor = "#0009";
     c.shadowBlur = 35;
     c.fillStyle = "#0d111b";
@@ -385,7 +407,13 @@ export class Arena {
     c.fillRect(0, 355, 680, 9);
     c.fillRect(0, 716, 680, 9);
     c.fillStyle = "#d03a4b";
-    c.fillRect(0, 538, 680, 4);
+    c.fillRect(0, 536, 680, 8);
+    c.fillStyle = "#e9f1f6";
+    for (let x=2;x<680;x+=18) c.fillRect(x,538,10,4);
+    c.fillStyle = "#c85161";
+    for (const y of [393,687]) for (const x of [165,515]) {
+      c.beginPath(); c.arc(x,y,6,0,TAU); c.fill();
+    }
     c.fillRect(0, 68, 680, 3);
     c.fillRect(0, 1009, 680, 3);
     c.strokeStyle = "#ba5c6a";
@@ -397,8 +425,20 @@ export class Arena {
         c.stroke();
         c.fillStyle = "#b94657";
         c.beginPath();
-        c.arc(x, y, 5, 0, TAU);
+        c.arc(x, y, 9, 0, TAU);
         c.fill();
+        c.lineWidth = 2;
+        for (const sign of [-1,1]) {
+          for (const end of [-1,1]) {
+            c.beginPath();
+            c.moveTo(x+sign*10,y+end*35);
+            c.lineTo(x+sign*10,y+end*12);
+            c.lineTo(x+sign*30,y+end*12);
+            c.moveTo(x+sign*74,y+end*14);
+            c.lineTo(x+sign*92,y+end*14);
+            c.stroke();
+          }
+        }
       }
     c.strokeStyle = "#5185ad";
     c.lineWidth = 4;
@@ -411,11 +451,18 @@ export class Arena {
     c.fill();
     c.save();
     c.translate(340, 540);
-    c.rotate(-Math.PI / 2);
-    c.font = "900 52px system-ui";
+    if (this.rotated) c.rotate(-Math.PI / 2);
+    c.font = "italic 900 52px system-ui";
     c.textAlign = "center";
-    c.fillStyle = "#274e6b18";
-    c.fillText("POCKET HOCKEY", 0, 17);
+    c.fillStyle = teams[0].colors[0];
+    c.globalAlpha = .15;
+    c.beginPath(); c.arc(0,0,82,0,TAU); c.fill();
+    c.globalAlpha = .34;
+    c.fillText(teams[0].short,0,15);
+    c.font = "800 12px system-ui";
+    c.fillText("P O C K E T   I C E",0,38);
+    c.font = "800 11px system-ui";
+    c.fillText("H O M E",0,-34);
     c.restore();
     for (const y of [0, 1080]) {
       c.fillStyle = "#71a9d169";
@@ -429,12 +476,26 @@ export class Arena {
     c.restore();
     this.net(c, this.rules.goal * 680 / this.rules.width, true);
     c.save();
-    c.fillStyle = "#6d8b9b";
-    c.font = "800 15px system-ui";
+    // Visitors and home bench openings align with the simulation gates.
+    for (const side of [0,1]) {
+      const y = 1080 * (side ? .395 : .605);
+      const [team,trim] = teams[side].colors;
+      c.fillStyle = "#173344";
+      this.round(c,-35,y-86,33,172,5); c.fill();
+      c.fillStyle = trim; c.fillRect(-6,y-84,4,168);
+      for (let i=0;i<8;i++) {
+        c.fillStyle = side ? "#f5fcff" : team;
+        c.strokeStyle = side ? team : trim;
+        c.lineWidth = 2;
+        c.beginPath(); c.arc(-20,y-70+20*i,7,0,TAU); c.fill(); c.stroke();
+      }
+    }
+    c.fillStyle = "#567992";
+    c.font = "800 13px system-ui";
     c.textAlign = "center";
-    c.translate(-15, 540);
+    c.translate(697,540);
     c.rotate(-Math.PI / 2);
-    c.fillText("DAILY FLYER  /  ICE DIVISION", 0, 0);
+    c.fillText("D A I L Y   F L Y E R    /    P O C K E T   H O C K E Y",0,0);
     c.restore();
   }
   pitch(c) {
@@ -548,7 +609,9 @@ export class Arena {
       c.stroke();
     }
     const sliding = !hockey && p.slideTimer > 0;
-    if (sliding) {
+    if (hockey) {
+      this.skater(c,p,jersey,trim,run,preview);
+    } else if (sliding) {
       const direction = p.slideDir || { x: p.fx, y: p.fy };
       c.save();
       c.rotate(Math.atan2(direction.y, direction.x));
@@ -593,24 +656,7 @@ export class Arena {
       }
       c.restore();
     } else {
-      if (hockey) {
-        c.strokeStyle = "#172b39";
-        c.lineWidth = 4;
-        c.beginPath();
-        c.moveTo(-7, 13);
-        c.lineTo(-11 - run, 21);
-        c.moveTo(7, 13);
-        c.lineTo(11 + run, 21);
-        c.stroke();
-        c.strokeStyle = "#2e2a22";
-        c.lineWidth = 4;
-        c.beginPath();
-        c.moveTo(12, 0);
-      const windup = Math.min(1, (p.shotHold || 0) / 0.45);
-      c.lineTo(22 + p.fx * (12 - windup * 32), 23 + p.fy * (10 - windup * 28));
-      c.lineTo(32 + p.fx * (12 - windup * 32), 21 + p.fy * (10 - windup * 28));
-        c.stroke();
-      } else {
+      {
         c.fillStyle = p.side ? primary : "#eee8d9";
         c.fillRect(-10, -2, 8, 18 + run);
         c.fillRect(2, -2, 8, 18 - run);
@@ -672,6 +718,63 @@ export class Arena {
       c.fillStyle = "#f1f8ed";
       c.fillText(surname, 0, labelY + fontSize * 1.12);
     }
+    c.restore();
+  }
+  skater(c,p,jersey,trim,run,preview) {
+    c.save();
+    const scaled = Math.max(1,Math.min(1.55,(preview ? .41 : .51)/this.scale));
+    c.scale(scaled,scaled);
+    const hand = p.hand === "L" ? -1 : 1;
+    const angle = Math.atan2(p.fy,p.fx) + Math.PI/2;
+    c.rotate(angle);
+    const wind = Math.min(1,(p.shotHold || 0)/.45);
+    const reach = p.pokeTime > 0 ? 55 : p.shotPoseTime > 0 ? 46 : 29;
+    const hit = p.hitTime > 0 ? 5 : 0;
+    const stance = p.butterfly > 0 ? 19 : p.blockTime > 0 ? 15 : p.keeper ? 10 : 8;
+    c.lineCap = "round";
+    for (const s of [-1,1]) {
+      const stride = p.keeper ? 0 : run*s;
+      const x = s*(stance+Math.abs(stride)*.8);
+      const y = 17+stride;
+      c.strokeStyle = "#172635"; c.lineWidth = p.keeper ? 9 : 7;
+      c.beginPath(); c.moveTo(s*6,4); c.lineTo(x,y); c.stroke();
+      c.lineWidth = 3; c.strokeStyle = "#708393";
+      c.beginPath(); c.moveTo(x-2*s,y-4); c.lineTo(x+3*s,y+6); c.stroke();
+      if (p.keeper || p.blockTime > 0) {
+        c.fillStyle = "#f5f8fa"; c.strokeStyle = "#263649"; c.lineWidth = 1.8;
+        this.round(c,x-6,3,12,23,3); c.fill(); c.stroke();
+        c.fillStyle = trim; c.fillRect(x-5,15,10,4);
+      }
+    }
+    // Stick, blade and gloves rotate with facing and handedness.
+    c.save();
+    c.scale(hand,1);
+    c.strokeStyle = "#232632"; c.lineWidth = 3.8;
+    c.beginPath(); c.moveTo(-9,-3); c.lineTo(17+wind*14,-reach+wind*45);
+    c.lineTo(5+wind*15,-reach-4+wind*44); c.stroke();
+    c.strokeStyle = "#fff9"; c.lineWidth = 1.4;
+    c.beginPath(); c.moveTo(15+wind*14,-reach+wind*45); c.lineTo(8+wind*15,-reach-3+wind*44); c.stroke();
+    c.restore();
+    c.fillStyle = jersey; c.strokeStyle = "#112436"; c.lineWidth=2.5;
+    this.round(c,-16,-10-hit,32,24+hit,8); c.fill(); c.stroke();
+    c.fillStyle = trim;
+    c.fillRect(-13,7,26,4);
+    for (const s of [-1,1]) {
+      c.fillStyle = trim; c.fillRect(s*15-3,-7,6,8);
+      c.fillStyle = p.keeper ? "#ffffff" : "#142130";
+      this.round(c,s*15-4,-14-hit+(s===hand ? wind*14 : 0),9,10,3); c.fill(); c.stroke();
+    }
+    c.fillStyle = p.side || p.keeper ? "#f7fbff" : jersey;
+    c.beginPath(); c.arc(0,-13-hit,9,0,TAU); c.fill(); c.stroke();
+    c.fillStyle = "#b5e4fc"; c.fillRect(-5,-19-hit,10,3);
+    c.rotate(-angle);
+    if (this.rotated) c.rotate(-Math.PI/2);
+    c.font = "900 13px system-ui";
+    c.textAlign = "center";
+    c.lineWidth = 3;
+    c.strokeStyle = p.side ? "#fff" : "#111d26";
+    c.fillStyle = p.side ? "#0d2033" : "#fff";
+    c.strokeText(String(p.number),0,5); c.fillText(String(p.number),0,5);
     c.restore();
   }
   round(c, x, y, w, h, r) {

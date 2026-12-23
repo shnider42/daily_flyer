@@ -1,5 +1,6 @@
 import { stickInput, protectGameSurface } from "./pgi-controls.js";
 import { clamp } from "./math.js";
+import { HockeyPad, addHockeyTouchButtons } from "../sports/hockey-controls.js";
 import { TouchController } from "../dfe-controls/input.mjs";
 // Automatic match stoppages keep input tracking alive; only menus, hiding and
 // the end of the match should release held controls.
@@ -29,6 +30,7 @@ export class Input {
     defending = () => false,
     hockeyControls = () => false,
     hockeyActor = () => null,
+    hockeyGame = () => null,
   }) {
     this.stick = stick;
     this.knob = knob;
@@ -47,12 +49,14 @@ export class Input {
     this.defending = defending;
     this.hockeyControls = hockeyControls;
     this.hockeyActor = hockeyActor;
+    this.hockeyGame = hockeyGame;
     this.hockeyHold = null;
     this.chargeKind = null;
     this.defensiveHolds = { contain: new Set(), keeperRush: new Set() };
     this.chargeContext = null;
     this.sprinting = false;
     this.chargeStart = null;
+    this.chargeToken = null;
     this.chargeSource = null;
     this.bindings = [];
     this.active = active;
@@ -61,6 +65,8 @@ export class Input {
     this.touch = new TouchController({
       enabled: () => this.active() && !document.hidden,
     });
+    this.hockeyPad = new HockeyPad(this);
+    addHockeyTouchButtons(this);
     protectGameSurface(stick);
     [shoot, pass, lob, through, sprint, switcher]
       .filter(Boolean)
@@ -88,28 +94,30 @@ export class Input {
     this.bindings.push(stickGesture.cancel);
     this.bind(
       shoot,
-      (source) => this.startCharge(source),
+      (source) => this.touchFace("b", source, () => this.startCharge(source)),
       (source) => this.releaseCharge(source),
       (source) => this.cancelShot(source),
     );
-    this.bind(pass, (source) => this.faceButton("pass", source));
-    this.bind(lob, (source) => this.faceButton("lob", source));
+    this.bind(pass, (source) => this.touchFace("a", source, () => this.faceButton("pass", source)));
+    this.bind(lob, (source) => this.touchFace("x", source, () => this.faceButton("lob", source)));
     this.bind(
       through,
-      (source) => this.faceButton("through", source),
+      (source) => this.touchFace("y", source, () => this.faceButton("through", source)),
       (source) => this.releaseThrough(source),
       (source) => this.cancelThrough(source),
     );
     this.bind(
       switcher,
-      (source) => this.switchButton(source),
-      (source) => this.releaseDefence("contain", source),
+      (source) => this.lineButton(false, source),
+      (source) => {
+        if (this.hockeyControls()) this.sprinting = false;
+        this.releaseDefence("contain", source);
+      },
     );
     this.bind(
       sprint,
-      () => (this.sprinting = true),
-      () => (this.sprinting = false),
-      () => (this.sprinting = false),
+      (source) => this.lineButton(true, source),
+      () => { if (!this.hockeyControls() || !this.hockeyGame()) this.sprinting = false; },
     );
     window.addEventListener("keydown", (e) => {
       if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
@@ -118,6 +126,15 @@ export class Input {
         return;
       }
       if (!active()) return;
+      const hockeyKey = this.hockeyControls() && Object.keys(settings.hockeyKeys || {}).find(key => settings.hockeyKeys[key] === e.code);
+      if (hockeyKey) {
+        e.preventDefault();
+        if (!e.repeat) {
+          this.setControlMode("keyboard");
+          this.hockeyPad.action(hockeyKey, "key:" + e.code);
+        }
+        return;
+      }
       const moves = [
         "KeyW",
         "KeyA",
@@ -135,8 +152,8 @@ export class Input {
         return;
       e.preventDefault();
       this.setControlMode("keyboard");
-      this.keys.add(e.code);
       if (e.repeat) return;
+      this.keys.add(e.code);
       if (e.code === settings.keys.shoot) this.startCharge("keyboard");
       else if (e.code === settings.keys.pass)
         this.faceButton("pass", "keyboard:pass");
@@ -149,6 +166,13 @@ export class Input {
     });
     window.addEventListener("keyup", (e) => {
       this.keys.delete(e.code);
+      if (this.hockeyControls()) {
+        const key = Object.keys(settings.hockeyKeys || {}).find(key => settings.hockeyKeys[key] === e.code);
+        if (key) this.hockeyPad.release(key, "key:" + e.code);
+        if (e.code === settings.keys.shoot) this.hockeyPad.pulses.delete("keyboard");
+        if (e.code === settings.keys.through) this.hockeyPad.pulses.delete("keyboard:through");
+        this.hockeyPad.pulses.delete("key:" + e.code);
+      }
       if (e.code === settings.keys.shoot) this.releaseCharge("keyboard");
       if (e.code === settings.keys.switch)
         this.releaseDefence("contain", "keyboard:switch");
@@ -163,6 +187,35 @@ export class Input {
       if (document.hidden) this.clear();
     });
   }
+  pollHockeyPad() {
+    if (!this.hockeyControls() && document.body?.dataset.sport !== "hockey") {
+      if (this.hockeyPad.connected) this.hockeyPad.poll(null);
+      return;
+    }
+    let pad = null;
+    // Browser permissions policy can disable Gamepad in embedded views.
+    try { pad = Array.from(navigator.getGamepads?.() || []).find(p => p?.connected !== false && p?.buttons?.length >= 16); } catch {}
+    this.hockeyPad.sync();
+    this.hockeyPad.poll(pad);
+  }
+  touchFace(key, source, quick) {
+    if (this.hockeyControls() && (this.hockeyPad.layer || this.hockeyPad.goalie || this.hockeyPad.iconReady))
+      this.hockeyPad.action(key, source);
+    else quick();
+  }
+  lineButton(forward, source) {
+    if (this.hockeyControls() && this.hockeyGame()) {
+      const game = this.hockeyGame();
+      const seat = game.controllers?.find(s => s.id === game.localControllerId);
+      const tactics = this.hockeyPad.layer || this.hockeyPad.goalie;
+      if (!forward && !tactics && seat?.mode === "skater") {
+        this.sprinting = !seat.benched;
+        return;
+      }
+      this.hockeyPad.action(tactics ? forward ? "breakout" : "forecheck" : forward ? "forwards" : "defence", source);
+    } else if (forward) this.sprinting = true;
+    else this.switchButton(source);
+  }
   bind(el, down, up = () => {}, cancel = up) {
     if (!el) return;
     // The shared owner handles capture and cancellation. Sport-specific charge
@@ -176,10 +229,12 @@ export class Input {
         down(source);
       },
       onRelease: (_e, source) => {
+        this.hockeyPad.pulses.delete(source);
         el.classList.remove("held");
         up(source);
       },
       onCancel: (_e, source) => {
+        this.hockeyPad.pulses.delete(source);
         el.classList.remove("held");
         cancel(source);
       },
@@ -207,17 +262,17 @@ export class Input {
     // Sprint follows deliberate physical travel, independent of sensitivity.
     this.stickTravel = Math.min(1, Math.hypot(dx, dy) / radius);
     const soccer = this.footballControls();
-    const preference = soccer ? this.settings.soccerTouch : null;
+    const preference = soccer ? this.settings.soccerTouch : this.hockeyControls() ? this.settings.hockeyTouch : null;
     const sensitivity = preference?.sensitivity ?? this.settings.sensitivity;
     const v = stickInput(dx * sensitivity, dy * sensitivity, radius);
-    if (soccer) {
+    if (soccer || preference) {
       const raw = Number(preference?.moveDeadZone ?? .12);
       const deadZone = Number.isFinite(raw) ? clamp(raw, 0, .4) : .12;
       const length = Math.hypot(dx, dy);
       const travel = Math.min(1, length * sensitivity / radius);
       const amount = Math.max(0, (travel - deadZone) / (1 - deadZone));
-      // The physical knob follows the thumb even inside the dead zone; Soccer
-      // alone changes movement scaling. Hockey retains its established curve.
+      // The physical knob follows the thumb even inside the dead zone. Both
+      // sports use their own stored sensitivity and movement dead zone.
       v.x = length ? dx / length * amount : 0;
       v.y = length ? -dy / length * amount : 0;
     }
@@ -227,12 +282,13 @@ export class Input {
   vector() {
     this.syncDefensiveHolds();
     this.syncHockeyHold();
+    const pad = this.hockeyPad.move;
     let x =
-        this.move.x +
+        this.move.x + pad.x +
         (this.keys.has("KeyD") || this.keys.has("ArrowRight") ? 1 : 0) -
         (this.keys.has("KeyA") || this.keys.has("ArrowLeft") ? 1 : 0),
       y =
-        this.move.y +
+        this.move.y + pad.y +
         (this.keys.has("KeyS") || this.keys.has("ArrowDown") ? 1 : 0) -
         (this.keys.has("KeyW") || this.keys.has("ArrowUp") ? 1 : 0);
     const n = Math.max(1, Math.hypot(x, y));
@@ -240,12 +296,12 @@ export class Input {
       x: x / n,
       y: y / n,
       sprint:
-        this.sprinting ||
+        this.sprinting || pad.sprint ||
         this.keys.has(this.settings.keys.sprint) ||
         (this.controlMode === "touch" &&
           this.stickPointerType === "touch" &&
           this.stickTravel >= 0.94 &&
-          this.autoSprint()),
+          (this.autoSprint() || (this.hockeyControls() && !!this.hockeyGame() && this.stickTravel >= .99))),
     };
     if (this.footballControls()) {
       vector.contain = this.defensiveHolds.contain.size > 0;
@@ -262,6 +318,10 @@ export class Input {
   faceButton(button, source) {
     if (!this.active()) return;
     if (this.hockeyControls()) {
+      if (this.hockeyPad.goalie) {
+        this.hockeyPad.action({ pass: "a", lob: "x", through: "y" }[button], source);
+        return;
+      }
       if (button === "pass") this.command("hockey-pass");
       else if (button === "lob")
         this.command(this.canChargeShot() ? "hockey-saucer" : "hockey-poke");
@@ -305,6 +365,7 @@ export class Input {
       source,
       kind: playable ? "dump" : "fight",
       actor,
+      token: this.hockeyPad.token,
       context: playable ? this.shotContext() : null,
       started: performance.now(),
     };
@@ -312,7 +373,7 @@ export class Input {
   syncHockeyHold() {
     const hold = this.hockeyHold;
     if (!hold) return;
-    if (!this.active() || !this.hockeyControls() || this.hockeyActor() !== hold.actor ||
+    if (!this.active() || !this.hockeyControls() || this.hockeyActor() !== hold.actor || this.hockeyPad.token !== hold.token ||
         (hold.kind === "dump"
           ? !this.canChargeShot() || this.shotContext() !== hold.context
           : this.canChargeShot())) this.hockeyHold = null;
@@ -353,6 +414,7 @@ export class Input {
     if (this.active()) this.onAction(name, this.vector(), power, details);
   }
   startCharge(source = "activation") {
+    if (this.hockeyControls() && this.hockeyPad.goalie) return this.hockeyPad.action("b", source);
     if (this.active() && this.chargeSource === null) {
       if (!this.canChargeShot()) {
         this.command(this.hockeyControls() ? "hockey-hit" : "shoot");
@@ -361,6 +423,7 @@ export class Input {
       this.chargeSource = source;
       this.chargeKind = this.hockeyControls() ? "hockey-shot" : "shoot";
       this.chargeContext = this.shotContext();
+      if (this.hockeyControls()) this.chargeToken = this.hockeyPad.token;
       this.chargeStart = performance.now();
     }
   }
@@ -369,7 +432,8 @@ export class Input {
     this.syncHockeyHold();
     if (
       this.chargeSource !== null &&
-      (!this.canChargeShot() || this.shotContext() !== this.chargeContext)
+      (!this.canChargeShot() || this.shotContext() !== this.chargeContext ||
+        (this.chargeKind === "hockey-shot" && this.chargeToken !== this.hockeyPad.token))
     )
       this.cancelShot();
   }
@@ -386,6 +450,7 @@ export class Input {
   cancelShot(source = null) {
     if (source !== null && source !== this.chargeSource) return;
     this.chargeStart = null;
+    this.chargeToken = null;
     this.chargeSource = null;
     this.chargeContext = null;
     this.chargeKind = null;
@@ -396,6 +461,7 @@ export class Input {
       : clamp((performance.now() - this.chargeStart) / 850, 0.22, 1);
   }
   clear() {
+    this.hockeyPad.clear();
     for (const cancel of this.bindings) cancel();
     const stickPointer = this.pointer;
     this.pointer = null;
