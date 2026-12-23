@@ -1,5 +1,5 @@
 import {renderArtwork} from './artwork.js';
-import {POCKET_GROUPS,RACING_SECTIONS,RACING_SERIES,pocketSections,TYPE_LABELS,DEVICE_LABELS,SORTS,selectProjects,featureEdition,featureWeek,formatAddedDate,formatUpdatedDate,projectLink,validateCatalog} from './catalog.js';
+import {migrateFavorites,POCKET_GROUPS,RACING_SECTIONS,RACING_SERIES,pocketSections,TYPE_LABELS,DEVICE_LABELS,SORTS,selectProjects,featureEdition,featureWeek,formatAddedDate,formatUpdatedDate,projectLink,validateCatalog} from './catalog.js';
 const STORE='dfe.directory.v1';
 const $=id=>document.getElementById(id);
 const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -102,7 +102,7 @@ const groupIcons={
   '2d':'<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M5 2h2v3H5zm12 0h2v3h-2zM7 5h10v2h3v3h2v7h-3v-4h-2v5H7v-5H5v4H2v-7h2V7h3zm0 4v3h3V9zm7 0v3h3V9zM4 18h3v3H4zm13 0h3v3h-3z"/>'
 };
 const groupIcon=key=>`<svg class="group-icon" aria-hidden="true" viewBox="0 0 24 24">${groupIcons[key]}</svg>`;
-const seriesName=p=>p.series==='atv'?'Circuit ATVs':p.title.replace(/^Pocket /,'');
+const seriesName=p=>p.pocket==='racing'?p.title:p.series==='atv'?'Circuit ATVs':p.title.replace(/^Pocket /,'');
 const gameLabel=p=>p.id==='pocket-atv'?'ATV · 3D':seriesName(p);
 const pocketTitle=p=>p.series==='atv'?'Pocket ATVs · Circuit':p.title;
 function readState(){
@@ -138,14 +138,14 @@ function initPocket(){
     const button=e.target.closest('[data-group]');
     if(button)setScope('pocket',button.dataset.group);
   });
-  const racing=pocket.filter(p=>p.series);
-  $('series').add(new Option(`All ${racing.length} series`,''));
+  const racing=pocket.find(p=>p.id==='pocket-racing').starts;
+  $('series').add(new Option(`All racing games`,''));
   for(const section of RACING_SECTIONS){
     const optgroup=document.createElement('optgroup');
     optgroup.label=section.title;
     for(const slug of section.series){
-      const game=racing.find(p=>p.series===slug);
-      if(game)optgroup.append(new Option(seriesName(game),slug));
+      const game=slug==='chaos'?{label:'Pocket Chaos'}:racing.find(p=>p.series===slug);
+      if(game)optgroup.append(new Option(game.label,slug));
     }
     $('series').append(optgroup);
   }
@@ -176,7 +176,7 @@ function pocketTile(p){
   </article>`;
 }
 function pocketShelf({group,count,sections}){
-  const listing=state.view==='list'||state.series;
+  const listing=group==='racing'||state.view==='list'||state.series;
   const parts=sections.map(({title,games})=>`<div class="shelf-part">
     ${title&&!state.series?`<h3>${title}</h3>`:''}
     <div class="shelf-games">${games.map(p=>listing?card(p):pocketTile(p)).join('')}</div>
@@ -193,10 +193,7 @@ function collectionPreview(items){
     const group=items.filter(p=>p.pocket===key);
     if(!group.length)return '';
     const label=key==='2d'&&gamesOnly?'2D games':POCKET_GROUPS[key];
-    // Show the latest releases, keeping one representative from each racing section.
-    const picks=key==='racing'
-      ? RACING_SECTIONS.map(section=>group.find(p=>section.series.includes(p.series))).filter(Boolean)
-      : group.slice(0,3);
+    const picks=group.slice(0,3);
     const stack=picks.length===3?[picks[1],picks[0],picks[2]]:picks;
     const covers=stack.map(p=>`<span>${renderArtwork({...p,id:'preview-'+p.id})}</span>`).join('');
     const example=picks.map(p=>seriesName(p)).join(', ');
@@ -280,7 +277,7 @@ function handleProjectAction(e){
   const button=e.target.closest('[data-favorite],[data-copy],[data-info]');
   if(!button)return;
   const id=button.dataset.favorite||button.dataset.copy||button.dataset.info;
-  const p=projects.find(item=>item.id===id);
+  const p=visible.find(item=>item.id===id)??projects.find(item=>item.id===id);
   if(!p)return;
   if(button.dataset.info){
     $('game-info').dataset.game=p.id;
@@ -302,8 +299,10 @@ async function init(){
   try{
     const response=await fetch('./projects.json');if(!response.ok)throw new Error('Could not load the catalog.');
     projects=validateCatalog(await response.json());
-    refreshFeatured();
+    migrateFavorites(projects,favorites);
     for(const id of favorites)if(!projects.some(p=>p.id===id))favorites.delete(id);
+    save();
+    refreshFeatured();
     initPocket();
     const narrow=matchMedia('(max-width: 440px)');
     const sortLabel=()=>$('sort').options[0].textContent=narrow.matches?'Updated':'Recently updated';

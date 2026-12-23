@@ -4,16 +4,15 @@ export const POCKET_GROUPS = Object.freeze({racing:'Pocket Racing','3d':'3D game
 export const RACING_SECTIONS = [
   {title:'Circuit cars',series:['formula','stock','prototype']},
   {title:'Bikes & off-road',series:['bike','atv','rally']},
-  {title:'Chariots, pods & chaos',series:['chariot','pod','chaos']}
+  {title:'Chariots & pods',series:['chariot','pod']},
+  {title:'Separate game',series:['chaos']}
 ];
 export const RACING_SERIES = RACING_SECTIONS.flatMap(section=>section.series);
 
 export function pocketSections(games){
   return Object.keys(POCKET_GROUPS).map(group=>{
     const matches=games.filter(p=>p.pocket===group);
-    const sections=group==='racing'
-      ? RACING_SECTIONS.map(({title,series})=>({title,games:matches.filter(p=>series.includes(p.series))}))
-      : [{title:'',games:matches}];
+    const sections=[{title:'',games:matches}];
     return {group,sections:sections.filter(section=>section.games.length),count:matches.length};
   }).filter(item=>item.count);
 }
@@ -114,27 +113,44 @@ export function featureEdition(projects,now=new Date()) {
 }
 export function featuredProjects(projects,now=new Date()) {return featureEdition(projects,now).projects;}
 export function normalize(value) { return String(value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
+export function migrateFavorites(projects,favorites){
+  const racing=projects.find(p=>p.id==='pocket-racing');
+  for(const start of racing?.starts??[])if(favorites.delete(start.legacyId))favorites.add(racing.id);
+  return favorites;
+}
+const launchTerms=s=>[s.label,s.url,...(s.keywords??[]),...(s.tracks??[]).flatMap(t=>[t.label,t.url])];
 export function selectProjects(projects, {query='',type='all',sort='updated',favoritesOnly=false,kind='',device='all',group='',series=''}={}, favorites=new Set()) {
   // Keep the shared series name together. A search for racing alone also finds independent games like Pocket ATV.
   const phrase = normalize(query).trim().replace(/\s+/g,' ');
   const tokens = phrase.match(/pocket racing\b|\S+/g) ?? [];
   // A named game takes precedence over incidental mentions (e.g. a rally in volleyball).
   const named=phrase&&projects.find(p=>p.pocket&&
-    (normalize(p.title)===phrase||(p.series&&'pocket racing '+normalize(p.title).replace(/^pocket /,'')===phrase)));
+    ((p.series==='chaos'&&phrase==='total chaos')||p.starts?.some(s=>s.series&&(s.legacyId===phrase||normalize('Pocket '+s.label)===phrase))||
+    (normalize(p.title)===phrase||(p.series&&'pocket racing '+normalize(p.title).replace(/^pocket /,'')===phrase))));
   const selected = projects.filter(p => {
     if(named&&p!==named)return false;
     if(type==='pocket'){
-      if(!p.pocket || (group && p.pocket!==group) || (series && p.series!==series))return false;
+      if(!p.pocket || (group && p.pocket!==group) || (series && p.series!==series && !p.starts?.some(s=>s.series===series)))return false;
     }else if(type!=='all' && p.type!==type) return false;
     if(kind && p.subtype!==kind) return false;
     if(!matchesDevice(p,device)) return false;
     if(favoritesOnly && !favorites.has(p.id)) return false;
     const groupLabel=p.pocket==='racing'?POCKET_GROUPS.racing:p.pocket;
-    const searchable=normalize([p.title,p.subtitle,p.description,p.updateSummary,p.id,p.type,TYPE_LABELS[p.type],p.subtype,groupLabel,p.url,...(p.aliases??[]),...(p.tags??[]),...(p.starts??[]).flatMap(s=>[s.label,s.url])].join(' '));
+    const searchable=normalize([p.title,p.subtitle,p.description,p.updateSummary,p.id,p.type,TYPE_LABELS[p.type],p.subtype,groupLabel,p.url,...(p.aliases??[]),...(p.tags??[]),...(p.starts??[]).flatMap(launchTerms)].join(' '));
     return tokens.every(token=>searchable.includes(token));
   });
+  // Preserve a direct launch when a filter, old name or circuit identifies one series.
+  const launches=selected.map(p=>{
+    if(p.id!=='pocket-racing')return p;
+    const terms=tokens.filter(t=>t!=='pocket racing'&&t!=='pocket');
+    const exact=p.starts.find(s=>s.legacyId===phrase||normalize(s.label)===terms.join(' '));
+    const hits=!series&&exact?[exact]:p.starts.filter(s=>series?s.series===series:terms.every(t=>normalize(launchTerms(s).join(' ')).includes(t)));
+    if(hits.length!==1)return p;
+    const start=hits[0];
+    return {...p,url:start.url,subtitle:start.label,starts:[start,...start.tracks]};
+  });
   const byName=(a,b)=>a.title.localeCompare(b.title,undefined,{sensitivity:'base',numeric:true});
-  return selected.sort((a,b)=> {
+  return launches.sort((a,b)=> {
     if(sort==='name') return byName(a,b);
     if(sort==='type') return TYPE_LABELS[a.type].localeCompare(TYPE_LABELS[b.type]) || byName(a,b);
     const createdA=a.datePrecision==='unknown'?null:a.createdAt,createdB=b.datePrecision==='unknown'?null:b.createdAt;
@@ -176,7 +192,19 @@ export function validateCatalog(projects) {
     if(!projectLink(p)) throw new Error('A project has no valid HTTPS destination.');
     if(p.pocket!==undefined && (!Object.hasOwn(POCKET_GROUPS,p.pocket)||
       !(p.type==='games'||(p.type==='catch-up'&&p.pocket==='2d'))))throw new Error('Invalid Pocket group: '+p.id);
-    if(p.pocket==='racing'||p.series!==undefined){
+    if(p.id==='pocket-racing'){
+      if(p.series||p.pocket!=='racing'||p.starts?.length!==RACING_SERIES.length-1)throw new Error('Invalid racing series');
+      for(const start of p.starts){
+        const url=new URL(start.url);
+        if(url.origin!==new URL(p.url).origin)throw new Error('Invalid alternate start');
+        if(!RACING_SERIES.includes(start.series)||start.series==='chaos'||series.has(start.series)||url.searchParams.get('series')!==start.series)throw new Error('Invalid racing series');
+        series.add(start.series);
+        for(const track of start.tracks){
+          const link=new URL(track.url);
+          if(!track.label||link.origin!==url.origin||(link.searchParams.get('series')!==start.series&&!(start.series==='chariot'&&link.pathname==='/chariot.html')))throw new Error('Invalid alternate start');
+        }
+      }
+    }else if(p.pocket==='racing'||p.series!==undefined){
       if(p.pocket!=='racing'||!RACING_SERIES.includes(p.series)||series.has(p.series)||new URL(projectLink(p)).searchParams.get('series')!==p.series)
         throw new Error('Invalid or duplicate racing series: '+p.id);
       series.add(p.series);

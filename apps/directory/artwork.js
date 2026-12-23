@@ -2,6 +2,8 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  'c4-cup':{background:'#16243a',foreground:'#fff5db',accent:'#fd5935'},
+  'iron-cathedral':{background:'#181723',foreground:'#ffe3b3',accent:'#ca502d'},
   'pocket-wingsuit':{background:'#08263f',foreground:'#f5ffff',accent:'#ff641e'},
   'riftburn':{background:'#06152c',foreground:'#f1fbff',accent:'#ff6122'},
   'pocket-broadcast':{background:'#0b2142',foreground:'#fdf5dc',accent:'#ff5454'},
@@ -31,7 +33,7 @@ export const ART_PALETTES = Object.freeze({
   'arcade-classics':{background:'#090311',foreground:'#ffe867',accent:'#67e8ff'},
   'nissan-z-daily':{background:'#090908',foreground:'#f7f3eb',accent:'#d5ac62'},
   moneyboard:{background:'#10211f',foreground:'#eee9d9',accent:'#dce884'},
-  'pocket-formula':{background:'#161a21',foreground:'#f7eee3',accent:'#e74b35'},
+  'pocket-racing':{background:'#161a21',foreground:'#f7eee3',accent:'#e74b35'},
   'pocket-boxing':{background:'#14191f',foreground:'#f2ead7',accent:'#d6b36f'},
   'the-long-reckoning':{background:'#171b18',foreground:'#e7e3d2',accent:'#caa16a'},
   'rising-earth':{background:'#173d3d',foreground:'#fff0cf',accent:'#f3b845'},
@@ -111,6 +113,27 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  'c4-cup':u=>({
+    body:`<rect width="640" height="420" fill="#16243a"/><path fill="#fd5935" d="M0 0H640V170L0 310Z"/>
+    <path fill="#ffb43a" d="M0 220L640 80V108L0 248Z"/>
+    ${type('C4 CUP',35,153,154,'#fff5db',{width:555,italic:true,weight:900})}
+    <g transform="rotate(-7 320 300)">
+    <ellipse cx="332" cy="365" rx="286" ry="21" fill="#080e1e"/>
+    <path fill="#e93520" d="M53 256L175 240 245 191H407L491 234 583 246 604 333 46 341Z"/>
+    <path fill="#131b2a" d="M202 238L253 198H400L473 232Z"/>
+    <path fill="#7893af" d="M221 232L256 203H337L289 232Z"/>
+    <path fill="#ff7851" d="M53 255L474 232 583 246 509 264 70 275Z"/>
+    <path fill="#380e1a" d="M61 279H503V315H61Z"/>
+    ${[105,172,392,459].map(x=>`<circle cx="${x}" cy="297" r="23" fill="#ff3828"/><circle cx="${x}" cy="297" r="15" fill="#ff9679"/>`).join('')}
+    <path fill="#060c16" d="M65 341H166V367H65ZM411 341H498V367H411ZM518 327Q552 246 583 331V358H518Z"/>
+    ${type('V8',249,308,30,'#fff2cd',{width:63})}</g>`}),
+  'iron-cathedral':u=>({
+    body:`<rect width="640" height="420" fill="#181723"/><circle cx="320" cy="242" r="203" fill="#ca502d"/>
+    <circle cx="320" cy="242" r="173" fill="none" stroke="#ffbd67" stroke-width="6"/>
+    ${[55,150,230,320,410,490,585].map((x,i)=>`<g transform="translate(${x} ${[76,127,88,12,88,127,76][i]})"><path fill="#151521" d="M-48 400V136L-31 92V60L-18 82 0 0 18 82 31 60V92L48 136V400Z"/><path fill="#ffd279" d="M-9 184V121L0 96 9 121V184Z"/></g>`).join('')}
+    <path d="M0 280L320 186 640 280V420H0Z" fill="#151521"/>
+    ${type('IRON',320,293,108,'#ffe3b3',{width:300,anchor:'middle',family:'serif'})}
+    ${type('CATHEDRAL',320,380,80,'#ffe3b3',{width:564,anchor:'middle',family:'serif'})}`}),
   'pocket-wingsuit':u=>({
     defs:`<linearGradient id="${u}-dawn" x2="0" y2="1"><stop stop-color="#051832"/><stop offset=".28" stop-color="#096998"/><stop offset=".47" stop-color="#a4faff"/><stop offset=".6" stop-color="#fff3bd"/><stop offset="1" stop-color="#05b9c9"/></linearGradient>
       <g id="${u}-wing" stroke-linejoin="round">
@@ -852,7 +875,7 @@ M212 198a50 50 0 1 0 100 0a50 50 0 1 0-100 0"/>
       <path fill="#f9ee77" d="M243 198 382 214 388 120 428 204 592 151 504 227 603 303 466 266 397 341 355 268 235 292Z"/>
       <g transform="translate(388 83) rotate(21)"><path d="M0 0H209V77H0Z" fill="#fff6eb"/>${rect(0,0,209,77,`url(#${u}-grid)`)}</g>
       <g transform="rotate(-8 281 177)" stroke-linejoin="round">
-        ${type('TOTAL',53,134,110,'#fffcf1',{width:318,family:'sans',italic:true,stroke:'#1e152d',strokeWidth:16})}
+        ${type('POCKET',53,134,110,'#fffcf1',{width:318,family:'sans',italic:true,stroke:'#1e152d',strokeWidth:16})}
         ${type('CHAOS',26,269,163,'#e5ff35',{width:502,family:'sans',italic:true,stroke:'#1e152d',strokeWidth:18})}
       </g>
       <g transform="translate(500 330) rotate(-17)">
@@ -1199,11 +1222,11 @@ M212 198a50 50 0 1 0 100 0a50 50 0 1 0-100 0"/>
       ${line('M299 299 337 280','#f0e9d6',2,'stroke-dasharray="6 5"')}<path d="m324 268 6 13 14 3-11 8 1 14-11-9-13 6 5-13-8-11 14 1Z" fill="#eebc68"/>
       ${note('PUSH THE LANE. BREAK THE CORE.',31,393,'#f0e9d6',{size:12,spacing:1.6})}${paper(u,.12)}`,
   }),
-  'pocket-formula':u=>({
+  'pocket-racing':u=>({
     body:`${rect(0,0,640,420,'#161a21')}${rect(24,24,592,372,'none','stroke="#59616a" stroke-width="1"')}
-      ${note('OPEN-WHEEL RACING',40,54,'#f06a4e',{size:12,spacing:2.1})}
+      ${note('EIGHT SERIES',40,54,'#f06a4e',{size:12,spacing:2.1})}
       ${type('POCKET',34,120,71,'#f7eee3',{width:343,family:'sans',weight:800,italic:true})}
-      ${type('FORMULA',33,194,88,'#f7eee3',{width:567,family:'sans',weight:900,italic:true})}
+      ${type('RACING',33,194,88,'#f7eee3',{width:567,family:'sans',weight:900,italic:true})}
       ${line('M40 213H600','#e74b35',4)}
       <path d="M40 367L324 235H600V367Z" fill="#262b30"/><path d="M40 367L324 235H374L139 367Z" fill="#676b6e"/>
       <path d="M40 367L324 235H338L66 367Z" fill="#e74b35"/><path d="M96 367L352 235H368L118 367Z" fill="#f7eee3"/>

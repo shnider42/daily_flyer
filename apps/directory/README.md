@@ -19,6 +19,12 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.12.0 · December 23, 2026
+
+The directory lists 88 themes across 55 games, 21 tools, 8 catch-ups and 4 stories. C4 Cup joins Pocket 3D and Iron Cathedral joins Squad action. Pocket Broadcast, Pocket Peloton and Kirby, NO. reflect the latest public releases.
+
+Keep circuit series as starts on pocket-racing. Include the series key, legacy ID, search keywords and track shortcuts. Pocket Chaos retains the total-chaos ID for existing favorites. The standalone Pocket ATV remains in 3D.
+
 ### Version 2.11.0 · December 22, 2026
 
 [Pocket Wingsuit](https://dfe-pocket-wingsuit.onrender.com/) joins [3D games](https://dfe-directory.onrender.com/?type=pocket&group=3d) and [Flight](https://dfe-directory.onrender.com/?type=games&kind=Flight) with one shared favorite. Search for White Divide, Red Meridian or Neon Sound to find the game. Choose a route on the launch screen.
