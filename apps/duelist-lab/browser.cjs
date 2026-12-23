@@ -14,6 +14,13 @@ const server=http.createServer((req,res)=>{
 // Optional check of the currently public release. Keep the application's own
 // local test gate independent of connectivity to other services.
 async function smoke(context){
+  const paths=['/index.html','/app.js','/data.js','/model.js','/style.css','/mark.svg'];
+  const checked=await Promise.allSettled(paths.map(async path=>{
+    const res=await fetch('https://dfe-duelist-lab.onrender.com'+path,{signal:AbortSignal.timeout(10000)});
+    if(res.status!==200)throw Error(path+' returned '+res.status);
+    return (await res.text())===fs.readFileSync('./public'+path,'utf8');
+  }));
+  console.log('Live files identical to this build:',checked.filter(r=>r.value===true).length,'of',paths.length,checked.find(r=>r.reason)?.reason?.message||'');
   const user=await context.newPage();
   await user.setViewportSize({width:430,height:932});
   const directory='https://dfe-directory.onrender.com/',app='https://dfe-duelist-lab.onrender.com/';
@@ -31,6 +38,7 @@ async function smoke(context){
     assert.equal(await user.locator('.person').count(),36);
     await user.locator('[data-act=demo]').first().click();
     await user.waitForSelector('svg.chart');
+    assert.equal(await user.locator('.survive button').count(),9);
     console.log('Public Duelist Lab HTTP 200, roster and example projection chart render.');
     for(const page of ['history','cards','sources']){
       await user.locator('nav a[href="#'+page+'"]').click();
@@ -44,7 +52,8 @@ async function test(){
   const host='http://127.0.0.1:'+server.address().port;
   const browser=await chromium.launch({args:chrome.args,executablePath:await chrome.executablePath(),headless:true});
   try{
-    const p=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    const p=await context.newPage();
     p.setDefaultTimeout(5500);
     const errors=[];
     p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
@@ -91,6 +100,16 @@ async function test(){
     await click('nav [href="#sources"]');await p.getByText('Where the data comes from').waitFor();await size(360);
     await click('nav [href="#duelists"]');await p.waitForSelector('#find');await p.fill('#find','Kaiba');await click('#results .person');await p.waitForSelector('h1');
     assert.equal(await p.innerText('h1'),'Seto Kaiba');
+    await click('#files');
+    const savedFile=p.waitForEvent('download');
+    await action('backup');
+    const file=await savedFile;
+    const journal=JSON.parse(fs.readFileSync(await file.path(),'utf8'));
+    assert.equal(journal.rows.length,2);assert.equal(journal.format,'dfe-duelist-v1');
+    await p.setInputFiles('#import',await file.path());
+    await p.getByText(/2 duplicates ignored/).waitFor();
+    await action('close');
+    console.log('JSON download matched saved rows. Journal re-import ignored both duplicates.');
     assert.deepEqual(errors,[]);
     if(process.env.RENDER || process.env.CHECK_PUBLIC)await smoke(p.context()).catch(e=>console.warn('Public release check unavailable:',e.message));
     console.log('Passed mobile and desktop workflow, import, no duplicate, card log, reload, forecast lock, history, sources and search.');
