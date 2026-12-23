@@ -82,7 +82,7 @@ const FieldLayer=L.GridLayer.extend({
         const bundled=this.options.sample && (z===11&&x===619&&y===757 ||
           z===12&&[1238,1239].includes(x)&&[1514,1515].includes(y));
         const url=bundled?'boston/'+z+'-'+x+'-'+y+'.pbf':L.Util.template(await template(),{x,y,z});
-        const r=await fetch(url,{signal:AbortSignal.timeout(9000)});
+        const r=await fetch(url,{signal:AbortSignal.timeout(15000)});
         if(!r.ok)throw Error();
         draw(ctx,new VectorTile(new Pbf(await r.arrayBuffer())).layers,z);
         done(null,c);
@@ -96,7 +96,7 @@ const FieldLayer=L.GridLayer.extend({
     return c;
   }
 });
-export function fieldMap(el,{pick,start,onMarker,sample=false}){
+export function fieldMap(el,{pick,start,onMarker,sample=false,initial=[]}){
   const map=L.map(el,{zoomAnimation:false,zoomControl:false,attributionControl:false,scrollWheelZoom:false,zoomSnap:.25,minZoom:2,maxZoom:20,worldCopyJump:true});
   L.control.attribution({prefix:false}).addTo(map);
   const warn=L.control({position:'bottomleft'});
@@ -129,12 +129,14 @@ export function fieldMap(el,{pick,start,onMarker,sample=false}){
       marker.getElement().setAttribute('aria-label',name);
       marker.on('click',()=>onMarker?.(group));
     }
-    if(refit&&items.length){
-      const small=map.getSize().x<550;
-      map.fitBounds(items.map(i=>[i.lat,i.lon]),{paddingTopLeft:[small?35:64,small?77:100],paddingBottomRight:[small?49:72,small?42:76],maxZoom:16,animate:false});
-    }
+    if(refit&&items.length)fit(items);
   }
-  map.setView(start||[42.358,-71.105],start?16:12.5);
+  function fit(items){
+      const small=map.getSize().x<550;
+      map.fitBounds(items.map(i=>[i.lat,i.lon]),{paddingTopLeft:[small?35:64,small?77:100],paddingBottomRight:[small?49:72,small?42:76],maxZoom:sample&&items.length>3?13.25:16,animate:false});
+  }
+  if(initial.length)fit(initial);
+  else map.setView(start||[42.358,-71.105],start?17:12);
   map.on('click',e=>pick?.(e.latlng.lat,e.latlng.wrap().lng,e.latlng));
   map.on('focus',()=>map.scrollWheelZoom.enable()).on('blur',()=>map.scrollWheelZoom.disable());
   const watcher=new ResizeObserver(()=>map.invalidateSize({animate:false}));watcher.observe(el);

@@ -353,3 +353,7 @@ input[type=date]{appearance:none;-webkit-appearance:none}
 .rain{font-size:12px;margin-left:auto;color:#427285;display:flex;gap:4px;align-items:center}
 @media(max-width:520px){.rain{font-size:10px;letter-spacing:-.25px}.future .panelhead{gap:4px}.future .panelhead h2{font-size:19px}}
 @media(max-width:355px){.rain{display:none}}
+
+.preview{margin:16px 0 23px}
+.preview small{overflow-wrap:anywhere}
+.preview .text{margin-top:10px;padding-block:5px}

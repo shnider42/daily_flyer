@@ -91,7 +91,7 @@ function render(){
   </div><section id="forecast" class="panel" aria-label="Local forecast"></section>`:'<section class="subpage"></section>'}`;
   if(page==='overview'){
     if(view==='map'){
-      map=fieldMap($('#field'),{sample:demo,pick:(lat,lon,point)=>{
+      map=fieldMap($('#field'),{sample:demo,initial:shown(),pick:(lat,lon,point)=>{
         const node=document.createElement('button');node.className='primary';node.innerHTML=icon('plus')+'Add plot here';
         node.onclick=()=>{map.map.closePopup();editPlot(null,{lat,lon})};
         L.popup({closeButton:false}).setLatLng(point).setContent(node).openOn(map.map);
@@ -108,7 +108,14 @@ function update(refit=false){
     const nothing=rows.length?'<p class="muted pad">No matching plots.</p>':empty();
     if(view==='list')$('#list').innerHTML=list.map(p=>row(p,true)).join('')||nothing;
     if(map)map.points(list.map(p=>({...p,icon:icon(p.task,20)})),refit);
-    $('#queue').innerHTML=list.slice(0,5).map(p=>row(p)).join('')||nothing;
+    const focus=list.find(p=>p.id===selected)||list[0];
+    const insight=focus&&list.length<3?`<section class="callout preview">
+      <small>${focus.override?'Booked return':focus.basis==='Review'?'Check conditions':'Next visit'} · ${esc(focus.name)}</small>
+      <h3>${longDate(focus.suggested)}</h3>
+      <p>${focus.adjusted?'Routine date '+date(focus.due)+'. ':''}${esc(focus.reason)}</p>
+      ${btn('plot','Review visit '+icon('arrow',15),'','text',tag(focus))}
+    </section>`:'';
+    $('#queue').innerHTML=list.length?list.slice(0,5).map(p=>row(p)).join('')+insight:nothing;
     $('#legend').innerHTML=legend(list);
     forecast();
   }else if(route()==='schedule'){
@@ -200,7 +207,7 @@ function show(title,body,wide=false){
 function detail(k){
   if(!find(k))return;
   selected=k;
-  show(find(k).name,'');openPlot=k;fillDetails(k);if($('#forecast'))forecast();
+  show(find(k).name,'');openPlot=k;fillDetails(k);if($('#forecast'))update();
 }
 function fillDetails(k){
   const p=rowFor(k),w=wx(p),visits=[...p.visits].sort((a,b)=>b.date.localeCompare(a.date)||b.logged-a.logged);
@@ -317,6 +324,7 @@ function editPlot(p=null,place=null){
     editor.pin(lat,lon);
     if(move)editor.map.setView([lat,lon],17);
     $('#pinstate').textContent=lat.toFixed(5)+', '+lon.toFixed(5)+' · Tap to move';
+    delete $('#results').dataset.ticket;
     $('#results').replaceChildren();
   }
   const focus=initial||(!demo&&selectedPlot());
@@ -334,6 +342,7 @@ function editPlot(p=null,place=null){
   if(f.done)f.done.onchange=tip;
   tip();
   f.lat.onchange=f.lon.onchange=()=>{if(f.lat.value&&f.lon.value)position(+f.lat.value,+f.lon.value)};
+  f.query.oninput=()=>{delete $('#results').dataset.ticket;$('#results').replaceChildren()};
   f.query.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();lookup()}};
   form.onsubmit=e=>{
     e.preventDefault();
@@ -352,19 +361,22 @@ async function lookup(){
   if(q.length<2){results.textContent='Enter a place or address.';return}
   const ticket=id();results.dataset.ticket=ticket;
   results.textContent='Looking up places…';
-  let options=[];
+  let options=[],failed=false;
   try{
-    const r=await fetch('https://photon.komoot.io/api/?limit=5&lang=en&q='+encodeURIComponent(q),{signal:AbortSignal.timeout(6500)});
+    const r=await fetch('https://photon.komoot.io/api/?limit=5&lang=en&q='+encodeURIComponent(q),{signal:AbortSignal.timeout(16000)});
+    if(!r.ok)throw Error('Place lookup failed');
     options=(await r.json()).features.map(({geometry:{coordinates:[lon,lat]},properties:o})=>({
       lat,lon,label:[...new Set([o.name,[o.housenumber,o.street].filter(Boolean).join(' '),o.city,o.state,o.country].filter(Boolean))].join(', ')
     }));
-  }catch{}
-  if(!options.length)try{
-    const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&name='+encodeURIComponent(q),{signal:AbortSignal.timeout(6000)});
-    options=((await r.json()).results||[]).map(o=>({lat:o.latitude,lon:o.longitude,label:[o.name,o.admin1,o.country].filter(Boolean).join(', ')}));
-  }catch{}
+  }catch{failed=true}
   if(!form.isConnected||ticket!==results.dataset.ticket)return;
-  results.textContent=options.length?'':'No results. Try a town, use GPS or tap the map.';
+  if(!options.length)try{
+    const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&name='+encodeURIComponent(q),{signal:AbortSignal.timeout(9500)});
+    if(!r.ok)throw Error('City lookup failed');
+    options=((await r.json()).results||[]).map(o=>({lat:o.latitude,lon:o.longitude,label:[o.name,o.admin1,o.country].filter(Boolean).join(', ')}));
+  }catch{failed=true}
+  if(!form.isConnected||ticket!==results.dataset.ticket)return;
+  results.textContent=options.length?'':failed?'Search unavailable. Retry, use GPS or tap the map.':'No results. Try a town, use GPS or tap the map.';
   for(const {lat,lon,label} of options){
     const button=document.createElement('button');button.type='button';button.textContent=label;
     button.onclick=()=>{position(lat,lon);f.area.value=label.slice(0,140);f.query.value=''};
@@ -374,10 +386,11 @@ async function lookup(){
 function gps(){
   const {form,position}=editData,node=$('#results');
   if(!navigator.geolocation){node.textContent='GPS unavailable. Drop a pin or search.';return}
+  const ticket=id();node.dataset.ticket=ticket;
   node.textContent='Locating…';
   navigator.geolocation.getCurrentPosition(({coords})=>{
-    if(form.isConnected){position(coords.latitude,coords.longitude);node.textContent='GPS accuracy about '+Math.round(coords.accuracy)+' m. Adjust the pin if needed.'}
-  },()=>{node.textContent='Location unavailable. Search or place a pin instead.'},{enableHighAccuracy:true,timeout:10000});
+    if(form.isConnected&&node.dataset.ticket===ticket){position(coords.latitude,coords.longitude);node.textContent='GPS accuracy about '+Math.round(coords.accuracy)+' m. Adjust the pin if needed.'}
+  },()=>{if(node.dataset.ticket===ticket)node.textContent='Location unavailable. Search or place a pin instead.'},{enableHighAccuracy:true,timeout:10000});
 }
 
 
@@ -449,7 +462,7 @@ document.addEventListener('click',e=>{
       if(route()!=='overview')history.replaceState(null,'','#overview');
       render();map.map.setView([p.lat,p.lon],17);$('#field').scrollIntoView({block:'center'});break;
     case 'weatherPlots':show('Weather location',all().map(q=>btn('select',esc(q.name),q.id===selectedPlot().id?'check':'pin','choice',tag(q))).join(''));break;
-    case 'select':selected=k;close();forecast();break;
+    case 'select':selected=k;close();update();break;
     case 'weather':weatherDetails(b.dataset.date);break;
     case 'retry':close();refresh(true);break;
     case 'refresh':refresh(true);break;
