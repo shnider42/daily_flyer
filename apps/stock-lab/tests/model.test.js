@@ -8,7 +8,7 @@ const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10
 
 test('all horizons and modes include step zero and are deterministic without mutating inputs', () => {
   const prices = Object.freeze(sample(415));
-  for (const horizon of [5, 21, 63]) {
+  for (const horizon of [1, 5, 21, 63]) {
     for (const mode of ['flat', 'trend']) {
       const path = forecast(prices, horizon, mode);
       const close = prices.at(-1);
@@ -55,7 +55,7 @@ test('coverage includes both limits and errors use actual prices as denominators
 
 test('each origin uses only its prefix, evaluates its exact horizon, and caps at 252 rows', () => {
   const prices = Object.freeze(sample(480));
-  for (const horizon of [5, 21, 63]) {
+  for (const horizon of [1, 5, 21, 63]) {
     const result = backtest(prices, horizon, 'trend');
     assert.equal(result.count, 252);
     assert.equal(result.rows.length, 252);

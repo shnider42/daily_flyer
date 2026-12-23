@@ -19,7 +19,7 @@ test('the fallback dataset has unique sorted sessions and valid daily USD closes
 
 test('every ticker supports every model and horizon and matches its last held-out forecast', () => {
   for(const t of stocks){
-    for(const mode of ['trend','flat'])for(const h of [5,21,63]){
+    for(const mode of ['trend','flat'])for(const h of [1, 5, 21, 63]){
       const r=StockModel.backtest(t.prices,h,mode);
       assert.equal(r.count,252);
       const f=StockModel.forecast(t.prices.slice(0,-h),h,mode).at(-1);

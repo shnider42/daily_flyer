@@ -12,7 +12,7 @@
         throw new RangeError('Closes must be finite positive numbers.');
       }
     }
-    if (![5, 21, 63].includes(horizon)) throw new RangeError('Choose 5, 21 or 63 sessions.');
+    if (![1, 5, 21, 63].includes(horizon)) throw new RangeError('Choose 1, 5, 21 or 63 sessions.');
     if (mode !== 'flat' && mode !== 'trend') throw new RangeError('Use flat or trend mode.');
   }
 
