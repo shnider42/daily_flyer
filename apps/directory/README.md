@@ -19,6 +19,12 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.11.0 · December 22, 2026
+
+[Pocket Wingsuit](https://dfe-pocket-wingsuit.onrender.com/) joins [3D games](https://dfe-directory.onrender.com/?type=pocket&group=3d) and [Flight](https://dfe-directory.onrender.com/?type=games&kind=Flight) with one shared favorite. Search for White Divide, Red Meridian or Neon Sound to find the game. Choose a route on the launch screen.
+
+The directory now lists **93 themes** across **60 games, 21 tools, 8 catch-ups and 4 stories**.
+
 ### Version 2.10.0 · December 22, 2026
 
 [Riftburn](https://dfe-riftburn.onrender.com/) joins [3D games](https://dfe-directory.onrender.com/?type=pocket&group=3d) and [Flight](https://dfe-directory.onrender.com/?type=games&kind=Flight) with a shared favorite. Its three missions support touch, keyboard, mouse and gamepad. The title screen includes a player for all four original metal tracks.

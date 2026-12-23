@@ -2,6 +2,7 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  'pocket-wingsuit':{background:'#08263f',foreground:'#f5ffff',accent:'#ff641e'},
   'riftburn':{background:'#06152c',foreground:'#f1fbff',accent:'#ff6122'},
   'pocket-broadcast':{background:'#0b2142',foreground:'#fdf5dc',accent:'#ff5454'},
   'pocket-peloton':{background:'#fbd540',foreground:'#fff8dc',accent:'#0e4754'},
@@ -110,6 +111,51 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  'pocket-wingsuit':u=>({
+    defs:`<linearGradient id="${u}-dawn" x2="0" y2="1"><stop stop-color="#051832"/><stop offset=".28" stop-color="#096998"/><stop offset=".47" stop-color="#a4faff"/><stop offset=".6" stop-color="#fff3bd"/><stop offset="1" stop-color="#05b9c9"/></linearGradient>
+      <g id="${u}-wing" stroke-linejoin="round">
+        <path d="M2 2 34-2 92 9 154 31 167 31 184 42 177 49 150 47 48 99 65 137 66 153 45 154 28 130 0 129Z" fill="#08192d" stroke="#08192d" stroke-width="5"/>
+        <path d="M21 6 89 15 154 35 148 44 46 93 17 75Z" fill="#ff5317"/>
+        <path d="M128 36 42 78 29 31 55 25Z" fill="#ff9b27"/>
+        <path d="M36 40 72 65 48 78ZM125 27 153 35 146 42 130 47Z" fill="#f8ffff"/>
+        <path d="M31 16 141 36 51 32ZM31 71 139 45 45 88Z" fill="#c32d17"/>
+        <path d="M2 76 37 85 53 129 2 117Z" fill="#ff641e"/>
+        <path d="M6 89 32 94 42 118 6 99Z" fill="#ffb432"/>
+        <path d="M16 62 45 116 54 140 43 141 6 74Z" fill="#122f45"/>
+        <path d="M37 115 49 111 54 124 44 128Z" fill="#e0ffff"/>
+        ${line('M46 146 60 145M159 37 170 40','#508298',3)}
+      </g>`,
+    body:`${rect(0,0,640,420,`url(#${u}-dawn)`)}
+      <circle cx="430" cy="201" r="42" fill="#fffad8"/>
+      <path fill="#76c9dc" d="M0 133 112 190 143 163 189 202 238 178 277 209 297 202 321 217 351 196 365 200 401 166 455 210 528 181 640 222V276H0Z"/>
+      <path fill="#edffff" d="M167 205 238 178 277 209 238 192 226 205 222 193ZM359 217 401 166 455 210 404 185 412 199 395 190Z"/>
+      <path fill="#2e85ad" d="M0 200 84 139 145 206 187 192 246 238 332 259 420 222 480 153 511 173 576 128 640 182V420H0Z"/>
+      <path fill="#e0ffff" d="M0 200 84 139 145 206 187 192 246 238 180 207 191 222 108 188 85 158 93 188 60 174ZM405 235 480 153 511 173 576 128 640 182 559 160 536 186 504 189 496 205 480 169 478 194Z"/>
+      <path fill="#78f8ff" d="M330 250 403 267 279 318 443 342 537 420H128L344 354 227 320 368 270Z"/>
+      <path fill="#124267" d="M0 135 100 228 124 214 224 282 289 300 238 314 313 340 187 420H0ZM640 117 541 218 508 211 409 283 381 303 492 345 368 420H640Z"/>
+      <path fill="#88dded" d="M0 135 100 228 124 214 224 282 120 233 153 262 55 215 33 232ZM640 117 541 218 508 211 409 283 505 229 489 255 576 211 552 218Z"/>
+      <path fill="#061f38" d="M0 224 57 300 87 284 227 367 148 351 251 420H0ZM640 208 542 307 567 303 409 403 512 355 459 420H640Z"/>
+      ${line('M0 370 194 308M640 362 514 322M85 420 227 353M640 396 567 360','#86ffff',3,'opacity=".75"')}
+      <g transform="translate(324 261)" fill="none">
+        <circle r="93" stroke="#01ffeb" opacity=".37" stroke-width="18"/>
+        <circle r="93" stroke="#01ffeb" stroke-width="9"/>
+        <circle r="93" stroke="white" stroke-width="5" stroke-dasharray="123 23" stroke-dashoffset="61"/>
+        ${line('M-120 0H-84M84 0H120M0-117V-87','#fff',4)}
+      </g>
+      <g transform="translate(298 228) rotate(-14)">
+        <use href="#${u}-wing"/><use href="#${u}-wing" transform="scale(-1 1)"/>
+        <path fill="#183951" stroke="#08192d" stroke-width="6" d="M-30 11Q0-2 30 11L23 62 0 79-23 62Z"/>
+        ${line('M-20 26 0 41 20 26M-17 45 0 58 17 45','#8ec2d0',5)}
+        <circle cy="-8" r="24" fill="#07192a"/>
+        <circle cy="-11" r="19" fill="#ff641e"/>
+        <path d="M-18-14Q-10-34 11-24L0-21-2-2-12-4-12-15Z" fill="#fff6cf"/>
+        ${line('M-16-2Q0 6 16-2','#8a2b17',4)}
+      </g>
+      ${line('M44 34H213M427 34H596','#7fffea',3)}
+      ${type('POCKET',320,43,26,'#89fff1',{family:'sans',spacing:9,anchor:'middle',width:166})}
+      ${type('WINGSUIT',314,129,101,'#f5ffff',{width:522,anchor:'middle',italic:true,stroke:'#08263f',strokeWidth:7})}
+      ${paper(u,.26)}`,
+  }),
   'riftburn':u=>({
     defs:`<linearGradient id="${u}-space" x2=".25" y2="1"><stop stop-color="#020b1d"/><stop offset=".55" stop-color="#0d346b"/><stop offset="1" stop-color="#050812"/></linearGradient>
       <radialGradient id="${u}-world" cx=".33" cy=".36" r=".69"><stop stop-color="#061a42"/><stop offset=".8" stop-color="#164e8a"/><stop offset=".965" stop-color="#28bdeb"/><stop offset="1" stop-color="#d4ffff"/></radialGradient>

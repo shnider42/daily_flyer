@@ -16,7 +16,7 @@ test('old names and URLs find the canonical projects',()=>{
   assert.deepEqual(selectProjects(catalog,{query:'Dead Air'}).map(p=>p.id),['night-transfer']);
   assert.deepEqual(selectProjects(catalog,{query:'music-master.onrender.com'}).map(p=>p.id),['sleeve-notes']);
   assert.deepEqual(selectProjects(catalog,{query:'billiards'}).map(p=>p.id),['corner-pocket']);
-  assert.deepEqual(selectProjects(catalog,{query:'parachute'}).map(p=>p.id),['skyward']);
+  assert.deepEqual(selectProjects(catalog,{query:'parachute'}).map(p=>p.id),['pocket-wingsuit','skyward']);
 });
 test('type, search and favorites compose without showing unrelated entries',()=>{
   const selected=selectProjects(catalog,{type:'games',query:'pocket',favoritesOnly:true},new Set(['soccer','dayboard']));
@@ -273,7 +273,7 @@ test('all Pocket titles appear once in their own group, including Total Chaos, C
   assert.deepEqual(sortedFeatureIds(pocket),sortedFeatureIds(catalog.filter(p=>/pocket/i.test(p.title)||['total-chaos','riftburn'].includes(p.id))));
   assert.deepEqual(featureIds(pocket.filter(p=>p.type!=='games')),['pocket-broadcast']);
   const shelves=pocketSections(pocket);
-  assert.deepEqual(shelves.map(s=>[s.group,s.count]),[['racing',9],['3d',8],['2d',7]]);
+  assert.deepEqual(shelves.map(s=>[s.group,s.count]),[['racing',9],['3d',9],['2d',7]]);
   assert.deepEqual(sortedFeatureIds(shelves.flatMap(s=>s.sections.flatMap(part=>part.games))),sortedFeatureIds(pocket));
   assert.deepEqual(shelves[0].sections.map(s=>s.games.map(p=>p.series).sort()),[
     ['formula','prototype','stock'],['atv','bike','rally'],['chaos','chariot','pod']
@@ -283,7 +283,7 @@ test('all Pocket titles appear once in their own group, including Total Chaos, C
     assert.deepEqual(sortedFeatureIds(games),sortedFeatureIds(selectProjects(catalog,{query:'Pocket '+group})));
   }
   assert.deepEqual(sortedFeatureIds(selectProjects(catalog,{type:'pocket',group:'3d'})),
-    ['corner-pocket','pocket-atv','pocket-baseball','pocket-downhill','pocket-peloton','pocket-pow','pocket-skate','riftburn']);
+    ['corner-pocket','pocket-atv','pocket-baseball','pocket-downhill','pocket-peloton','pocket-pow','pocket-skate','pocket-wingsuit','riftburn']);
   const favs=new Set(['pocket-atv','pocket-rally','pocket-baseball','northline']);
   assert.deepEqual(featureIds(selectProjects(catalog,{type:'pocket',group:'racing',favoritesOnly:true},favs)),['pocket-rally']);
 });
@@ -428,5 +428,22 @@ test('Riftburn launches from 3D games and Flight with the same saved card',()=>{
     assert.deepEqual(selectProjects(catalog,{type:'games',query:'Glass Narrows',device}),[game]);
     assert.deepEqual(selectProjects(catalog,{type:'pocket',group:'2d',query:'Riftburn',device}),[]);
     assert.equal(catalog.filter(p=>p.url===game.url).length,1);
+  }
+});
+
+test('Pocket Wingsuit shares a single launch link and favorite across Flight and Pocket 3D',()=>{
+  const saved=new Set(['pocket-wingsuit']);
+  for(const device of ['mobile','all']){
+    const games=selectProjects(catalog,{type:'pocket',group:'3d',query:'Pocket Wingsuit',device});
+    assert.equal(games.length,1);
+    const [game]=games;
+    assert.equal(projectLink(game),'https://dfe-pocket-wingsuit.onrender.com/');
+    assert.equal(game.art,game.id);
+    assert.equal(catalog.filter(p=>p.url===game.url).length,1);
+    assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Flight',device,favoritesOnly:true},saved),[game]);
+    assert.deepEqual(selectProjects(catalog,{type:'pocket',group:'2d',query:'Wingsuit',device}),[]);
+    for(const query of ['White Divide','Red Meridian','Neon Sound','Wing suit']){
+      assert.deepEqual(selectProjects(catalog,{type:'games',query,device}),[game]);
+    }
   }
 });

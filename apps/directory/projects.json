@@ -1,5 +1,50 @@
 [
   {
+    "id": "pocket-wingsuit",
+    "featureEligible": false,
+    "title": "Pocket Wingsuit",
+    "subtitle": "Skim the cliffs. Stick the landing.",
+    "description": "Dive through ten gates over a glacier, between sandstone arches or across a harbor skyline. Fly close to the terrain for extra points, then steer your parachute onto the target.",
+    "type": "games",
+    "subtype": "Flight",
+    "pocket": "3d",
+    "tags": [
+      "Wingsuit",
+      "Proximity flying",
+      "BASE jumping",
+      "Skydiving",
+      "Solo",
+      "Touch",
+      "Keyboard",
+      "Gamepad",
+      "Xbox"
+    ],
+    "art": "pocket-wingsuit",
+    "url": "https://dfe-pocket-wingsuit.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-wingsuit/games/pocket-wingsuit",
+    "createdAt": "2026-12-22",
+    "datePrecision": "day",
+    "dateSource": "First public Render deployment for dfe-pocket-wingsuit (6c4f896), New York time.",
+    "aliases": [
+      "Wing suit",
+      "PocketWingsuit",
+      "White Divide",
+      "Red Meridian",
+      "Neon Sound",
+      "Gliding"
+    ],
+    "updatedAt": "2026-12-22",
+    "updatedTime": "23:24:54",
+    "updateSummary": "Switch between chase and helmet views. Beat your best score on each of the three routes.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6c4f8969d10596976061db91b630b3aa745c2518",
+    "device": {
+      "best": "mobile",
+      "note": "Drag on the left to steer and tap Chute to deploy. On desktop, use WASD and Space or a controller."
+    },
+    "featureWeight": 2
+  },
+  {
     "id": "riftburn",
     "featureEligible": false,
     "title": "Riftburn",
