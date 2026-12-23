@@ -305,3 +305,80 @@ nav #onlineBtn{width:auto;padding:0 .95rem;height:2.55rem;border-radius:6px;back
  #sheet .wallInfo{display:none}
  #endRun{padding:.42rem .8rem;font-size:.83rem}
 }
+
+/* Track walk uses the driving controls. Keep the road and the lower
+   corners clear until a driver has actually stopped. */
+#scout{position:absolute;top:.85rem;right:1.1rem;gap:.42rem;height:2.25rem;padding:0 .7rem;background:#10171ed6;border:1px solid #fff6;border-radius:5px;color:white;font-size:.82rem}
+#scout svg{width:1.22rem}
+#travel{position:absolute;top:calc(var(--safeT) + var(--tool) + var(--space));right:max(2.1vw,env(safe-area-inset-right));display:flex;flex-direction:column;gap:var(--space);align-items:stretch;min-width:calc(3 * var(--tool) + 2 * var(--space))}
+#travel button{background:#111922ee;min-height:2.5rem;border:1px solid #fff6;gap:.42rem;border-radius:6px;font-size:.87rem;padding:0 .42rem}
+#travel #toggleRide{background:#c71e17;border-color:#ff9995}
+#travel button svg{height:1.08rem;width:1.12rem}
+#repair:not([hidden])+#travel{margin-top:calc(2.5rem + var(--space))}
+#surveyStats,#effort,#meter #travelMode,.outside :is(.stats,#gear,#wearStrip,#fluids,#condition,#repair,#failure){display:none}
+.outside #surveyStats{position:absolute;top:var(--safeT);left:max(2.1vw,env(safe-area-inset-left));display:flex;background:#10171eec;border-radius:5px;overflow:hidden;font:italic 700 1.2rem/1 Barlow}
+#surveyStats>div{padding:.44rem .9rem}
+#surveyStats>div:first-child{background:var(--red)}
+#surveyStats span{font:700 .71rem/1.35 Inter;display:block;letter-spacing:.1em;text-transform:uppercase}
+#surveyStats b{font-size:1.8rem}
+#hud.outside #meter #travelMode{display:block;text-transform:uppercase;font:italic 700 1.4rem/1 Barlow;padding:.24rem .46rem}
+.outside #effort{display:flex;align-items:center;justify-content:space-between;gap:.75rem;color:#d3f8f0;font-size:.79rem;text-transform:uppercase;font-weight:700}
+.outside #instruments{min-width:12.5rem}
+.outside #pedals #tuck{min-width:69px;height:2.55rem;font-size:1rem;border-radius:8px}
+#hud.outside #timing,#hud.scouting #timing{max-width:min(47vw,21rem);font-size:.8rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#hud #timing.turnCue{background:#10171eee;border-left:3px solid #ffbc51;white-space:nowrap;max-width:52vw;overflow:hidden;text-overflow:ellipsis}
+.bookhead{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:.85rem}
+.bookhead span{color:#555b63;font-size:.76rem}
+.heightChart{display:block;width:100%;margin:.8rem 0}
+#bookList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.42rem}
+#bookList button{border-radius:5px;justify-content:start;padding:.4rem .5rem;font-size:.83rem;min-height:2.7rem;text-align:left;background:#e8ecef}
+#bookList button b{display:grid;place-items:center;flex-shrink:0;background:#fff;color:#1b242f;width:1.8rem;height:1.8rem;border-radius:4px;font:italic 700 1.14rem Barlow}
+#bookList button[aria-pressed=true]{background:#19222b;color:white}
+#bookList button[aria-pressed=true] b{background:var(--red);color:white}
+#sheet #sectorNote{margin:.75rem 0 0;font-size:.83rem}
+#scoutHere{font-size:1.48rem}
+@media(hover:hover){#scout:hover,#travel button:hover,#bookList button:hover{background:#434f61;color:white}}
+@media(max-width:755px) and (orientation:portrait),(max-width:600px),(max-width:880px) and (min-height:880px){
+ #scout{left:1rem;top:.58rem;right:auto;height:2.08rem}
+ #location .courseTitle{display:none}
+}
+@media(max-height:600px),(max-width:720px){
+ #surveyStats>div{padding:.31rem .58rem}#surveyStats span{font-size:.58rem}#surveyStats b{font-size:1.36rem}
+ #travel button{font-size:.77rem;min-height:2.36rem}
+ .outside #instruments{min-width:9.2rem}.outside #effort{font-size:.66rem}
+ #hud.outside #meter #travelMode{font-size:1.05rem}
+ #hud #timing.turnCue,#hud.outside #timing,#hud.scouting #timing{font-size:.68rem}
+ #bookList button{font-size:.73rem;padding:.35rem;gap:.33rem}
+ #bookList button b{width:1.46rem;height:1.46rem}
+}
+@media(orientation:landscape) and (max-height:540px){
+ #scout{top:.42rem;right:.72rem;left:auto;font-size:.74rem;height:1.84rem}
+ #location .courseTitle{display:none}
+ #outline{left:4%;width:54%;top:4%;height:43%}
+ .outside #travel{flex-direction:row;top:var(--safeT);right:calc(max(2.1vw,env(safe-area-inset-right)) + 2 * var(--tool) + 2 * var(--space))}
+ .outside #travel button{min-height:var(--tool);font-size:.72rem;gap:.26rem}
+ #travel button svg{width:.96rem}
+ .outside #pedals #tuck{height:2.1rem}
+ .outside #pedals [data-input=handbrake]{height:2.1rem}
+}
+@media(orientation:landscape) and (max-width:665px){
+ .outside #travel button svg{display:none}
+ .outside #travel button{padding:.27rem}
+}
+@media(orientation:landscape) and (max-width:530px){
+ .outside #travel{top:calc(var(--safeT) + var(--tool) + var(--space));right:2vw}
+ #hud.outside #timing{max-width:38vw}
+}
+/* Separate the map canvas from the longer nameplates at small sizes. */
+#hud #map{top:calc(var(--safeT) + 6.36rem)}
+#hud #timing{line-height:1.2}
+#hud.outside #map{top:calc(var(--safeT) + 6.36rem)}
+#hud:has(#roomTag:not([hidden])) #map{top:calc(var(--safeT) + var(--tag-top) + var(--tag-height) + .24rem)}
+@media(max-height:600px),(max-width:720px){
+ #hud #map,#hud.outside #map{top:calc(var(--safeT) + 4.78rem)}
+ #hud:has(#roomTag:not([hidden])) #map{top:calc(var(--safeT) + var(--tag-top) + var(--tag-height) + .24rem)}
+}
+@media(orientation:portrait) and (max-width:720px){
+ .outside #pedals{right:2.6vw}
+ .outside #steer{left:.8vw}
+}

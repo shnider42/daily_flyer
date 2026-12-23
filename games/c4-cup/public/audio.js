@@ -439,7 +439,7 @@ export class Sound {
     const v=p.dnf?Math.hypot(p.speed,p.sideSpeed||0):Math.abs(p.speed), rev=clamp(rpm/6600),speed=clamp(v/70);
     const wobble=(1-rev)*.015*(Math.sin(t*13.87)+.6*Math.cos(t*7.16));
     const limiter=rpm>6500&&input?.gas>.55 ? .65+.35*Math.sin(t*81) : 1;
-    const off=p.dnf||p.serviceTime>0;
+    const r=p.rider,off=p.dnf||p.serviceTime>0||!!r;
     const wear=p.wear||{};
     // A sparse network frame can arrive after the brief impact pulse.
     if(p.dnf&&increase(wear.collapse,this.prevWear?.collapse)>.27)this.impact(1,wear);
@@ -466,7 +466,31 @@ export class Sound {
     set(this.tire.freq,pitch*1.46,t);
     set(this.howl.level,.93*skid,t);
     set(this.howl.freq,pitch,t);
-    if(this.prevGear!==p.gear){
+    if(r){
+      // A stationary C4 is silent. Bearings, shoes and the coasting
+      // freewheel take over, with race traffic heard from the rider's seat.
+      const ride=r.mode==='bike',motion=clamp(Math.hypot(r.speed,r.side)/(ride?23:6));
+      set(this.wind.level,.25*motion*motion,t);
+      set(this.wind.freq,380+900*motion,t);
+      set(this.road.level,ride?.10*motion:0,t);
+      set(this.road.freq,260+310*motion,t);
+      set(this.grit.level,r.offroad?.24*motion:0,t);
+      if(this.hiss)set(this.hiss.level,0,t);
+      const step=Math.floor(r.cycle/Math.PI);
+      if(motion>.016&&step!==this.lastStep){
+       if(ride&&r.cadence>5)this.burst('noise',3200,1300,.045,.072);
+       if(!ride){
+        this.burst('noise',r.offroad?1380:760,150,.23,.12);
+        this.burst('sine',106,62,.085,.1)
+       }
+      }
+      this.lastStep=step;
+      if(ride&&r.cadence<5&&r.speed>1&&t>=(this.ratchetAt||0)){
+       this.burst('noise',4620,1810,.065,.032);
+       this.ratchetAt=t+Math.max(.039,.24/r.speed)
+      }
+    }
+    if(!r&&this.prevGear!==p.gear){
       this.burst('noise',2050,315,.41,.12);
       this.burst('sine',176,61,.24,.15,.012);
       this.prevGear=p.gear;
@@ -481,10 +505,11 @@ export class Sound {
     // wrapping distance around the lap keeps the sound continuous at the line.
     for(let j=1;j<Math.max(race.cars.length,this.voices.length+1);j++){
       const c=race.cars[j===watching?0:j], voice=this.voices[j-1]||this.addRival();
-      const dz=c?race.distance(p.s,c.s):Infinity, dx=c?c.d-p.d:0;
+      const listener=r||p;
+      const dz=c?race.distance(listener.s,c.s):Infinity, dx=c?c.d-listener.d:0;
       const d=Math.hypot(dz,dx);
       // One localizable cue per nearby incident, even in a pile-up.
-      const pan=(dx*Math.cos(p.angle)-dz*Math.sin(p.angle))/Math.max(4,d*.74);
+      const pan=(dx*Math.cos(listener.angle)-dz*Math.sin(listener.angle))/Math.max(4,d*.74);
       if(d<32&&c.impact>(voice.impact||0)+.24&&t>=this.nextRivalImpact){
         const level=c.impact*(1-d/32);
         this.burst('noise',1600,260,level*.53,.23,0,clamp(pan,-1,1));
@@ -492,13 +517,13 @@ export class Sound {
         this.nextRivalImpact=t+.17;
       }
       voice.impact=c?.impact||0;
-      if(d>88||c?.dnf||c?.serviceTime>0){
+      if(d>88||c?.rider||c?.dnf||c?.serviceTime>0){
         if(voice.awake){set(voice.level,0,t,.1);voice.awake=false;}
         continue;
       }
       voice.awake=true;
       const proximity=1/(1+(d/9)**1.65);
-      const radial=(c.speed-p.speed)*dz/Math.max(1,d);
+      const radial=(c.speed-listener.speed)*dz/Math.max(1,d);
       const doppler=clamp(343/(343+radial),.75,1.29);
       set(voice.source.playbackRate,(1+j*.0025)*c.rpm/referenceRPM*doppler,t,.045);
       set(voice.level,proximity*(.13+.105*c.throttle),t,.045);

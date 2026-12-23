@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.js';
 import {scenery} from './scenery.js';
+import {venueEdges,terrain,hillside,furniture} from './landmarks.js';
 
 export const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 export const xyz=(p,d,y=0)=>[p.x+Math.cos(p.heading)*d,p.y+d*p.bank+y,p.z+Math.sin(p.heading)*d];
@@ -68,7 +69,7 @@ export function circuit(t,env){
  const asphalt=pavement();asphalt.wrapT=T.RepeatWrapping;
  const paint=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),road=new T.MeshBasicMaterial({color:0xffffff,side:T.DoubleSide,map:asphalt});
  const W=t.width/2, edge=W+4.5, total=Math.ceil(t.length/3.2), len=t.length/total;
- const blue=t.id===3,oval=t.id===2;
+ const blue=t.id===3,oval=t.id===2,venue=blue||t.id===1;
  const colors=new Map(),faces=()=>({p:[],c:[],uv:[]});
  function quad(g,a,b,c,d,col,u=0,v=0){
   g.p.push(...a,...b,...c,...a,...c,...d);
@@ -93,22 +94,37 @@ export function circuit(t,env){
    const s=i*len,p=t.at(s),q=t.at(s+len);
    const strip=(d,e,h,k,c)=>quad(g,xyz(p,d,h),xyz(p,e,k),xyz(q,e,k),xyz(q,d,h),c);
    quad(roadway,xyz(p,-W),xyz(p,W),xyz(q,W),xyz(q,-W),null,i/total*texRepeat,(i+1)/total*texRepeat);
+   if(venue){
+    venueEdges(t,s,s+len,(a,b,c,d,h,k,tint)=>quad(g,xyz(p,a,h),xyz(p,b,k),xyz(q,d,k),xyz(q,c,h),tint));
+    // Carry the slope past the rail. Dropping directly to the base plane
+    // makes the high points look like an elevated highway.
+    for(const side of [-1,1]){
+     hillside(t,s,s+len,side,(a,b,c,d,col)=>quad(g,xyz(p,...a),xyz(p,...b),xyz(q,...c),xyz(q,...d),col));
+     const rim=(pt,u)=>{
+      const {d,run,rise,grade}=terrain(t,u,side),x=d+side*run,f=x+side*Math.min(16,run*.42);
+      return [xyz(pt,x,rise-.09-run*grade),xyz(pt,f,-.27-pt.y-pt.bank*f)];
+     };
+     const [a,b]=rim(p,s),[d,e]=rim(q,s+len);
+     quad(g,a,b,e,d,blue?0x768742:0xc1a063);
+    }
+    continue;
+   }
    for(let side of [-1,1]){
     let w=side*W,e=side*edge;
     let curb=side*p.curve>.0026&&!oval;
-    strip(w,e,0,0,oval?0x83868a:t.id===1?0xd0b478:t.ground);
+    strip(w,e,0,0,oval?0x83868a:t.ground);
     strip(w-side*.23,w,.026,.026,oval&&side<0?0xffd526:0xf5f4e7);
     if(curb){
-     strip(w,w+side*1.1,.018,.07,i%2?0xf4f2de:(t.id===1?0x266acc:0xdb302f));
+     strip(w,w+side*1.1,.018,.07,i%2?0xf4f2de:0xdb302f);
      strip(w+side*1.1,w+side*1.35,.07,.02,0xdddccb);
     }
     if(oval)for(let lane of [.33,.67])if(i%6<2)strip(w*lane,w*lane+side*.105,.02,.02,0xe8e3d5);
-    strip(e,e,0,.87,blue?0x4d9fe3:oval?0xe4e1dc:0xa7a9a8);
-    strip(e,e+side*.3,.87,.87,blue?0x9bcfff:0xe0e0dc);
-    strip(e-side*.7,e,0.012,.012,oval?0x68696f:t.id===1?0x968666:0x678244);
+    strip(e,e,0,.87,oval?0xe4e1dc:0xa7a9a8);
+    strip(e,e+side*.3,.87,.87,0xe0e0dc);
+    strip(e-side*.7,e,0.012,.012,oval?0x68696f:0x678244);
     if(!oval){
-     strip(e-side*.03,e-side*.03,.31,.4,blue?0x327ac2:0x757779);
-     strip(e-side*.03,e-side*.03,.61,.7,blue?0x337abe:0x797b7d);
+     strip(e-side*.03,e-side*.03,.31,.4,0x757779);
+     strip(e-side*.03,e-side*.03,.61,.7,0x797b7d);
     }
     if(Math.abs(p.curve)>.006&&p.curve*side<0&&i%3!==0)strip(e-side*.06,e-side*.06,.06,.83,i%3===1?0xf64431:0xfaf8ef);
     const d=e+side*22;
@@ -117,6 +133,40 @@ export function circuit(t,env){
    if(!oval&&Math.abs(p.curve)>.005&&Math.abs(t.at(s-len).curve)<=.005&&(!bends.length||s-bends.at(-1).s>200))
     bends.push({s,side:-Math.sign(p.curve)});
   }finish(g,paint);finish(roadway,road);
+ }
+ if(venue){
+  const posts=faces(),signs=faces(),hex=v=>'#'+v.toString(16).padStart(6,'0');
+  const markers=furniture(t).items;
+  // Each label has a slot in one atlas, including the repeated brake boards.
+  const slots=new Map();
+  for(const item of markers)if(!slots.has(item.text))slots.set(item.text,slots.size);
+  const H=128*slots.size;
+  const atlas=painted(1024,H,c=>{
+   for(const m of markers){
+    const y=slots.get(m.text)*128;
+    c.fillStyle=hex(m.panel);c.fillRect(0,y,1024,128);
+    c.fillStyle=hex(m.ink);
+    c.textAlign='center';c.textBaseline='middle';
+    if(m.bridge){
+     c.font='italic 900 88px Arial,sans-serif';
+     for(let k=0;k<3;k++)for(const x of [32,936])c.fillRect(x+21*k,y+24,14,80);
+     c.fillText(m.text,512,y+67,780);
+    }else{
+     c.font='900 98px Arial,sans-serif';
+     const scale=810/c.measureText(m.text).width;
+     c.save();c.scale(scale,1);c.fillText(m.text,512/scale,y+66);c.restore();
+    }
+   }
+  });
+  for(const m of markers){
+   for(const face of m.faces)quad(posts,...face);
+   const y=slots.get(m.text)*128;
+   quad(signs,...m.panelPoints,null,1-(y+126)/H,1-(y+2)/H);
+  }
+  if(markers.length){
+   finish(posts,paint);
+   finish(signs,new T.MeshBasicMaterial({map:atlas,side:T.DoubleSide}));
+  }
  }
  for(let {s,side} of bends)for(let j=1;j<=3;j++){
   const m=j*50;
@@ -137,8 +187,9 @@ export function circuit(t,env){
   const mesh=new T.Mesh(new T.BoxGeometry(w,h,l),new T.MeshBasicMaterial({color:0x282b30}));
   mesh.position.set(...xyz(pole,d,y)); mesh.rotation.y=-pole.heading;scene.add(mesh);
  };
- for(let side of [-1,1])beam(side*(W+2.9),3.8,.45,7.6,.45);
- beam(0,6.8,t.width+6.4,1.85,.5);
- signage(scene,t,-.3,0,6.8,t.width+6,1.8,'DFE    /    C4 CUP     '+t.name.toUpperCase(),'#151a21','#fffaf2');
+ const span=W+(venue?4.95:2.9);
+ for(let side of [-1,1])beam(side*span,3.8,.45,7.6,.45);
+ beam(0,6.8,span*2+.6,1.85,.5);
+ signage(scene,t,-.3,0,6.8,span*2+.2,1.8,'DFE    /    C4 CUP     '+t.name.toUpperCase(),'#151a21','#fffaf2');
  return {scene,skybox};
 }

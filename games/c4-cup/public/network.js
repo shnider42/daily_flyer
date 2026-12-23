@@ -92,7 +92,7 @@ export class RoomClient{
   const now=performance.now();
   if(!force&&now-this.sent<1000/30-1)return;
   this.sent=now;
-  this.send({type:'input',steer:+(c.steer||0).toFixed(3),gas:+(c.gas||0).toFixed(3),brake:+(c.brake||0).toFixed(3),handbrake:!!c.handbrake,away,seq:++this.seq})
+  this.send({type:'input',steer:+(c.steer||0).toFixed(3),gas:+(c.gas||0).toFixed(3),brake:+(c.brake||0).toFixed(3),handbrake:!!c.handbrake,...(c.tuck?{tuck:true}:{}),away,seq:++this.seq})
  }
  action(action){if(this.ready)this.send({type:'action',action})}
  fail(message){this.leave();this.events.error(message)}
@@ -139,6 +139,17 @@ export class RaceFeed{
    const slot=this.slots[i],src=msg.cars[slot],dst=race.cars[i],old=this.prior?.cars[slot];
    const prevS=dst.s,prevD=dst.d,prevHeading=dst.angle;
    Object.assign(dst,src,{id:i});
+   if(src.rider){
+    const r=dst.rider={...src.rider},prev=old?.rider;
+    const delta=msg.time-(this.prior?.time??msg.time);
+    if(inRace&&prev?.mode===r.mode&&delta>.01&&delta<.21&&!snap){
+     const f=Math.min(1,age/delta);
+     for(const k of ['s','d','cycle','wheel','angle','lean','steer']){
+      r[k]=prev[k]+(r[k]-prev[k])*f
+     }
+    }
+    continue
+   }
    // A rolling shell is no longer a race participant, but still travels
    // many metres between snapshots. Interpolate the unwrapped rotation.
    if(inRace&&src.dnf&&old?.dnf&&src.wreckAge<5.35&&!snap){

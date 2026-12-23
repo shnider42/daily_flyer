@@ -1,3 +1,4 @@
+import {wallDistance,venueEdges,furniture,setting,terrain,groundHeight,hillside,venuePlan} from './landmarks.js';
 // Rasterize the panorama and trees once. Trackside positions and grandstand
 // edges still use the same world projection as the cars and the banking.
 const PI=Math.PI, TAU=2*PI, {abs,sin,cos,floor,min,max}=Math;
@@ -21,7 +22,9 @@ function sheet(w,h){
 }
 function generate(id){
   const W=3072,H=460,sky=sheet(W,H),c=sky.getContext('2d'),p=palettes[id];
-  const trees=sheet(8*192,240),t=trees.getContext('2d');
+  // Small individual sprites avoid re-uploading the full set of trees
+  // when rendering a cropped source on a software-backed canvas.
+  const trees=[];
   let seed=794051+id*922;
   const r=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   let gradient=c.createLinearGradient(0,0,0,H);
@@ -73,7 +76,8 @@ function generate(id){
     c.fillRect(x,y,4,H-y);
   }
   for(let k=0;k<8;k++){
-    t.save();t.translate(k*192+96,235);
+    const tile=sheet(192,240),t=tile.getContext('2d');trees.push(tile);
+    t.save();t.translate(96,235);
     const color=p[5+k%4],pine=(id===0||id===3)&&k>=6;
     t.fillStyle='#564434';t.fillRect(-5,-159,10,160);
     if(id===2){
@@ -126,19 +130,21 @@ function building(c,section,stand,id,key){
     poly(c,col,pt(0,x,y),pt(1,x,y),pt(1,w,h),pt(0,w,h));
   }
   const high=id===2?12:7,depth=id===2?13:8;
+  const far=(id===1||id===3)&&pt(0,0,0)[2]>93;
   if(stand){
     for(let end=0;end<2;end++)
       poly(c,'#637386',pt(end,1,0),pt(end,depth,0),pt(end,depth,high),pt(end,1,1.3));
     strip(depth,high,depth,high+2.5,'#314558');
     strip(1,1,depth,high,'#40546b');
-    for(let r=0;r<6;r++){
+    for(let r=0;r<6;r+=far?2:1){
       const p=r/6,x=1+p*(depth-1),y=1+p*(high-1);
       strip(x,y,x,y+.22,'#8e9ba8');
       let a=pt(0,x,y+.4),b=pt(1,x,y+.4);
       if(a[2]<2||b[2]<2)continue;
       const size=max(.65,abs(pt(0,x,y+.98)[1]-a[1]));
-      for(let j=0;j<12;j++){
-        const pos=(j+.53)/12;
+      const fans=far?4:12;
+      for(let j=0;j<fans;j++){
+        const pos=(j+.53)/fans;
         c.fillStyle=['#efebd5','#d94d3a','#e6af44','#65a7ca','#263452'][(j*3+r+key+100)%5];
         c.fillRect(a[0]+(b[0]-a[0])*pos,a[1]+(b[1]-a[1])*pos,size*.71,size);
       }
@@ -162,7 +168,7 @@ function building(c,section,stand,id,key){
       strip(11,h,2,h+.2,'#a4adb0');
       strip(2,h-.32,2,h+.16,trim[id]);
     }
-    for(let j=0;j<=4;j++){
+    if(!far)for(let j=0;j<=4;j++){
       const x0=pt(0,3,0),x1=pt(1,3,0),z=j*.25;
       const low=j%2?5:0,top=j%2?7.95:h;
       if(low>h)continue;
@@ -180,26 +186,50 @@ function building(c,section,stand,id,key){
 export function roadside(ctx,track,project,s,d){
   const id=track.id,L=track.length,side=d>0?1:-1;
   const dist=s-L*Math.round(s/L),k=Math.round(dist/12),key=((k*313+side*67+21731)%613+613)%613;
+  const custom=id===1||id===3,zone=custom?setting(track,s,side):null;
   const at=a=>{
-    const p=track.at(a),co=cos(p.heading),si=sin(p.heading),y=p.y+(p.bank||0)*d;
-    return (x,h,z=0)=>project(p.x+co*(d+side*x)+si*z,y+h,p.z+si*(d+side*x)-co*z);
+    const r=custom?side*(wallDistance(track,a,side)+2):d;
+    const p=track.at(a),co=cos(p.heading),si=sin(p.heading),y=p.y+(p.bank||0)*r;
+    return (x,h,z=0)=>project(p.x+co*(r+side*x)+si*z,y+h,p.z+si*(r+side*x)-co*z);
   };
   const F=at(s),base=F(0,0);
-  if(base[2]<=1) return;
-  const stadium=abs(dist)<(id===2?148:62),near=base[2]<132;
-  const fence=stadium||id===2||abs(k%18)<4;
+  if(base[2]<=1||custom&&(base[0]<-ctx.canvas.width*.5||base[0]>ctx.canvas.width*1.5)) return;
+  const stadium=custom?zone.pits||zone.terrace:abs(dist)<(id===2?148:62),near=base[2]<132;
+  const fence=custom?zone.fence:stadium||id===2||abs(k%18)<4;
   if(!stadium){
     if(!atlas||atlas.id!==id)atlas=generate(id);
     const tree=(away,h,variant,z=0)=>{
-      const a=F(away,-.26,z),b=F(away,h,z);
+      const y=custom?groundHeight(terrain(track,s,side),away+2):0;
+      const a=F(away,y-.26,z),b=F(away,y+h,z);
       if(a[2]<2||b[2]<1)return;
       const H=a[1]-b[1],W=H*(id===1?1.24:.83),x=a[0]-.5*W;
       if(H<1||x+W<0||x>ctx.canvas.width)return;
-      ctx.drawImage(atlas.trees,variant*192,0,192,240,x,b[1],W,H);
+      ctx.drawImage(atlas.trees[variant],x,b[1],W,H);
     };
-    if(id!==2&&(id!==1||key%4===0))tree(18+key%20,14+key%8,(key+3)%8,-4);
-    if(id!==1||key%3===0)tree(3+key%9,(id===1?5:8)+key%7,key%8);
-    if(key%7===1){
+    if(custom){
+      if(!near&&k%2&&!fence)return;
+      const tight=track.at(s).curve*side>.012;
+      // The isolated oak down the fall line marks the blind second apex.
+      if(id===1&&side===-1&&abs((s%L+L)%L-venuePlan(track).stations['8A'])<6)tree(2.6,12.6,1);
+      if(!tight&&!zone.camp&&(!zone.open||id===3)&&(id===3||key%4===0||zone.grove))
+       tree(12+key%10,(id===1?8:zone.open?7:12)+key%6,(key+3)%8,-4);
+      if(!tight&&!zone.camp&&(zone.grove||!zone.open&&(id===3||key%4===0)||zone.open&&key%8===0))
+       tree(4+key%6,(id===1?5:8)+key%6,key%8);
+      if(zone.camp&&key%5!==1){
+        const near=F(5,0),top=F(5,3.1),H=near[1]-top[1],w=H*1.84;
+        if(near[2]>1&&H>0){
+         const x=near[0]-w/2,y=top[1];
+         ctx.fillStyle='#f2ebd9';ctx.fillRect(x,y,w,H);
+         ctx.fillStyle='#aeb8bc';ctx.fillRect(x+w*.42,y-H*.13,w*.39,H*.14);
+         ctx.fillStyle=key%2?'#c44124':'#285477';ctx.fillRect(x,y+H*.6,w,H*.13);
+         ctx.fillStyle='#283949';for(let k=0;k<3;k++)ctx.fillRect(x+w*(.05+k*.32),y+.16*H,w*.25,H*.28);
+        }
+      }
+    }else{
+     if(id!==2)tree(18+key%20,14+key%8,(key+3)%8,-4);
+     tree(3+key%9,8+key%7,key%8);
+    }
+    if(!custom&&key%7===1){
       const n=key%4,a=F(3,3.7),b=F(3,1),h=b[1]-a[1],w=h*4.7,x=a[0]-w/2;
       if(h>0&&a[2]>2){
         ctx.fillStyle='#515760';ctx.fillRect(x+.16*w,b[1]-.1*h,w*.025,h*.55);ctx.fillRect(x+.82*w,b[1]-.1*h,w*.025,h*.55);
@@ -215,10 +245,46 @@ export function roadside(ctx,track,project,s,d){
   if(!fence)return;
   const A=at(s-6),B=at(s+6);
   if(A(0,0)[2]<1||B(0,0)[2]<1)return;
-  if(stadium)building(ctx,[A,B],side!==inside[id],id,k);
+  if(stadium)building(ctx,[A,B],zone?.terrace||side!==inside[id],id,k);
   const h=id===2?4.3:3;
   for(const p of [A,F]){
     poly(ctx,'#617078',p(-1.5,0),p(-1.37,0),p(-1.37,h),p(-1.5,h));
   }
   if(near)for(let y=h;y>1;y-=.88)poly(ctx,'#6c7479',A(-1.4,y),B(-1.4,y),B(-1.4,y+.035),A(-1.4,y+.035));
+}
+
+const paints=new Map();
+function css(c){
+ let v=paints.get(c);
+ if(!v){v='#'+c.toString(16).padStart(6,'0');paints.set(c,v)}
+ return v
+}
+function structure(ctx,o,project,quad){
+ const [x,y,z]=project(...o.focus);
+ if(z < (o.bridge?-2:1))return;
+ for(const [a,b,c,d,tint] of o.faces)
+  quad(ctx,project(...a),project(...b),project(...c),project(...d),css(tint));
+ const [a,b,c,d]=o.panelPoints.map(p=>project(...p));
+ quad(ctx,a,b,c,d,css(o.panel));
+ if(Math.min(a[2],b[2],c[2],d[2])<1)return;
+ const w=Math.hypot(b[1]-a[1],b[0]-a[0]),h=Math.abs(a[1]+b[1]-c[1]-d[1])*.5;
+ if(h<3||x+w<0||x-w>ctx.canvas.width||y+h<0||y-h>ctx.canvas.height)return;
+ ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(b[1]-a[1],b[0]-a[0]));
+ ctx.fillStyle=css(o.ink);ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.font=(o.bridge?'italic ':'')+'900 '+Math.max(4,h*.78)+'px Arial,sans-serif';
+ ctx.fillText(o.text,0,0,w*(o.bridge?.77:.88));
+ if(o.bridge)for(const v of [-1,1])for(let j=0;j<3;j++)
+  ctx.fillRect(w*v*(.416+j*.022),-h*.3,w*.012,h*.6);
+ ctx.restore()
+}
+
+export function venueStrip(ctx,t,project,b,dir,strip,P,Q,quad){
+ const W=t.width*.5,L=t.length,a=b+dir*6,u=(b%L+L)%L,depth=Q(0)[2];
+ for(const k of [-1,1])hillside(t,a,b,k,(a,b,c,d,col)=>quad(ctx,P(...a),P(...b),Q(...c),Q(...d),css(col)),depth);
+ if(b%12===0)for(let side of [-1,1])roadside(ctx,t,project,b,side*(W+6.5));
+ strip(-W,W,0,0,b%12?'#606064':'#5f6063');
+ venueEdges(t,a,b,(x,y,r,v,h,k,color)=>quad(ctx,P(x,h),P(y,k),Q(v,k),Q(r,h),css(color)),depth);
+ const lookup=furniture(t).byStation,code=Math.round((u>L/2?u-L:u)/6);
+ const fixtures=lookup.get(code);
+ if(fixtures)for(const obj of fixtures)structure(ctx,obj,project,quad);
 }

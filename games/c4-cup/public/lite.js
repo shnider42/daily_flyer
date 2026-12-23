@@ -2,7 +2,8 @@
 // On graphics-limited devices paint only the track in the driver's vicinity.
 import {liveries} from './car.js';
 import {liteCar} from './lite-car.js';
-import {backdrop,roadside} from './lite-scenery.js';
+import {drawRider} from './rider.js';
+import {backdrop,roadside,venueStrip} from './lite-scenery.js';
 import {xyz} from './course.js';
 import * as T from './vendor/three.module.js';
 const shadowMatrix=new T.Matrix4(),shadowScale=new T.Vector3();
@@ -34,7 +35,7 @@ export function liteShow(canvas,camera,index,wear=null){
  const ctx=canvas.getContext('2d'),{width:w,height:h}=canvas;
  ctx.clearRect(0,0,w,h);liteCar(ctx,projector(camera,w,h),liveries[index],false,wear)
 }
-export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=false,ghost=null,effects=null,watching=0){
+export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=false,ghost=null,effects=null,watching=0,riders=[]){
  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
  const project=projector(camera,w,h);
  const forward=camera.getWorldDirection(new T.Vector3());
@@ -46,16 +47,27 @@ export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=
  const base=Math.floor(s/6)*6;
  const visible=models.map((m,i)=>[m,i]).filter(([o,i])=>o.visible&&(!hood||i!==watching)&&Math.abs(race.distance(s,race.cars[i].s))<270)
   .map(([o,i])=>({obj:o,delta:race.distance(s,race.cars[i].s)*dir,l:liveries[ids[i]],brake:race.cars[i].braking,wear:race.cars[i].wear}));
+ for(let i=0;i<riders.length;i++){
+  const obj=riders[i],r=race.cars[i]?.rider;
+  if(!obj?.visible||!r||hood&&i===watching)continue;
+  const delta=race.distance(s,r.s)*dir;
+  if(Math.abs(delta)<180)visible.push({obj,delta:delta-.3,l:liveries[ids[i]],rider:r})
+ }
  if(ghost)visible.push({obj:ghost,delta:race.distance(s,ghost.userData.s)*dir,l:liveries[ids[0]],ghost:true});
  visible.sort((a,b)=>b.delta-a.delta);
  // At a side-on crash angle longitudinal painter order is ambiguous. Keep the
  // subject until after the road so a nearer strip cannot erase the tumble.
  const subject=race?.cars[watching];
- const special=subject?.wallRun||subject?.dnf&&Math.max(...(subject.wear?.collapse||[0]))>.27;
+ const special=!subject?.rider&&(subject?.wallRun||subject?.dnf&&Math.max(...(subject.wear?.collapse||[0]))>.27);
  const paintCars=limit=>{
   while(visible.length&&visible[0].delta>=limit){
    const car=visible.shift(),o=car.obj;o.updateMatrix();
    ctx.save();if(car.ghost)ctx.globalAlpha=.28;
+   if(car.rider){
+    if(project(o.position.x,o.position.y,o.position.z)[2]>.95)
+     drawRider(ctx,projector(camera,w,h,o.matrix),car.l,car.rider);
+    ctx.restore();continue
+   }
    const ground=o.userData.ground;
    if(ground){
     shadowMatrix.compose(ground.position,ground.quaternion,shadowScale.set(1,1,ground.length));
@@ -78,6 +90,8 @@ export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=
   const strip=(u,v,h1,h2,c)=>quad(ctx,P(u,h1),P(v,h2),Q(v,h2),Q(u,h1),c);
   // A broadside view can see the shoulder even with the centreline behind it.
   if(special||P(0)[2]>0||Q(0)[2]>0){
+   if(t.turns&&(t.id===1||t.id===3))venueStrip(ctx,t,project,b,dir,strip,P,Q,quad);
+   else{
    if(b%12===0)for(let side of [-1,1])roadside(ctx,t,project,b,side*(W+6.5));
    strip(-W-4.7,W+4.7,0,0,t.id===1?'#c9ae79':t.id===2?'#959697':'#86a34e');
    strip(-W,W,0,0,b%12?'#636365':'#606163');
@@ -90,13 +104,14 @@ export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=
     strip(x,x,.37,.48,t.id===3?'#325a9b':'#7a8088');
     if(Math.abs(q.curve)>.006&&side*q.curve<0)strip(x,x,.05,.85,b%12?'#dd3929':'#fff');
    }
+   }
    if(Math.abs(race?race.distance(b,0):b)<.01){
     const post=(d,y)=>project(...xyz(q,d,y));
     for(let j=0;j<22;j++){
      const u=W*(j/11-1),v=u+W/11,r=t.at(b+.92);
      quad(ctx,Q(u),Q(v),project(...xyz(r,v)),project(...xyz(r,u)),j%2?'#fff':'#171717')
     }
-    const x=W+2.9;
+    const x=W+(t.turns?4.95:2.9);
     for(let side of [-1,1])quad(ctx,post(x*side,0),post(x*side-.32,0),post(x*side-.32,7),post(x*side,7),'#1e2026');
     const left=post(-x,7.8),right=post(x,7.8);
     quad(ctx,left,right,post(x,5.95),post(-x,5.95),'#141b24');
@@ -115,7 +130,7 @@ export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=
   visible.sort((a,b)=>b.delta-a.delta);
   paintCars(0)
  }
- if(hood){
+ if(hood&&!subject?.rider){
   const l=liveries[ids[watching]];ctx.fillStyle=l.base;ctx.beginPath();ctx.moveTo(0,h);ctx.lineTo(w*.12,h*.89);ctx.lineTo(w*.92,h*.89);ctx.lineTo(w,h);ctx.fill();
   ctx.fillStyle=l.accent;ctx.fillRect(w*.55,h*.89,w*.045,h*.11);ctx.fillRect(w*.61,h*.89,w*.045,h*.11);
   const wear=race.cars[watching].wear?.front||0;

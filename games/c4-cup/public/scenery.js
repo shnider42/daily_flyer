@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.js';
+import {wallDistance,venuePlan,terrain,groundHeight,setting} from './landmarks.js';
 
 // Build a fixed, seeded landscape in spatial batches. All lighting and contact
 // shadows are baked into vertex colors so crowds and trees need no per-frame work.
@@ -11,6 +12,7 @@ export function scenery(track) {
   const range = (a,b) => a+(b-a)*rand(), pick = a => a[floor(rand()*a.length)];
   const grass = [0x80a44f,0xcbac70,0x65a353,0x839749][i];
   const inside = [1,-1,-1,1][i], verge = track.width/2 + 4.5, dry = i===1, oval = i===2;
+  const venue=dry||i===3, turns=venue?venuePlan(track).stations:{};
   const accent = [0xbc3829,0x11639d,0x1b4a8a,0x246caf][i];
   const names = ['LIME ROCK PARK','LAGUNA SECA','DAYTONA','WATKINS GLEN'];
   const leaves = [
@@ -39,16 +41,18 @@ export function scenery(track) {
   }
   function quad(b,a,d,e,f,c,k=1) {tri(b,a,d,e,c,k);tri(b,a,e,f,c,k);}
   // Local X points away from the asphalt, local Z runs along the fence.
-  function frame(x,z,h=0,y=0){
+  function frame(x,z,h=0,y=0,slope=0){
     const cs=cos(h), sn=sin(h);
-    const F = (u,v,w) => [x+cs*u+sn*w,y+v,z+sn*u-cs*w];
+    const F = (u,v,w) => [x+cs*u+sn*w,y+v+slope*w,z+sn*u-cs*w];
     F.b=zone(x,z); F.h=h; F.y=y;
     return F;
   }
-  function trackside(s,side,offset=0){
-    const p=track.at(s);
+  function trackside(s,side,offset=0,follow=false){
+    const p=track.at(s),wall=wallDistance(track,s,side);
+    if(venue)offset+=wall-verge;
+    const slope=follow&&venue?side*(track.at(s+6).y-track.at(s-6).y)/12:0;
     return frame(p.x+side*offset*cos(p.heading),p.z+side*offset*sin(p.heading),
-                 p.heading+(side<0?Math.PI:0),(p.y||0)+(p.bank||0)*side*verge);
+                 p.heading+(side<0?Math.PI:0),(p.y||0)+(p.bank||0)*side*wall,slope);
   }
   function block(F,x,y,z,w,h,l,c,k=1){
     const a=x-w/2,b=x+w/2,r=z-l/2,s=z+l/2,t=y+h;
@@ -98,7 +102,18 @@ export function scenery(track) {
     if(!footprints.has(k)) footprints.set(k,[]);
     footprints.get(k).push({x,z,r});
   }
-  for(const p of basePoints) insert(p.x,p.z,verge+1.2);
+  basePoints.forEach((p,i)=>{
+    insert(p.x,p.z,verge+1.2);
+    if(venue)for(const k of [-1,1]){
+      const w=wallDistance(track,4*i,k);
+      if(w<=verge+.02)continue;
+      // A chain of overlapping discs fills even the broadest gravel trap.
+      for(let x=verge;x<w+7;x+=7){
+        const d=k*(Math.min(w,x)-4);
+        insert(p.x+cos(p.heading)*d,p.z+sin(p.heading)*d,5.45);
+      }
+    }
+  });
   function clear(a,r) {
     const x=a[0],z=a[2],d=r+verge+1.2;
     for(let u=floor((x-d)/48);u<=floor((x+d)/48);u++){
@@ -168,7 +183,7 @@ export function scenery(track) {
   }
 
   // Pit garages, glazed race control, and a gable-roofed New England clubhouse.
-  const pit=trackside(0,inside,verge+2.55);
+  const pit=trackside(0,inside,verge+2.55,true);
   if(site(pit,1,19,108)) {
     block(pit,9.7,-.34-pit.y,0,19,.39+pit.y,108,0x818582);
     block(pit,12.4,0,0,10,4.5,104,0xe5e3d9);
@@ -211,7 +226,7 @@ export function scenery(track) {
 
   const fans=[0xef4436,0x283f67,0xf4f2dc,0xddb262,0x52a6c8,0xfdf9e3,0x314352,0xb84236,0x293a48];
   function stand(s,side,n,rows,len=32,roof=true){
-    const F=trackside(s,side,verge+2.5), depth=rows*.97, h=rows*.54+1.12;
+    const F=trackside(s,side,verge+2.5,true), depth=rows*.97, h=rows*.54+1.12;
     if(!site(F,1,depth+5,len)) return;
     block(F,depth*.5+2,-.35-F.y,0,depth+1,1.54+F.y,len,0xb5b8b8);
     for(let row=0;row<rows;row++){
@@ -241,10 +256,34 @@ export function scenery(track) {
     }
     block(F,1.46,.57,0,.18,.78,len,accent);
   }
-  const standCount=oval?4:1;
+  const standCount=oval?4:venue?(dry?2:3):1;
   for(let q=-standCount;q<=standCount;q++)
     stand(q*35,-inside,q===0?0:q%2===0?2:4,oval?19:i===0?7:10,33,oval||q===0);
-  for(const t of [.28,.66]) stand(track.length*t,-inside,t>.5?3:1,oval?11:6,27,false);
+  if(venue){
+    const viewing=dry?[[2,1],[5,1],[11,1]]:[[1,-1],[6,1],[7,-1]];
+    for(const [key,side] of viewing){
+      if(!Number.isFinite(turns[key]))continue;
+      const s=turns[key];
+      stand(s,side,0,dry?7:10,30,false);
+      for(const k of [-1,1])stand(s+k*35,side,4,dry?6:8,27,false);
+      if(!dry&&key===1)for(const k of [-1,1])stand(s+k*68,side,1,10,28,false);
+    }
+    // An analog scoring pylon by the pit exit. Simple enamel strips and
+    // numbered slats sit above the two-tone blue race-control fascia.
+    const F=trackside(dry?78:107,inside,verge+4.8);
+    if(site(F,-1.8,2,5)){
+      block(F,0,-F.y-.4,0,1.15,17+F.y,1.65,0x646e73);
+      block(F,0,5.2,0,2.75,11.85,2.75,0x1e2c35);
+      block(F,0,16.75,0,2.86,.47,2.86,0xe23c27);
+      block(F,0,17.2,0,3.08,.46,3.08,0xf4efe1);
+      for(const side of [-1,1])for(let row=0;row<9;row++){
+        const y=5.3+row*1.27;
+        block(F,0,y,side*1.395,2.7,.065,.05,0x8a9998);
+        block(F,-.8,y+.31,side*1.415,.31,.57,.07,0xe8a03d);
+        for(const n of [0,1])block(F,.13+n*.54,y+.28,side*1.415,.36,.66,.06,0xf3ebb9);
+      }
+    }
+  }else for(const t of [.28,.66]) stand(track.length*t,-inside,t>.5?3:1,oval?11:6,27,false);
 
   // Catch fences follow elevation and banking. Each wire is a thin ribbon,
   // avoiding the extra render passes of a transparent chain-link texture.
@@ -252,7 +291,7 @@ export function scenery(track) {
     const n=Math.ceil(track.length/6.5);
     for(let j=0;j<n;j++){
       const s=j*track.length/n;
-      if(!oval && min(s,track.length-s)>112 && (side!==-inside || sin(s*.023)<.1)) continue;
+      if(venue?!setting(track,s,side).fence:!oval && min(s,track.length-s)>112 && (side!==-inside || sin(s*.023)<.1)) continue;
       const F=trackside(s,side,verge+.45),G=trackside(s+track.length/n,side,verge+.45);
       const H=oval?4.6:3.1;
       quad(F.b,F(-.05,-.32,0),F(.05,-.32,0),F(.05,H,0),F(-.05,H,0),0x65717a);
@@ -261,7 +300,7 @@ export function scenery(track) {
         quad(F.b,F(0,h,0),G(0,h,0),G(0,h+.028,0),F(0,h+.028,0),0x6f7679);
     }
   }
-  for(let s=78;s<track.length-85;s+=range(74,142)){
+  if(!venue)for(let s=78;s<track.length-85;s+=range(74,142)){
     const side=track.at(s).curve>.002?-1:1;
     const T=trackside(s,side,verge+4.7), a=T(0,0,0), F=frame(a[0],a[2],T.h-side*.49,T.y);
     if(![-5,0,5].every(z=>clear(F(0,0,z),.95))) continue;
@@ -272,11 +311,12 @@ export function scenery(track) {
   }
 
   // Motorhomes, hospitality awnings and adjacent track marshals.
-  for(let s=105;s<track.length-78;s+=range(80,188)){
-    const side=rand()>.5?1:-1;
+  for(let s=105;s<track.length-78;s+=venue?57:range(80,188)){
+    const side=venue?1:rand()>.5?1:-1;
+    if(venue&&!setting(track,s,side).camp)continue;
     for(let j=0;j<range(2,5);j++){
-      const F=trackside(s+j*13,side,verge+range(7,16));
-      if(F.y>4||!site(F,-3,5,11.5)) continue;
+      const F=trackside(s+j*13,side,verge+range(7,venue?12:16),true);
+      if((!venue&&F.y>4)||!site(F,-3,5,11.5)) continue;
       block(F,1,-.35-F.y,0,3.75,.77+F.y,9.2,0x404649);
       block(F,1,.42,0,3.6,3.13,9.62,0xf1ede0);
       block(F,1,1.22,0,3.68,.41,9.68,pick([accent,0x137282,0xa5512e]));
@@ -376,19 +416,42 @@ export function scenery(track) {
       }
     }
   }
+  // A low, split-crowned oak just outside 8A is visible as the driver
+  // aims over the crest. Leave the first part of the drop unobstructed.
+  if(dry&&turns['8A']){
+    const s=turns['8A'],F=trackside(s,-1,verge+6);
+    if(clear(F(0,0,0),4)){
+      const rim=terrain(track,s,-1),base=groundHeight(rim,6);
+      reserve(F(0,0,0),4.7);
+      band(F.b,ring(F,0,base-.65,0,.61,.57,6),ring(F,.28,base+4.2,0,.46,.46,6),0x675338);
+      for(let j=-1;j<=1;j++){
+        const y=base+8.2+(j===0?1.6:0),tint=pick(leaves),z=j*3.6;
+        band(F.b,ring(F,.3,base+3.9,0,.32,.32,5),ring(F,j*1.7,y,z,.22,.24,5),0x675338);
+        const lower=ring(F,j*1.7,y-2,z,3.2,2.8,8,.06,.21),upper=ring(F,j*1.7,y,z,4.9,3.75,8,.21,.24);
+        band(F.b,lower,upper,tint,.8);
+        for(let n=0;n<8;n++)tri(F.b,upper[n],upper[(n+1)%8],F(j*1.7,y+2.5,z),tint,.97+.26*cos(n));
+      }
+    }
+  }
   // Dense deciduous woodland, sparse sprawling California oaks or rows of palms.
   for(const side of [-1,1]) {
-    const rows=oval?1:dry?2:3;
+    const rows=oval?1:venue?2:3;
     for(let row=0;row<rows;row++){
-      const stride=oval?17:dry?23:row===0?9:7;
+      const stride=oval?17:dry?14:row===0?9:7;
       for(let s=0;s<track.length;s+=stride*range(.75,1.45)){
-        if(row===0&&sin(.042*s+side)<-.59 && !oval) continue;
-        if(dry&&sin(.017*s+side)>.36) continue;
-        const d=verge+(row===0?range(7,24):row===1?range(28,55):range(55,108));
+        const where=venue?setting(track,s,side):null;
+        if(venue){
+          if(where.pits||where.terrace||where.camp)continue;
+          if(!where.grove&&rand()<(where.open?(dry?.8:.38):dry?.43:.12))continue;
+        }else if(row===0&&sin(.042*s+side)<-.59&&!oval)continue;
+        const d=verge+(venue?(row===0?range(7,14):range(16,22)):
+                       row===0?range(7,24):row===1?range(28,55):range(55,108));
         const T=trackside(s,side,d),p=T(0,0,0);
         const h=oval?range(7,14):dry?range(5.5,11):range(8,19), r=dry?h*.67:h*.35;
         if(!clear(p,r*.85)) continue;
-        const y=max(0,(T.y+.24)*(1-(d-verge)/22)-.24);
+        const rim=venue?terrain(track,s,side):null;
+        if(rim&&d-verge>rim.run)continue;
+        const y=venue?T.y+groundHeight(rim,d-verge):max(0,(T.y+.24)*(1-(d-verge)/22)-.24);
         const F=frame(p[0],p[2],rand()*TAU,y);
         if(oval)palm(F,h);else tree(F,h,r,row===0||y>0);
         if(row===0 && y<.1) ovalPatch(F,1,-.235-y,-1,r*1.22,r*.93,grass,.58,7);

@@ -223,7 +223,7 @@ export const tireLoss=v=>v>=.98?1:v>=.6?.62+.36*(v-.6):.43*v;
 export const brakeLoss=(w,i)=>Math.max(w.brakes[i],w.brakes[i^1])>=.8?1:w.brakes[i];
 
 export function canService(c,kind='full'){
- if(!c?.wear||c.finishTime||c.dnf||c.serviceTime>0)return false;
+ if(!c?.wear||c.rider||c.finishTime||c.dnf||c.serviceTime>0)return false;
  const w=c.wear;
  if(kind==='quick'&&w.wheels.some(v=>v>=.98))return false;
  const quick=w.wheels.some(v=>v>=.07)||w.temp>.12||w.oil>.08;

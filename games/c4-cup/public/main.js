@@ -1,3 +1,5 @@
+import {canExit} from './explore.js';
+import {courseKey,notebook,upcoming,walkInterface} from './track-walk.js';
 import {wallTest} from './wall-test.js';
 import {tracks} from './tracks.js';
 import {Race} from './sim.js';
@@ -21,7 +23,45 @@ const save=()=>store('options',cfg),rec=load('records',{});
 const sound=new Sound(),modal=$('modal'),sheet=$('sheet');
 let view,phase='menu',track,race,car,ids,showing='',countdown=0,elapsed=0,lastFrame,recorded=[],replay=null,series,sessionBest,flash='',until=0,pausedAt=0,finished=[],lastLight=-1;
 let lab,client=null,feed=null,roster=[],round=-1,stale=false,retiredAt=null,watching=0;
-let trial=null,lastWreck=null;
+let trial=null,lastWreck=null,guideInput=null,resultsView=null;
+let riderCamera=0;
+const activeCamera=()=>race.cars[watching]?.rider?riderCamera:cfg.camera;
+const showTravel=walkInterface();
+const scouting=()=>!!trial?.walk;
+const changeRide=(kind)=>{
+ const r=car.rider;
+ if(kind==='exit'&&!r&&!canExit(car))return toast('Stop the C4 to get out');
+ if(kind==='bike'&&!r)return toast('Get out first');
+ if(kind==='bike'&&r.mode==='bike'&&r.speed>1.5)return toast('Brake to dismount');
+ const command=kind==='exit'?(r?'return':'exit'):r.mode==='bike'?'walk':'bike';
+ input.clear();
+ if(client)client.action(command);
+ else if(race.driverAction(command)){
+  if(resultsView&&command==='return'){
+   phase='finish';sound.quiet();
+   openSheet('finish',resultsView.title,'');sheet.replaceChildren(...resultsView.nodes);resultsView=null;
+   return
+  }
+  view.yaw=undefined;view.dirty=true;hud()
+ }
+};
+function exploreWreck(){
+ // Freeze the classification and return to the original result sheet. A
+ // short incident timer can finish before the shell has stopped sliding.
+ for(let i=0;i<2400&&!canExit(car);i++)race.coast(car,1/120);
+ if(!race.driverAction('exit'))return;
+ resultsView={title:$('modalHead').querySelector('h2').textContent,nodes:[...sheet.childNodes]};
+ resume();hud()
+}
+function chooseTurn(){
+ if(!scouting()||!car.rider)return;
+ phase='paused';input.clear();sound.quiet();
+ guideInput=notebook(track,car.rider,openSheet,s=>{
+  Object.assign(car.rider,{s,d:0,speed:0,side:0,lean:0,angle:0,steer:0,effort:0,grade:0,
+   sprint:false,tuck:false,cadence:0,offroad:false});
+  view.dirty=true;guideInput=null;resume()
+ })
+}
 const launchTest=sample=>{trial=sample;begin()};
 const wall=wallTest(openSheet,launchTest);
 const severe=c=>c?.dnf&&Math.max(...(c.wear?.collapse||[0]))>.27;
@@ -66,6 +106,16 @@ function boot(){
    lab.inspect();wall.show();
    history.replaceState(null,'',location.pathname+location.search);
   }
+  else {
+   const link=new URL(location.href),name=link.searchParams.get('walk');
+   const route={lime:0,laguna:1,daytona:2,glen:3}[name];
+   if(Number.isInteger(route)){
+    setTrack(route);launchTest({walk:true});
+    const corner=track.turns?.find(t=>t.number===link.searchParams.get('turn'));
+    if(corner){car.rider.s=corner.s-65;car.rider.d=0;race.driverAction('bike');hud()}
+    link.searchParams.delete('walk');link.searchParams.delete('turn');history.replaceState(null,'',link)
+   }
+  }
   requestAnimationFrame(loop)
  }catch(e){
   console.error(e);$('notice').hidden=false;write('notice','The 3D engine could not start. Enable WebGL and reload the game.');
@@ -88,7 +138,9 @@ function mapOn(canvas,live){
  if(live){
   dot(p,8,'#27282a','#fff');
   for(let c of race.cars)if(c.id)dot(track.at(c.s),c.id===watching?13:8,c.dnf?'#777':client&&!roster[c.id].bot?'#73edff':'#ffcd57',c.id===watching?'#fff':'#141a1e');
-  dot(track.at(car.s),13,'#ff2920','#fff')
+  for(const c of race.cars)if(c.id&&c.rider)dot(track.at(c.rider.s),8,'#67edd3');
+  if(car.rider)dot(track.at(car.s),11,'#0d151a','#fff');
+  dot(track.at((car.rider||car).s),13,car.rider?'#27dfc2':'#ff2920','#fff')
  }else dot(p,15,'#ee2524','#fff')
 }
 function setTrack(n){
@@ -97,7 +149,7 @@ function setTrack(n){
  mapOn($('outline'),false);view.setTrack(track);options()
 }
 function options(){
- write('mode',choices[cfg.mode]);write('laps',cfg.laps);write('grid',cfg.ai+' AI');write('pb',fmt(rec['tt'+cfg.track]));
+ write('mode',choices[cfg.mode]);write('laps',cfg.laps);write('grid',cfg.ai+' AI');write('pb',fmt(rec['tt'+courseKey(track)]));
  $('bots').hidden=solo();$('record').hidden=!solo();
  $('start').querySelector('span').textContent=['Start race','Start trial','Start cup'][cfg.mode];
  write('lapText',cup()?'Laps per race':'Laps');save()
@@ -110,6 +162,8 @@ click('lapLess',()=>laps(-1));click('lapMore',()=>laps(1));
 click('lessAI',()=>grid(-1));click('moreAI',()=>grid(1));
 click('prev',()=>setTrack(cfg.track-1));click('next',()=>setTrack(cfg.track+1));
 click('onlineBtn',()=>{lab.close();forms.entry()});click('repair',()=>action('service'));
+click('scout',()=>launchTest({walk:true}));
+click('getOut',()=>action('exit'));click('toggleRide',()=>action('bike'));click('chooseTurn',()=>action('turns'));
 click('start',()=>begin());click('soundBtn',()=>{cfg.sound=cfg.sound?0:.6;applySettings();notice(cfg.sound?'Sound on':'Sound off')});
 click('setup',()=>settings());click('guide',()=>controls());click('pauseBtn',()=>pause());
 click('endRun',()=>{if(phase==='race'&&trial?.wall&&!car.wallRun)finish()});
@@ -118,7 +172,7 @@ modal.oncancel=e=>{e.preventDefault();dismiss()};
 function dismiss(){
  if(showing==='finish')return;
  if(showing==='lobby'||showing==='pending')return leaveRoom();
- if(showing==='pause')return resume();
+ if(showing==='pause'||showing==='guidebook')return resume();
  closeSheet();if(phase==='paused')pauseMenu();
 }
 function closeSheet(){showing='';modal.close()}
@@ -131,7 +185,7 @@ function applySettings(){
  $('soundBtn').setAttribute('aria-pressed',!!cfg.sound);
  sound.volume(cfg.sound);view.quality=cfg.quality;view.resize();save();
  $('touch').hidden=!(cfg.touch==='on'||(cfg.touch==='auto'&&(matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints)));
- $('touch').style.opacity=cfg.opacity;$('shifts').hidden=!(phase==='menu'?cfg.manual:race.manual)
+ $('touch').style.opacity=cfg.opacity;$('shifts').hidden=phase==='menu'?!cfg.manual:!!car?.rider||!race.manual
 }
 function settings(){
  const sel=(id,title,vals)=>'<label>'+title+'<select id="s-'+id+'">'+vals.map(([val,label])=>'<option '+(cfg[id]===val?'selected':'')+' value="'+val+'">'+label+'</option>').join('')+'</select></label>';
@@ -148,13 +202,14 @@ function settings(){
 }
 function controls(){
  openSheet('controls','Controls','<table><thead><tr><th>Action</th><th>Keys</th><th>Xbox</th></tr></thead><tbody>'+
- [['Steer','A / D','Left stick'],['Gas / brake','W / S','RT / LT'],['Handbrake','Space','A'],['Shift up / down','E / Q','B / X'],['Camera','C','Y'],['Look back','V','LB'],['Recover','R','View'],['Full repair','F','RB'],['Tires & fluids','T','D-pad down'],['Pause / menu','Esc','Menu']].map(row=>'<tr>'+row.map(str=>'<td>'+str+'</td>').join('')+'</tr>').join('')+
- '</tbody></table><p>Arrow keys also drive. Hold brake at a stop to reverse. In manual, shift up as the rev bar turns red.</p><p>On touchscreens, drag the left stick sideways and hold the pedals on the right. Use the camera and recovery buttons up top.</p><p>Recovery puts you back on track with damage intact. A quick stop changes tires and tops up fluids. Full repairs also fix the suspension, brakes, cooling and driveline. The crew cannot undo frame, body or internal engine damage. Open the race menu to compare costs. A severe impact or a seized engine ends your race.</p><p>In the garage press L or View for Crash test. Use the D-pad to change location and speed, Y to hit again, X to reset, Menu to drive and B to return. A opens Wall test. Select the approach with left and right, set speed with up and down and press A to run.</p><p>Open Multiplayer with O or X in the garage. In a shared race, AI takes over while your menu is open.</p><p>In the garage, use left and right for tracks, up and down for laps, and the bumpers for liveries. Press A or Enter to race.</p><p>In Cup series, race all four circuits from your selected start. Points run from 10 for first to 1 for eighth.</p><button id="done" class="go">Done</button>');
+ [['Steer','A / D','Left stick'],['Gas / brake','W / S','RT / LT'],['Handbrake','Space','A'],['Shift up / down','E / Q','B / X'],['Camera','C','Y'],['Look back','V','LB'],['Recover','R','View'],['Full repair','F','RB'],['Tires & fluids','T','D-pad down'],['Pause / menu','Esc','Menu'],['Track walk in garage','G','Left stick click'],['Exit / back to C4','G','D-pad up'],['Ride / dismount','B','D-pad right'],['Run / sprint','Space','A'],['Tuck','Shift','X'],['Corners in Track walk','N','D-pad left']].map(row=>'<tr>'+row.map(str=>'<td>'+str+'</td>').join('')+'</tr>').join('')+
+ '</tbody></table><p>Arrow keys also drive. Hold brake at a stop to reverse. In manual, shift up as the rev bar turns red.</p><p>On touchscreens, drag the left stick sideways and hold the pedals on the right. Use the camera and recovery buttons up top.</p><p>Stop to get out. Walk with the pedals and steer with the stick. On the bike hold Gas to pedal, release to coast, or hold Sprint to attack a climb. Tuck on descents. Brake to dismount. Back to C4 returns you to the parked car. Time keeps running and only the car counts for scoring.</p><p>Use Track walk in the garage to scout an empty circuit. Corners lets you jump to an approach and see the elevation profile.</p><p>Recovery puts you back on track with damage intact. A quick stop changes tires and tops up fluids. Full repairs also fix the suspension, brakes, cooling and driveline. The crew cannot undo frame, body or internal engine damage. Open the race menu to compare costs. A severe impact or a seized engine ends your race.</p><p>In the garage press L or View for Crash test. Use the D-pad to change location and speed, Y to hit again, X to reset, Menu to drive and B to return. A opens Wall test. Select the approach with left and right, set speed with up and down and press A to run.</p><p>Open Multiplayer with O or X in the garage. In a shared race, AI drives while your menu is open unless you have parked.</p><p>In the garage, use left and right for tracks, up and down for laps, and the bumpers for liveries. Press A or Enter to race.</p><p>In Cup series, race all four circuits from your selected start. Points run from 10 for first to 1 for eighth.</p><button id="done" class="go">Done</button>');
  click('done',dismiss)
 }
 function action(a){
  if(showing){
   if(a==='back'||a==='pause'){dismiss();return}
+  if(showing==='guidebook')return guideInput?.(a);
   if(showing==='wall')return wall.control(a);
   if(a==='accept'){
    if(showing==='pause')resume();
@@ -171,6 +226,7 @@ function action(a){
    else lab.control(a);
    return
   }
+  if(a==='scout')return $('scout').click();
   if(a==='lab')return $('labBtn').click();
   if(a==='online')return $('onlineBtn').click();
   if(a==='left'||a==='right')setTrack(cfg.track+(a==='left'?-1:1));
@@ -181,7 +237,15 @@ function action(a){
  }else if(phase==='race'){
   if(a==='pause'){pause();return}
   if(trial?.wall)return;
-  if(a==='cam'){cfg.camera=(cfg.camera+1)%4;save();toast(views[cfg.camera]+' view',1)}
+  if(a==='cam'){
+   const onFoot=!!race.cars[watching]?.rider;
+   if(onFoot)riderCamera=(riderCamera+1)%4;
+   else{cfg.camera=(cfg.camera+1)%4;save()}
+   toast(onFoot&&riderCamera===2?'Helmet view':views[activeCamera()]+' view',1);return
+  }
+  if(a==='turns')return chooseTurn();
+  if((a==='exit'||a==='bike')&&countdown<=0&&!watching&&!car.finishTime&&(!car.dnf||client||resultsView))return changeRide(a);
+  if(car.rider)return;
   if(!['service','quick','reset','up','down'].includes(a)||countdown>0||car.dnf||car.finishTime||car.serviceTime>0)return;
   if(a==='quick'&&!canService(car,'quick')){toast(car.wear.wheels.some(v=>v>=.98)?'Tow required':'Tires and fluids OK');return}
   if(a==='service'&&!canService(car)){toast('No field repairs available');return}
@@ -267,7 +331,7 @@ function onlineTable(){
    const entry=roster[c.id],l=liveries[entry.car];
    const name=c.id===0?'You':entry.bot?l.name+' · AI':entry.name;
    const online=client.room.players.find(p=>p.id===entry.id);
-   const result=c.dnf?'DNF':c.finishTime?fmt(c.finishTime):c.serviceTime?'Repair '+Math.ceil(c.serviceTime)+'s':online&&!online.connected?'Rejoining':'Lap '+c.lap;
+   const result=c.dnf?'DNF':c.finishTime?fmt(c.finishTime):c.rider?(c.rider.mode==='bike'?'Cycling':'On foot'):c.serviceTime?'Repair '+Math.ceil(c.serviceTime)+'s':online&&!online.connected?'Rejoining':'Lap '+c.lap;
    return '<tr class="'+(!c.id?'me':'')+'"><td>'+c.position+'</td><td>#'+l.number+' '+safe(name)+'</td><td>'+result+'</td></tr>'
   }).join('')+'</table>'
 }
@@ -293,21 +357,22 @@ function begin(fresh=true){
  if(fresh&&!trial)series={round:1,start:cfg.track,scores:new Array(cfg.ai+1).fill(0)};
  ids=Array.from({length:solo()||trial?1:cfg.ai+1},(_,i)=>(cfg.car+i)%8);
  race=new Race(track,{...cfg,count:ids.length,...(trial?{damage:true,laps:1}:{})});car=race.cars[0];
- if(trial?.wall)race.stageWall(trial.wall.mph,trial.wall.mode);
+ if(scouting()){race.laps=999;race.driverAction('exit')}
+ else if(trial?.wall)race.stageWall(trial.wall.mph,trial.wall.mode);
  else if(trial)Object.assign(car,structuredClone(trial));
- countdown=trial?.wall?0:3;prepare()
+ countdown=trial?.wall||scouting()?0:3;prepare()
 }
 function prepare(){
  closeSheet();input.clear();$('notice').hidden=true;retiredAt=null;
- watching=0;$('hud').classList.remove('watching');
- $('roomTag').hidden=!client;$('shifts').hidden=!race.manual;
+ resultsView=null;watching=0;$('hud').classList.remove('watching');
+ $('roomTag').hidden=!client;$('shifts').hidden=!!car.rider||!race.manual;
  race.onImpact=s=>{view.impact(s,car.wear);sound.impact(s,car.wear);input.vibrate(s)};
  sound.unlock();sound.volume(cfg.sound);
  finished=[];sessionBest=false;recorded=[];
- replay=solo()&&cfg.ghost?load('ghost'+track.id,null):null;
+ replay=solo()&&cfg.ghost?load('ghost'+courseKey(track),null):null;
  $('garage').hidden=true;$('play').hidden=false;$('rank').hidden=solo()||!!trial;
  $('lights').innerHTML='';$('message').textContent='';until=0;flash='';
- view.grid(race,ids);view.run(race,0,cfg.camera,false);
+ view.grid(race,ids);view.run(race,0,activeCamera(),false);
  elapsed=0;phase='race';lastFrame=0;lastLight=-1;
  hud();
 }
@@ -339,17 +404,19 @@ function updatePause(){
  }
 }
 function pauseMenu(){
- const tag=trial?.wall?'Wall test':trial?'Test drive':client?'Room '+client.code:cup()?'Round '+series.round+' of 4':choices[cfg.mode];
+ const tag=scouting()?'Track walk':trial?.wall?'Wall test':trial?'Test drive':client?'Room '+client.code:cup()?'Round '+series.round+' of 4':choices[cfg.mode];
  openSheet('pause',client?'Race in progress':'Paused','<p>'+track.name+' · '+tag+' · <span id="pausedTime"></span></p>'+
-  (client?'<p>The race continues. AI drives for you while this menu is open.</p>':'')+
+  (car.rider?'<p>'+(car.dnf?'Your result stands.':scouting()?'Untimed practice. Choose Corners to scout a turn.':'The race clock is running. Your C4 is parked.')+' Hold the throttle to pedal and brake to dismount.</p>':client?'<p>The race continues. AI drives for you while this menu is open.</p>':'')+
   '<div id="repairReport"></div><button class="go" id="resume">Resume</button>'+
   '<div id="pitOptions"><div><button class="secondary" id="quickService" hidden>Tires + fluids</button><button class="secondary" id="service" hidden>Full repair</button></div><p id="pitScope"></p></div>'+
-  (!client?'<button class="secondary" id="retry">Restart race</button>':'')+
-  '<button class="secondary" id="tune">Settings</button><button class="secondary" id="help">Controls</button><button class="secondary" id="quit">'+(client?'Leave room':trial?'Back to crash test':'Return to garage')+'</button>'+
+  (!client&&!resultsView?'<button class="secondary" id="retry">'+(scouting()?'Restart track walk':'Restart race')+'</button>':'')+
+  (car.rider?'<button class="secondary" id="returnCar">'+(car.dnf?'Back to results':'Back to C4')+'</button>':'')+
+  '<button class="secondary" id="tune">Settings</button><button class="secondary" id="help">Controls</button><button class="secondary" id="quit">'+(client?'Leave room':trial&&!scouting()?'Back to crash test':'Return to garage')+'</button>'+
   '<div id="standings"></div>');
  updatePause();
  click('resume',resume);
- if(!client)click('retry',()=>begin(false));
+ if($('retry'))click('retry',()=>begin(false));
+ if($('returnCar'))click('returnCar',()=>{resume();action('exit')});
  click('service',()=>{resume();action('service')});
  click('quickService',()=>{resume();action('quick')});
  click('quit',client?leaveRoom:garage);click('tune',settings);click('help',controls)
@@ -360,17 +427,18 @@ function resume(){
 function garage(){
  rememberWreck();closeSheet();sound.quiet();phase='menu';input.clear();$('play').hidden=true;$('garage').hidden=false;
  view.garage();if(cup())setTrack(series.start);
- const test=!!trial;trial=null;options();
+ const test=!!trial&&!scouting();trial=null;resultsView=null;options();
  if(test)lab.inspect(car)
 }
 window.addEventListener('blur',pause);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 function lapEnd(){
  finished.push(car.lastLap);if(trial)return;
- const key=(solo()?'tt':'race')+track.id;
+ if(car.lastInterrupted){recorded=[];toast('Lap excluded from personal best');return}
+ const key=(solo()?'tt':'race')+courseKey(track);
  if(!rec[key]||car.lastLap<rec[key]){
   rec[key]=car.lastLap;store('records',rec);sessionBest=true;
-  if(solo()&&recorded.length>2){replay=cfg.ghost?recorded:null;store('ghost'+track.id,recorded)}
+  if(solo()&&recorded.length>2){replay=cfg.ghost?recorded:null;store('ghost'+courseKey(track),recorded)}
   toast('New best   '+fmt(car.lastLap),2.7)
  }else toast('Lap '+car.completed+'   '+fmt(car.lastLap),2.4);
  recorded=[];
@@ -403,6 +471,10 @@ function finish(){
    '<table><tr><th>'+(cup()?'Cup':'Pos')+'</th><th>Car</th><th>'+(cup()?'Race':'Gap')+'</th>'+(cup()?'<th>Pts</th>':'')+'</tr>'+
     ranking.map((c,i)=>{const l=liveries[ids[c.id]];return '<tr class="'+(!c.id?'me':'')+'"><td>'+(i+1)+'</td><td>#'+l.number+' '+(!c.id?'You':l.name)+'</td><td>'+(c.dnf?'DNF':cup()?'P'+c.position:c.finishTime?c.position===1?fmt(c.finishTime):'+'+(c.finishTime-race.order[0].finishTime).toFixed(2):car.dnf?'Lap '+c.lap:'+ '+Math.max(1,Math.round(car.s-c.s))+' m')+'</td>'+(cup()?'<td>'+series.scores[c.id]+'</td>':'')+'</tr>'}).join('')+'</table>')+
   '<button id="again" class="go">'+(next?'Next · '+tracks[(cfg.track+1)%4].name:cup()?'New cup':'Race again')+'</button><button id="quit" class="secondary">Garage</button>');
+ if(car.dnf){
+  $('again').insertAdjacentHTML('afterend','<button class="secondary" id="walkWreck">Get out · Walk or ride</button>');
+  click('walkWreck',exploreWreck)
+ }
  click('again',()=>{
   if(cup()){
    view.garage();
@@ -412,7 +484,7 @@ function finish(){
  });click('quit',garage)
 }
 function lights(){
- if(trial?.wall){$('lights').replaceChildren();return}
+ if(trial?.wall||scouting()){$('lights').replaceChildren();return}
  const node=$('lights');
  if(race.time>.75){if(node.firstChild)node.replaceChildren();return}
  if(countdown>3){
@@ -432,7 +504,7 @@ function physics(dt,controls){
   }else{
    race.step(step,controls);
    if(car.completed>finished.length)lapEnd();
-   if(solo()&&car.started&&!car.finishTime&&recorded.length<12000&&car.lapTime>=recorded.length*.08){
+   if(solo()&&!car.interrupted&&!car.rider&&car.started&&!car.finishTime&&recorded.length<12000&&car.lapTime>=recorded.length*.08){
     recorded.push([Math.round((car.s-car.completed*track.length)*100),Math.round(car.d*100),Math.round(car.angle*1000)])
    }
    if(car.finishTime)break
@@ -441,7 +513,7 @@ function physics(dt,controls){
 
 }
 function hud(){
- const incident=severe(car)&&!watching,staged=!!trial?.wall;
+ const incident=severe(car)&&!car.rider&&!watching,staged=!!trial?.wall;
  $('hud').classList.toggle('incident',!!incident||staged);
  if(incident||staged){
   write('crashTitle',car.dnf?problem(car):trial.wall.title);
@@ -450,22 +522,29 @@ function hud(){
  $('endRun').hidden=!staged||car.wallRun;
  const rank='<span>Pos</span>'+car.position+'<small> / '+ids.length+'</small>';
  if($('rank').innerHTML!==rank)$('rank').innerHTML=rank;
- const lap='<span>Lap</span>'+car.lap+'<small> / '+race.laps+'</small>';
+ const lap=scouting()?'<span>Practice</span>C4':'<span>Lap</span>'+car.lap+'<small> / '+race.laps+'</small>';
  if($('lap').innerHTML!==lap)$('lap').innerHTML=lap;
  write('clockValue',car.lapTime?fmt(car.lapTime):'0:00.000');
- write('timing',trial?'TEST DRIVE':'BEST   '+fmt(rec[(solo()?'tt':'race')+track.id]));
+ const rider=car.rider,subject=rider||car;
+ const turn=(cfg.hints||rider)&&!staged?upcoming(track,subject.s,rider?210:Math.max(75,car.speed*3.25)):'';
+ $('timing').classList.toggle('turnCue',!!turn);
+ write('timing',turn||(scouting()?'TRACK WALK':rider?(car.dnf?'RETIRED':'C4 PARKED'):trial?'TEST DRIVE':'BEST   '+fmt(rec[(solo()?'tt':'race')+courseKey(track)])));
  mapOn($('map'),true);
  const focus=race.cars[watching];
+ if(!rider){
  write('speed',Math.round(Math.abs(focus.speed)*2.23694));write('gear',focus.gear<0?'R':focus.gear);
  const rpm=countdown>0?sound.stagedRPM||focus.rpm:focus.rpm;
  $('rev').style.width=clamp01(rpm/6600)*100+'%';$('rev').style.background=rpm>5900?'#f23028':'#fff';
  condition(focus,race.damage,race.manual);
+ }
+ showTravel(car,scouting(),canExit(car),!watching&&!staged&&countdown<=0&&(!car.dnf||client||!!resultsView),race.manual);
+ if(rider)$('repair').hidden=true;
  if(watching){
   $('repair').hidden=true;
   write('watching','Watching #'+liveries[ids[watching]].number+' '+roster[watching].name+' · P'+focus.position)
  }
  let status='';
- if(car.dnf)status='DNF · '+problem(car,true);
+ if(car.dnf&&!rider)status='DNF · '+problem(car,true);
  else if(car.finishTime)status='Finished · P'+car.position;
  else if(car.serviceTime>0)status=problem(car);
  if(client){
@@ -476,8 +555,11 @@ function hud(){
  }
  $('failure').hidden=!status;write('failure',status);
  let msg=until>race.time?flash:'',warn=false;
- const i=(Math.round((car.s+Math.max(1,car.speed)*.38)/race.profile.spacing)+race.profile.n)%race.profile.n;
- if(countdown<=0){
+ const i=wrap(Math.round((subject.s+Math.max(1,subject.speed)*.38)/race.profile.spacing)%race.profile.n,race.profile.n);
+ if(rider){
+  if(!msg&&rider.offroad)msg='Off track';
+  if(!msg&&rider.mode==='bike'&&cfg.hints&&rider.speed>race.profile.speeds[i]*.76){msg='Brake';warn=true}
+ }else if(!msg&&countdown<=0){
   if(Math.abs(car.angle)>1.65&&Math.abs(car.speed)>1){msg='Wrong way';warn=true}
   else if(car.offroad){msg='Off track';warn=true}
   else if(cfg.hints&&car.speed>race.profile.speeds[i]*1.015){msg='Brake';warn=true}
@@ -489,7 +571,7 @@ function hud(){
 }
 function clamp01(x){return Math.max(0,Math.min(1,x))}
 function ghostFrame(){
- if(!solo()||!replay||!car.started||car.lapTime<.3)return null;
+ if(car.rider||car.interrupted||!solo()||!replay||!car.started||car.lapTime<.3)return null;
  const t=car.lapTime/.08,index=Math.floor(t);if(index+1>=replay.length)return null;
  const a=replay[index],b=replay[index+1],f=t-index;
  const s=(a[0]*(1-f)+b[0]*f)*.01,d=(a[1]*(1-f)+b[1]*f)*.01;
@@ -512,7 +594,7 @@ function loop(now){
    const frame=feed.sample(now,client.ping,controls);
    countdown=frame.countdown;stale=frame.stale;
    if(car.completed>finished.length)lapEnd();
-   if(car.dnf||car.finishTime){
+   if((car.dnf||car.finishTime)&&!car.rider){
     retiredAt??=now;
     if(now-retiredAt>(severe(car)?5950:2900)){
      const follow=race.order.find(c=>!c.finishTime&&!c.dnf&&!roster[c.id].bot);
@@ -522,22 +604,22 @@ function loop(now){
   }else{
    if(countdown>0&&raw>.28)countdown=Math.max(.01,countdown-Math.min(1,raw-dt));
    const staged=trial?.wall;
-   const slow=severe(car)&&car.wreckAge<.9;
+   const slow=severe(car)&&!car.rider&&car.wreckAge<.9;
    const cinematic=slow||staged&&car.wallRun;
    const delta=cinematic?Math.min(.135,raw*(slow?.39:.66)):
      (staged||severe(car)?Math.min(raw,.27):dt);
    dt=delta;physics(dt,staged?{}:controls)
   }
   lights();sound.tick(race,controls,dt,watching);
-  if(countdown<=0||view.dirty||view.wasBack!==controls.back||view.lastCamera!==cfg.camera){
-   view.run(race,dt,cfg.camera,controls.back,ghostFrame(),watching);
-   view.dirty=false;view.wasBack=controls.back;view.lastCamera=cfg.camera
+  if(countdown<=0||view.dirty||view.wasBack!==controls.back||view.lastCamera!==activeCamera()){
+   view.run(race,dt,activeCamera(),controls.back,ghostFrame(),watching);
+   view.dirty=false;view.wasBack=controls.back;view.lastCamera=activeCamera()
   }
   hud();
   if(race.time>.1)view.adaptive(raw);
   if(!client){
    if(car.dnf)retiredAt??=now;
-   if(car.finishTime||car.dnf&&(severe(car)?car.wreckAge>=5.35:now-retiredAt>2900)||
+   if(car.finishTime||car.dnf&&!car.rider&&(severe(car)?car.wreckAge>=5.35:now-retiredAt>2900)||
       trial?.wall&&!car.dnf&&race.time>=4.1)finish()
   }
  }

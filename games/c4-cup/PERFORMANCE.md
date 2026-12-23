@@ -54,3 +54,20 @@ The eight-car Lime Rock chase run started with two smaller impacts. At the first
 The loopback test used four WebSocket clients sending 30 Hz controls, four AI cars and the two severe impacts. Each client received 75 snapshots over five seconds at 17.8–17.9 kB/s. Round-trip ping median and p95 were 0.15 and 1.28 ms. The 599 server physics steps took 0.042 ms median, 0.150 ms p95 and 3.00 ms maximum, excluding serialization, transport and rendering.
 
 Automated simulation tests cover the six angles at all 39 selectable speeds and ordinary high-speed steering into the wall on all four circuits. Two-client tests verify that a double retirement still delivers the landing before results. Browser checks covered the head-on test, angle change, rollover, inspection and workshop repairs at 430 × 932 and 844 × 390. Physical phone and controller testing remains open.
+
+## Track walks and revised courses
+
+In the Laguna Seca chase view, one rider started at 12 m/s near the Corkscrew with seven AI Corvettes nearby. After six warm-up frames, each foreground sample ran at least 30 seconds in managed Chrome at DPR 1. The browser matched the blank-page scheduling limit. These measurements cover operation under throttling and predate the final Canvas tree cache optimization.
+
+| CSS viewport | Renderer | Buffer | Average FPS | p50 / p95 / worst (ms) |
+| --- | --- | --- | ---: | --- |
+| 2560 × 1440 | Auto / Canvas 2D | 869 × 488 | 0.98 | 1016 / 1017 / 1017 |
+| 1280 × 720 | Auto / Canvas 2D | 869 × 488 | 0.98 | 1016 / 1017 / 1017 |
+| 430 × 932 | Auto / Canvas 2D | 430 × 932 | 0.98 | 1016 / 1017 / 1017 |
+| 844 × 390 | Classic 3D / Canvas 2D | 844 × 390 | 0.98 | 1016 / 1017 / 1017 |
+
+An isolated CPU test of the final scenery in @napi-rs/canvas at 840 × 480 used 40 empty-track chase views and one pixel readback per draw. Median and p95 draw times were 9.94 and 17.82 ms at Laguna Seca and 12.21 and 18.93 ms at Watkins Glen. This excludes normal browser overhead and cannot predict device frame rates.
+
+Four local WebSocket clients sent rider inputs at 30 Hz alongside four AI cars. One car took a 36 m/s impact. In five seconds each client received 75 snapshots at 19.77–19.89 kB/s compressed. Round-trip ping median and p95 were 0.15 and 1.00 ms. The 600 server physics steps took 0.049 ms median, 0.121 ms p95 and 3.72 ms maximum, excluding serialization, transport and rendering.
+
+Automated runs covered full bicycle laps on all four circuits, eight-car races at all three difficulty settings on the revised circuits, grade, corner directions, rider animation, drafting, reconnect, timing and retirement. The phone layouts were checked at 430 × 932 and 844 × 390 in Chrome. Hardware WebGL, physical gamepad and iPhone Safari performance remain unmeasured.

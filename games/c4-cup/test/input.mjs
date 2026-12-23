@@ -43,3 +43,12 @@ push(2);push(2,0);
 events.keydown({code:'KeyO',preventDefault(){}});
 assert.deepEqual(actions.slice(-2),['online','online']);
 console.log('Keyboard, gamepad, multi-touch and canceled-pointer checks passed.');
+
+mode='race';
+for(const i of [12,15,14]){push(i);push(i,0)}
+assert.deepEqual(actions.slice(-3),['exit','bike','turns']);
+for(const code of ['KeyG','KeyB','KeyN'])events.keydown({code,preventDefault(){}});
+assert.deepEqual(actions.slice(-3),['exit','bike','turns']);
+events.keydown({code:'ShiftLeft',preventDefault(){}});assert(input.read().tuck);
+events.keyup({code:'ShiftLeft'});assert(!input.read().tuck);
+push(2);assert(input.read().tuck);push(2,0);assert(!input.read().tuck);

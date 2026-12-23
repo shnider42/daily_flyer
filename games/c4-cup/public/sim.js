@@ -1,3 +1,5 @@
+import {changeMode,stepRider} from './explore.js';
+import {wallDistance} from './landmarks.js';
 import { launch, tumble } from './tumble.js';
 import { newWear, strike, wallLoad, advanceHeat, tireLoss, brakeLoss, needsService, canService, repairSeconds, repair } from './damage.js';
 
@@ -20,7 +22,7 @@ function gridCar(id, place, width, level, solo) {
   const lane = solo ? 0 : (place % 2 ? -1 : 1) * Math.min(2.38, width * .193);
   const speedFactor = [.736, .846, .994][level] * driverSkills[id];
   return {
-    id, position: place, s: -3.7 - (place - 1) * 3.37, d: lane, angle: 0,
+    id, position: place, rider:null, interrupted:false, s: -3.7 - (place - 1) * 3.37, d: lane, angle: 0,
     speed: 0, sideSpeed: 0, yawRate: 0, steer: 0, braking: false, gear: 1,
     rpm: 940, slip: 0, damage: 0, drafting: false, offroad: false, impact: 0,
     roll:0, pitch:0, rollRate:0, pitchRate:0, lift:0, vy:0, landing:0,
@@ -111,18 +113,22 @@ export class Race {
     this.order = this.cars.slice().sort((a, b) => a.position - b.position);
   }
 
+  driverAction(action,c=this.cars[0]){
+    return changeMode(this,c,action);
+  }
+
   shift(dir, c = this.cars[0]) {
-    if (!c.manual || c.shiftTime > 0 || c.gear < 0 || c.finishTime || c.dnf || c.serviceTime>0) return;
+    if (c.rider || !c.manual || c.shiftTime > 0 || c.gear < 0 || c.finishTime || c.dnf || c.serviceTime>0) return;
     const desired = clamp(c.gear + Math.sign(dir), 1, 6);
     if (c.speed <= gears[desired] * 1.03) setGear(c, desired);
   }
 
   service(c = this.cars[0], kind = 'full') {
-    if (!this.damage || !['quick','full'].includes(kind) || !canService(c,kind)) return false;
+    if (c.rider || !this.damage || !['quick','full'].includes(kind) || !canService(c,kind)) return false;
     c.serviceKind = kind;
     c.serviceTime = repairSeconds(c,kind);
     // Tow onto the closer shoulder without gaining any track distance.
-    c.d = stepSign(c.d) * (this.wall - 1.5);
+    c.d = stepSign(c.d) * (wallDistance(this.track,c.s,c.d) - 1.5);
     c.angle = c.speed = c.sideSpeed = c.yawRate = c.steer = c.slip = c.rpm = c.throttle = 0;
     c.braking = c.drafting = c.clean = false;
     c.ghost = c.serviceTime + 1.6;
@@ -131,7 +137,7 @@ export class Race {
   }
 
   resetCar(c = this.cars[0]) {
-    if (c.finishTime || c.dnf || c.serviceTime>0 || c.ghost>0) return false;
+    if (c.rider || c.finishTime || c.dnf || c.serviceTime>0 || c.ghost>0) return false;
     // Never skip ahead on a reset. Prefer an open stretch behind the car.
     const lane = this.track.width * .24;
     let best = -Infinity, recovery = c.s, offset = 0;
@@ -175,6 +181,7 @@ export class Race {
       c.hitTimer -= dt;
       c.impact = Math.max(0, c.impact - 3 * dt);
       c.drafting = false;
+      if (c.rider) { stepRider(this,c,controls,dt); continue; }
       if (c.dnf) { this.coast(c,dt); continue; }
       if (c.wallRun) { this.runToWall(c,dt); continue; }
       if (c.serviceTime>0) {
@@ -259,7 +266,7 @@ export class Race {
     // would follow a corner even though nobody is steering.
     const ct = Math.cos(turn), st = Math.sin(turn);
     [along,across] = [ct*along+st*across, ct*across-st*along];
-    const edge = this.wall - Math.abs(Math.cos(c.angle))*HALF_W - Math.abs(Math.sin(c.angle))*HALF_L;
+    const edge = wallDistance(this.track,c.s,c.d) - Math.abs(Math.cos(c.angle))*HALF_W - Math.abs(Math.sin(c.angle))*HALF_L;
     if (Math.abs(c.d)>edge) {
       const side = stepSign(c.d);
       c.d = side*edge;
@@ -279,10 +286,11 @@ export class Race {
     if (c.s >= line && c.s > oldS) {
       const crossing = this.time - dt * clamp((c.s - line) / (c.s - oldS), 0, 1);
       if (c.started) {
+        c.lastInterrupted = c.interrupted;
         c.completed++;
         c.lastLap = crossing - c.lapStart;
         c.lastClean = c.clean;
-        if (!c.bestLap || c.lastLap < c.bestLap) c.bestLap = c.lastLap;
+        if (!c.interrupted && (!c.bestLap || c.lastLap < c.bestLap)) c.bestLap = c.lastLap;
         if (c.completed >= this.laps) {
           c.finishTime = crossing;
           c.lapTime = c.lastLap;
@@ -290,6 +298,7 @@ export class Race {
         }
         c.lap++;
       }
+      c.interrupted = false;
       c.clean = true;
       c.started = true;
       c.lapStart = crossing;
@@ -521,7 +530,7 @@ export class Race {
     const across=mode==='side'?speed:Math.abs(Math.sin(angle)*speed);
     const edge=this.wall-Math.abs(Math.cos(angle))*HALF_W-Math.abs(Math.sin(angle))*HALF_L;
     let s=85,best=Infinity;
-    for(let i=40;i<this.track.length-25;i+=8){
+    for(let i=40;i<Math.min(200,this.track.length-25);i+=8){
       const k=Math.abs(this.track.at(i).curve)+Math.abs(this.track.at(i-16).curve)+Math.abs(this.track.at(i+16).curve);
       if(k<best){s=i;best=k}
       if(best<1e-7)break
@@ -541,13 +550,20 @@ export class Race {
   }
 
   barrier(c,along,across,dt){
-    const edge=this.wall-Math.abs(Math.cos(c.angle))*HALF_W-Math.abs(Math.sin(c.angle))*HALF_L;
+    const edge=wallDistance(this.track,c.s,c.d)-Math.abs(Math.cos(c.angle))*HALF_W-Math.abs(Math.sin(c.angle))*HALF_L;
     if(Math.abs(c.d)<=edge)return;
-    const side=stepSign(c.d),normal=across*side;
+    // The edge of a gravel trap can converge on a car travelling parallel
+    // to the asphalt. Resolve contact in the actual barrier's tangent frame.
+    const side=stepSign(c.d);
+    const slope=(wallDistance(this.track,c.s+1,side)-wallDistance(this.track,c.s-1,side))*.5*side;
+    const theta=Math.atan2(slope,Math.max(.42,1-side*edge*this.track.at(c.s).curve));
+    const co=Math.cos(theta),si=Math.sin(theta);
+    [along,across]=[co*along+si*across,co*across-si*along];
+    const normal=across*side;
     c.d=side*edge;
     if(normal<=0)return;
     c.wallRun=false;
-    const fore=side*Math.sin(c.angle), face=side*Math.cos(c.angle);
+    const fore=side*Math.sin(c.angle-theta), face=side*Math.cos(c.angle-theta);
     const longitudinal=clamp(fore*2.2,-1,1), transverse=clamp(face*3,-1,1);
     const arm=HALF_W*transverse*fore-HALF_L*longitudinal*face;
     const entry=Math.hypot(along,across),tangent=along;
@@ -557,7 +573,7 @@ export class Race {
     along=Math.sign(tangent)*Math.sqrt(Math.max(0,entry*entry-force*force));
     along=approach(along,0,normal*.31+dt*2*Math.min(1,entry/17));
     across*=-.22;
-    setVelocity(c,along,across);
+    setVelocity(c,co*along-si*across,si*along+co*across);
     c.yawRate+=clamp(arm*force*.064,-1.9,1.9);
     this.hit(c,force,fore,face,longitudinal,transverse,{wall:true,normal,tangent,entry});
   }

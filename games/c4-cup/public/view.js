@@ -2,6 +2,8 @@ import {simpleCircuit,liteShow} from './lite.js';
 import * as T from './vendor/three.module.js';
 import {circuit,xyz,clamp} from './course.js';
 import {createCar,liveries} from './car.js';
+import {createRider} from './rider.js';
+import {wallDistance} from './landmarks.js';
 import {WreckFX} from './wreck.js';
 
 function environment(){
@@ -87,7 +89,7 @@ function incidentCamera(view,c,ref,dt,approach){
  const survey=reduced ? .5 : clamp((age-1.2)/3.6,0,1);
  const settle=survey*survey*(3-2*survey);
  const depth=approach?8.9:8.65-2.65*settle;
- const sideMax=track.width*.5+2.45;
+ const sideMax=wallDistance(track,c.s,c.d)-2.05;
  const lo=clamp((-sideMax-c.d)/depth,-1,1),hi=clamp((sideMax-c.d)/depth,-1,1);
  const free=a=>{
   const x=clamp(Math.sin(a),lo,hi);
@@ -247,16 +249,24 @@ export class View{
    }
   });
   // Render the actual course for its selector so the preview follows scenery changes.
-  const sp=[-80,2260,-84,1100][t.id], p=t.at(sp),q=t.at(sp+61);
+  const sp=t.id===1?t.turns.find(a=>a.number==='8').s-9:t.id===3?t.turns.find(a=>a.number==='2').s-154:t.id===0?-80:-84, p=t.at(sp),q=t.at(sp+(t.id===1?55:61));
   const ctx=this.preview.getContext('2d');
   this.renderer?.setSize(820,410,false);
   this.cam.aspect=2;this.cam.fov=52;this.cam.updateProjectionMatrix();
-  this.cam.position.set(...xyz(p,-7,6.3));this.cam.up.set(0,1,0);
-  this.cam.lookAt(...xyz(q,4,2.9));
+  this.cam.position.set(...xyz(p,t.id===1?5:t.id===3?-4:-7,t.id===1?8:t.id===3?5:6.3));this.cam.up.set(0,1,0);
+  this.cam.lookAt(...xyz(q,t.id===1?0:t.id===3?2:4,t.id===1?1.8:2.9));
   if(this.renderer){this.world.skybox.position.copy(this.cam.position);this.renderer.render(this.world.scene,this.cam);
   ctx.drawImage(this.canvas,0,0,this.preview.width,this.preview.height)}else simpleCircuit(this.preview,this.cam,t,sp);this.resize();this.showroom(0);
  }
+ clearRiders(){
+  for(const model of this.riders||[])if(model){
+   model.removeFromParent();
+   if(model.userData.dispose)model.userData.dispose();else dispose(model)
+  }
+  this.riders=[]
+ }
  garage(){
+  this.clearRiders();
   this.ghostCar?.removeFromParent();this.show=true;this.host.append(this.canvas);this.hero.removeFromParent();this.shop.add(this.hero);
   resetShadow(this.hero);this.hero.position.set(0,0,0);this.hero.rotation.set(0,0,0);this.hero.visible=true;
   this.previewWear=null;this.effects.clear();
@@ -266,6 +276,7 @@ export class View{
   this.resize();this.showroom(0)
  }
  grid(race,ids){
+  this.clearRiders();
   this.previewWear=null;this.effects.clear();this.show=false;this.gridIds=ids;document.getElementById('road').append(this.canvas);
   this.pack=race.cars.map((car,i)=>{
    const obj=i===0?this.hero:this.model(ids[i]);this.world.scene.add(obj);return obj;
@@ -291,6 +302,26 @@ export class View{
  }
  run(race,dt,mode,back,ghost=null,watching=0){
   const car=race.cars[watching],t=this.track,cam=this.cam;
+  const rider=car.rider,eye=rider||car;
+  this.riders??=[];
+  for(const c of race.cars){
+   const r=c.rider;
+   let body=this.riders[c.id];
+   if(!r||Math.abs(race.distance(eye.s,r.s))>175){
+    if(body)body.visible=false;
+    continue
+   }
+   if(!body||!this.lite&&!body.userData.update){
+    body=this.riders[c.id]=this.lite?new T.Group():createRider(liveries[this.gridIds[c.id]]);
+    if(!this.lite)this.world.scene.add(body)
+   }
+   body.visible=!(c===car&&!back&&mode===2);
+   if(!body.visible)continue;
+   const p=onRoad(t,r.s,r.d,.026);
+   body.position.set(...p.point);body.rotation.set(p.pitch,-p.yaw,p.bank,'YXZ');
+   body.rotateY(-r.angle);
+   if(!this.lite)body.userData.update(r)
+  }
   if(ghost){
    if(!this.ghostCar){
     const m=new T.MeshBasicMaterial({color:0x89efff,transparent:true,opacity:.32,depthWrite:false,blending:T.AdditiveBlending});
@@ -309,7 +340,7 @@ export class View{
   let ref;
   this.effects.advance(dt);
   for(let c of race.cars){
-   const o=this.pack[c.id];const distance=Math.abs(race.distance(c.s,car.s));
+   const o=this.pack[c.id];const distance=Math.abs(race.distance(c.s,eye.s));
    o.visible=distance<405;if(!o.visible)continue;
    const p=onRoad(t,c.s,c.d,.032);
    place(o,c,p);
@@ -318,10 +349,24 @@ export class View{
    if(c===car)ref=p;
    if(distance<130)this.trails.stamp(t,c);
   }
-  const wreck=car.dnf&&Math.max(...(car.wear?.collapse||[0]))>.27;
+  const wreck=!rider&&car.dnf&&Math.max(...(car.wear?.collapse||[0]))>.27;
   const approach=!!car.wallRun&&!car.dnf;
   const isHood=!wreck&&!approach&&mode===2&&!back;
-  if(wreck||approach){
+  if(rider){
+   this.shot=null;this.yaw=undefined;
+   const r=rider,hood=mode===2&&!back;
+   const depth=hood?-.12:mode===3?7.3:mode===1?3.68:4.95;
+   const sign=back?-1:1;
+   const dist=depth*sign;
+   const eyeHeight=hood?(r.mode==='foot'?1.66:r.tuck?1.12:1.43):mode===3?4.45:mode===1?1.92:2.38;
+   const offset=clamp(r.d-.24*dist*Math.sin(r.angle),-wallDistance(t,r.s-dist,-1)+.36,wallDistance(t,r.s-dist,1)-.36);
+   cam.position.set(...xyz(t.at(r.s-dist),offset,eyeHeight));
+   const ahead=hood?12:mode===3?5:2.85;
+   const sight=t.at(r.s+ahead*sign);
+   cam.up.set(0,1,0);
+   cam.lookAt(...xyz(sight,r.d+.18*ahead*sign*Math.sin(r.angle),hood?eyeHeight-.95:1.02));
+   cam.fov=(hood?72:mode===1?57:51)+Math.min(8,r.speed*.34)+(cam.aspect<1?17:0)
+  }else if(wreck||approach){
    incidentCamera(this,car,ref,dt,approach);
    this.yaw=undefined
   }else{
@@ -342,7 +387,8 @@ export class View{
    const offset=isHood?-.29:0;
    cam.position.set(x-si*dist+co*offset,y+rise+thud-ref.pitch*dist+(Math.random()-.5)*bounce,z+co*dist+si*offset);
    cam.up.set(-co*(bank*.5+this.kick*.14),1,-si*(bank*.5+this.kick*.14));
-   const angle=(back?-.17:isHood?-.075:close?-.119:wide?-.306:-.205)-(innerHeight<500&&!isHood?.04:0);
+   const grade=t.turns?clamp((t.at(car.s+(back?-13:13)).y-ref.point[1]+car.d*Math.tan(ref.bank))/13,-.19,.19):0;
+   const angle=(back?-.17:isHood?-.075:close?-.119:wide?-.306:-.205)-(innerHeight<500&&!isHood?.04:0)+grade*.86;
    const bend=t.at(car.s+18+sp*18).curve;
    let lead=back||isHood?0:clamp(bend*8,-.16,.16);
    cam.lookAt(cam.position.x+si+co*lead,cam.position.y+angle+(back?-1:1)*ref.pitch,cam.position.z-co+si*lead);
@@ -352,7 +398,7 @@ export class View{
   this.shake*=Math.exp(-dt*5);
   cam.updateProjectionMatrix();
   if(this.lite){
-   simpleCircuit(this.canvas,cam,t,car.s,this.pack,race,this.gridIds,isHood,ghost?this.ghostCar:null,this.effects,watching);return
+   simpleCircuit(this.canvas,cam,t,eye.s,this.pack,race,this.gridIds,isHood,ghost?this.ghostCar:null,this.effects,watching,this.riders);return
   }
   const distLimit=this.quality==='high'?680:this.software?265:this.quality==='low'?390:570;
   for(const o of this.chunks){

@@ -15,6 +15,16 @@ Serve the public directory with any static web server. For local development, ru
 
 Settings, your driver alias, local lap records and ghosts stay in browser storage. Online races send your alias, livery, assist settings and inputs to the race server. Other drivers see the roster and race state. An online lap may include AI driving during a disconnect, so it never sets a time trial record.
 
+## Track walk and cycling
+
+Choose **Track walk** in the garage for untimed, solo practice. Start on foot beside your car, use **Ride bike** and select **Corners** to see the elevation profile. Jump to the approach to a corner or visit a sector on the other two circuits. **Back to C4** returns you instantly to the car wherever you left it. Try [the Corkscrew on a bike](https://dfe-c4-cup.onrender.com/?walk=laguna&turn=8) or [the Inner Loop on a bike](https://dfe-c4-cup.onrender.com/?walk=glen&turn=IL).
+
+Laguna Seca uses the modern infield, the climb to the Corkscrew, the drop through 8A and Rainey Curve. Watkins Glen uses the short course, with the uphill Esses, the Inner Loop chicane and the banked Outer Loop. Both are hand-built approximations. Records and ghosts for the earlier versions stay separate.
+
+In a race, stop and select **Get out**. Steer and use the pedals to walk or cycle. The rider follows the course while you choose your line. Use short sprints, coast to recover, tuck on descents and draft other riders online. Slow down before dismounting. A retired solo driver can leave the wreck from the results screen.
+
+The clock keeps running. Only the Corvette advances your race distance. An interrupted lap cannot set a record or save a ghost. Riders and parked cars are nonblocking. Returning gives you a brief grace period, preserves damage and never reverses retirement. Online riders stay with their parked car's entry through a temporary disconnect.
+
 ## Shared races
 
 Choose Multiplayer, then Create room. Share the five-character code or Copy invite with friends. Anyone with the code can enter while the lobby is open. The host can start with two connected drivers. Online menus keep the race moving with AI driving for you. Leaving gives the car to AI for that round. If you drop offline, return in the same tab within 90 seconds to reclaim the seat. The invite link never includes the private reconnect token.
@@ -60,6 +70,12 @@ The construction reference is [Chevrolet’s 1985 Corvette vehicle information k
 | Tires and fluids | T | D-pad down |
 | Crash test from garage | L | View |
 | Multiplayer from garage | O | X |
+| Track walk from garage | G | Left stick click |
+| Get out / back to C4 | G | D-pad up |
+| Ride bike / dismount | B | D-pad right |
+| Corners during Track walk | N | D-pad left |
+| Run / sprint | Space | A |
+| Tuck on bike | Shift | X |
 | Pause or race menu | Escape or P | Menu |
 
 Hold brake after stopping to reverse. Shift near the red zone in manual. Stability control damps slides and leaves steering to the player.

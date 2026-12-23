@@ -124,7 +124,7 @@ test('Driver controls are independent, shifts are per-car and stale throttle is 
   assert.equal(m.cars[0].dnf,false);
   assert.equal(m.cars[1].gear,2);
   assert.equal(m.cars[1].speed,0);
-  advance(1000);
+  advance(500);await Promise.all([a.flush(),b.flush()]);advance(500);
   const stale=await a.read('state',s=>s.time>1.5);
   assert.equal(stale.cars[0].braking,true);
   assert.equal(stale.cars[0].throttle,0);
@@ -310,4 +310,33 @@ test('A double DNF still sends the final rollover and landing to both drivers',a
   a.send('start');
   const next=await shared(m=>m.round===2);
   assert(next.cars.every(c=>!c.dnf&&!c.lift&&!c.roll&&c.wear.collapse.every(x=>x===0)))
+});
+
+test('Riders move independently, keep their seats across reconnect and cannot move the parked car',async t=>{
+  const {pair,advance,connect}=await setup(t,{countdown:.05});
+  const {a,b,host,instance}=await pair({track:3,laps:1});
+  a.send('start');await a.flush();advance(200);
+  const car=instance.race.cars[0],s=car.s;
+  a.send('action',{action:'exit'});await a.flush();advance(125);
+  const foot=await b.read('state',m=>m.cars[0].rider?.mode==='foot');
+  assert.equal(foot.cars[0].s,s);
+  a.send('action',{action:'bike',s:900});
+  a.send('input',{gas:1,handbrake:true});await a.flush();advance(990);
+  const frame=await b.read('state',m=>m.cars[0].rider?.speed>2);
+  assert(frame.cars[0].rider.s>s&&frame.cars[0].rider.s<10&&frame.cars[0].rider.cadence>0);
+  assert(!frame.cars[0].started&&!frame.cars[0].completed);
+  a.send('action',{action:'walk'});await a.read('error',m=>m.reason==='mode');
+  a.send('action',{action:'reset'});a.send('input',{tuck:true});await a.flush();advance(110);
+  assert(car.rider.tuck&&car.s===s);
+  await a.disconnect();advance(310);
+  const online=await connect();
+  online.send('resume',{code:host.code,token:host.token});
+  const state=await online.read('state');
+  assert(state.cars[0].rider?.mode==='bike'&&car.s===s);
+  online.send('action',{action:'return'});await online.flush();advance(125);
+  const returned=await b.read('state',m=>m.time>state.time&&!m.cars[0].rider);
+  assert(returned.cars[0].ghost>0&&returned.cars[0].s===s);
+  online.send('input',{gas:1});await online.flush();advance(950);
+  online.send('action',{action:'exit'});await online.read('error',m=>m.reason==='mode');
+  assert(car.speed>3&&!car.rider);
 });

@@ -67,8 +67,13 @@ function lobby(room) {
 }
 
 function carFrame(c) {
-  const w=c.wear;
+  const w=c.wear,r=c.rider;
   return {
+    rider:r?{mode:r.mode,s:rnd(r.s),d:rnd(r.d),speed:rnd(r.speed),side:rnd(r.side),
+      angle:rnd(r.angle),lean:rnd(r.lean),steer:rnd(r.steer),cycle:rnd(r.cycle),
+      wheel:rnd(r.wheel),sprint:r.sprint,tuck:r.tuck,grade:rnd(r.grade),draft:rnd(r.draft),
+      cadence:rnd(r.cadence),energy:rnd(r.energy),spent:r.spent,effort:Math.round(r.effort),
+      offroad:r.offroad,distance:rnd(r.distance)}:null,
     id:c.id, s:rnd(c.s), d:rnd(c.d), angle:rnd(c.angle), speed:rnd(c.speed),
     sideSpeed:rnd(c.sideSpeed), yawRate:rnd(c.yawRate), steer:rnd(c.steer),
     braking:c.braking, gear:c.gear, rpm:Math.round(c.rpm), slip:rnd(c.slip),
@@ -230,7 +235,11 @@ export function createRaceServer({countdown=7,reconnectMs=RECONNECT_MS,clock=()=
       room.players=room.players.filter(b=>b!==p);
       if (!room.players.length) {rooms.delete(room.code);return}
       const slot=room.grid.find(b=>b.id===p.id);
-      if (slot && active(room)) slot.bot=true;
+      if (slot && active(room)) {
+        slot.bot=true;
+        const car=room.race.cars[p.slot];
+        if(car.rider)room.race.driverAction('return',car);
+      }
     } else {
       p.expires=now+reconnectMs;
     }
@@ -302,14 +311,19 @@ export function createRaceServer({countdown=7,reconnectMs=RECONNECT_MS,clock=()=
         gas:Number.isFinite(m.gas)?clamp(m.gas,0,1):0,
         brake:Number.isFinite(m.brake)?clamp(m.brake,0,1):0,
         steer:Number.isFinite(m.steer)?clamp(m.steer,-1,1):0,
-        handbrake:m.handbrake===true
+        handbrake:m.handbrake===true,tuck:m.tuck===true
       };
       return;
     }
     if (m.type==='action') {
       if (room.phase!=='race' || p.away) return;
       const race=room.race,car=race.cars[p.slot];
-      if (car.dnf||car.finishTime||car.serviceTime>0)return;
+      if(['exit','return','bike','walk'].includes(m.action)){
+        if(!race.driverAction(m.action,car))reject(ws,'mode','Slow down before switching.');
+        else p.input=IDLE;
+        return
+      }
+      if (car.rider||car.dnf||car.finishTime||car.serviceTime>0)return;
       if (m.action==='up'||m.action==='down')race.shift(m.action==='up'?1:-1,car);
       else if (m.action==='reset' && race.time-p.resetAt>=2) {
         race.resetCar(car);p.resetAt=race.time;

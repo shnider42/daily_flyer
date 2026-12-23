@@ -182,3 +182,18 @@ test('A wreck crosses a full rotation without spinning backwards between packets
   assert.equal(car.roll,6.8);
   assert.equal(car.lift,1);
 });
+
+test('Riders interpolate independently and disappear on returning to a parked car',()=>{
+  const {race,feed,frame}=setup();
+  const rider={mode:'bike',s:150,d:0,cycle:5,wheel:24,lean:0,angle:0,steer:0};
+  const car={ghost:1,s:95,speed:0};
+  feed.push(frame(1,{1:{...car,rider}}),1000);
+  feed.sample(1000);
+  feed.push(frame(1.08,{1:{...car,rider:{...rider,s:151,cycle:6}}}),1080);
+  feed.sample(1120);
+  assert.ok(Math.abs(race.cars[0].rider.s-150.5)<1e-7);
+  assert.equal(race.cars[0].s,95);
+  feed.push(frame(1.16,{1:{...car,rider:null}}),1160);
+  feed.sample(1160);
+  assert.equal(race.cars[0].rider,null);
+});

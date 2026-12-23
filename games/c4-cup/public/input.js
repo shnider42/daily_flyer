@@ -1,9 +1,9 @@
 const $=id=>document.getElementById(id);
-const raceKeys={KeyT:'quick',KeyF:'service',KeyE:'up',KeyQ:'down',KeyC:'cam',KeyR:'reset',KeyP:'pause',Escape:'pause'};
-const menuKeys={KeyL:'lab',ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',KeyQ:'prev',KeyE:'next',KeyO:'online',KeyM:'mode',Enter:'accept'};
-const driving=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD','Space','KeyV'];
-const racePad={0:'handbrake',1:'up',2:'down',3:'cam',5:'service',8:'reset',13:'quick',9:'pause'};
-const menuPad={8:'lab',0:'accept',1:'back',3:'mode',2:'online',4:'prev',5:'next',9:'pause',12:'up',13:'down',14:'left',15:'right'};
+const raceKeys={KeyG:'exit',KeyB:'bike',KeyN:'turns',KeyT:'quick',KeyF:'service',KeyE:'up',KeyQ:'down',KeyC:'cam',KeyR:'reset',KeyP:'pause',Escape:'pause'};
+const menuKeys={KeyG:'scout',KeyL:'lab',ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',KeyQ:'prev',KeyE:'next',KeyO:'online',KeyM:'mode',Enter:'accept'};
+const driving=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD','Space','KeyV','ShiftLeft','ShiftRight'];
+const racePad={12:'exit',15:'bike',14:'turns',0:'handbrake',1:'up',2:'down',3:'cam',5:'service',8:'reset',13:'quick',9:'pause'};
+const menuPad={10:'scout',8:'lab',0:'accept',1:'back',3:'mode',2:'online',4:'prev',5:'next',9:'pause',12:'up',13:'down',14:'left',15:'right'};
 
 export class Input {
  constructor(action,state){
@@ -11,6 +11,10 @@ export class Input {
   window.addEventListener('keydown',e=>{
    if(e.metaKey||e.ctrlKey||e.altKey)return;
    const race=state()==='race',menu=state()==='menu';
+   if(state()==='guidebook'&&['Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){
+    if(e.code==='Enter'&&e.target.tagName==='BUTTON')return;
+    e.preventDefault();action(menuKeys[e.code]);return
+   }
    if(!race&&!menu)return;
    const key=(race?raceKeys:menuKeys)[e.code];
    if(menu&&['SELECT','INPUT'].includes(e.target?.tagName))return;
@@ -67,6 +71,7 @@ export class Input {
    gas:is('KeyW','ArrowUp')||active.includes('gas')?1:button(7),
    brake:is('KeyS','ArrowDown')||active.includes('brake')?1:button(6),
    handbrake:this.keys.has('Space')||active.includes('handbrake')||button(0)>.3,
+   tuck:is('ShiftLeft','ShiftRight')||active.includes('tuck')||button(2)>.3,
    back:this.keys.has('KeyV')||button(4)>.3}
  }
  vibrate(s){
