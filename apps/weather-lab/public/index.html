@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0e13">
+  <meta name="description" content="Compare weather models, chart the seven-day outlook and see how published forecasts perform against station reports.">
+  <title>Weather Lab · DFE Visual</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="icons.js"></script>
+  <script defer src="weather.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header><div class="wrap head">
+    <a class="brand" href="#forecast"><img src="mark.svg" alt="" width="39" height="39">Weather Lab <span>DFE</span></a>
+    <nav aria-label="Weather Lab">
+      <a href="#forecast" data-icon="chart">Forecast</a>
+      <a href="#scores" data-icon="target">Scores</a>
+      <a href="#backtest" data-icon="history">Backtest</a>
+      <a href="#sources" data-icon="layers">Sources</a>
+    </nav>
+    <div class="tools">
+      <div class="switch" id="units" role="group" aria-label="Units">
+        <button data-unit="F" title="Fahrenheit, inches, mph">°F</button><button data-unit="C" title="Celsius, millimeters, km/h">°C</button>
+      </div>
+      <button class="iconbtn" data-act="refresh" data-icon="refresh" aria-label="Refresh outlook" title="Check for updates"></button>
+    </div>
+  </div></header>
+  <main class="wrap">
+    <div id="warn" role="status" hidden></div>
+    <div id="workspace">
+      <section id="main" aria-label="Weather analysis"><div class="panel pad">Loading weather data…</div></section>
+      <aside id="side" aria-label="Saved locations and forecast details"></aside>
+    </div>
+    <footer><b>DFE Visual &nbsp; / &nbsp; Weather Lab</b><span>Weather data by <a href="https://open-meteo.com/">Open-Meteo</a> and <a href="https://www.weather.gov/">NWS</a> via <a href="https://mesonet.agron.iastate.edu/nws/clitable.php">Iowa State</a></span><a href="#sources">Method &amp; sources</a></footer>
+  </main>
+  <dialog id="search" aria-labelledby="searchTitle">
+    <div class="between"><h2 id="searchTitle">Find a location</h2><button class="iconbtn" data-act="close" data-icon="close" aria-label="Close"></button></div>
+    <form id="lookup"><input id="query" aria-label="City, postal code or station" placeholder="City, postal code or station" maxlength="90" autocomplete="off"><button class="btn">Search</button></form>
+    <p class="small">Tracked stations include scores. Search worldwide for a seven-day forecast via Open-Meteo.</p>
+    <div id="results" aria-live="polite"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <noscript>Please enable JavaScript to see the weather charts.</noscript>
+</body></html>
