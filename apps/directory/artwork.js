@@ -8,6 +8,7 @@ export const ART_PALETTES = Object.freeze({
   'riftburn':{background:'#06152c',foreground:'#f1fbff',accent:'#ff6122'},
   'pocket-broadcast':{background:'#0b2142',foreground:'#fdf5dc',accent:'#ff5454'},
   'pocket-peloton':{background:'#fbd540',foreground:'#fff8dc',accent:'#0e4754'},
+  'duelist-lab':{background:'#171a2c',foreground:'#fff6df',accent:'#72e1c1'},
   'plant-plot':{background:'#103e32',foreground:'#fff8df',accent:'#c6ef6d'},
   'weather-lab':{background:'#12243a',foreground:'#f4f6ee',accent:'#62e9c1'},
   'stock-lab':{background:'#f4efdf',foreground:'#123c36',accent:'#d95023'},
@@ -324,6 +325,24 @@ M212 198a50 50 0 1 0 100 0a50 50 0 1 0-100 0"/>
         <use href="#${u}-rider" transform="translate(218 329) scale(.8)" color="#f45e35"/>
         <use href="#${u}-rider" transform="translate(355 362) scale(1.16)" color="#ffda29"/>
       </g>${paper(u,.2)}`,
+  }),
+  'duelist-lab':u=>({
+    body:`${rect(0,0,640,420,'#171a2c')}
+      <circle cx="476" cy="213" r="204" fill="#272746" stroke="#8275b5" stroke-width="2"/>
+      <circle cx="476" cy="213" r="192" fill="none" stroke="#c8baff" stroke-dasharray="2 12" stroke-width="8"/>
+      ${[-18,19,0].map((a,i)=>`<g transform="translate(${[401,534,469][i]} ${i===2?208:236}) rotate(${a})">
+      ${rect(-82,-119,164,238,['#234052','#453461','#23263b'][i],'rx="10" stroke="#f8cf88" stroke-width="4"')}
+      ${rect(-73,-109,146,218,'none','rx="5" stroke="#f8cf88" stroke-width="1.5"')}
+      <circle r="62" fill="none" stroke="#9a8ab8" stroke-width="6" stroke-dasharray="2 6"/>
+      <path d="M-58-37H58L0 65Z" stroke="#f8cf88" stroke-width="5" fill="none"/>
+      <path d="M-49-6Q0-55 49-6Q0 43-49-6" fill="#f8cf88"/>
+      <circle cy="-6" r="18" fill="#23263b"/><path d="M0-19 9-6 0 7-9-6ZM0-96 6-85 0-74-6-85ZM0 74 6 85 0 96-6 85Z" fill="#72e1c1"/>
+      </g>`).join('')}
+      ${note('ROGUE DUELIST',32,65,'#72e1c1',{size:19,spacing:3})}
+      ${type('Duelist',26,184,112,'#fff6df',{family:'serif',width:304,spacing:-6})}
+      ${type('Lab',26,291,129,'#f8cf88',{family:'serif',width:191,spacing:-6})}
+      ${line('M39 362 99 330 149 354 225 307 270 324 311 302','#72e1c1',5)}
+      ${[[39,362],[99,330],[149,354],[225,307],[270,324],[311,302]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="7" fill="#72e1c1"/>`).join('')}${paper(u,.28)}`,
   }),
   'plant-plot':u=>({
     defs:`<pattern id="${u}-rows" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">${rect(0,0,12,24,'#71bc6c')}</pattern>`,

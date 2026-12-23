@@ -468,3 +468,13 @@ test('Pocket Chaos has its own cover and favorite under both names',()=>{
   }
   assert.deepEqual(selectProjects(catalog,{query:'Pocket Racing',favoritesOnly:true},saved),[]);
 });
+
+test('Duelist Lab is searchable as a tracker on phone and desktop',()=>{
+  for(const device of ['mobile','desktop']){
+    const lab=selectProjects(catalog,{device,type:'tools',query:'yugioh rogue duelist'})[0];
+    assert.equal(lab.id,'duelist-lab');
+    assert.equal(projectLink(lab),'https://dfe-duelist-lab.onrender.com/');
+    assert.deepEqual(lab.starts.map(s=>new URL(s.url).hash),['#history','#cards','#sources']);
+    assert.match(renderArtwork(lab),/ROGUE DUELIST/);
+  }
+});

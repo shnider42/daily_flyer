@@ -732,6 +732,64 @@
     ]
   },
   {
+    "id": "duelist-lab",
+    "featureEligible": false,
+    "title": "Duelist Lab",
+    "subtitle": "Track your Rogue Duelist runs.",
+    "description": "Import a Yu-Gi-Oh! Rogue Duelist save or log each character and card pick. Compare clear projections with your results.",
+    "type": "tools",
+    "subtype": "Game tracker",
+    "tags": [
+      "Rogue Duelist",
+      "Yu-Gi-Oh!",
+      "itch.io",
+      "Card picks",
+      "Run history",
+      "Forecasts"
+    ],
+    "art": "duelist-lab",
+    "url": "https://dfe-duelist-lab.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/duelist-lab/apps/duelist-lab",
+    "createdAt": "2026-12-23",
+    "datePrecision": "day",
+    "dateSource": "First public Render deployment of dfe-duelist-lab on December 23, 2026, New York time.",
+    "aliases": [
+      "DFE Visual",
+      "Yugioh",
+      "Yu Gi Oh",
+      "Yugiho",
+      "DuelistLab",
+      "Thronior",
+      "YGO",
+      "card tracker",
+      "Rogue Duelist tracker"
+    ],
+    "updatedAt": "2026-12-23",
+    "updatedTime": "17:58:31",
+    "updateSummary": "Explore 36 duelists, save your picks and compare first-loop forecasts with actual clears. Your journal stays in this browser.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/c6d636acb54cf1663211f28625a386fb53f58e95",
+    "device": {
+      "best": "both",
+      "note": "Log a pick on your phone or compare runs and cards on a larger screen."
+    },
+    "featureWeight": 2,
+    "starts": [
+      {
+        "label": "History",
+        "url": "https://dfe-duelist-lab.onrender.com/#history"
+      },
+      {
+        "label": "Cards",
+        "url": "https://dfe-duelist-lab.onrender.com/#cards"
+      },
+      {
+        "label": "Sources",
+        "url": "https://dfe-duelist-lab.onrender.com/#sources"
+      }
+    ]
+  },
+  {
     "id": "plant-plot",
     "featureEligible": false,
     "title": "Plant Plot",
