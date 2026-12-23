@@ -1,0 +1,49 @@
+name: Weather Lab outlook and verification
+on:
+  schedule:
+    - cron: '23 2,8,14,20 * * *'
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: [.github/workflows/weather-lab.yml]
+
+permissions:
+  contents: write
+concurrency:
+  group: weather-lab-publish
+  cancel-in-progress: false
+
+jobs:
+  weather:
+    if: github.repository == 'shnider42/daily_flyer' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/weather-lab
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: feat/weather-lab
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: apps/weather-lab
+      - name: Validate and collect forecasts and daily climate reports
+        run: |
+          set -euo pipefail
+          python3 -B -m unittest discover -s tests
+          python3 -B publish.py
+          git diff --check
+      - name: Commit only weather data on the app branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git add -- public/data/*.json
+          if git diff --cached --quiet; then exit 0; fi
+          test -z "$(git diff --cached --name-only | grep -vE '^apps/weather-lab/public/data/(index|[A-Z]{3})\.json$' || true)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Refresh Weather Lab forecasts and station outcomes"
+          gh auth setup-git
+          git push origin HEAD:refs/heads/feat/weather-lab
