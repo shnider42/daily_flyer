@@ -253,3 +253,79 @@ button.compareRow:hover{background:#19252a}
  .stats,.vrow strong{overflow-wrap:anywhere}
  .company h1{max-width:42vw;overflow-wrap:anywhere}.company h1 button{max-width:100%;word-break:break-all}
 }
+/* Publication status and forward scoring */
+#workspace{margin-top:0}
+#market,.refresh-market,.market-status,.locknote,.locknote>span,.scoreSummary .link,.scorecontrols{display:flex;align-items:center;gap:8px}
+#market{font-size:.865rem;color:var(--dim);padding:16px 2px;gap:8px 15px;flex-wrap:wrap}
+.market-status,.refresh-market{font-weight:540}
+.refresh-market{margin-left:auto;color:#ced6e2}
+.refresh-market:hover{color:var(--mint)}
+.market-status{color:var(--mint)}
+.market-status i{height:7px;width:7px;border-radius:50%;background:currentColor}
+.late,.stale,.lag{color:#eec684}
+.stale{width:100%}
+.locknote{margin-top:20px;padding-top:15px;border-top:1px solid var(--line);justify-content:space-between;font-size:.87rem;color:#b9c4d5;gap:12px}
+.locknote>span .ico{color:var(--purple)}
+.locknote .link{white-space:nowrap}
+.scoreSummary h1{font-size:1.48rem}
+.scoreSummary .note{margin:12px 0 20px}
+.scoreSummary .stats{padding-top:20px;border-top:1px solid var(--line)}
+.scoreSummary .score-note{margin:16px 0 10px}
+.scoreSummary details{font-size:.91rem;color:var(--dim);line-height:1.65}
+.scoreSummary summary{cursor:pointer;color:var(--mint);width:fit-content}
+.scoreSummary details .link{display:inline}
+.scoreSummary details p{margin-top:12px}
+.scorecontrols,.scoreList .line{flex-wrap:wrap;gap:12px}
+.scorecontrols{justify-content:space-between}
+.scoreSummary .switch [aria-pressed=true]{color:var(--mint);background:#183b34}
+.scoreList .pad{padding-bottom:14px}
+.scoreList .note{margin-top:10px}
+.scorerow{display:grid;grid-template-columns:1.45fr repeat(2,minmax(0,1fr)) .8fr;width:100%;text-align:right;align-items:center;padding:14px var(--pad);border-top:1px solid var(--line);gap:8px}
+.scorerow>:first-child{text-align:left}
+.scorerow small{display:block;font-size:.86rem}
+.scorerow.headings{padding-block:9px;color:var(--dim);font-size:.85rem;background:#10141a}
+button.scorerow:hover{background:#19212b}
+.scorerow:last-child{border-radius:0 0 16px 16px}
+.no-records{padding:12px var(--pad) 24px;color:var(--dim)}
+.more{padding:18px var(--pad)}
+.ruler{position:relative;height:6px;border-radius:8px;background:#343a44;margin:14px 0}
+.band-bar{position:absolute;inset-block:0;background:#9273d1;border-radius:6px}
+.ruler i{position:absolute;top:50%;width:3px;height:18px;transform:translate(-50%,-50%);background:#dfd1ff}
+.ruler .real{width:13px;height:13px;background:var(--mint);border-radius:50%;border:2px solid var(--bg)}
+@media(max-width:1100px){
+ .head{gap:22px}nav{gap:19px}
+ .scorecontrols .switch{flex:1}.scorecontrols .switch button{flex:1;white-space:nowrap}
+}
+@media(max-width:930px){nav a .ico{display:none}.brand{font-size:1.2rem}.head{gap:18px}nav{gap:15px}}
+@media(max-width:760px){
+ .head{gap:5px}nav{gap:6px}
+ .scorecontrols select{width:100%}.scorecontrols .switch{width:100%}
+ #market{font-size:.8rem;gap:6px 9px;padding-block:12px}
+ .wide,.refresh-market span{display:none}.market-unit{margin-left:4px}
+ .refresh-market{font-size:1rem;padding:6px}
+ .scorerow{grid-template-columns:1.35fr 1.1fr 1fr .84fr;gap:5px}
+ .scoreSummary h1{font-size:1.23rem}
+}
+@media(max-width:560px){
+ .scorecontrols .switch button{font-size:.82rem;min-height:36px;padding:5px 4px}
+ .scoreSummary>.line:first-child .link .ico,.scorerow .logo{display:none}
+ .scorerow{font-size:.9rem;grid-template-columns:1.12fr 1fr 1fr .83fr}
+ .scorerow small,.scorerow.headings{font-size:.8rem}
+ .locknote,.locknote .link{font-size:.81rem}
+ .scoreSummary .score-note{font-size:.93rem}
+ .scoreList .line{flex-wrap:wrap}
+ .scoreList .switch button{padding:5px 8px}
+ .scoreSummary details{font-size:.875rem}
+ .scoreList .line h2{font-size:1.04rem}
+ .scoreSummary .stats strong{font-size:1.15rem}
+}
+@media(max-width:400px){
+ nav a{font-size:.81rem}.scorerow{font-size:.825rem}
+ .scorerow small,.scorerow.headings{font-size:.76rem}
+ .scoreList .line{gap:9px}
+ .scoreList .switch{width:100%}.scoreList .switch button{flex:1}
+ .scorecontrols .switch button{font-size:.78rem}
+ .scoreSummary .link{font-size:.82rem}
+ .scoreSummary h1{font-size:1.13rem}
+}
+@media(max-width:358px){.market-unit{display:none}.scorerow{padding-inline:9px}.scorecontrols .switch button{font-size:.75rem}}

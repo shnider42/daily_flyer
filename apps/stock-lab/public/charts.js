@@ -93,8 +93,8 @@
         graph+=axis(x(i),stamp(i),!j?'start':j===count?(future?'middle':'end'):'middle');
       }
       if(future){
-        if(right-split>214)graph+=axis(f(Math.floor(h/2)),'+'+Math.floor(h/2),'middle',true);
-        graph+=axis(right+(tags?0:7),'+'+h+(small?'':' sessions'),tags?'middle':'end',true);
+        if(h>1 && right-split>214)graph+=axis(f(Math.floor(h/2)),'+'+Math.floor(h/2),'middle',true);
+        graph+=axis(right+(tags?0:7),'+'+h+(small?'':h===1?' session':' sessions'),tags?'middle':'end',true);
       }
       el.innerHTML=`<svg aria-hidden="true" viewBox="0 0 ${width} ${height}">${graph}<g id="guide"></g></svg><div class="tip" hidden></div>`;
       const tip=el.querySelector('.tip'), guide=el.querySelector('#guide');

@@ -1,6 +1,8 @@
 'use strict';
 const $ = s=>document.querySelector(s);
 const UI = {
+  lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
+  download:'<path d="M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5"/>',
   chart:'<path d="M3 3v18h18M6 15l5-6 4 3 6-8"/>',
   history:'<path d="M3 11a9 9 0 1 1 2 7M3 4v7h6M12 7v5l3.5 2"/>',
   pie:'<path d="M10 3a9 9 0 1 0 11 11H10zM14 2v8h8a9 9 0 0 0-8-8Z"/>',
@@ -29,7 +31,7 @@ const tone = n=>n>0?'up':n<0?'down':'dim';
 const date = d=>new Date(d+'T12:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
 const ranges = { '1M':21, '3M':63, '6M':126, '1Y':252, 'All':Infinity };
 const watchRanges = {'1D':1,'1W':5,...ranges};
-const horizonNames = {5:'5 sessions',21:'21 sessions',63:'63 sessions'};
+const horizonNames = {1:'Next close',5:'5 sessions',21:'21 sessions',63:'63 sessions'};
 const modes = {trend:'Trend model',flat:'Flat model'};
 const validSymbol = s=>typeof s==='string'&&/^[A-Z][A-Z0-9.-]{0,9}$/.test(s);
 const safeHistory = s=>s && Array.isArray(s.dates)&&Array.isArray(s.prices)&&s.prices.length>=127&&s.prices.length===s.dates.length&&s.prices.every(v=>Number.isFinite(v)&&v>0&&v<=1e6)&&s.dates.every((v,i)=>/^\d{4}-\d\d-\d\d$/.test(v)&&(!i||v>s.dates[i-1]));
@@ -38,6 +40,7 @@ const dialog=$('#dialog'), main=$('#primary'), sidebar=$('#sidebar');
 const drawArea='<div class="plot" role="slider" tabindex="0"></div>';
 const defaults={symbol:'AAPL',history:'6M',span:'6M',mode:'trend',h:63,orders:[],custom:{},cache:{},watch:[]};
 let app,stocks,base,disconnect,screen,testRow=null,refreshing=false,toastId,writing=true;
+let sharedData,archive,connectionFailed=false,checkedAt=0;
 const quotes=()=>Object.fromEntries(Object.entries(stocks).map(([s,t])=>[s,t.prices.at(-1)]));
 const account=()=>Ledger.account(app.orders,quotes());
 
@@ -60,7 +63,7 @@ function restore(d){
     const info=JSON.parse(localStorage.getItem(storeKey));
     if(!info)return;
     for(const [symbol,series] of Object.entries(info.cache||{})){
-      if(validSymbol(symbol)&&Object.hasOwn(base,symbol)&&safeHistory(series)&&series.dates.at(-1)>=base[symbol].dates.at(-1)){
+      if(validSymbol(symbol)&&Object.hasOwn(base,symbol)&&safeHistory(series)&&series.dates.at(-1)>base[symbol].dates.at(-1)){
         stocks[symbol]={...base[symbol],dates:series.dates,prices:series.prices};
         app.cache[symbol]=series;
       }
@@ -77,7 +80,7 @@ function restore(d){
     if(Object.hasOwn(ranges,info.history))app.history=info.history;
     if(Object.hasOwn(watchRanges,info.span))app.span=info.span;
     if(Object.hasOwn(modes,info.mode))app.mode=info.mode;
-    if([5,21,63].includes(info.h))app.h=info.h;
+    if([1,5,21,63].includes(info.h))app.h=info.h;
     Ledger.account(info.orders,quotes());
     if(!info.orders.every(o=>stocks[o.symbol]))throw Error('missing history');
     app.orders=info.orders;
@@ -104,11 +107,11 @@ function testSummary(test){
   const gap=test.mae-test.baselineMae;
   const verdict=app.mode==='flat'?'The flat model uses the last close as its median.':Math.abs(gap)<.00005?'The two errors were nearly equal.':`${gap>0?'The unchanged price':'The trend model'} had the lower average error by ${(Math.abs(gap)*100).toFixed(2)} percentage points.`;
   return `<div class="stats">${stat('In range',pct(test.coverage,1),'violet')}${stat('Model error',pct(test.mae))}${stat('Flat error',pct(test.baselineMae))}</div>
-    <p class="note">${verdict} Based on ${test.count} overlapping forecasts, each looking ${app.h} sessions ahead.</p>`;
+    <p class="note">${verdict} Based on ${test.count} overlapping forecasts, each looking ${sessions(app.h)} ahead.</p>`;
 }
 function forecastView(s){
   const history=s.prices.slice(-1-ranges[app.history]), last=history.at(-1), gain=last-history[0];
-  const path=StockModel.forecast(s.prices,app.h,app.mode), end=path.at(-1);
+  const path=StockModel.forecast(s.prices,app.h,app.mode,projectionLag(s)), end=path.at(-1);
   const test=StockModel.backtest(s.prices,app.h,app.mode);
   const summary=(caption,key,color)=>`<div><div class="caption"><i class="dot ${color}"></i>${caption}</div><div class="vrow"><strong>${usd(end[key])}</strong><span class="${tone(end[key]-last)}">${change(end[key]/last-1)}</span></div></div>`;
   const rangeText=app.history==='All'?'full history':({'1M':'past month','3M':'past 3 months','6M':'past 6 months','1Y':'past year'})[app.history];
@@ -126,6 +129,7 @@ function forecastView(s){
     <div class="forecasts">
       <div class="line horizon"><h2 class="label">${icon('target')}Price forecast</h2>${modelSelect()}</div>
       <div class="predictions">${summary('Low <span class="suffix">· 10th</span>','low','down')}${summary('Median','mid','violet')}${summary('High <span class="suffix">· 90th</span>','high','up')}</div>
+      ${lockNote(s,end)}
     </div>
   </section>
   <section class="card pad checks">
@@ -242,11 +246,13 @@ function watch(a){
 }
 function render(){
   disconnect?.();disconnect=null;
-  screen=['portfolio','backtest'].includes(location.hash.slice(1))?location.hash.slice(1):'forecast';
+  marketInfo();
+  screen=['portfolio','backtest','scores'].includes(location.hash.slice(1))?location.hash.slice(1):'forecast';
   document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+screen?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
   const a=account(),s=stocks[app.symbol];
   if(ranges[app.history]>s.prices.length-1)app.history='All';
   if(screen==='forecast')forecastView(s);
+  else if(screen==='scores')scoreView();
   else if(screen==='backtest')backtestView(s);
   else portfolioView(a);
   watch(a);
@@ -254,8 +260,9 @@ function render(){
 function switchStock(symbol){
   if(!stocks[symbol])return;
   dialog.close();app.symbol=symbol;testRow=null;save();
-  if(screen==='portfolio')location.hash='forecast';else render();
-  if(screen==='backtest'||matchMedia('(max-width:990px)').matches)window.scrollTo(0,0);
+  if(screen==='scores' && !stocks[symbol].custom)scoreFilter('scope/'+symbol,false);
+  if(screen==='portfolio'||(screen==='scores'&&stocks[symbol].custom))location.hash='forecast';else render();
+  if(screen==='backtest'||screen==='scores'||matchMedia('(max-width:990px)').matches)window.scrollTo(0,0);
 }
 function modal(title,html){
   dialog.innerHTML=`<div class="line dialog-top"><h2 id="dialogTitle">${title}</h2><button type="button" class="iconbtn" aria-label="Close" data-act="close">${icon('close')}</button></div>${html}`;
@@ -311,11 +318,51 @@ function importData(){
 function compatible(symbol,history){
   return app.orders.filter(o=>o.symbol===symbol).every(o=>history.prices[history.dates.indexOf(o.date)]===o.price);
 }
-async function refresh(){
-  if(refreshing)return;
+async function checkForUpdates(manual=false){
+  if(refreshing||dialog.open)return;
+  refreshing=true;checkedAt=Date.now();marketInfo();
+  let updated=false;
+  try{
+    const [data,book]=await getMarket();
+    if(dialog.open)return;
+    const latest=data.dates.at(-1);
+    if(latest<sharedData.dates.at(-1))throw Error('Earlier snapshot');
+    const changed=latest!==sharedData.dates.at(-1)||JSON.stringify(book)!==JSON.stringify(archive);
+    if(changed){
+      const replacements={};
+      for(const stock of data.stocks){
+        const next={...stock,dates:data.dates};
+        if(!safeHistory(next)||!base[stock.symbol])throw Error('Unexpected market data');
+        if(!compatible(stock.symbol,next)&&next.dates.at(-1)>=stocks[stock.symbol].dates.at(-1)){
+          warn('A saved purchase price differs from the latest market history. Existing quotes were retained.');
+          return;
+        }
+        replacements[stock.symbol]=next;
+      }
+      for(const [key,s] of Object.entries(replacements)){
+        base[key]=s;
+        if(s.dates.at(-1)>=stocks[key].dates.at(-1))stocks[key]=s;
+      }
+      sharedData=data;archive=book;testRow=null;updated=true;
+    }
+    connectionFailed=false;
+  }catch{
+    connectionFailed=true;
+  }finally{
+    refreshing=false;
+    if(updated)render();else marketInfo();
+  }
+  if(manual){
+    if(connectionFailed){tell('Update failed. Keeping the last available prices and scores.');return}
+    if(sharedData.dates.at(-1)<lastMarketDay())return refreshProvider();
+    tell(updated?'New closing prices or scores loaded.':'Up to date through '+date(sharedData.dates.at(-1))+'.');
+  }
+}
+function refresh(){return checkForUpdates(true)}
+async function refreshProvider(){
   const symbols=[...new Set([...app.watch,app.symbol,...account().positions.map(p=>p.symbol)])].filter(k=>base[k]);
   if(!symbols.length){tell('Use Import CSV to refresh custom stocks.');return}
-  refreshing=true;watch(account());
+  refreshing=true;marketInfo();watch(account());
   let next=0,failed=0,blocked=0,updated=0;
   async function download(){
     while(next<symbols.length){
@@ -327,7 +374,8 @@ async function refresh(){
         if(!response.ok)throw Error();
         const lines=(await response.text()).trim().split(/\r?\n/);
         const history=Ledger.parseCSV([lines.shift(),...lines.slice(-5000)].join('\n'));
-        if(history.dates.at(-1)>new Date().toISOString().slice(0,10))throw Error();
+        if(history.dates.at(-1)>lastMarketDay()||!MarketCalendar.isSession(history.dates.at(-1)))throw Error();
+        if(base[symbol].dates.some((d,i)=>history.prices[history.dates.indexOf(d)]!==base[symbol].prices[i])){blocked++;continue}
         if(history.dates.at(-1)<=stocks[symbol].dates.at(-1))continue;
         if(!compatible(symbol,history)){blocked++;continue}
         const keep=app.orders.find(o=>o.symbol===symbol);
@@ -341,7 +389,7 @@ async function refresh(){
   }
   await Promise.all(Array.from({length:4},download));
   refreshing=false;save();testRow=null;render();
-  tell([updated?updated+' stocks updated.':failed||blocked?'No updates applied.':'No newer closes found.',failed?failed+' downloads failed. Saved prices retained.':'',blocked?blocked+' histories changed at a trade date and were skipped.':''].filter(Boolean).join(' '));
+  tell([updated?updated+' local charts updated. Shared scores wait for the scheduled update.':failed||blocked?'No updates applied.':'No newer closes found.',failed?failed+' downloads failed. Saved prices retained.':'',blocked?blocked+' histories disagreed with stored prices and were skipped.':''].filter(Boolean).join(' '));
 }
 function trade(symbol=app.symbol,side='buy'){
   if(refreshing){tell('Please wait for the price refresh to finish.');return}
@@ -383,9 +431,9 @@ function trade(symbol=app.symbol,side='buy'){
       $('#balance').textContent=usd(next.cash);
       $('#confirm').disabled=false;
       $('#order .error').textContent='';
-      const end=StockModel.forecast(s.prices,app.h,app.mode).at(-1);
+      const end=StockModel.forecast(s.prices,app.h,app.mode,projectionLag(s)).at(-1);
       const position=next.positions.find(p=>p.symbol===symbol);
-      if(position)$('#outcome').textContent=`At the latest close, the new position is worth ${usd(position.value)}. Its modeled 80% range in ${app.h} sessions is ${usd(end.low*position.qty)} to ${usd(end.high*position.qty)}.`;
+      if(position)$('#outcome').textContent=`At the latest close, the new position is worth ${usd(position.value)}. Its modeled 80% range in ${sessions(app.h+projectionLag(s))} from that close is ${usd(end.low*position.qty)} to ${usd(end.high*position.qty)}.`;
     }catch(err){$('#order .error').textContent=err.message}
   }
   $('#buy').onclick=()=>{side='buy';preview()};
@@ -409,7 +457,8 @@ function trade(symbol=app.symbol,side='buy'){
 }
 function help(){
   modal('How Stock Lab works',`<div class="stack">
-    <section><h3>Prices</h3><p>The starting data covers ${base.AAPL.dates.length} trading days through ${date(base.AAPL.dates.at(-1))}. Refresh checks <a target="_blank" rel="noreferrer" href="https://github.com/Pubmarks/datasets">Pubmarks</a> for newer daily closes for your watchlist, selection and open holdings. Prices can lag. Imported CSVs stay in this browser and update only when you reimport.</p></section>
+    <section><h3>Prices</h3><p>The starting data covers ${base.AAPL.dates.length} trading days through ${date(base.AAPL.dates.at(-1))}. Stock Lab checks for published daily closes and scores automatically. Prices come from <a target="_blank" rel="noreferrer" href="https://github.com/Pubmarks/datasets">Pubmarks</a>. The December 22, 2026 close comes from <a href="https://stockanalysis.com/stocks/aapl/history/" target="_blank" rel="noreferrer">Stock Analysis</a>. If the shared feed is behind, Refresh also checks Pubmarks directly for built-in watchlist symbols, the selected stock and open holdings. These local updates cannot change the published record. Imported CSVs stay in this browser and update only when you reimport.</p></section>
+    <section><h3>Forward scores</h3><p>See Scores for locked predictions from December 23, 2026 onward. Only closing prices from future trading sessions can settle them. Missing prices delay scoring. The <a href="https://www.nyse.com/markets/hours-calendars" target="_blank" rel="noreferrer">NYSE calendar</a> sets each due date, including early closes.</p></section>
     <section><h3>Reading the chart</h3><p>Pick a stock from the watchlist or tap its ticker. Drag across the chart to inspect a point. Price history and the forecast use separate time scales and the same dollar scale. The + labels count trading sessions ahead. A month is 21 trading sessions. Chart returns cover the selected history. Watchlist returns use their own period.</p></section>
     <section><h3>Two models</h3><p>Both estimate volatility from the last 126 daily log returns. Trend uses one quarter of their mean as the daily drift. That fraction is a design choice. Flat uses zero drift, so its median stays at the last close.</p></section>
     <section><h3>What the purple band means</h3><p>At each future step the outer band spans the 10th to 90th percentiles. The inner band spans the middle 50%. The model assumes independent normal log returns and constant volatility. Large jumps, changing conditions and uncertainty in those estimates can put prices far outside the band.</p></section>
@@ -429,12 +478,21 @@ function confirmAction(title,body,label,action){
   $('#yes').onclick=()=>{dialog.close();action();save();render()};
 }
 const actions={
+  record:symbol=>{
+    Object.assign(scoreState,{scope:symbol,h:app.h,status:'all',limit:24});
+    location.hash='scores';
+  },
+  chartStock:symbol=>{
+    dialog.close();app.symbol=symbol;app.h=scoreState.h;app.mode='trend';save();location.hash='forecast';
+  },
+  scoreFilter, scoreDetail:showScore, downloadForecast:exportForecasts,
+  moreScores:()=>{scoreState.limit+=40;scoreView()},
   close:()=>dialog.close(), choose, import:importData, help, refresh, export:exportTrades, stock:switchStock,trade,
   period:k=>{app.history=k;save();render();document.querySelector('[data-val="'+k+'"]')?.focus({preventScroll:true})},
   pin:k=>{
     if(app.watch.includes(k))app.watch=app.watch.filter(name=>name!==k);
     else app.watch.unshift(k);
-    save();if(screen==='backtest')render();else watch(account());listMatches();
+    save();if(screen==='backtest'||screen==='scores')render();else watch(account());listMatches();
   },
   delete:k=>{
     if(app.orders.some(o=>o.symbol===k)){
@@ -473,11 +531,35 @@ window.addEventListener('hashchange',()=>{if(app){testRow=null;render();window.s
 window.addEventListener('storage',e=>{
   if(e.key===storeKey){writing=false;warn('Stock Lab changed in another tab. Reload this page to continue from the saved account. Changes here will not be saved.')}
 });
+async function readJSON(file){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+  try{
+    const r=await fetch('./'+file,{cache:'no-store',signal:controller.signal});
+    if(!r.ok)throw Error('Unable to load '+file);
+    return await r.json();
+  }finally{clearTimeout(timer)}
+}
+async function getMarket(){
+  const [data,book]=await Promise.all([readJSON('closes.json'),readJSON('forecasts.json').catch(()=>null)]);
+  if(book?.version!==1||!Array.isArray(book.batches)||!book.batches.length){
+    if(archive)throw Error('Missing record');
+    return [data,null];
+  }
+  if(archive && book.batches.length<archive.batches.length)throw Error('Earlier record');
+  return [data,book];
+}
 async function init(){
-  const r=await fetch('./closes.json');
-  if(!r.ok)throw Error('Unable to load price history');
-  restore(await r.json());
+  [sharedData,archive]=await getMarket();
+  checkedAt=Date.now();
+  restore(sharedData);
   render();
+  const check=()=>{
+    if(document.hidden||dialog.open)return;
+    marketInfo();
+    if(Date.now()-checkedAt>=15*60*1000)checkForUpdates();
+  };
+  document.addEventListener('visibilitychange',check);
+  window.setInterval(check,60000);
 }
 init().catch(err=>{
   console.error(err);

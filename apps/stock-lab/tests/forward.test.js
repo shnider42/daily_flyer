@@ -142,3 +142,36 @@ function lateWithFirstOutcome(late,price,at){
   historical.batches[0].points[0].result={actual:{TEST:price},recordedAt:at.toISOString()};
   return historical;
 }
+
+test('published scores use all 19 symbols, the stated inputs and the exact target daily close',()=>{
+  const book=require('../public/forecasts.json');
+  const {dates,stocks}=require('../public/closes.json');
+  const symbols=stocks.map(s=>s.symbol).sort();
+  assert.equal(symbols.length,19);
+  for(const b of book.batches){
+    assert.deepEqual(b.points.map(p=>p.h),[1,5,21,63]);
+    const input=dates.indexOf(b.through||b.origin);
+    assert.ok(input>=126);
+    for(const p of b.points){
+      assert.deepEqual(Object.keys(p.predictions).sort(),symbols);
+      assert.equal(p.target,offset(b.origin,p.h));
+      const target=dates.indexOf(p.target);
+      if(target<0){
+        assert.ok(p.target>dates.at(-1));
+        assert.ok(!p.result);
+      }else{
+        assert.deepEqual(Object.keys(p.result.actual).sort(),symbols);
+        assert.ok(Date.parse(p.result.recordedAt)>=MarketCalendar.closeTime(p.target).getTime());
+      }
+      for(const s of stocks){
+        const prediction=p.predictions[s.symbol];
+        assert.equal(prediction.close,s.prices[input]);
+        if(target>=0)assert.equal(p.result.actual[s.symbol],s.prices[target]);
+        if(b.model==='trend-126-v1'){
+          const expected=StockModel.forecast(s.prices.slice(input-126,input+1),p.h,'trend',b.through?1:0).at(-1);
+          for(const field of ['low','mid','high'])assert.ok(Math.abs(expected[field]-prediction[field])<1e-7);
+        }
+      }
+    }
+  }
+});
