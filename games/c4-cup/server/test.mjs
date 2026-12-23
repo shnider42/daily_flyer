@@ -229,3 +229,52 @@ test('Ordinary wall clock startup sends snapshots without a test clock',async t=
   assert(frame.cars[1].speed>0);
   assert.equal(frame.cars[0].speed,0);
 });
+
+test('Both drivers see lasting corner damage across quick and full repairs',async t=>{
+  const {pair,advance}=await setup(t,{countdown:.05});
+  const {a,b,instance}=await pair();
+  a.send('start');await b.read('state');advance(125);
+  const [front,rear]=instance.race.cars;
+  instance.race.hit(front,18,.54,-.84);
+  instance.race.hit(rear,23,-.54,.84);
+  async function shared(ms,match){
+    // Let both sockets drain as virtual time advances. The server deliberately
+    // skips snapshots for peers whose outgoing queues are full.
+    while(ms>500){
+      advance(500);ms-=500;
+      await Promise.all([a.flush(),b.flush()]);
+    }
+    advance(ms);
+    const [host,guest]=await Promise.all([a,b].map(p=>p.read('state',match)));
+    assert.deepEqual(host,guest);
+    return host.cars[0];
+  }
+  const {wear:impact}=await shared(125,m=>m.cars[0].wear.hits===1);
+  assert(impact.skin[1]>0 && impact.frame[0]>0 && impact.wheels[0]>=.6);
+  assert(impact.suspension[0]>0 && impact.oilLeak>0);
+  b.send('action',{action:'quick'});
+  assert.equal((await b.read('error')).reason,'no_service');
+  a.send('input',{away:true});await a.flush();advance(375);
+  assert.equal(front.serviceTime,0,'Consulting the damage report must not authorize a full repair');
+  a.send('input',{away:false});
+  a.send('action',{action:'quick'});await a.flush();
+  const quick=await shared(125,m=>m.cars[0].serviceKind==='quick');
+  assert(quick.serviceTime>0);
+  assert.equal(rear.wear.wheels[3],1);
+  assert.equal(rear.serviceTime,0);
+  const done=m=>m.cars[0].serviceTime===0;
+  const {wear:tireChange}=await shared(Math.ceil(quick.serviceTime*1000)+125,done);
+  assert.equal(tireChange.wheels[0],0);
+  assert.deepEqual(tireChange.suspension,impact.suspension);
+  assert.equal(tireChange.oilLeak,impact.oilLeak);
+  a.send('action',{action:'service'});await a.flush();
+  const full=await shared(125,m=>m.cars[0].serviceKind==='full');
+  assert(full.serviceTime>quick.serviceTime);
+  const {wear:repaired}=await shared(Math.ceil(full.serviceTime*1000)+125,done);
+  assert.equal(repaired.oilLeak,0);
+  assert(repaired.suspension.every(v=>v===0) && repaired.brakes.every(v=>v===0));
+  for(const key of ['skin','bumper','glass','frame']){
+    assert.deepEqual(tireChange[key],impact[key]);
+    assert.deepEqual(repaired[key],impact[key]);
+  }
+});

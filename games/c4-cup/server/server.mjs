@@ -76,7 +76,12 @@ function carFrame(c) {
     lap:c.lap, completed:c.completed, lapTime:rnd(c.lapTime), lastLap:rnd(c.lastLap),
     bestLap:rnd(c.bestLap), finishTime:rnd(c.finishTime), started:c.started, position:c.position,
     throttle:rnd(c.throttle), ghost:rnd(c.ghost), dnf:!!c.dnf, serviceTime:rnd(c.serviceTime),
+    serviceKind:c.serviceKind,
     wear:{
+      hits:w.hits,zone:w.zone,mph:w.mph,shock:rnd(w.shock),failure:w.failure,
+      skin:w.skin.map(rnd),bumper:w.bumper.map(rnd),glass:w.glass.map(rnd),frame:w.frame.map(rnd),
+      suspension:w.suspension.map(rnd),brakes:w.brakes.map(rnd),springs:w.springs.map(rnd),
+      axle:w.axle.map(rnd),hood:rnd(w.hood),rack:rnd(w.rack),oilLeak:rnd(w.oilLeak),oil:rnd(w.oil),
       front:rnd(w.front), rear:rnd(w.rear), left:rnd(w.left), right:rnd(w.right),
       radiator:rnd(w.radiator), engine:rnd(w.engine), temp:rnd(w.temp),
       wheels:w.wheels.map(rnd), fire:!!w.fire
@@ -147,6 +152,9 @@ function runningStep(room,now) {
   const race=room.race;
   room.inputs.fill(null);
   for (const p of room.players) {
+    // The menu delegates driving only. A connected player still selects the
+    // stop. A disconnected driver's substitute can arrange its own repairs.
+    race.cars[p.slot].holdService=!!p.ws && p.away;
     if (!p.ws || p.away) continue;
     room.inputs[p.slot]=now-p.lastInput>1250 ? COAST : p.input;
   }
@@ -296,7 +304,7 @@ export function createRaceServer({countdown=7,reconnectMs=RECONNECT_MS,clock=()=
       if (m.action==='up'||m.action==='down')race.shift(m.action==='up'?1:-1,car);
       else if (m.action==='reset' && race.time-p.resetAt>=2) {
         race.resetCar(car);p.resetAt=race.time;
-      } else if(m.action==='service' && !race.service(car)) {
+      } else if((m.action==='service'||m.action==='quick') && !race.service(car,m.action==='quick'?'quick':'full')) {
         reject(ws,'no_service','No repairs needed.');
       }
       return;

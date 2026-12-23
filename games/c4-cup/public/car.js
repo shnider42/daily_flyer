@@ -155,7 +155,7 @@ function paintSheet(index,detailed){
   if(index===2){
     for(let j=0;j<6;j++)for(let k=0;k<5;k++)if((j+k)%2===0)box(88+j*53,929+k*53,53,53,a);
   }
-  // Hood shut lines are laid directly across the curved sheet metal.
+  // Hood shut lines are laid directly across the composite clamshell.
   for(const s of [-1,1]){
     c.save();c.translate(431,0);c.scale(s,1);c.beginPath();
     c.moveTo(192,1494);c.lineTo(315,1475);c.quadraticCurveTo(327,1474,328,1488);
@@ -194,7 +194,10 @@ function paintSheet(index,detailed){
 
 // Combine all surfaces with the same finish in a single indexed geometry.
 function surface(){
-  const xyz=[],rgb=[],tex=[],tri=[];
+  const xyz=[],rgb=[],tex=[],tri=[],panels=[];
+  // Record panel boundaries while batching. A cracked clamshell can lose
+  // triangles without punching through its bracing or the adjacent glass.
+  const mark=panel=>panels.push({start:xyz.length/3,panel});
   const color=new THREE.Color();
   function grid(us,vs,pos,out,paint='#fff',uv=null){
     const n=us.length,start=xyz.length/3;
@@ -221,7 +224,7 @@ function surface(){
     g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
     g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
     if(tex.length)g.setAttribute('uv',new THREE.Float32BufferAttribute(tex,2));
-    g.setIndex(tri);g.computeVertexNormals();
+    g.userData.panels=panels;g.setIndex(tri);g.computeVertexNormals();
     return g;
   }
   function quad(a,b,c,d,n,f){grid([0,1],[0,1],(u,v)=>v?(u?c:d):(u?b:a),n,f)}
@@ -234,7 +237,7 @@ function surface(){
       grid(c,a,(u,v)=>[v,b[i],u],[0,t,0],f);
     }
   }
-  return {grid,geometry,quad,block};
+  return {grid,geometry,quad,block,mark};
 }
 
 // Station table of half-width, fender line, and centerline.
@@ -277,16 +280,22 @@ function shell(paint,trim,glass,lit,index,hi){
   const l=liveries[index],base=l.base;
   const spans=hi?[-1,-.972,-.93,-.85,-.765,-.66,-.57,-.49,-.395,-.23,0,.23,.395,.49,.57,.66,.765,.85,.93,.972,1]:
     [-1,-.935,-.825,-.61,-.4,0,.4,.61,.825,.935,1];
-  const zs=[...stations.map(r=>r[0]),-.25,1.47].sort((a,b)=>a-b);
+  const zs=[...stations.map(r=>r[0]),-1.97,-1.78,-1.59,-1.36,-.25,-.06,.06,.37,1.47,1.56,1.79,1.91,2.12].sort((a,b)=>a-b);
+  const wide=hi?spans.flatMap((v,i)=>i&&v-spans[i-1]>.08?[(v+spans[i-1])*.5,v]:[v]):spans;
   const hood=(x,y,z)=>hoodUV(x,z),deck=(x,y,z)=>deckUV(x,z);
-  paint.grid(spans,zs.filter(z=>z<=-.25),top,UP,'#fff',hood);
-  paint.grid(spans,zs.filter(z=>z>=1.47),top,UP,'#fff',deck);
+  paint.mark('hood');
+  paint.grid(wide,zs.filter(z=>z<=-.25),top,UP,'#fff',hood);
+  paint.mark('deck');
+  paint.grid(wide,zs.filter(z=>z>=1.47),top,UP,'#fff',deck);
   trim.grid(spans,zs.filter(z=>z>=-.25&&z<=1.47),top,UP,base);
   trim.block(0,.169,0,1.49,.121,4.12,deep);
   for(const s of [-1,1]){
     const endZ=s<0?front:rear,faceNormal=[0,0,s],sideNormal=[s,0,0];
-    paint.grid(spans,[0,.14,.35,.55,.77,.94,1],(t,f)=>face(t,endZ,mix(.117,top(t,endZ)[1],f)),
+    paint.mark(s<0?'nose':'tail');
+    paint.grid(wide,[0,.14,.28,.4,.55,.69,.8,.94,1],(t,f)=>face(t,endZ,mix(.117,top(t,endZ)[1],f)),
       faceNormal,'#fff',(x,y)=>faceUV(s,x,y));
+    paint.mark(s<0?'left':'right');
+    trim.mark(s<0?'left':'right');
     const uv=(x,y,z)=>sideUV(s,z,y),levels=hi?[0,.09,.21,.34,.47,.57,.75,.91,1]:[0,.26,.55,.89,1];
     const [f,r]=axles;
     for(const [left,right] of [[front,f-arch],[f+arch,r-arch],[r+arch,rear]]){
@@ -321,6 +330,7 @@ function shell(paint,trim,glass,lit,index,hi){
       trim.grid([-.776,.789],[.104,.138],(z,y)=>[s*.86,y,z],sideNormal,black);
       trim.grid([-.776,.789],[.78,.861],(z,x)=>[s*x,.139,z],UP,base);
     }
+    trim.mark(s<0?'mirrorL':'mirrorR');
     // Integrated rear-view mirror, gasket, reflective insert.
     trim.block(s*.864,.765,-.179,.145,.046,.075,black);
     const angles=seq(0,TAU,hi?18:10);
@@ -332,6 +342,8 @@ function shell(paint,trim,glass,lit,index,hi){
       (q,t)=>t===1?black:'#a2bdcc');
   }
 
+  trim.mark('nose');
+  lit.mark('tail');
   // The C4 front clip has a wraparound rub strip, recessed indicators and twin openings.
   function patch(s,x0,x1,y0,y1,offset,f,g=trim){
     g.grid(seq(x0,x1,hi?8:4),[y0,y1],(x,y)=>end(s,x,y,offset),[0,0,s],f);
@@ -340,6 +352,7 @@ function shell(paint,trim,glass,lit,index,hi){
   patch(-1,-.785,.785,.106,.154,.009,deep);
   patch(-1,-.23,.23,.27,.335,.005,black);
   for(const s of [-1,1]){
+    trim.mark('nose');
     patch(-1,s*.021,s*.447,.163,.266,.007,deep);
     patch(-1,s*.483,s*.808,.317,.447,.010,deep);
     patch(-1,s*.501,s*.688,.344,.415,.014,'#d4e0e4');
@@ -353,11 +366,13 @@ function shell(paint,trim,glass,lit,index,hi){
       }
       patch(-1,s*.498,s*.804,.427,.436,.017,'#62626b');
       for(const z of [-1.985,1.925]){
+        trim.mark(s<0?'left':'right');
         trim.grid([z-.072,z+.072],[.374,.417],(q,y)=>{
           const p=face(s,q,y);p[0]+=.009*s;return p;
         },[s,0,0],z<0?'#ff8813':'#ed1010');
       }
     }
+    trim.mark('tail');
     // Four individually recessed circular tail lamps with deep bezels.
     for(const cx of [.421,.663]){
       const angles=seq(0,TAU,hi?36:16);
@@ -389,9 +404,11 @@ function shell(paint,trim,glass,lit,index,hi){
   patch(1,-.76,.76,.106,.184,.007,black);
   patch(1,-.155,.155,.746,.778,.011,deep);
   patch(1,-.146,.146,.751,.771,.013,'#ff2f26',lit);
+  trim.mark('nose');
   const chin=(t,v)=>{const q=face(t,front,.117);q[0]*=1.015;q[2]-=.035;q[1]=v;return q};
   trim.grid(spans,[.087,.123],chin,FRONT,black);
   trim.grid(spans,[0,1],(t,f)=>{const p=chin(t,.123);p[2]+=.075*f;return p},UP,black);
+  paint.mark('deck');
   // Shallow molded lip at the trailing edge.
   paint.grid(spans,[0,.45,.72,1],(t,u)=>{
     const p=top(t,mix(2.118,rear,u));
@@ -405,7 +422,9 @@ function shell(paint,trim,glass,lit,index,hi){
   },BACK,'#fff',(x,y)=>faceUV(1,x,y));
 }
 
+
 function cabin(paint,trim,glass,index,hi){
+  paint.mark('');trim.mark('');
   const {base}=liveries[index];
   const ts=hi?seq(-1,1,18):seq(-1,1,8);
   const near=(p,t)=>[
@@ -429,8 +448,10 @@ function cabin(paint,trim,glass,index,hi){
   const windowColor=(u,t)=>t<.1?'#101a26':t<.66?'#1f3443':'#354b60';
   // The glass is inset under a black surround with a sponsor strip across the brow.
   glass.grid(ts,[0,.10,.48,.63,.72,.81,1],near,[0,1,-1],windowColor);
+  glass.mark('hatch');
   glass.grid(ts,[0,.26,.43,.52,.75,.92,1],far,[0,1,1],
     (p,t)=>t<.48?'#31445a':t<.85?'#1b2c3c':'#0f1824');
+  glass.mark('');
   paint.grid(ts,[0,.51,1],(p,t)=>{
     const [x,y,z]=near(.981*p,mix(.755,.994,t));return [x,y+.004,z-.0025];
   },[0,1,-1],'#fff',(x,y,z,p,t)=>[1345-p*445,2035-t*109]);
@@ -448,11 +469,13 @@ function cabin(paint,trim,glass,index,hi){
   trim.grid(ts,[.95,1],(p,t)=>{
     const q=far(p,t);q[1]+=.003;return q;
   },[0,1,1],black);
+  trim.mark('hatch');
   if(hi)for(let i=1;i<=9;i++){
     const t=.015+i*.088;
     trim.grid(ts,[t,t+.005],(p,u)=>{const q=far(p*.947,u);q[1]+=.002;return q},[0,1,1],'#293542');
   }
   for(const s of [-1,1]){
+    trim.mark('');
     const N=[s,0,0];
     // A little extra width over the sill creates a continuous window seal.
     function side(p,t){
@@ -495,7 +518,7 @@ function cabin(paint,trim,glass,index,hi){
       const q=far(p,t);q[1]+=.006;return q;
     },[s,1,1],black);
   }
-  return {near,far,face,end,top};
+  return {near,far,face,end,top,profile,base};
 }
 
 function wheel(index,hi){
@@ -588,7 +611,7 @@ export function createCar(index=0,detailed=true){
     m.name='Wheel';m.rotation.order='YZX';car.add(m);wheels.push(m);
   }
   car.add(contactShadow());
-  const updateBody=bodyDamage(car,wheels,surfaces);
+  const updateBody=bodyDamage(car,wheels,{...surfaces,detailed});
   car.userData.update=(speed,steer,brake,dt,wear=null)=>{
     updateBody(wear,speed,steer,brake,dt);
     brakeMat.color.setHex(brake?0xffffff:0xba4d46);

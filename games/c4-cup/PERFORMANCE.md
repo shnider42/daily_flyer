@@ -24,3 +24,18 @@ Phone-shaped frames at 430 × 932, 844 × 390 and 932 × 430 were used for layou
 A local five-second run with four WebSocket clients sending inputs at 30 Hz and four AI cars delivered all 300 expected snapshots across the clients. Each compressed stream transferred about 9.5 kB/s. These are local transport measurements. They do not predict frame rate or public Internet latency. The server applies inputs at 120 simulation steps per second and sends 15 snapshots per second. The client limits motion extrapolation to 135 ms.
 
 The phone-sized regression test used 844 × 390 and 430 × 932 CSS viewports in Chrome with the Canvas 2D fallback forced. Both showed the expected flat, lost wheel, engine fire, repair, retirement, and clean restart. Visual checks included the damaged dashboard with touch controls and manual shifts enabled. Geometry checks covered eight strike directions, factory restoration and a separate, undamaged replay car.
+
+## Period damage update
+
+The local Chrome harness completed a second impact, a one-car test drive with an existing flat, a quick stop, a full stop, return to the garage, retirement and loading the last wreck. The damage panel fit at 1280 × 720, 430 × 932 and 844 × 390. Separate geometry checks exercised eight directions at eleven impact speeds and verified the undamaged mesh after clearing the preview.
+
+An eight-car Lime Rock run started with two damaged computer cars, one struck at the left front and one at the rear. The test used the chase view, six warm-up frames and at least 30 seconds of foreground sampling for each size in managed Chrome at DPR 1. Auto dropped to Canvas 2D. Frame delivery in this environment remained close to the one-second blank-page interval above. These results only verify operation in the constrained browser. Hardware frame rate, physical gamepad feedback and iPhone Safari still need device measurements.
+
+| CSS viewport | Renderer | Buffer | Average FPS | p50 / p95 / worst (ms) |
+| --- | --- | --- | ---: | --- |
+| 2560 × 1440 | Auto / Canvas 2D | 869 × 488 | 0.98 | 1016 / 1017 / 1017 |
+| 1280 × 720 | Auto / Canvas 2D | 869 × 488 | 1.18 | 1016 / 1017 / 1017 |
+| 430 × 932 | Auto / Canvas 2D | 430 × 932 | 1.02 | 1016 / 1017 / 1017 |
+| 844 × 390 | Classic 3D / Canvas 2D | 844 × 390 | 1.43 | 1016 / 1017 / 1017 |
+
+On loopback, four WebSocket clients sent controls at 30 Hz alongside four AI cars. Two cars had seeded damage. In five seconds, each client received 75 snapshots and 15.5–15.7 kB/s compressed. Median and p95 round-trip ping were 0.14 and 0.37 ms. Median and p95 time inside the server's physics step were 0.068 and 0.148 ms, with a maximum of 1.35 ms across 601 steps. This excludes serialization, transport and rendering. Two-client tests also verify synchronized oil leaks, suspension damage, quick stops, full repairs, permanent frame displacement and tow restrictions.

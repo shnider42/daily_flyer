@@ -168,9 +168,13 @@ export class View{
    const obj=i===0?this.hero:this.model(ids[i]);this.world.scene.add(obj);return obj;
   });
   if(this.ghostCar)this.ghostCar.removeFromParent();
-  this.trails.clear();this.yaw=undefined;this.shake=0;this.sample=[];this.resize();
+  this.trails.clear();this.yaw=undefined;this.shake=0;this.kick=0;this.sample=[];this.resize();
  }
- impact(v){if(!reduced)this.shake=Math.max(v,this.shake)}
+ impact(v,wear){
+  if(reduced)return;
+  this.shake=Math.max(v,this.shake);
+  this.kick=(wear?.shock||0)*([0,-1,1,-1,1,-1,1,0][wear?.zone]||0)
+ }
  adaptive(elapsed){
   if(this.quality!=='auto'||this.lite||elapsed<.002||document.hidden)return;
   this.slow=elapsed>.097?this.slow+(elapsed>.52?2:1):Math.max(0,this.slow-1);
@@ -223,11 +227,14 @@ export class View{
   this.yaw+=diff(this.yaw,targetYaw)*(1-Math.exp(-dt*12));
   const yaw=this.yaw+(back?Math.PI:0),co=Math.cos(yaw),si=Math.sin(yaw);
   const [x,y,z]=ref.point,bank=ref.bank;
+  const flat=!reduced&&car.wear.wheels.some(v=>v>=.6);
+  const thud=flat?.034*Math.min(1,sp*5)*Math.sin((car.s%2.06)*3.05):0;
   const bounce=(!reduced&&car.offroad?sp*.08:0)+this.shake*.32;
+  this.kick*=Math.exp(-dt*7);
   this.shake*=Math.exp(-dt*5);
   const offset=isHood?-.29:0;
-  cam.position.set(x-si*dist+co*offset,y+rise-ref.pitch*dist+(Math.random()-.5)*bounce,z+co*dist+si*offset);
-  cam.up.set(-co*bank*.5,1,-si*bank*.5);
+  cam.position.set(x-si*dist+co*offset,y+rise+thud-ref.pitch*dist+(Math.random()-.5)*bounce,z+co*dist+si*offset);
+  cam.up.set(-co*(bank*.5+this.kick*.14),1,-si*(bank*.5+this.kick*.14));
   const angle=(back?-.17:isHood?-.075:close?-.119:wide?-.306:-.205)-(innerHeight<500&&!isHood?.04:0);
   const bend=t.at(car.s+18+sp*18).curve;
   let lead=back||isHood?0:clamp(bend*8,-.16,.16);

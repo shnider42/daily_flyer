@@ -1,9 +1,9 @@
 const $=id=>document.getElementById(id);
-const raceKeys={KeyF:'service',KeyE:'up',KeyQ:'down',KeyC:'cam',KeyR:'reset',KeyP:'pause',Escape:'pause'};
-const menuKeys={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',KeyQ:'prev',KeyE:'next',KeyO:'online',KeyM:'mode',Enter:'accept'};
+const raceKeys={KeyT:'quick',KeyF:'service',KeyE:'up',KeyQ:'down',KeyC:'cam',KeyR:'reset',KeyP:'pause',Escape:'pause'};
+const menuKeys={KeyL:'lab',ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',KeyQ:'prev',KeyE:'next',KeyO:'online',KeyM:'mode',Enter:'accept'};
 const driving=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD','Space','KeyV'];
-const racePad={0:'handbrake',1:'up',2:'down',3:'cam',5:'service',8:'reset',9:'pause'};
-const menuPad={0:'accept',1:'back',3:'mode',2:'online',4:'prev',5:'next',9:'pause',12:'up',13:'down',14:'left',15:'right'};
+const racePad={0:'handbrake',1:'up',2:'down',3:'cam',5:'service',8:'reset',13:'quick',9:'pause'};
+const menuPad={8:'lab',0:'accept',1:'back',3:'mode',2:'online',4:'prev',5:'next',9:'pause',12:'up',13:'down',14:'left',15:'right'};
 
 export class Input {
  constructor(action,state){

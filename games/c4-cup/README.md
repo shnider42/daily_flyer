@@ -25,11 +25,17 @@ For local multiplayer, run `npm ci --prefix server` and `PORT=8787 node server/s
 
 ## Crash test and repairs
 
-In the garage, choose Crash test, a contact point and an impact speed. The slider models the part of closing speed directed into the collision. A 50 mph glancing scrape while racing is much less severe than a direct 50 mph impact. The preview resets when you leave it.
+Open **Crash test** from the garage. Try the default 40 mph front-left hit and choose **Test drive**. Once the lights go green, compare the two service options in the race menu. A fresh tire can rub through again if the suspension is bent. A full repair stops the rubbing but leaves the pickup points displaced. Test drives use the selected track for one solo lap and never set lap records.
 
-Bent suspension affects alignment and braking. Flats and lost wheels cut grip and add drag. A nose hit can damage the radiator, and sustained throttle can turn a leak into overheating and engine failure. Body impact can crush panels, crack glass or break lamps. Effects are computed from panel and component state. The damage model is tuned for a racing game, with no claim to automotive crash accuracy.
+The slider represents impact speed into the surface. Scraping a wall at a shallow angle transfers less energy than hitting it squarely. Moving the slider or changing the contact point replaces the latest test hit. **Hit again** adds another impact. **Reset damage** starts from an intact shell. **Last wreck** loads a copy of the most recent damaged race car from this tab.
 
-Recover puts you back on track with the same damage. Repair pulls you onto the shoulder for 6–15 seconds, restores the drivetrain, cooling and wheels and preserves panel scars. Fire, engine failure or losing two wheels ends your race. Retired cars score zero Cup points. Turn off Impact damage in Settings or in the multiplayer lobby to practice.
+The construction reference is [Chevrolet’s 1985 Corvette vehicle information kit](https://news.chevrolet.com/content/dam/company/no_search/heritage-archive-docs/vehicle-information-kits/chevrolet/1985-Chevrolet-Corvette.pdf). The game uses a simplified component model. Impact thresholds, component life, gauge readings and repair times are gameplay tuning and cannot predict real crash outcomes.
+
+- Honeycomb bumper sections absorb light contact. A second blow to a used section reaches the structure sooner. Composite panels split or break away, hood mounts lift and the rear hatch can shatter.
+- Each corner has separate tire, suspension, frame and brake damage. A bent steering rack pulls off center. A bent rear link changes thrust direction. A failed brake hose can take out that axle’s hydraulic circuit. A rear half-shaft failure can leave the engine revving without drive.
+- Oil leaks continue after a top-up. High revs and throttle accelerate oil loss. A damaged radiator can overheat the V8. Watch oil pressure and temperature on the dash and ease off before the engine seizes.
+- **Recover** repositions the car with all damage intact. **Tires + fluids** replaces tires and tops up fluids. **Full repair** also tackles links, springs, steering, half-shafts, brakes, hood mounts and leaks. A missing wheel requires a tow. Both options cost race time, and neither straightens the frame or restores bodywork, glass, bumper cores or internal engine wear.
+- Structural failure, side intrusion, a fractured spring, two lost wheels, fire or engine failure can end the race. A disabled car slides to rest. Retired drivers score zero Cup points. The multiplayer host can turn off impact damage for practice, as can solo drivers in Settings.
 
 ## Controls
 
@@ -42,13 +48,17 @@ Recover puts you back on track with the same damage. Repair pulls you onto the s
 | Camera | C | Y |
 | Look behind | V | LB |
 | Recover | R | View |
-| Repair | F | RB |
+| Full repair or tow | F | RB |
+| Tires and fluids | T | D-pad down |
+| Crash test from garage | L | View |
 | Multiplayer from garage | O | X |
 | Pause or race menu | Escape or P | Menu |
 
 Hold brake after stopping to reverse. Shift near the red zone in manual. Stability control damps slides and leaves steering to the player.
 
-On a phone, steer with your left thumb and use your right thumb for the pedals. Shift buttons appear only in manual. The Repair button appears below the camera controls when mechanical damage needs attention. In the garage, drag to inspect a livery and double-tap the car to restore its angle. On a controller use the D-pad for circuit and lap count, bumpers for liveries, Y for mode, and A to start.
+On a phone, steer with your left thumb and use your right thumb for the pedals. Shift buttons appear only in manual. The Repair button appears below the camera controls when mechanical damage needs attention. Open the race menu for a damage diagram and both service estimates. In the garage, drag to inspect a livery and double-tap the car to restore its angle. On a controller use the D-pad for circuit and lap count, bumpers for liveries, Y for mode, and A to start.
+
+In Crash test the D-pad changes location and speed. Y adds a hit, X clears the damage, A starts a test drive and B returns to the garage.
 
 ## Rendering and tests
 

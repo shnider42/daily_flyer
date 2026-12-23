@@ -2,7 +2,7 @@
 // vehicle code used by the race server and local player.
 import assert from 'node:assert/strict';
 import { Race } from '../public/sim.js';
-import { canService, repairSeconds } from '../public/damage.js';
+import { advanceHeat, canService, repair, repairSeconds, strike } from '../public/damage.js';
 import { tracks } from '../public/tracks.js';
 
 const dt=1/120, straight={
@@ -71,14 +71,14 @@ function wall(angle,damage=true){
   assert(canService(c) && r.service(c));
   const wait=repairSeconds(c),s=c.s;
   assert.equal(c.serviceTime,wait);
-  assert(wait>=6 && wait<=15);
+  assert(wait>=30 && wait<=60,'A missing wheel requires a tow and suspension work');
   assert(!r.resetCar() && !r.service());
   run(r,wait-.2,{gas:1});
   assert(c.serviceTime>0 && c.ghost>0 && c.speed===0 && c.s===s && c.lapTime>wait-.3);
   run(r,.25);
   assert(c.serviceTime===0 && c.ghost>0 && !canService(c));
-  assert(c.wear.wheels.every(v=>v===0) && !c.wear.engine && !c.wear.radiator);
-  assert(c.damage<healthLoss && c.wear.left>0 && c.s<=80);
+  assert(c.wear.wheels.every(v=>v===0) && c.wear.engine>0 && !c.wear.radiator);
+  assert(c.damage<healthLoss && c.wear.left===scar && c.s<=80);
   assert(run(r,2,{gas:1}).speed>9 && c.ghost===0);
 }
 {
@@ -88,7 +88,7 @@ function wall(angle,damage=true){
   run(r,7,{gas:1});
   assert(c.wear.temp>.35 && c.speed<run(intact,7,{gas:1}).speed && !c.dnf);
   run(r,22,{gas:1});
-  assert(c.wear.engine>initial && c.dnf && c.speed===0 && !c.wear.fire);
+  assert(c.wear.engine>initial && c.dnf && c.rpm===0 && !c.wear.fire);
   const cool=race(),other=cool.cars[0];cool.hit(other,22);
   run(cool,7,{gas:1});
   const hot=other.wear.temp;
@@ -127,4 +127,50 @@ function wall(angle,damage=true){
   while(!bot.finishTime && r.time<200) r.step(dt);
   assert(bot.finishTime>0 && !bot.dnf && human.position===3);
 }
-console.log('Crash zones, flats, steering pull, cooling, service, DNF and multiplayer controls passed.');
+
+{
+  const c=race().cars[0],w=c.wear;
+  strike(c,8);
+  const first=w.skin[0],radiator=w.radiator;
+  assert(w.bumper[0]>0 && w.bumper[2]===0);
+  strike(c,8);
+  assert.equal(w.hits,2);
+  assert(w.skin[0]>first*2 && w.radiator>radiator*2);
+  assert.equal(w.skin[7],0);
+}
+{
+  const [nose,door,tail]=race(3).cars;
+  strike(nose,17);strike(door,17,0,-1);strike(tail,24,-1,0);
+  assert(!nose.dnf && nose.wear.radiator>0 && !nose.wear.rear);
+  assert(door.dnf && door.wear.failure==='Side intrusion' && !canService(door));
+  assert(tail.wear.glass[1]>=.8 && tail.wear.glass[0]<.4 && !tail.wear.radiator);
+}
+{
+  // Garage preset. A tire-only stop leaves both the oil leak and the rub.
+  const c=race().cars[0],w=c.wear;
+  strike(c,40/2.23694,.54,-.84);
+  const panels=structuredClone(w);
+  assert(w.wheels[0]>=.6 && w.suspension[0]>.38 && w.frame[0]>.045 && w.oilLeak>.25);
+  assert(canService(c,'quick') && repairSeconds(c,'quick')<repairSeconds(c));
+  repair(c,'quick');
+  assert(!w.wheels[0] && w.suspension[0]>.38 && w.oilLeak>.25);
+  Object.assign(c,{speed:30,throttle:0,rpm:1200});
+  for(let i=0;i<50/dt;i++)advanceHeat(c,dt);
+  assert(w.wheels[0]>=.6 && !w.wheels[1] && w.oil>.1 && !c.dnf);
+  repair(c);
+  assert(!w.wheels[0] && !w.suspension[0] && !w.oil && !w.oilLeak);
+  for(const key of ['skin','bumper','frame','glass'])assert.deepEqual(w[key],panels[key]);
+  for(let i=0;i<50/dt;i++)advanceHeat(c,dt);
+  assert.equal(w.wheels[0],0);
+}
+{
+  const [hard,easy]=race(2).cars;
+  for(const c of [hard,easy]){
+    strike(c,20,.54,-.84);
+    Object.assign(c,{speed:37,throttle:c===hard?1:0,rpm:c===hard?5800:1200});
+    for(let i=0;i<30/dt;i++)advanceHeat(c,dt);
+  }
+  assert(hard.dnf && hard.wear.failure==='Oil starvation' && !hard.wear.fire);
+  assert(!easy.dnf && easy.wear.oil<hard.wear.oil);
+}
+console.log('Impacts, core fatigue, frame set, steering, tire rub, heat, oil starvation and service passed.');

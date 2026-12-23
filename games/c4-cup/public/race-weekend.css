@@ -50,69 +50,113 @@ nav #onlineBtn{width:auto;padding:0 .95rem;height:2.55rem;border-radius:6px;back
  .paintTitle strong{display:none}
 }
 
-/* The lab and pause sheet share the same wheel and component report. */
-#lab{padding:1.45rem;display:grid;gap:.68rem}
+/* Crash test and the crew's inspection sheet. */
+#lab{padding:clamp(.91rem,1.38vw,1.65rem);display:grid;grid-template-columns:1fr 1fr;gap:clamp(.42rem,1svh,.8rem) .84rem}
+#lab>*{grid-column:1/-1;min-width:0}
+#lab h2{font-size:clamp(1.8rem,2.4vw,3rem)}
 #lab h2::before{content:'';display:inline-block;vertical-align:.04em;height:.65em;width:.14em;background:var(--red);transform:skew(-18deg);margin-right:.34em}
-#lab p{font-size:.88rem;line-height:1.45;color:var(--muted)}
-#lab label{display:flex;align-items:center;justify-content:space-between;gap:.36rem;color:#414a53;font-size:.94rem}
-#lab select{color:var(--ink)}
-#testSpeed{font:italic 700 1.45rem/1 Barlow;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
-#force{margin:0;width:100%;height:1.5rem;min-width:0}
-#impactResult{border-left:4px solid var(--red);border-radius:3px;padding:.42rem .65rem;background:#1a1e24;color:white;font:italic 700 1.23rem/1.16 Barlow;text-transform:uppercase;letter-spacing:.02em}
-#backLab{margin-top:.22rem}
-#sheet .diagnostic{margin:.85rem 0}
-.sound{--status:#258068;--tint:#e2f2ec;--signal:#8be5bb}
-.scuffed{--status:#536d8b;--tint:#e6edf3;--signal:#a9cffd}
+.labHead,#lab label,.strikeInfo{display:flex;align-items:center;justify-content:space-between;gap:.42rem}
+#lab label{color:#414a53;font-size:.88rem}
+#lab label:first-of-type{grid-column:1;grid-row:span 2;flex-direction:column;align-items:stretch}
+#lab label+label,#lab #force{grid-column:2}
+#lab select{color:var(--ink);min-width:0;width:100%;padding:.51rem 1.5rem .51rem .6rem;font-size:.84rem}
+#testSpeed{font:italic 700 1.28rem/1 Barlow;color:var(--ink);white-space:nowrap}
+#force{margin:0;width:100%;height:1.4rem;min-width:0}
+.hitActions,.driveActions,#pitOptions>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.driveActions{grid-template-columns:1fr 2fr}
+#lab button:not(.go){background:#e8ecee;color:var(--ink);border-radius:5px;padding:.48rem .3rem;font-size:.84rem}
+#lab #lastCar{color:#8c170f;border:1px solid #f2b5b1;background:#fff3f0;padding:.42rem .67rem}
+#lab #moreHit{background:#252b31;color:white}
+#lab .go{height:clamp(2.75rem,5.85svh,4.3rem);margin:0;font-size:clamp(1.38rem,2vw,2.05rem)}
+@media(hover:hover){#lab button:not(.go):hover{filter:brightness(.91)}#lab #moreHit:hover{background:#4b555c}}
+#lab #impactResult{background:#191f26;border-left:5px solid #ed3024;color:white;border-radius:4px;font:italic 700 1.32rem/1.08 Barlow;text-transform:uppercase;padding:.44rem .64rem;letter-spacing:.02em}
+.sound{--status:#426e64;--tint:#e2f2ec;--signal:#8be5bb}
+.scuffed{--status:#506784;--tint:#e6edf3;--signal:#a9cffd}
 .worn{--status:#975400;--tint:#ffebc7;--signal:#ffd166}
 .severe{--status:#bb261d;--tint:#ffe1de;--signal:#ff756d}
-.tyres{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.36rem;margin-bottom:.72rem}
-.tyres span{background:var(--tint);color:var(--status);text-align:center;font-size:.74rem;font-weight:bold;border-radius:4px;padding:.38rem .05rem}
-.tyres b{font:700 1.12rem/1.1 Barlow;display:block;margin-bottom:.1rem}
-.components{display:grid;gap:.58rem}
-.component{display:grid;grid-template-columns:4.1rem 1fr 2.64rem;gap:.5rem;align-items:center;font-size:.8rem}
-.component span{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
-.bar{height:.36rem;border-radius:2px;overflow:hidden;background:#e4e7ea}
-.bar div{background:var(--status);height:100%}
-@media(max-height:670px),(max-width:755px) and (orientation:portrait),(max-width:880px) and (min-height:880px){
- #lab{padding:1rem;gap:.5rem;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:1rem}
- #lab>*{grid-column:1/-1}
- #lab h2{font-size:1.64rem}
- #lab p{font-size:.78rem;line-height:1.3}
- #lab label{font-size:.79rem}
- #lab label:first-of-type{grid-column:1;grid-row:span 2;flex-direction:column;align-items:stretch;gap:.27rem}
- #lab label+label,#force{grid-column:2}
- #lab select{font-size:.82rem;min-width:0;width:100%;padding:.48rem 1.6rem .48rem .5rem}
- #testSpeed{font-size:1.1rem}
- #impactResult{font-size:1.07rem;padding:.35rem .5rem}
- #lab .components{grid-template-columns:repeat(2,1fr);gap:.34rem 1rem}
- #lab .component{font-size:.72rem;grid-template-columns:auto 1fr auto;gap:.32rem}
- #lab .tyres{margin-bottom:.52rem}
- #lab .tyres span{padding:.25rem 0;font-size:.68rem}
- #lab .tyres b{font-size:1rem}
- #backLab{margin-top:.1rem}
+#sheet .diagnostic{margin:.68rem 0}
+.diagnostic{font-size:clamp(.76rem,.81vw,1.02rem)}
+.strikeInfo{font:700 1.06em Inter;text-transform:uppercase;letter-spacing:.05em;color:#313a41;margin:.24em 0 .64em}
+.strikeInfo span{color:#58616b;font-size:.92em}
+.diagBody{display:grid;grid-template-columns:21% 1fr;align-items:center;gap:.85em}
+.planView{display:block;width:100%;max-height:15.5em;background:#151f27;border-radius:5px;padding:.52em .2em}
+.readings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.42em .86em}
+.reading{font-size:.95em;display:flex;flex-direction:column;line-height:1.12;gap:.04em;border-left:2px solid var(--status);padding-left:.4em;min-width:0}
+.reading span{color:#58616b}
+.reading b{color:var(--status);font-weight:700;overflow-wrap:anywhere}
+.tyres{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4em;margin:.84em 0 0}
+.tyres span{background:var(--tint);color:var(--status);text-align:center;font-size:1em;font-weight:bold;border-radius:4px;padding:.45em 0}
+.tyres b{font:700 1.12em/1 Barlow}
+#sheet p.pitNote,.diagnostic .pitNote{margin:.6em 0 0;color:#384049;font-size:1.04em;line-height:1.34}
+#sheet #pitScope{font-size:.79rem;margin:.5rem 0}
+#pitOptions button{font-size:.88rem}
+#pitOptions button[hidden]+button{grid-column:1/-1}
+#fluids{color:#ffd46d;font:700 .86rem/1.08 Barlow;white-space:pre;letter-spacing:.07em;margin-top:.28rem}
+#fluids.critical{color:#ff756d}
+@media(min-width:1440px){
+ .reading{flex-direction:row;justify-content:space-between;padding:.36em 0 .36em .35em;align-items:center}
+ .reading b{text-align:right}
+ .readings{column-gap:.72em}
 }
-@media(max-height:740px) and (max-width:755px) and (orientation:portrait),(max-height:430px) and (orientation:landscape){
- #lab{padding:.62rem .72rem;gap:.36rem .8rem}
- #lab p{display:none}
- #lab h2{font-size:1.38rem}
- #lab label{font-size:.73rem}
- #lab select{padding-block:.34rem}
- #lab .tyres{margin-bottom:.37rem}
- #lab .tyres b{font-size:.9rem;margin-bottom:0}
- #lab .components{gap:.22rem .75rem}
- #lab .component{font-size:.66rem}
- #lab #backLab{margin-top:.08rem;height:2.2rem;font-size:1.2rem}
+@media(max-height:800px),(max-width:880px){
+ #lab{padding:.85rem;gap:.42rem .74rem}
+ #lab h2{font-size:1.5rem}#testSpeed{font-size:1.08rem}
+ #lab label,#lab button:not(.go),#lab select{font-size:.78rem}
+ #lab .diagnostic{font-size:.72rem}
+ #lab #impactResult{font-size:1.08rem;padding:.38rem .6rem}
+ #lab .readings{gap:.34em .68em}
+ #lab .reading{font-size:.95em}
+ #lab .tyres{margin-top:.54em}
+ #lab .go{height:2.55rem}
 }
-@media(max-width:347px),(max-width:770px) and (max-height:540px) and (orientation:landscape){
- #lab{padding:.5rem;gap:.27rem .6rem}
- #lab label{font-size:.69rem}
- #lab label+label{flex-wrap:wrap;gap:.08rem}
- #lab select{font-size:.72rem;padding-left:.32rem;padding-right:1.1rem;background-position:right .18rem center}
- #lab .component{grid-template-columns:1fr auto;gap:.14rem}
- #lab .bar{grid-area:2/1/3/3;height:3px}
- #lab .tyres span{font-size:.62rem}
- #testSpeed{font-size:1rem}#force{height:1.16rem}
- #impactResult{font-size:.96rem;padding:.3rem}
+@media(max-width:755px) and (orientation:portrait){
+ #garage:has(#lab:not([hidden])) .garageBody{gap:.92rem;padding-top:.64rem}
+ #garage:has(#lab:not([hidden])) .model{display:none}
+ #garage:has(#lab:not([hidden])) #stage{min-height:clamp(150px,42vw,246px)}
+ #garage:has(#lab:not([hidden])) .drag{display:none}
+ #lab .diagnostic{font-size:.77rem}
+ #lab label{font-size:.8rem}
+}
+@media(max-height:600px) and (orientation:landscape),(max-width:755px) and (max-height:755px) and (orientation:portrait){
+ #lab{padding:.62rem .72rem;gap:.34rem .65rem}
+ #lab .diagnostic{font-size:.7rem}
+ #lab .diagBody{grid-template-columns:17% 1fr;gap:.6em}
+ #lab .reading{display:flex;flex-direction:row;align-items:center;justify-content:space-between;font-size:.96em;padding:.13em .23em}
+ #lab .reading b{text-align:right}
+ #lab .strikeInfo{margin:.18em 0 .48em}
+ #lab .planView{max-height:12em}
+ #lab label{font-size:.71rem}
+ #lab label:first-of-type{gap:.24rem}
+ #lab .go{height:2.26rem;font-size:1.18rem}
+ #lab .tyres span{padding:.32em .1em}
+ #lab button:not(.go){font-size:.74rem;padding:.34rem .25rem}
+ #lab select{font-size:.75rem;padding-block:.32rem}
+ #lab #impactResult{font-size:.95rem;padding:.25rem .48rem}
+ #fluids{font-size:.69rem}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #garage:has(#lab:not([hidden])) .garageBody{grid-template-columns:minmax(0,1fr) min(44vw,420px);padding-block:.38rem}
+ #lab{gap:.26rem .6rem}
+ #lab h2{font-size:1.14rem}
+ #lab .labHead{grid-column:1;grid-row:1}
+ #lab #impactResult{grid-column:2;grid-row:1;font-size:.83rem;align-self:center;text-align:center;padding:.21rem .06rem}
+ #lab .diagnostic{font-size:clamp(.62rem,1.28vw,.74rem)}
+ #lab .reading{padding-block:0}
+ #lab .planView{max-height:9.6em}
+ #lab .readings{row-gap:.24em}
+ #lab #lastCar{font-size:.64rem;padding:.17rem .25rem}
+ #lab .pitNote{margin-top:.36em;font-size:.97em}
+ #lab #force{height:1rem}
+ #lab .go{height:1.94rem}
+ #lab label+label{flex-wrap:wrap;gap:.12rem}
+ #lab .tyres{margin-top:.42em}
+ #lab .tyres span{padding:.25em .04em}
+}
+@media(max-width:745px) and (max-height:540px) and (orientation:landscape),(max-width:360px){
+ #lab .planView{display:none}
+ #lab .diagBody{grid-template-columns:1fr}
+ #lab .reading{font-size:.95em}
+ #lab .labHead{flex-wrap:wrap;gap:.15rem}
 }
 
 /* Multiplayer */

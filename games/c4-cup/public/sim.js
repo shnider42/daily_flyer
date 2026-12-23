@@ -1,4 +1,4 @@
-import { newWear, strike, advanceHeat, tireLoss, canService, repairSeconds, repair } from './damage.js';
+import { newWear, strike, advanceHeat, tireLoss, brakeLoss, needsService, canService, repairSeconds, repair } from './damage.js';
 
 // Distances and times are SI. Position is expressed in the road's local frame,
 // but speed, lateral inertia and yaw follow the car through a change of heading.
@@ -22,7 +22,7 @@ function gridCar(id, place, width, level, solo) {
     id, position: place, s: -3.7 - (place - 1) * 3.37, d: lane, angle: 0,
     speed: 0, sideSpeed: 0, yawRate: 0, steer: 0, braking: false, gear: 1,
     rpm: 940, slip: 0, damage: 0, drafting: false, offroad: false, impact: 0,
-    wear: newWear(), dnf: false, serviceTime: 0,
+    wear: newWear(), dnf: false, serviceTime: 0, serviceKind: '', holdService: false,
     lap: 1, completed: 0, lapTime: 0, lastLap: 0, bestLap: 0, finishTime: 0,
     started: false, clean: true, lastClean: true, lapStart: 0,
     // Transmission, tire and contact state
@@ -70,6 +70,21 @@ function setVelocity(c, along, across) {
   c.sideSpeed = across * co - along * si;
 }
 
+// Positive steering turns right. Distorting a rear toe link steers the rear
+// contact patch instead, so the same corner load yaws the nose the other way.
+function steerBias(w, torque) {
+  const s=w.suspension, f=w.frame;
+  return .24*w.rack + .09*(s[1]-s[0]) - (.09+.17*torque)*(s[3]-s[2])
+    + .18*(f[1]-f[0]-f[3]+f[2]) + .12*torque*(w.axle[1]-w.axle[0]);
+}
+
+// The independent rear suspension and its mounting points set a thrust angle
+// even after the driver trims the wheel to cancel the yaw.
+function thrustAngle(w) {
+  return .028*(w.suspension[3]-w.suspension[2]) +
+    .032*(w.frame[1]-w.frame[0]) + .056*(w.frame[3]-w.frame[2]);
+}
+
 export class Race {
   constructor(track, { count = 8, laps = 3, difficulty = 1, manual = false, damage = true, assist = true } = {}) {
     this.track = track;
@@ -99,9 +114,10 @@ export class Race {
     if (c.speed <= gears[desired] * 1.03) setGear(c, desired);
   }
 
-  service(c = this.cars[0]) {
-    if (!this.damage || !canService(c)) return false;
-    c.serviceTime = repairSeconds(c);
+  service(c = this.cars[0], kind = 'full') {
+    if (!this.damage || !['quick','full'].includes(kind) || !canService(c,kind)) return false;
+    c.serviceKind = kind;
+    c.serviceTime = repairSeconds(c,kind);
     // Tow onto the closer shoulder without gaining any track distance.
     c.d = stepSign(c.d) * (this.wall - 1.5);
     c.angle = c.speed = c.sideSpeed = c.yawRate = c.steer = c.slip = c.rpm = c.throttle = 0;
@@ -156,14 +172,15 @@ export class Race {
       c.hitTimer -= dt;
       c.impact = Math.max(0, c.impact - 3 * dt);
       c.drafting = false;
-      if (c.dnf) { c.ghost = 1; continue; }
+      if (c.dnf) { this.coast(c,dt); continue; }
       if (c.serviceTime>0) {
         c.serviceTime = Math.max(0,c.serviceTime-dt);
         c.ghost = c.serviceTime+1.6;
         if (c.started) c.lapTime = this.time - c.lapStart;
         if (c.serviceTime < 1e-9) {
           c.serviceTime = c.ghost = 0;
-          repair(c);
+          repair(c,c.serviceKind);
+          c.serviceKind = '';
           this.resetCar(c);
         }
         continue;
@@ -171,11 +188,8 @@ export class Race {
       c.ghost = Math.max(0, c.ghost - dt);
       if (this.damage) {
         advanceHeat(c,dt);
-        if (c.dnf) continue;
-        if (bot && !c.finishTime && (c.wear.temp>.58 || c.wear.engine>.65 || c.wear.wheels.some(v=>v>=.6))) {
-          this.service(c);
-          continue;
-        }
+        if (c.dnf) { this.coast(c,dt); continue; }
+        if (bot && !c.holdService && !c.finishTime && needsService(c) && this.service(c)) continue;
       }
       if (c.speed > 17 && !c.offroad) {
         for (const b of this.cars) {
@@ -207,8 +221,52 @@ export class Race {
     }
     this.order.sort((a, b) => Number(a.dnf) - Number(b.dnf) ||
       (a.finishTime && b.finishTime ? a.finishTime - b.finishTime :
-      a.finishTime ? -1 : b.finishTime ? 1 : b.s - a.s));
+      a.finishTime ? -1 : b.finishTime ? 1 : (b.retiredS ?? b.s) - (a.retiredS ?? a.s)));
     for (let i = 0; i < this.order.length; ++i) this.order[i].position = i + 1;
+  }
+
+  // On retirement the car is no longer a race participant. Carry its momentum
+  // through the runout, but freeze its classification at the point of failure.
+  coast(c, dt) {
+    c.ghost = 1;
+    c.retiredS ??= c.s;
+    const v = Math.hypot(c.speed,c.sideSpeed);
+    if (v <= .04) {
+      c.speed = c.sideSpeed = c.yawRate = c.slip = 0;
+      return;
+    }
+    const from = this.track.at(c.s);
+    const co = Math.cos(c.angle), si = Math.sin(c.angle);
+    // A broadside wreck or a car dragging a hub slows more quickly than a car
+    // rolling straight on all four tires after an engine failure.
+    const scrub = Math.abs(c.sideSpeed) / v;
+    const broken = c.wear.wheels.some(value=>value>=.98);
+    const loss = 5.2 + 3.8*scrub + (broken ? 2.8 : 0) + (c.offroad ? 1.4 : 0);
+    const scale = Math.max(0,1-loss*dt/v);
+    let along = (co*c.speed - si*c.sideSpeed)*scale;
+    let across = (si*c.speed + co*c.sideSpeed)*scale;
+    c.s += dt*along/Math.max(.42,1-c.d*from.curve);
+    c.d += dt*across;
+    const turn = wrap(this.track.at(c.s).heading-from.heading);
+    c.angle = wrap(c.angle + c.yawRate*dt - turn);
+    c.yawRate *= Math.exp(-dt*(1.1+6/(v+1)));
+    // Rotate the road-frame velocity through the bend. Without this a wreck
+    // would follow a corner even though nobody is steering.
+    const ct = Math.cos(turn), st = Math.sin(turn);
+    [along,across] = [ct*along+st*across, ct*across-st*along];
+    const edge = this.wall - Math.abs(Math.cos(c.angle))*HALF_W - Math.abs(Math.sin(c.angle))*HALF_L;
+    if (Math.abs(c.d)>edge) {
+      const side = stepSign(c.d);
+      c.d = side*edge;
+      if (side*across>0) {
+        along = approach(along,0,Math.abs(across)*.4);
+        c.yawRate -= clamp(across*Math.sin(c.angle)*.09,-1.8,1.8);
+        across *= -.14;
+      }
+    }
+    setVelocity(c,along,across);
+    c.offroad = Math.abs(c.d)>this.track.width*.5;
+    c.slip = Math.min(1,v/5)*Math.min(1,(broken?.88:.32)+scrub+.2*Math.abs(c.yawRate));
   }
 
   timing(c, oldS, dt) {
@@ -249,6 +307,13 @@ export class Race {
       const line = clamp(k * 110 + bias, -outer * .75, outer * .75);
       let target = plan.speeds[i] * c.speedFactor;
       if (c.finishTime) target *= .87;
+      if (c.damage>0) {
+        const w=c.wear;
+        // Leave braking margin for a weak circuit or a drifting rear axle.
+        const brakes=.34*(brakeLoss(w,0)+brakeLoss(w,1))+.16*(brakeLoss(w,2)+brakeLoss(w,3));
+        const chassis=Math.max(...w.frame,...w.springs,...w.suspension);
+        target *= Math.max(.48,1-.32*chassis-.53*brakes-.18*Math.abs(w.rack));
+      }
       if (this.time < 2) c.goal = c.lane;
       else {
         // Score three passing lanes. Guard the blind spot as well as the car
@@ -305,7 +370,8 @@ export class Race {
     const delta = clamp(c.lane - c.d, -look * .7, look * .7);
     const heading = c.angle + Math.atan2(c.sideSpeed, Math.max(v, 8)) * .55;
     const curvature = k / Math.max(.6, 1 - c.d * k) + 2 * (delta / look - heading) / look;
-    ai.steer = clamp(curvature / fullLock(v, plan.banks[pi]), -1, 1);
+    const trim=c.damage>0 ? steerBias(c.wear,c.throttle)*Math.min(1,v/17) : 0;
+    ai.steer = clamp(curvature / fullLock(v, plan.banks[pi]) - trim, -1, 1);
     const diff = c.targetSpeed - v;
     const pace = this.time < 5.5 ? [.961, .983, 1][this.level] : [.77, .89, 1][this.level];
     ai.gas = clamp(.29 + diff * .69 + v * v * .00006, 0, 1) * pace;
@@ -353,26 +419,44 @@ export class Race {
     }
     const reverse = c.gear < 0;
     const rev = v / (reverse ? 12 : gears[c.gear]);
-    const freeRPM = 940 + gas * (c.shiftTime ? 800 : 1390);
+    const w = c.wear;
+    const shaft = Math.max(w.axle[0],w.axle[1]);
+    const freeRPM = 940 + gas * (c.shiftTime ? 800 : 1390 + 4000*shaft*shaft);
     const rpm = Math.max(freeRPM, Math.min(1.02, rev) * revLimit);
     c.rpm += (rpm - c.rpm) * Math.min(1, dt * 15);
     c.throttle = c.shiftTime || rev >= 1 || ebrake ? 0 : gas;
     const torque = (reverse ? -4.9 : wheelForce[c.gear]) * (1 - .7 * (rev - .655) ** 2);
-    // A C4 has a driven rear axle. Rear damage takes away traction on
-    // acceleration, while a damaged front corner hurts turn-in and braking.
-    const w = c.wear, tires = w.wheels;
+    const tires=w.wheels, links=w.suspension, rails=w.frame;
     const fl=tireLoss(tires[0]), fr=tireLoss(tires[1]), rl=tireLoss(tires[2]), rr=tireLoss(tires[3]);
-    const front = fl+fr, rear = rl+rr;
-    const missing = (fl===1 || fr===1 || rl===1 || rr===1);
-    const moving = Math.min(1, v / 17);
-    const power = (1-.74*w.engine)*(1-.36*w.temp*w.temp);
-    const traction = (1-.29*rear)*(missing?.32:1);
-    const pull = c.throttle * torque * power * traction * (1 - dirt * (.22 + moving * .35));
-    const rolling = (front+rear)*(.31+.048*v) + (missing ? 1.2+v*.38 : 0);
-    const aero = (c.drafting ? .000207 : .000329)*(1+.32*w.front+.12*w.rear);
-    const drag = .34 + aero*v*v + rolling + dirt * (.3 + .6 * moving + v * .134);
-    const stopping = (ebrake ? 6.8*(1-.32*rear) : brake * 14.1*(1-.27*front-.12*rear)) * (1 - dirt * .43);
-    const engineBrake = (1 - gas) * Math.min(1.25, v * .041) * (reverse ? 1 : 1.25 - c.gear * .09);
+    const front=fl+fr, rear=rl+rr, missing=fl===1||fr===1||rl===1||rr===1;
+    const frontLinks=links[0]+links[1], rearLinks=links[2]+links[3];
+    const frameSet=Math.max(rails[0],rails[1],rails[2],rails[3]);
+    const moving=Math.min(1,v/17);
+    // Damaged U-joints shudder under torque. A severed shaft cannot carry
+    // drive, but the car can still coast and brake until towed.
+    const shudder = shaft>.15 ? Math.sin(c.s*6.28/2.04)*shaft*.09 : 0;
+    const drive = shaft>=.98 ? 0 : clamp(1-.75*shaft*shaft+shudder,0,1);
+    const power=(1-.74*w.engine)*(1-.36*w.temp*w.temp)*(1-.18*w.oil);
+    const traction=(1-.29*rear)*(missing?.32:1)*(1-.14*rearLinks-.23*w.springs[1]);
+    const pull=c.throttle*torque*power*traction*drive*(1-dirt*(.22+moving*.35));
+    const scrubDrag=(frontLinks+rearLinks+frameSet)*(.2+.029*v);
+    const rolling=(front+rear)*(.31+.048*v) + (missing ? 1.2+v*.38 : 0) + scrubDrag;
+    const aero=(c.drafting ? .000207 : .000329)*(1+.32*w.front+.12*w.rear+.48*w.hood);
+    const drag=.34+aero*v*v+rolling+dirt*(.3+.6*moving+v*.134);
+
+    // Front-biased hydraulic discs. Lost pressure reduces effort at the
+    // affected corners. The mechanical parking brake bypasses both circuits.
+    const bl=brakeLoss(w,0), br=brakeLoss(w,1), rlLoss=brakeLoss(w,2), rrLoss=brakeLoss(w,3);
+    const leftStop=.34*(1-bl)*(1-.795*fl)*(1-.23*links[0]) + .16*(1-rlLoss)*(1-.75*rl)*(1-.20*links[2]);
+    const rightStop=.34*(1-br)*(1-.795*fr)*(1-.23*links[1]) + .16*(1-rrLoss)*(1-.75*rr)*(1-.20*links[3]);
+    // Unloaded front wheels can lock with a bent link or a failed spring.
+    // Rear-only braking after a front circuit loss promotes a spin instead.
+    const pedal=ebrake ? 0 : brake;
+    const hardStop=clamp((pedal-.7)/.3,0,1)*moving;
+    const lockFront=hardStop*Math.max(links[0]*(1-bl),links[1]*(1-br),w.springs[0]*(1-(bl+br)*.5));
+    const lockRear=hardStop*Math.max((bl+br)*.5,w.springs[1])*(1-(rlLoss+rrLoss)*.5);
+    const stopping=(ebrake ? 6.8*(1-.32*rear) : pedal*14.1*(leftStop+rightStop)*(1-.16*lockFront-.10*lockRear))*(1-dirt*.43);
+    const engineBrake = drive * (1 - gas) * Math.min(1.25, v * .041) * (reverse ? 1 : 1.25 - c.gear * .09);
     fwd = approach(fwd + (pull + gravity + (c.drafting ? .42 : 0)) * dt, 0, (drag + stopping + engineBrake) * dt);
 
     // Rear slip develops under throttle or a handbrake turn. Steering assistance
@@ -382,15 +466,24 @@ export class Race {
     c.drift = approach(c.drift, loose, dt * (loose > c.drift ? 4.5 : (assist ? 2.2 : 1.55)));
     // A damaged corner pulls with its excess drag. Braking shifts load
     // forward, so the stronger tire on the other side then steers the nose.
-    const pullRight=(fr-fl)*(.22-.54*brake)+(rr-rl)*(.09-.19*brake);
-    const turn = (c.steer*(1-.18*front)+pullRight*moving)*fullLock(v, banking)*fwd;
-    const yawDemand = turn * (1 + throttleSlip * (assist ? .026 : .112) + c.drift * 1.34) * (1 - dirt * .42);
-    const counter = assist && !ebrake ? clamp(lateral * .036, -.52, .52) : 0;
-    const yawResponse = (bot ? 13 : 10.2) / (1 + c.drift * 1.65);
-    c.yawRate += (yawDemand + counter - c.yawRate) * Math.min(1, dt * yawResponse);
-    const grip = banking * (assist ? 19.8 : 18.7) * (1 - c.drift * .68) * (1 - dirt * .61)
-      * (1 - brake * .235) * Math.max(.28,1-.29*front-.26*rear);
-    const slide = -1.08 * c.yawRate * Math.min(1, v * .21);
+    const tireBias=(fr-fl)*.22+(rr-rl)*.09;
+    const pullRight=tireBias+steerBias(w,c.throttle)+(rightStop-leftStop)*1.92*pedal;
+    const authority=(1-.18*front)*(1-.14*frontLinks-.28*w.springs[0]-.13*frameSet)*(1-.44*lockFront);
+    const turn=(c.steer*authority+pullRight*moving)*fullLock(v,banking)*fwd;
+    const rearLoose=lockRear*.65+w.springs[1]*(.16+.21*c.throttle)+rearLinks*.07;
+    const yawDemand=turn*(1+throttleSlip*(assist?.026:.112)+c.drift*1.34+rearLoose)*(1-dirt*.42);
+    const crab=thrustAngle(w)*fwd;
+    const counter=assist&&!ebrake ? clamp((lateral-crab)*.036,-.52,.52) : 0;
+    const yawResponse=(bot?13:10.2)/(1+c.drift*1.65+.3*frontLinks);
+    c.yawRate+=(yawDemand+counter-c.yawRate)*Math.min(1,dt*yawResponse);
+    // A transverse spring affects its entire axle. A bent individual link
+    // hurts the most when loaded on the outside of a turn.
+    const outside=Math.max(0,c.steer*(links[0]+links[2]-links[1]-links[3]));
+    const adhesion=Math.max(.30,1-.10*(frontLinks+rearLinks)-.16*outside
+      -.23*(w.springs[0]+w.springs[1])-.13*frameSet-.3*lockFront-.33*lockRear);
+    const grip=banking*(assist?19.8:18.7)*(1-c.drift*.68)*(1-dirt*.61)
+      *(1-brake*.235)*Math.max(.28,1-.29*front-.26*rear)*adhesion;
+    const slide=crab-1.08*c.yawRate*Math.min(1,v*.21);
     const cornering = clamp(fwd * c.yawRate + (slide - lateral) * (assist ? 9.5 : 7.2), -grip, grip);
     const energy = Math.hypot(fwd, lateral);
     lateral += cornering * dt;
@@ -400,7 +493,7 @@ export class Race {
     c.sideSpeed = (lateral * cs - fwd * sn) * norm;
     if (Math.abs(c.speed) < .01 && Math.abs(c.sideSpeed) < .015) c.speed = c.sideSpeed = 0;
     const scrub = clamp((Math.abs(c.sideSpeed) - .45) * .23 + Math.max(0, Math.abs(cornering) - 14) * .093
-      + c.drift * .75 + dirt * .38 + (front+rear)*.19, 0, 1) * Math.min(1, energy / 7);
+      + c.drift * .75 + dirt * .38 + (front+rear)*.19 + .11*(frontLinks+rearLinks) + lockFront + lockRear, 0, 1) * Math.min(1, energy / 7);
     c.slip += (scrub - c.slip) * Math.min(1, dt * 11);
 
     const co = Math.cos(c.angle), si = Math.sin(c.angle);
@@ -416,22 +509,32 @@ export class Race {
       c.d = side * edge;
       const force = across * side;
       if (force > 0) {
+        // The near end of the car reaches the wall first. A square strike
+        // loads the whole bumper without an arbitrary left/right spin.
+        const fore=side*Math.sin(c.angle), face=side*Math.cos(c.angle);
+        const longitudinal=clamp(fore*2.2,-1,1), transverse=clamp(face*3,-1,1);
+        const arm=HALF_W*transverse*fore-HALF_L*longitudinal*face;
         along = approach(along, 0, force * .31 + dt * 2 * moving);
-        across *= -.27;
+        across *= -.22;
         setVelocity(c, along, across);
-        c.yawRate -= side * stepSign(c.speed) * Math.min(force * .078, 1.55);
-        this.hit(c, force, side*Math.sin(c.angle), side*Math.cos(c.angle));
+        c.yawRate += clamp(arm*force*.064,-1.9,1.9);
+        this.hit(c,force,fore,face,longitudinal,transverse);
       }
     }
   }
 
   hit(c, strength, fore=1, side=0, longOffset=0, latOffset=0) {
     if (c.dnf || c.finishTime || c.serviceTime>0 || strength < 1.2) return;
-    // Suppress contact chatter without letting a scrape mask a heavy impact.
-    if (c.hitTimer > 0 && strength <= (c.lastHit||0)*1.35) return;
+    // Debounce a scrape on the same face. A sandwich in the pack can
+    // damage both bumpers in one step, even when the second hit is weaker.
+    const len=Math.hypot(fore,side)||1;
+    const sameFace=c.hitTimer>0 && fore*c.hitFore+side*c.hitSide>.78*len;
+    if (sameFace && strength<=c.lastHit*1.35) return;
     c.hitTimer = .17;
+    c.hitFore=fore/len;
+    c.hitSide=side/len;
     c.lastHit = strength;
-    c.impact = clamp(strength / 20, .08, 1);
+    c.impact = Math.max(c.impact,clamp(strength / 20, .08, 1));
     if (strength > 4) c.clean = false;
     if (this.damage) strike(c,strength,fore,side,longOffset,latOffset);
     if (c.id === 0 && this.onImpact) this.onImpact(c.impact);
@@ -461,18 +564,39 @@ export class Race {
     a.d -= ny * push; b.d += ny * push;
     const va = a.speed * ca - a.sideSpeed * sa, ua = a.speed * sa + a.sideSpeed * ca;
     const vb = b.speed * cb - b.sideSpeed * sb, ub = b.speed * sb + b.sideSpeed * cb;
-    const force = (va - vb) * nx + (ua - ub) * ny;
-    if (force <= 0) return;
-    const impulse = .61 * force;
-    a.speed -= impulse * (ca * nx + sa * ny);
-    b.speed += impulse * (cb * nx + sb * ny);
-    a.sideSpeed -= impulse * (ca * ny - sa * nx);
-    b.sideSpeed += impulse * (cb * ny - sb * nx);
-    const twist = clamp((dy * nx - dx * ny) * impulse * .072, -1.8, 1.8);
-    a.yawRate += twist; b.yawRate += twist;
-    // Project the contact normal and separation into each local frame.
-    // Equal masses absorb one collision impulse apiece.
-    this.hit(a, impulse, ca*nx+sa*ny, ca*ny-sa*nx, (ca*dx+sa*dy)/(2*HALF_L), (ca*dy-sa*dx)/(2*HALF_W));
-    this.hit(b, impulse, -cb*nx-sb*ny, sb*nx-cb*ny, -(cb*dx+sb*dy)/(2*HALF_L), -(cb*dy-sb*dx)/(2*HALF_W));
+    // Locate the common contact patch on the collision tangent. Parallel
+    // faces share their overlap. A turned car can put just one corner into
+    // another car's flank, even when the two centers are directly abeam.
+    const fa=ca*nx+sa*ny, ra=ca*ny-sa*nx;
+    const fb=-cb*nx-sb*ny, rb=sb*nx-cb*ny;
+    const shift=dy*nx-dx*ny;
+    const support=(f,r)=>{
+      if (Math.abs(r)<1e-5) return [-HALF_W,HALF_W];
+      if (Math.abs(f)<1e-5) return [-HALF_L,HALF_L];
+      const corner=HALF_W*f*stepSign(r)-HALF_L*r*stepSign(f);
+      return [corner,corner];
+    };
+    const [minA,maxA]=support(fa,ra), [minB,maxB]=support(fb,rb);
+    const point=.5*(Math.max(minA,shift-maxB)+Math.min(maxA,shift-minB));
+    const armA=clamp(point,minA,maxA), armB=-clamp(shift-point,minB,maxB);
+    const force=(va-vb)*nx+(ua-ub)*ny-a.yawRate*armA+b.yawRate*armB;
+    if (force<=0) return;
+
+    // Part of the impulse goes into rotation for an off-center hit. Use the
+    // same moment arms for the normal velocity, inertia and yaw response.
+    const inverseInertia=.15;
+    const impulse=1.22*force/(2+inverseInertia*(armA*armA+armB*armB));
+    a.speed-=impulse*fa; a.sideSpeed-=impulse*ra;
+    b.speed-=impulse*fb; b.sideSpeed-=impulse*rb;
+    a.yawRate+=clamp(armA*impulse*inverseInertia,-2.3,2.3);
+    b.yawRate-=clamp(armB*impulse*inverseInertia,-2.3,2.3);
+    const strikeFace=(car,f,r,arm)=>{
+      const reach=HALF_L*Math.abs(f)+HALF_W*Math.abs(r);
+      const longOffset=clamp((reach*f-arm*r)/HALF_L,-1,1);
+      const latOffset=clamp((reach*r+arm*f)/HALF_W,-1,1);
+      this.hit(car,impulse,f,r,longOffset,latOffset);
+    };
+    strikeFace(a,fa,ra,armA);
+    strikeFace(b,fb,rb,-armB);
   }
 }

@@ -54,6 +54,63 @@ function noiseLoop(ctx){
   }
   return n;
 }
+// Scatter many tiny impacts into a reusable sample rather than creating a
+// separate audio node per chip. The laminate has a short, dry tearing sound.
+// Loose glass rattles for longer, with higher, inharmonic ringing partials.
+function breakup(ctx,glass){
+  const sr=ctx.sampleRate;
+  const buf=ctx.createBuffer(1,Math.ceil(sr*(glass?.83:.43)),sr);
+  const out=buf.getChannelData(0),count=glass?89:42;
+  for(let k=0;k<count;k++){
+    const x=(k+Math.random()*.45)/count;
+    const start=Math.floor(sr*x*x*(glass?.71:.36));
+    const pitch=(glass?2760:570)*(.85+Math.random()*1.44);
+    const ring=TAU*pitch/sr,second=TAU*Math.min(sr*.37,pitch*1.72)/sr;
+    const decay=sr*(.46+Math.random())*(glass?.011:.005);
+    const energy=(.48+.52*Math.random())*Math.exp(-2*x);
+    for(let j=0;j<decay*6&&j+start<out.length;j++){
+      const age=j/decay,env=energy*Math.min(1,j/(sr*.00028))*Math.exp(-age);
+      const tap=Math.sin(ring*j)+.41*Math.sin(second*j);
+      out[j+start]+=env*((glass?.32:.2)*tap+(glass?.32:.91)*(Math.random()*2-1));
+    }
+  }
+  for(let i=0;i<out.length;i++)out[i]=Math.tanh(out[i]);
+  return buf;
+}
+
+// One noisy double tap per camshaft turn. Running this loop at engine speed
+// keeps a damaged valvetrain in time even on slow displays.
+function valveLoop(ctx){
+  const sr=ctx.sampleRate,step=sr*120/referenceRPM;
+  const buf=ctx.createBuffer(1,Math.round(step*12),sr),out=buf.getChannelData(0);
+  for(let cycle=0;cycle<12;cycle++){
+    for(const delay of [0,.005]){
+      const idx=Math.round(step*cycle+delay*sr);
+      const level=(delay?.39:.83)*(.72+.28*Math.random());
+      for(let j=0;j<sr*.021;j++){
+        const t=j/sr;
+        out[idx+j]+=level*Math.exp(-t*318)*Math.min(t*11000,1)*(
+          .52*Math.sin(TAU*352*t)+.3*Math.sin(TAU*1431*t)+Math.random()-.5);
+      }
+    }
+  }
+  return buf;
+}
+
+// Capture a copy only on contact or repair. The sim mutates wear in place.
+function snapshot(w){
+  return {skin:w?.skin?.slice(),glass:w?.glass?.slice(),wheels:w?.wheels?.slice(),
+    axle:w?.axle?.slice(),frame:w?.frame?.slice(),fire:w?.fire};
+}
+function increase(now,old,threshold=0){
+  let amount=0;
+  for(let i=0;i<(now?.length||0);i++){
+    const prev=old?.[i]||0;
+    if(!threshold)amount=Math.max(amount,now[i]-prev);
+    else if(prev<threshold&&now[i]>=threshold)return 1;
+  }
+  return amount;
+}
 function set(param,v,t,smoothing=.035){
   param.setTargetAtTime(v,t,smoothing);
 }
@@ -80,6 +137,7 @@ export class Sound {
     this.ctx=null;
     this.active=false;
     this.voices=[];
+    this.transients=new Set();
     this.suspendTimer=0;
   }
   unlock(){
@@ -98,6 +156,9 @@ export class Sound {
         this.bus.connect(this.master);
         this.engine=engineLoop(ctx);
         this.noise=noiseLoop(ctx);
+        this.laminate=breakup(ctx,false);
+        this.glass=breakup(ctx,true);
+        this.valves=valveLoop(ctx);
 
         const exhaustGain=gain(ctx,this.bus);
         const bass=filter(ctx,exhaustGain,'peaking',155,.74);bass.gain.value=3.7;
@@ -106,9 +167,9 @@ export class Sound {
         const motor=loop(ctx,this.engine,subcut,940/referenceRPM);
         this.motor={source:motor,level:exhaustGain.gain,tone:pipe.frequency};
         // Independent intake velocity, tire resonance, wind and rough-surface beds.
-        const bed=(type,f,q,offset)=>{
+        const bed=this.bed=(type,f,q,offset,buffer=this.noise)=>{
           const amp=gain(ctx,this.bus),eq=filter(ctx,amp,type,f,q);
-          const src=loop(ctx,this.noise,eq,1,offset);
+          const src=loop(ctx,buffer,eq,1,offset);
           return {level:amp.gain,freq:eq.frequency,speed:src.playbackRate};
         };
         this.intake=bed('bandpass',340,.7,.1);
@@ -135,9 +196,14 @@ export class Sound {
   quiet(){
     this.active=false;
     this.currentRace=null;
+    this.prevWear=null;
     if(!this.ctx) return;
     set(this.master.gain,0,this.ctx.currentTime,.009);
-    for(const voice of [this.motor,this.intake,this.wind,this.road,this.grit,this.tire,this.howl,...this.voices]){
+    // Long glass tails must not return when a suspended context is resumed.
+    for(const src of this.transients)src.stop(this.ctx.currentTime+.05);
+    this.transients.clear();
+    for(const voice of [this.motor,this.intake,this.wind,this.road,this.grit,this.tire,this.howl,this.drag,this.hiss,this.tickValve,...this.voices]){
+      if(!voice)continue;
       set(voice.level,0,this.ctx.currentTime,.008)
     }
     clearTimeout(this.suspendTimer);
@@ -145,11 +211,27 @@ export class Sound {
       if(!this.active&&this.ctx?.state==='running') this.ctx.suspend().catch(()=>{});
     },130);
   }
-  // Short transients have their own gain envelope and stop immediately after it.
-  burst(kind,f0,f1,amount,duration,delay=0){
-    if(!this.ctx||!this.active||amount<=0) return;
+  track(src){
+    this.transients.add(src);
+    src.onended=()=>this.transients.delete(src);
+  }
+  outlet(level,pan){
+    const ctx=this.ctx,stereo=pan&&ctx.createStereoPanner?.();
+    if(stereo){stereo.pan.value=pan;stereo.connect(this.bus)}
+    return gain(ctx,stereo||this.bus,level);
+  }
+  playChips(buffer,level,delay,rate,pan){
+    if(!this.level||this.transients.size>=36)return;
     const ctx=this.ctx,t=ctx.currentTime+delay;
-    const amp=gain(ctx,this.bus);
+    const amp=this.outlet(level,pan),src=ctx.createBufferSource();
+    src.buffer=buffer;src.playbackRate.value=rate;
+    src.connect(amp);this.track(src);src.start(t);
+  }
+  // Short transients have their own gain envelope and stop immediately after it.
+  burst(kind,f0,f1,amount,duration,delay=0,pan=0){
+    if(!this.ctx||!this.active||!this.level||amount<=0||this.transients.size>=36)return;
+    const ctx=this.ctx,t=ctx.currentTime+delay;
+    const amp=this.outlet(0,pan);
     amp.gain.setValueAtTime(0,t);
     amp.gain.linearRampToValueAtTime(amount,t+.004);
     amp.gain.exponentialRampToValueAtTime(.0001,t+duration);
@@ -163,6 +245,7 @@ export class Sound {
       freq=src.frequency;src.start(t);
     }
     freq.setValueAtTime(f0,t);freq.exponentialRampToValueAtTime(f1,t+duration);
+    this.track(src);
     src.stop(t+duration+.01);
   }
   beep(go=false){
@@ -170,14 +253,44 @@ export class Sound {
     this.burst('sine',tone,tone,.37,go?.62:.33);
     this.burst('sine',2*tone,2*tone,.085,go?.5:.23);
   }
-  impact(force){
+  impact(force,wear){
+    if(!this.active||!this.ctx||!force)return;
     const k=Math.sqrt(clamp(force));
-    this.burst('triangle',150,36,.64*k,.29);
-    this.burst('noise',6400,430,.96*k,.28+.27*k);
-    if(force>.23){
-      this.burst('sine',510,208,.13*k,.18,.013);
-      this.burst('noise',3300,380,.42*k,.29,.093);
-      this.burst('triangle',99,49,.25*k,.3,.08);
+    const prev=this.currentRace?this.prevWear:null;
+    const split=increase(wear?.skin,prev?.skin);
+    const glass=increase(wear?.glass,prev?.glass);
+    const hatch=(wear?.glass?.[1]||0)>=.8&&(prev?.glass?.[1]||0)<.8;
+    const frame=increase(wear?.frame,prev?.frame);
+    const axle=increase(wear?.axle,prev?.axle);
+    const lost=increase(wear?.wheels,prev?.wheels,.98);
+    const flat=increase(wear?.wheels,prev?.wheels,.6);
+    const shift=i=>(wear?.skin?.[i]||0)-(prev?.skin?.[i]||0);
+    const pan=.56*clamp(shift(2)+shift(4)+shift(6)-shift(1)-shift(3)-shift(5),-1,1);
+    this.prevWear=snapshot(wear);
+    this.nextRivalImpact=this.ctx.currentTime+.18;
+    // The backed bumper alone produces a muted slap. Only fresh damage adds
+    // material sounds. A second bump cannot shatter an already broken hatch.
+    this.burst('triangle',137,36,.64*k,.29);
+    this.burst('noise',730+3000*force,210,.84*k,.22+.19*force);
+    if(split>.035)this.playChips(this.laminate,k*clamp(split*1.7)*.77,.007,.88+Math.random()*.23,pan);
+    if(hatch)this.playChips(this.glass,k*.65,.024,.89+Math.random()*.18,pan);
+    else if(glass>.045){
+      // Laminated glass stars in place without raining fragments.
+      this.burst('noise',6300,1630,k*glass*.49,.14,.019);
+      this.burst('sine',1870,1210,k*glass*.09,.067,.023);
+    }
+    if(frame>.05||lost||axle>.2){
+      this.burst('triangle',203,48,.33*k,.28,.039);
+      this.burst('noise',4300,445,.53*k,.24,.067);
+      this.burst('sine',462,198,.12*k,.18,.122);
+    }
+    if(flat&&!lost){
+      this.burst('noise',6100,1300,.33*k,.83,.047,pan);
+      this.burst('sine',165,44,.27*k,.12,.034);
+    }
+    if(wear?.fire&&!prev?.fire){
+      this.burst('noise',990,192,.91*k,.82,.14);
+      this.burst('triangle',100,35,.27*k,.49,.17);
     }
   }
   addRival(){
@@ -191,12 +304,74 @@ export class Sound {
     this.voices.push(voice);
     return voice;
   }
+  runningDamage(p,t,v,rpm,throttle,off){
+    const w=p.wear||{};
+    if(this.wasServiced&&!p.serviceTime)this.prevWear=snapshot(w);
+    this.wasServiced=p.serviceTime>0;
+    const moving=clamp((v-1)/9),flat=Math.max(...(w.wheels||[0]));
+    const wheelPan=flat>=.6?(w.wheels.indexOf(flat)%2?.56:-.56):0;
+    if(moving&&flat>=.6&&increase(w.wheels,this.prevWear?.wheels,.6)){
+      // A bent link can cut through a replacement tire well after the hit.
+      this.burst('noise',5700,720,.38*moving,.8,0,wheelPan);
+      this.prevWear=snapshot(w);
+    }
+    const axle=Math.max(...(w.axle||[0]));
+    let loose=w.hood||0;
+    for(let i=0;i<(w.skin?.length||0);i++){
+      if(w.skin[i]<.9)loose=Math.max(loose,w.skin[i]);
+    }
+    const starvation=clamp(((w.oil||0)-.38)*1.83);
+    const knock=clamp(starvation*(.26+.74*throttle)+(w.engine||0)*.57);
+    const steam=clamp(((w.temp||0)-.15)*1.45)*(w.radiator||0);
+    // Create the three fault loops only when needed. Idle and service silence
+    // scraping, wheel slap and loose-panel effects. A stopped wreck fades out.
+    if(!this.drag&&!knock&&!steam&&!w.fire&&flat<.6&&axle<.15&&loose<.35)return;
+    if(!this.drag){
+      this.drag=this.bed('bandpass',1860,1.2,.68);
+      this.hiss=this.bed('bandpass',3470,.77,.95);
+      this.tickValve=this.bed('lowpass',2600,.78,0,this.valves);
+    }
+    const scraped=flat>=.98;
+    const scrape=moving*(scraped?.41:clamp((loose-.58)*1.9)*.093);
+    set(this.drag.level,scrape*(.73+.17*Math.cos(43*t)+.1*Math.sin(19*t)),t);
+    set(this.drag.freq,640+clamp(v/26)*1240,t);
+    set(this.drag.speed,.77+clamp(v/34)*.62,t);
+    if(v>1)this.stoppedAt=t;
+    const fade=clamp(1-(t-this.stoppedAt)*.25);
+    set(this.hiss.level,fade*(w.fire?.22:steam*.095),t,.1);
+    set(this.hiss.freq,w.fire?470:3600,t);
+    set(this.tickValve.level,off?0:knock*(.19+.22*throttle),t);
+    set(this.tickValve.speed,clamp(rpm/referenceRPM,.33,3),t,.02);
+    set(this.tickValve.freq,3400-1950*starvation,t);
+    if(!moving)return;
+    if(!scraped&&flat>=.6&&t>=this.nextThump){
+      this.burst('noise',490,105,.68*moving,.095,0,wheelPan);
+      this.burst('triangle',92,47,.17*moving,.08);
+      this.nextThump=t+Math.max(.059,2.05/v);
+    }
+    // An unloaded halfshaft knocks as the driver picks the throttle back up.
+    if(!off&&axle>.15&&throttle>.37&&this.prevGas<=.37&&t>=this.nextClunk){
+      this.burst('triangle',218,71,.4*axle,.16);
+      this.burst('noise',1250,410,.41*axle,.11,.025,.52*(w.axle[1]-w.axle[0]));
+      this.nextClunk=t+.33;
+    }
+    if(loose>.35&&t>=this.nextPanel){
+      const flex=moving*clamp((loose-.35)*1.45)*(.38+.62*clamp(v/45));
+      this.burst('noise',1550,410,.29*flex,.13);
+      this.burst('triangle',364,175,.085*flex,.1,.025);
+      this.nextPanel=t+(.25+Math.random()*.5)*(p.offroad?.4:1)*(1-.58*flex);
+    }
+  }
   tick(race,input={},dt=.016,watching=0){
     if(!this.active||!this.ctx) return;
     const ctx=this.ctx,t=ctx.currentTime,p=race.cars[watching];
     if(!p) return;
-    if(this.currentRace!==race){
+    if(this.currentRace!==race||this.watching!==watching){
       this.currentRace=race;
+      this.watching=watching;
+      this.prevWear=snapshot(p.wear);
+      this.wasServiced=false;
+      this.nextClunk=this.nextPanel=this.nextRivalImpact=this.stoppedAt=t;
       this.prevGear=p.gear;
       this.prevGas=0;
       this.stagedRPM=p.rpm;
@@ -210,13 +385,8 @@ export class Sound {
     const wobble=(1-rev)*.015*(Math.sin(t*13.87)+.6*Math.cos(t*7.16));
     const limiter=rpm>6500&&input?.gas>.55 ? .65+.35*Math.sin(t*81) : 1;
     const off=p.dnf||p.serviceTime>0;
-    const wear=p.wear||{},flat=Math.max(...(wear.wheels||[0]));
-    if(!off&&v>1&&flat>=.6&&t>=this.nextThump){
-      const rim=flat>=.98;
-      this.burst('noise',rim?4100:490,rim?780:105,(rim?.4:.72)*clamp(v/7),.095);
-      this.burst('triangle',rim?410:92,47,.16*clamp(v/7),.08);
-      this.nextThump=t+Math.max(.064,2.05/v);
-    }
+    const wear=p.wear||{};
+    this.runningDamage(p,t,v,rpm,throttle,off);
     const misfire=wear.engine>.35?1-.74*wear.engine*Math.max(0,Math.sin(t*18)+.25*Math.cos(t*53)):1;
     const load=off?0:misfire*(.22+.21*rev+.28*throttle)*(p.shiftTime>0?.57:1)*limiter;
     set(this.motor.source.playbackRate,rpm/referenceRPM*(1+wobble),t,.023);
@@ -228,7 +398,7 @@ export class Sound {
     set(this.wind.freq,430+speed*1080,t,.12);
     set(this.road.level,Math.sqrt(speed)*.23,t);
     set(this.road.freq,115+speed*195,t);
-    const loose=wear.fire?.48:p.offroad?clamp(v/12):0;
+    const loose=p.offroad?clamp(v/12):0;
     set(this.grit.level,loose*(.54+.15*Math.sin(t*63)),t);
     set(this.grit.freq,430+speed*1300,t);
     set(this.grit.speed,.62+speed,t);
@@ -255,6 +425,15 @@ export class Sound {
       const c=race.cars[j===watching?0:j], voice=this.voices[j-1]||this.addRival();
       const dz=c?race.distance(p.s,c.s):Infinity, dx=c?c.d-p.d:0;
       const d=Math.hypot(dz,dx);
+      // One localizable cue per nearby incident, even in a pile-up.
+      const pan=(dx*Math.cos(p.angle)-dz*Math.sin(p.angle))/Math.max(4,d*.74);
+      if(d<32&&c.impact>(voice.impact||0)+.24&&t>=this.nextRivalImpact){
+        const level=c.impact*(1-d/32);
+        this.burst('noise',1600,260,level*.53,.23,0,clamp(pan,-1,1));
+        if(c.damage>.04)this.playChips(this.laminate,.28*level,.014,.84,clamp(pan,-1,1));
+        this.nextRivalImpact=t+.17;
+      }
+      voice.impact=c?.impact||0;
       if(d>88||c?.dnf||c?.serviceTime>0){
         if(voice.awake){set(voice.level,0,t,.1);voice.awake=false;}
         continue;
@@ -263,7 +442,6 @@ export class Sound {
       const proximity=1/(1+(d/9)**1.65);
       const radial=(c.speed-p.speed)*dz/Math.max(1,d);
       const doppler=clamp(343/(343+radial),.75,1.29);
-      const pan=(dx*Math.cos(p.angle)-dz*Math.sin(p.angle))/Math.max(4,d*.74);
       set(voice.source.playbackRate,(1+j*.0025)*c.rpm/referenceRPM*doppler,t,.045);
       set(voice.level,proximity*(.13+.105*c.throttle),t,.045);
       set(voice.tone,360+proximity*(900+1300*c.throttle),t,.06);

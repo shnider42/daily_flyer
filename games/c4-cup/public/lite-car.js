@@ -1,6 +1,6 @@
 // Software renderer for the same low wedge, glass hatch and four round lamps.
 // All coordinates use the WebGL car's local axes and meters.
-import {dent,cracks,flatDrop,brokenLight} from './wreck.js';
+import {dent,cracks,brokenLight,fractures,splitEdge,fractureLines,internals,wheelPose} from './wreck.js';
 const tau=Math.PI*2, ink='#141925', glass='#132535', silver='#d8e1e3';
 const paints=new Map();
 function shades(hex){
@@ -20,11 +20,64 @@ export function liteCar(ctx,project,livery,braking,w=null){
   if(scale<.55)return;
   const near=scale>36,mid=scale>21;
   const [side,back,low,light]=shades(base);
-  const deformed=w&&(w.front+w.rear+w.left+w.right>0||w.wheels.some(x=>x>.1));
+  const deformed=w&&(w.front+w.rear+w.left+w.right>0||w.wheels.some(x=>x>.1)||w.bumper?.some(x=>x>.05));
+  const damage=deformed?fractures(w):null;
+  // These are the same panel-space tears used to trim the 3D geometry.
+  // Clip hardware, paint chips and torn edges to the visible side of the car.
+  function panelDamage(panel,map,outline){
+    if(!damage)return;
+    const sites=damage.filter(s=>s.panel===panel);
+    if(!sites.length)return;
+    const path=pts=>{
+      ctx.beginPath();
+      for(const pt of pts)ctx.lineTo(pt[0],pt[1]);
+      ctx.closePath();
+    };
+    ctx.save();path(outline);ctx.clip();
+    for(const site of sites){
+      const {open}=site;
+      if(near)fractureLines(site,(x,y,X,Y,r,color)=>{
+        scratch(map(x,y),map(X,Y),r*1.8,color);
+      });
+      if(open){
+        const n=near?34:13;
+        const pts=Array.from({length:n},(_,i)=>map(...splitEdge(site,tau*i/n)));
+        ctx.save();path(pts);ctx.clip();
+        internals(site,(a,b,c,d,f)=>poly(f,map(a,b),map(c,b),map(c,d),map(a,d)),near);
+        ctx.restore();path(pts);ctx.strokeStyle='#c6b99a';ctx.lineWidth=Math.max(.62,.012*scale);ctx.stroke();
+        if(near)for(let i=2;i<n;i+=4){
+          const a=pts[i],b=pts[(i+1)%n],c=map(...splitEdge(site,tau*(i+.7)/n,.81));
+          poly(i%3?'#dacfb5':'#786857',a,b,c);
+        }
+      }
+    }
+    ctx.restore();
+    if(panel==='left'||panel==='right'){
+      const sill=sites.find(site=>site.i===3||site.i===4);
+      if(sill&&sill.level>.5){
+        const k=Math.min(1,(sill.level-.5)*2),top=z=>.149+k*(.052+.035*Math.sin(9*z+sill.seed)+.028*Math.cos(19*z));
+        for(let j=0;j<10;j++){
+          const a=j*.143-.645,b=a+.143;
+          poly(j%3?'#39414b':'#575f69',map(a,.101),map(b,.101),map(b,top(b)),map(a,top(a)));
+          scratch(map(a,top(a)),map(b,top(b)),.015,'#ad9d87')
+        }
+        if(k>.33){
+          poly(side,map(-.63,.147),map(.086,.15),map(.025,.037),map(-.59,.125));
+          scratch(map(.025,.037),map(-.59,.125),.018,'#39414b')
+        }
+      }
+    }
+    if(panel==='nose'||panel==='tail'){
+      for(const {u,open} of sites)if(open>.54){
+        const a=map(u-.22*open,.184),b=map(u+.18*open,.217),c=map(u+.088*open,.033),d=map(u-.14*open,.067);
+        poly(side,a,b,c,d);scratch(c,d,.013,'#b4a078');scratch(a,b,.012,'#e5d8bb')
+      }
+    }
+  }
   // Badge and lamp planes extrapolate a unit below the car. Clamping their
   // basis to the road would squash the markings on the first minor dent.
-  const p=deformed?(x,y,z)=>{
-    const v=dent(w,x,Math.max(.19,y),z);
+  const p=deformed?(x,y,z,hood=false)=>{
+    const v=dent(w,x,Math.max(.19,y),z,hood);
     if(y<.19)v[1]=Math.max(y<0?-2:.01,v[1]+y-.19);
     return project(...v)
   }:project;
@@ -74,9 +127,9 @@ export function liteCar(ctx,project,livery,braking,w=null){
     number==='14'? [[-.325,-.1,accent],[-.055,.055,secondary],[.1,.325,accent]]:
     number==='52'? [[-.22,.22,secondary],[-.19,.19,accent]]:
     [[.26,.46,accent],[.19,.235,secondary]];
-  function stripes(ya,za,yb,zb){
+  function stripes(ya,za,yb,zb,raised=false){
     for(const [a,b,c] of bands){
-      poly(c,p(a,ya,za),p(b,ya,za),p(b,yb,zb),p(a,yb,zb));
+      poly(c,p(a,ya,za,raised),p(b,ya,za,raised),p(b,yb,zb,raised),p(a,yb,zb,raised));
     }
   }
   poly('rgba(6,10,15,.43)',p(-.78,.01,-2.32),p(.78,.01,-2.32),p(1.019,.01,-2.03),p(1.03,.01,2.11),
@@ -126,13 +179,11 @@ export function liteCar(ctx,project,livery,braking,w=null){
         type(number,0,.013,.32,.236,ink);ctx.restore();
       }
     }
-    const abrasion=w&&(s<0?w.left:w.right);
-    if(abrasion>.03)for(let j=0;j<3+abrasion*9;j++){
-      const y=.395+.154*Math.sin(j*52),x=-.51+.21*Math.cos(j*8);
-      scratch(a(x,y),a(x+.28+.69*abrasion,y+.05*Math.sin(j*8)),.02,j%3?'#392c28':'#c6c2b5')
-    }
+    panelDamage(s<0?'left':'right',a,[a(-2.09,.103),a(-2.09,.495),a(-1.29,.713),a(1.22,.768),a(2.15,.743),a(2.15,.115)]);
     for(const z of [-1.23,1.22]){
-      const v=tire(s,z),d=flatDrop(v),at=(u,t)=>project(s*.921,.335-d+t,z-s*u);
+      const i=(z<0?0:2)+(s<0?0:1),v=tire(s,z);
+      const pose=wheelPose(w,i),d=pose.drop;
+      const at=(u,t)=>project(s*.921-u*Math.sin(pose.toe)-t*pose.camber,.335-d+t,pose.z-s*u*Math.cos(pose.toe));
       if(!plane(at(0,0),at(1,0),at(0,-1)))continue;
       if(v>=.98){
         // An empty wheel well leaves the brake disc and caliper in view.
@@ -165,19 +216,9 @@ export function liteCar(ctx,project,livery,braking,w=null){
       poly('#14161b',p(.622*s,.01,2.153),p(.87*s,.01,2.153),e(.87*s,.22),e(.622*s,.22));
     }
     poly(back,e(-.885,.79),e(.885,.79),e(.885,.12),e(-.885,.12));
-    if(w?.rear>.07){
-      for(let i=0;i<13;i++){
-        const x=-.885+i*.1362,X=x+.1362;
-        poly(i%2?back:side,e(x,.79),e(X,.79),e(X,.125),e(x,.125))
-      }
-    }
     if(mid)stripes(.79,R,.18,R);
     poly(ink,e(-.884,.421),e(.884,.421),e(.884,.386),e(-.884,.386));
     poly(ink,e(-.815,.223),e(.815,.223),e(.77,.111),e(-.77,.111));
-    if(w?.rear>.04)for(let j=0;j<3+w.rear*11;j++){
-      const x=(w.left>w.right?-1:1)*(.53+.19*Math.sin(17*j)),y=.38+.105*Math.cos(j*19);
-      scratch(e(x,y),e(x*(.7-w.rear*.43),y+.03*Math.sin(j*8)),.019,j%3?'#292626':'#cdc8bd');
-    }
     if(plane(e(0,.58),e(.95,.58),e(0,-.39))){
       if(mid){
         ctx.fillStyle=ink;ctx.fillRect(-.284,-.084,.568,.153);
@@ -207,26 +248,24 @@ export function liteCar(ctx,project,livery,braking,w=null){
         disk(0,0,.052,silver);disk(0,0,.041,ink);ctx.restore();
       }
     }
+    panelDamage('tail',e,[e(-.883,.79),e(.883,.79),e(.883,.12),e(-.883,.12)]);
   }else if(front){
     const e=(x,y)=>p(x,y,F);
     poly(side,e(-.855,.546),e(.855,.546),e(.855,.116),e(-.855,.116));
     if(mid)stripes(.546,F,.14,F);
-    if(w?.front>.08)for(let j=0;j<3+8*w.front;j++){
-      const hand=w.left>w.right?-1:1,x=hand*(.43+.31*Math.cos(j*7)),y=.319+.139*Math.sin(17*j);
-      scratch(e(x,y),e(x-hand*.39*w.front,y+.037*Math.sin(j*13)),.014,j%3?'#393031':'#d2cbc0')
-    }
     poly(ink,e(-.853,.434),e(.853,.434),e(.853,.4),e(-.853,.4));
     poly(ink,e(-.83,.146),e(.83,.146),e(.83,.089),e(-.83,.089));
     for(const s of [-1,1]){
       poly(ink,e(.028*s,.275),e(.44*s,.275),e(.44*s,.156),e(.028*s,.156));
       poly(ink,e(.482*s,.443),e(.811*s,.443),e(.811*s,.306),e(.482*s,.306));
-      if(w&&w.front+.32*(s<0?w.left:w.right)>(s<0?.26:.5))continue;
+      if(w&&((w.skin?.[s<0?1:2]||0)+.55*(w.skin?.[0]||0)>.29))continue;
       poly(silver,e(.51*s,.415),e(.685*s,.415),e(.685*s,.34),e(.51*s,.34));
       poly('#ff8820',e(.692*s,.415),e(.797*s,.415),e(.797*s,.34),e(.692*s,.34));
     }
+    panelDamage('nose',e,[e(-.855,.546),e(.855,.546),e(.855,.118),e(-.855,.118)]);
   }
   // Swept shoulders and the two low flat decks.
-  const hood=(x,z)=>p(x,.546+.189*((z-F)/(-.4-F)),z);
+  const hood=(x,z)=>p(x,.546+.189*((z-F)/(-.4-F)),z,true);
   poly(base,hood(-.855,F),hood(.855,F),p(.921,.743,-1.29),p(.921,.81,1.24),
     p(.885,.79,R),p(-.885,.79,R),p(-.921,.81,1.24),p(-.921,.743,-1.29));
   if(mid){
@@ -236,22 +275,27 @@ export function liteCar(ctx,project,livery,braking,w=null){
       if(near)poly('rgba(23,30,39,.21)',hood(.423*s,-2.11),hood(.745*s,-2.05),
         hood(.73*s,-1.745),hood(.411*s,-1.777));
     }
-    if(w?.front>.04){
-      for(let j=0;j<8;j++){
-        const a=F+1.9*j/8,b=a+1.9/8;
-        poly(j%3===1?side:j%3===2?light:base,hood(-.791,a),hood(.791,a),hood(.791,b),hood(-.791,b));
-        stripes(.546+.189*j/8,a,.546+.189*(j+1)/8,b)
+    if(w?.hood>.48){
+      const a=hood(-.796,-.466),b=hood(.796,-.466);
+      poly('#111924',a,b,p(.796,.729,-.23),p(-.796,.729,-.23));
+      for(const s of [-1,1]){
+        if(s<0?!left:!right)continue;
+        poly('#101521',p(.854*s,.542,F),hood(.80*s,-.466),p(.921*s,.735,-.423),p(.921*s,.743,-1.29));
+        scratch(hood(.854*s,F),hood(.80*s,-.466),.012,light)
       }
-      if(w.front>.41){
-        const s=w.left>w.right?-1:1,x=s*.59,d=w.front;
-        poly('#4e3135',hood(x,-1.83),hood(x*.68,-1.61),hood(x*.75,-1.54),hood(x*(.74-d*.66),-1.42),
-          hood(x*.54,-1.59),hood(x*.6,-1.6));
-        scratch(hood(x*.54,-1.59),hood(x*(.74-d*.66),-1.42),.015,'#b4b5b4')
+      poly(base,hood(-.824,F),hood(.824,F),b,a);
+      for(let j=0;j<5;j++){
+        const f=j/5,g=(j+1)/5;
+        stripes(.546+.184*f,F+1.794*f,.546+.184*g,F+1.794*g,true)
       }
+      scratch(a,b,.012,light)
     }else stripes(.546,F,.74,-.36);
     stripes(.81,1.53,.79,R);
   }
   poly(light,p(-.885,.79,R),p(.885,.79,R),p(.882,.814,2.221),p(-.882,.814,2.221));
+  panelDamage('hood',hood,[hood(-.855,F),hood(.855,F),hood(.91,-1.3),hood(.877,-.438),hood(-.877,-.438),hood(-.91,-1.3)]);
+  const deck=(x,z)=>p(x,.81-.02*(z-1.53)/.74,z);
+  panelDamage('deck',deck,[deck(-.889,1.53),deck(.889,1.53),deck(.889,R),deck(-.889,R)]);
   // Windshield and hatch occlude each other according to the view direction.
   function windshield(){
     poly(glass,p(-.821,.737,-.43),p(.821,.737,-.43),p(.648,1.158,.235),p(-.648,1.158,.235));
@@ -261,6 +305,19 @@ export function liteCar(ctx,project,livery,braking,w=null){
     }
   }
   function hatch(){
+    if(w?.glass?.[1]>=.8){
+      const at=(x,t)=>p(x*(.648+.163*t),1.158-.35*t,.79+.9*t);
+      poly('#080b11',at(-1,0),at(1,0),at(1,1),at(-1,1));
+      for(const k of [-1,1]){
+        scratch(at(.76*k,.05),at(-.76*k,.91),.044,'#58616d');
+        scratch(at(.76*k,.05),at(-.76*k,.91),.014,'#a4abb1');
+      }
+      if(near)for(let j=0;j<12;j++){
+        const a=j/6-1,b=(j+1)/6-1;
+        poly(j%2?'#a5c7d1':'#315161',at(a,1),at(b,1),at(b-.035,.935+.051*Math.cos(j*4)))
+      }
+      return;
+    }
     poly(glass,p(-.811,.808,1.69),p(.811,.808,1.69),p(.648,1.158,.79),p(-.648,1.158,.79));
     if(mid){
       poly('#2d4356',p(-.742,.921,1.363),p(.742,.921,1.363),p(.639,1.143,.835),p(-.639,1.143,.835));
@@ -277,7 +334,8 @@ export function liteCar(ctx,project,livery,braking,w=null){
   if(w&&near)for(const sign of [-1,1]){
     if(sign>0?!hatchVisible:!windVisible)continue;
     const glass=(x,t)=>sign>0?p(x*(.648+.163*t),1.158-.35*t,.79+.9*t):p(x*(.821-.173*t),.737+.421*t,-.43+.665*t);
-    cracks(sign>0?w.rear:w.front,w.left,w.right,(x,y,u,v,h)=>scratch(glass(x,y),glass(u,v),h,'#b6c2ca'))
+    if(sign>0&&w.glass?.[1]>=.8)continue;
+    cracks(w.glass?.[sign>0?1:0]??(sign>0?w.rear:w.front),w.left,w.right,(x,y,u,v,h)=>scratch(glass(x,y),glass(u,v),h,'#b6c2ca'))
   }
   poly(base,p(-.648,1.158,.235),p(.648,1.158,.235),p(.648,1.158,.79),p(-.648,1.158,.79));
   if(mid)stripes(1.158,.235,1.158,.79);
@@ -288,7 +346,7 @@ export function liteCar(ctx,project,livery,braking,w=null){
     poly(glass,p(.815*s,.749,-.375),p(.648*s,1.151,.242),p(.648*s,1.151,.65),p(.842*s,.773,.722));
   }
   if(mid)for(const s of [-1,1]){
-    if(s<0?right:left)continue;
+    if((s<0?right:left)||w?.skin?.[s<0?3:4]>=.65)continue;
     poly(ink,p(.82*s,.771,-.226),p(1.045*s,.778,-.226),p(1.023*s,.84,-.291),p(.864*s,.843,-.302));
     poly(side,p(.879*s,.782,-.226),p(1.057*s,.783,-.226),p(1.033*s,.863,-.291),p(.883*s,.859,-.302));
   }

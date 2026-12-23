@@ -1,3 +1,4 @@
+import {newWear} from './damage.js';
 // Room and resume credentials are separate. Only the public code belongs in a URL.
 export const productionServer='wss://dfe-c4-cup-race.onrender.com/ws';
 export function serverURL(){
@@ -119,6 +120,8 @@ export class RaceFeed{
  }
  push(msg,now=performance.now()){
   if(msg.cars.length!==this.slots.length||this.latest&&msg.time<this.latest.time)return;
+  // A static site and a race server can finish rolling out a few seconds apart.
+  for(const car of msg.cars)if(car.wear&&!car.wear.skin)car.wear={...newWear(),...car.wear};
   const p=msg.cars[this.slots[0]];
   if(p.impact>(this.latest?.cars[this.slots[0]]?.impact||0)+.04)this.impact=Math.max(this.impact,p.impact);
   this.prior=this.latest;this.latest=msg;this.at=now;this.end=msg.limit;this.phase=msg.phase;
