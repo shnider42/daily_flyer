@@ -732,6 +732,49 @@
     ]
   },
   {
+    "id": "plant-plot",
+    "featureEligible": false,
+    "title": "Plant Plot",
+    "subtitle": "When should you go back?",
+    "description": "Pin a yard or garden on the map, log the work you did and check when each plot needs another visit.",
+    "type": "tools",
+    "subtype": "Landscaping",
+    "tags": [
+      "Field journal",
+      "Maps",
+      "Gardening",
+      "Lawn care",
+      "Weather",
+      "Visit history",
+      "Scheduling"
+    ],
+    "art": "plant-plot",
+    "url": "https://dfe-plant-plot.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/plant-plot/apps/plant-plot",
+    "createdAt": "2026-12-23",
+    "datePrecision": "day",
+    "dateSource": "First public Render deployment of Plant Plot (59939de), New York time.",
+    "aliases": [
+      "PlantPlot",
+      "Landscape maintenance",
+      "Landscaping catch up",
+      "Mowing",
+      "Watering",
+      "Pruning",
+      "Return visits"
+    ],
+    "updatedAt": "2026-12-23",
+    "updatedTime": "15:49:05",
+    "updateSummary": "See how recent rain and the local forecast affect the suggested return date. Your visit notes stay in this browser.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/59939de622318e7e68fe49c74db643c04f31b1c7",
+    "device": {
+      "best": "both",
+      "note": "Log a visit on your phone or review the map and schedule on a bigger screen."
+    },
+    "featureWeight": 2
+  },
+  {
     "id": "weather-lab",
     "featureEligible": false,
     "title": "Weather Lab",

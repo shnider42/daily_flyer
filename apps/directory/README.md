@@ -19,6 +19,10 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.14.0 · December 23, 2026
+
+[Plant Plot](https://dfe-plant-plot.onrender.com/) joins [Tools](https://dfe-directory.onrender.com/?type=tools&q=landscaping). Map landscaping work, record visits and check how local weather affects the next suggested visit. The directory now includes 90 themes across 55 games, 23 tools, 8 catch-ups and 4 stories.
+
 ### Version 2.13.0 · December 23, 2026
 
 [Weather Lab](https://dfe-weather-lab.onrender.com/) joins Stock Lab in [DFE Visual](https://dfe-directory.onrender.com/?type=tools&q=DFE+Visual). Open the forecast, scores, backtest or sources from one listing. The directory now includes 89 themes across 55 games, 22 tools, 8 catch-ups and 4 stories.

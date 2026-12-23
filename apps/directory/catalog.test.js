@@ -389,6 +389,15 @@ test('Pocket Broadcast opens the same Patriots viewer from Catch up and 2D, outs
   }
 });
 
+test('Plant Plot has one launch and favorite for field work and desktop planning',()=>{
+  const [plot]=selectProjects(catalog,{type:'tools',device:'mobile',query:'landscaping catch up'});
+  assert.equal(plot.id,'plant-plot');
+  assert.equal(plot.art,plot.id);
+  assert.equal(projectLink(plot),'https://dfe-plant-plot.onrender.com/');
+  assert.equal(catalog.filter(p=>p.url===plot.url).length,1);
+  assert.deepEqual(selectProjects(catalog,{device:'desktop',query:'PlantPlot',favoritesOnly:true},new Set([plot.id])),[plot]);
+});
+
 test('Pocket Peloton, Stock Lab and Weather Lab retain separate launches, shortcuts and favorites',()=>{
   for(const [id,type,query,paths] of [
     ['pocket-peloton','games','Tour de France',['coast','vineyard','summit','alpine','lavender','paris'].map(stage=>'?stage='+stage)],

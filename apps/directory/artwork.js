@@ -8,6 +8,7 @@ export const ART_PALETTES = Object.freeze({
   'riftburn':{background:'#06152c',foreground:'#f1fbff',accent:'#ff6122'},
   'pocket-broadcast':{background:'#0b2142',foreground:'#fdf5dc',accent:'#ff5454'},
   'pocket-peloton':{background:'#fbd540',foreground:'#fff8dc',accent:'#0e4754'},
+  'plant-plot':{background:'#103e32',foreground:'#fff8df',accent:'#c6ef6d'},
   'weather-lab':{background:'#12243a',foreground:'#f4f6ee',accent:'#62e9c1'},
   'stock-lab':{background:'#f4efdf',foreground:'#123c36',accent:'#d95023'},
   'kirby-no':{background:'#2d2057',foreground:'#fffbdf',accent:'#ffca5b'},
@@ -323,6 +324,25 @@ M212 198a50 50 0 1 0 100 0a50 50 0 1 0-100 0"/>
         <use href="#${u}-rider" transform="translate(218 329) scale(.8)" color="#f45e35"/>
         <use href="#${u}-rider" transform="translate(355 362) scale(1.16)" color="#ffda29"/>
       </g>${paper(u,.2)}`,
+  }),
+  'plant-plot':u=>({
+    defs:`<pattern id="${u}-rows" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">${rect(0,0,12,24,'#71bc6c')}</pattern>`,
+    body:`${rect(0,0,640,420,'#103e32')}
+      <path d="M363 0H640V420H0V334L288 276Z" fill="#1c6147"/>
+      <path d="M0 420V334L288 276 404 420Z" fill="#2a8657"/>
+      <path d="M0 420V334L288 276 404 420Z" fill="url(#${u}-rows)" opacity=".5"/>
+      <path d="M364 0H640V163L318 236Z" fill="#2a8657"/>
+      <path d="M640 109V420H466Z" fill="#528d4c"/>
+      <path d="M640 109V420H466Z" fill="url(#${u}-rows)" opacity=".65"/>
+      ${line('M260 440C222 329 393 349 358 256S355 160 394 124 390 34 465-12','#89cebf',26)}
+      ${type('Plant',27,130,140,'#fff8df',{family:'sans',width:303,spacing:-7})}
+      ${type('Plot',27,244,140,'#fff8df',{family:'sans',width:243,spacing:-7})}
+      ${line('M62 363 194 335Q212 332 226 348L240 363Q254 379 282 373L489 322','#fff8df',6,'stroke-linecap="round" stroke-dasharray="9 15"')}
+      <circle cx="53" cy="365" r="15" fill="#103e32" stroke="#fff8df" stroke-width="6"/>
+      <ellipse cx="497" cy="320" rx="60" ry="14" fill="#103e32"/>
+      <path d="M497 316C469 278 389 204 389 142a108 108 0 0 1 216 0c0 62-80 136-108 174Z" fill="#c6ef6d"/>
+      <path d="M453 186Q407 90 555 84Q564 218 468 197L530 116Z" fill="#103e32"/>
+      ${paper(u,.24)}`,
   }),
   'weather-lab':u=>({
     defs:`<pattern id="${u}-grid" width="40" height="40" patternUnits="userSpaceOnUse">${line('M0 40V0H40','#bfe3ef',1.5,'opacity=".14"')}</pattern>`,
