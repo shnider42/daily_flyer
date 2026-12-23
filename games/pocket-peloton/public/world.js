@@ -1,6 +1,7 @@
 import * as T from './three.module.js';
 import {createScenery} from './scenery.js';
 import {createRiders} from './riders.js';
+import {createImpacts} from './impact.js';
 import {Compat} from './compat.js';
 const {cos,sin,PI,abs}=Math;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -173,7 +174,7 @@ export function makeWorld(canvas,forceCanvas,preferWebGL){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,1,.075,620);
   const sun=new T.DirectionalLight(0xffefd6,2.18);
   sun.position.set(-50,85,-22);scene.add(sun,new T.HemisphereLight(0xf5faff,0xffdec4,1.85));
-  const racers=createRiders(scene);
+  const racers=createRiders(scene),impacts=createImpacts(scene);
   let props,ground,dome,land,road,camX=null;
   const target=v(0,0,0),coords=v(0,0,0);
   return {
@@ -208,6 +209,23 @@ export function makeWorld(canvas,forceCanvas,preferWebGL){
         camera.fov=wide?40:51;
         camera.setViewOffset(ratio*1000,1000,wide?-ratio*190:0,wide?-13:-6,ratio*1000,1000);
         camX=null;
+      }else if(view==='crash'&&p.wreck){
+        // Rise over the pursuing row and ease in as the rider comes to rest.
+        // A loose bicycle can travel much farther than its rider, so cap its pull.
+        const {age,body,bike,side,severity}=p.wreck;
+        const lift=1-Math.exp(-5*age),settle=clamp((age-1.45)*.72,0,1);
+        const ds=bike.s-body.s,dx=bike.x-body.x;
+        const spread=Math.min(2.4,.26*abs(ds)+.39*abs(dx));
+        const distance=5.5+lift*(1.9+spread)*(1-.77*settle);
+        const aimX=p.x+clamp(dx*.24,-1.45,1.45)*lift*(1-.64*settle);
+        const aimS=p.s+clamp(ds*.24,-1.6,1.5)*lift*(1-.72*settle);
+        const offset=side*lift*(portrait?.78:1.73)*(1+.38*settle);
+        const a=road.at(aimS,aimX),c=road.at(aimS-distance,clamp(aimX+offset,-5.3,5.3));
+        const pulse=severity*Math.exp(-age*6)+body.impulse*Math.exp(-10*(age-body.lastHit));
+        coords.set(c.x,c.y+3.02+lift*(2.46+.48*spread-1.95*settle)+.05*pulse*sin(age*43),c.z);
+        target.set(a.x,a.y+.55+body.y*.55,a.z);
+        camera.fov=(portrait?65:53)+4*lift;
+        camX=p.x;
       }else{
         const rear=view==='rear',low=view==='low',wide=view==='wide';
         const dist=rear?-5.3:low?3.3:wide?9.2:5.5;
@@ -222,13 +240,15 @@ export function makeWorld(canvas,forceCanvas,preferWebGL){
       }
       camera.position.copy(coords);camera.lookAt(target);
       camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      impacts(race,road,camera,view,canvas.clientHeight);
       dome.position.copy(coords);ground(s);props.update(s,time);
       // Riders between the chase camera and our bib may otherwise hide the bike.
-      const visible=view==='menu'?race.riders:race.riders.filter(r=>{
+      const visible=view==='menu'||view==='crash'?race.riders:race.riders.filter(r=>{
         const behind=(p.s-r.s)*(view==='rear'?-1:1);
-        return !r.id||behind<.75||behind<5&&abs(r.x-p.x)>.7;
+        return !r.id||r.wreck||behind<.75||behind<5&&abs(r.x-p.x)>.7;
       });
-      racers.update(visible,road,time,0);
+      racers.update(visible,road,time,0,camera);
       renderer.render(scene,camera);
     }
   };

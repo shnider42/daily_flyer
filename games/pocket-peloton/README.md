@@ -22,6 +22,14 @@ Auto-pedal starts on. Steering assist, rival difficulty, manual recovery, contro
 
 The lowest net time wins yellow, with stage time bonuses of 3, 2 and 1 seconds. Intermediate sprints and summit checkpoints award 10, 6, 4, 2 and 1 points. A stage finish adds 15, 10, 7, 5, 3, 2 and 1 sprint points. Green goes to the points leader and polka dots to the mountain leader.
 
+## Pileups
+
+Overlap a wheel at speed, lose grip in a bend or hit a fallen rider and you can bring down the riders behind you. The rider and bike take separate paths. A sliding bike can catch another wheel or get knocked back into the pack. A glancing impact can push you sideways without taking you down. Watch for late collisions even when the first riders have cleared your line.
+
+The yellow arrow follows your rider during a crash. The camera button looks behind you while you're down. Tap Remount once you've slowed down. In settings you can enable automatic remounts or switch off slow motion.
+
+Open [Pileup drill](https://dfe-pocket-peloton.onrender.com/?drill=1) or select it from the main menu. One front wheel slips at the red marker, 2.5 seconds into a ten-second practice run. Brake, steer or ride it out. Only that first slip is scripted. Choose a different stage for another approach. Practice leaves your Grand Tour and records alone.
+
 ## Local build
 
 Run in `games/pocket-peloton` with Node 22 or newer and a static server.

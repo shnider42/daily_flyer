@@ -1,3 +1,4 @@
+import {release,moveWreck,prepareWreck,strike,collideDebris,dangerAhead} from './wrecks.js'
 // All distances in metres along (s) or across (x) the stage, time in seconds.
 // Positive x, steering, lean and curvature all point to the rider's right.
 const names = [
@@ -16,7 +17,6 @@ const unit = n => clamp(n,0,1)
 const compare = (a,b) => a.finish !== null || b.finish !== null ?
   (a.finish ?? Infinity) - (b.finish ?? Infinity) : b.s - a.s
 const edge = 5.4
-const fallTime = 3
 const maxCorner = 6.5
 
 // Crosswinds displace the wake. In a crosswind the sweet spot is off the
@@ -34,6 +34,10 @@ export class Race {
     this.options = {assist:.8,autoRemount:true,difficulty:'club',leader:-1,...options}
     this.aiScale = {rookie:.83,club:1,pro:1.12}[this.options.difficulty] ?? 1
     this.time = 0
+    this.down = []
+    this.incidents = []
+    this.biggest = 0
+    this.drillStarted = false
     this.seed = stage.seed || 1
     this.sprint = stage.length * .4
     this.riders = names.map((name,id) => {
@@ -49,7 +53,7 @@ export class Race {
         s:id ? 3.15*(3-Math.floor(slot/4)) + this.random()-.5 : 0,
         x,v:9.4,vx:0,lean:0,cadence:82,tuck:0,effort:0,brake:0,
         rank:slot+1,finish:null,sprintTime:null,komTime:null,
-        crash:0,crashes:0,crashReason:'',canRemount:false,immune:0,
+        crash:0,crashes:0,wreck:null,danger:false,crashReason:'',canRemount:false,immune:0,
         energy:1,exhausted:false,sprinting:false,draft:0,onShoulder:false,grip:1,
         // Riders retain a specialty and general ability across the tour.
         speciality,power:id ? 315+(id*13)%47 : 365,
@@ -62,6 +66,18 @@ export class Race {
     for (let i=0;i<3;i++) this.riders[19+4*i+Math.floor(this.random()*4)].escape = 45+this.random()*95
     this.player = this.riders[0]
     this.order = this.riders.slice()
+    if(options.drill){
+      // A reproducible, tight approach with room to pass on either shoulder.
+      for(const r of this.riders){
+        const slot=(r.id+17)%32
+        r.s=(4-Math.floor(slot/4))*3.15
+        r.x=(slot%4-1.5)*1.32
+        r.target=r.x
+        r.v=16.6
+        r.decision=3.1
+        r.escape=0
+      }
+    }
     this.rank()
   }
 
@@ -93,7 +109,7 @@ export class Race {
     const near = []
     for (const b of this.riders) {
       const gap = b.s-r.s
-      if (b===r || b.finish!==null || gap < -3 || gap > 14) continue
+      if (b===r || b.crash || b.finish!==null || gap < -3 || gap > 14) continue
       near.push(b)
       if (gap > 2 && !b.crash) options.push(b.x + gap*r.wind)
     }
@@ -116,33 +132,79 @@ export class Race {
     }
   }
 
-  // A downed rider can take out following wheels, but can then be passed.
-  fall(r,reason) {
+  fall(r,reason,side=0,closing=0,source=null) {
     if (r.crash || r.finish!==null) return
     r.crashes++
-    r.crash = fallTime
-    r.crashReason = reason
-    r.sprinting = false
-    r.effort = r.tuck = r.brake = r.cadence = r.draft = r.lean = 0
-    r.vx *= .38
+    // Use a separate deterministic variation so incidental falls never
+    // consume the AI line-selection random stream.
+    const noise=Math.sin((this.seed%101+r.id*3.7+r.crashes*13+r.s*.11)*1.83)
+    side=side||Math.sign(r.vx)||Math.sign(r.lean)||(noise>0?1:-1)
+    const incident=source?.incident??this.incidents.length
+    const depth=source?source.depth+1:0
+    if(!source)this.incidents.push({start:this.time,ids:[],last:this.time,depth:0})
+    const pile=this.incidents[incident]
+    pile.last=this.time
+    if(!pile.ids.includes(r.id))pile.ids.push(r.id)
+    pile.depth=Math.max(pile.depth,depth)
+    this.biggest=Math.max(this.biggest,pile.ids.length)
+    const w=r.wreck=release(r,reason,side,closing,incident,depth,noise)
+    prepareWreck(w)
+    r.crash=w.duration=2.1+1.7*w.severity
+    r.crashReason=reason
+    r.danger=r.canRemount=r.sprinting=false
+    r.effort=r.tuck=r.brake=r.cadence=r.draft=r.lean=0
+    return w
   }
 
   slide(r,dt,remount) {
-    const automatic = r.id || this.options.autoRemount
-    r.crash = Math.max(automatic ? 0 : .3,r.crash-dt)
-    r.v = Math.max(0,r.v-dt*10)
-    r.vx *= Math.max(0,1-dt*3)
-    r.x = clamp(r.x+r.vx*dt,-5.85,5.85)
-    r.s = Math.min(this.stage.length-.05,r.s+r.v*dt)
-    r.canRemount = r.crash<=1.8
-    if (!r.canRemount || !(remount || !r.crash)) return
-    r.crash = 0
-    r.canRemount = r.onShoulder = false
-    r.immune = 2.5
-    r.v = Math.max(3,r.v*.58)
-    r.vx = 0
-    r.target = r.x = clamp(r.x,-4.3,4.3)
-    r.grip = 1
+    const w=r.wreck
+    moveWreck(r,this.road,this.stage.length,dt)
+    prepareWreck(w)
+    const automatic=r.id||this.options.autoRemount
+    r.crash=Math.max(.05,w.duration-w.age)
+    r.canRemount=w.age>=1.05+w.severity*.85&&w.body.y<.13&&r.v<6
+    if(w.age>=5.4)r.canRemount=true
+    if(!r.canRemount||!(remount||(automatic&&w.age>=w.duration)))return
+
+    // Remount in the nearest clear lane. Never teleport forward to the bike.
+    let lane=clamp(r.x,-4.3,4.3)
+    for(const delta of [0,1,-1,2,-2,3,-3,4,-4]){
+      const test=lane+delta
+      if(Math.abs(test)>4.7)continue
+      if(this.riders.some(b=>b!==r&&b.finish===null&&
+        Math.abs(b.s-r.s)<2.7&&Math.abs(b.x-test)<.88))continue
+      lane=test
+      break
+    }
+    r.crash=0
+    r.wreck=null
+    r.canRemount=r.onShoulder=false
+    r.immune=1.7
+    r.v=Math.max(3,r.v*.58)
+    r.vx=0
+    r.target=r.x=lane
+    r.decision=0
+    r.grip=1
+  }
+
+  hazards(){
+    const down=this.down
+    if(!down.length)return
+    // Only wrecks present at the start of this step can transfer an impact.
+    // Each new fall joins the next step, independent of rider array ordering.
+    for(const r of this.riders){
+      if(r.wreck||r.immune||r.finish!==null)continue
+      for(const b of down){
+        const w=b.wreck
+        const contact=strike(r,w.bike,w)||strike(r,w.body,w)
+        if(!contact)continue
+        this.fall(r,contact.reason,contact.side,contact.closing,w)
+        break
+      }
+    }
+    for(let i=0;i<down.length;i++)for(let j=i+1;j<down.length;j++){
+      collideDebris(down[i].wreck,down[j].wreck)
+    }
   }
 
   ride(r,dt,input) {
@@ -155,7 +217,7 @@ export class Race {
     let draft = 0, obstruction = 0
     for (const b of this.riders) {
       const gap = b.s-r.s
-      if (gap<=0 || gap>13 || b.finish!==null || b.crash && b.crash<2.2) continue
+      if (gap<=0 || gap>13 || b.finish!==null || b.crash) continue
       const dx = r.x-b.x
       if (!b.crash) draft = Math.max(draft,shelter(gap,dx-r.wind*gap))
       if (Math.abs(dx)<.65 && v>b.v) {
@@ -181,6 +243,17 @@ export class Race {
       tuck = !sprint && grade<-.044 && v>14.4
       pedal = tuck ? 0 : 1
       brake = unit((v-r.speedLimit)*.66)
+    }
+    const risk=this.down.length&&!r.immune&&dangerAhead(r,this.down,this.riders)
+    r.danger=!!risk
+    if(risk){
+      r.swerved={incident:risk.source.incident,depth:risk.source.depth,until:this.time+.46}
+    }else if(r.swerved&&r.swerved.until<this.time)r.swerved=null
+    if(bot&&risk){
+      brake=Math.max(brake,risk.brake)
+      steer=risk.steer
+      sprint=tuck=false
+      r.decision=0
     }
     // Gentle wheel protection. The player still has to avoid hard impacts.
     brake = Math.max(brake,obstruction*(bot ? 1 : assist*.65))
@@ -232,20 +305,21 @@ export class Race {
 
   contact(a,b) {
     const gap = Math.abs(a.s-b.s)
-    if (gap>1.74 || a.immune || b.immune || a.finish!==null || b.finish!==null) return
+    if (gap>1.74 || a.crash || b.crash || a.immune || b.immune || a.finish!==null || b.finish!==null) return
     const dx = Math.abs(a.x-b.x)
     const width = gap<.72 ? .61 : gap<1.27 ? .44 : .24
     if (dx>width) return
     const front = a.s>b.s?a:b, rear = a===front?b:a
-    if (front.crash || rear.crash) {
-      if (front.crash>2.3 && !rear.crash && rear.v-front.v>4) this.fall(rear,'Wheels touched')
-      return
-    }
     const speed = rear.v-front.v
     const cut = (rear.vx-front.vx)*Math.sign(front.x-rear.x)
-    if ((speed>5.3 || (gap>.7 && cut>4.15 && rear.v>12.8)) && rear.v>7) {
-      this.fall(rear,'Wheels touched')
-      if (speed>8 || cut>4.15) this.fall(front,'Wheels touched')
+    // A lateral hook across the front wheel costs balance at race pace.
+    // A shoulder rub when level is much easier to ride out.
+    const hook=gap>.75&&cut>2.5&&cut*Math.min(rear.v,16)>39
+    if ((speed>5.3 || hook) && rear.v>7) {
+      const side=Math.sign(rear.x-front.x)||Math.sign(rear.vx)||1
+      const impact=Math.max(speed,cut)
+      const w=this.fall(rear,'Wheels touched',side,impact,rear.swerved||front.swerved)
+      if (speed>8 || cut>4.15) this.fall(front,'Wheels touched',-side,impact*.64,w)
       return
     }
     if (gap>1.26 && speed>0) {
@@ -266,6 +340,20 @@ export class Race {
     if (this.player.finish!==null && !this.resolving) return
     this.time += dt
     const pack = this.riders
+    if(this.options.drill&&!this.drillStarted&&this.time>=2.5){
+      this.drillStarted=true
+      // Only the first front wheel is scripted. All further falls use the
+      // same contact, reaction and avoidance rules as an ordinary race.
+      const lead=pack[16]
+      if(!lead.crash)this.fall(lead,'Wheel slip',1,8)
+    }
+    this.down.length=0
+    for(const r of pack){
+      if(!r.id&&input.bail&&!this.bailing)this.fall(r,'Bail')
+      if(!r.wreck)continue
+      this.slide(r,dt,!r.id&&input.remount)
+      if(r.wreck)this.down.push(r)
+    }
     for (const r of pack) {
       if (r.finish!==null) {
         // Roll out to leave the line clear for riders further back.
@@ -274,9 +362,8 @@ export class Race {
         continue
       }
       const old = r.s
-      if (!r.id && input.bail && !this.bailing) this.fall(r,'Bail')
-      if (r.crash) this.slide(r,dt,!r.id && input.remount)
-      else this.ride(r,dt,input)
+      if(r.wreck)continue
+      this.ride(r,dt,input)
       if (r.crash) continue
       const crossing = line => this.time - dt*unit((r.s-line)/Math.max(.001,r.s-old))
       if (r.sprintTime===null && r.s>=this.sprint) r.sprintTime = crossing(this.sprint)
@@ -284,6 +371,7 @@ export class Race {
       if (r.s>=this.stage.length) r.finish = crossing(this.stage.length)
     }
     this.bailing = input.bail
+    this.hazards()
     for (let i=0;i<pack.length-1;i++) {
       for (let j=i+1;j<pack.length;j++) this.contact(pack[i],pack[j])
     }
@@ -296,7 +384,9 @@ export class Race {
     if (this.player.finish===null) return []
     if (this.standings) return this.standings
     const sim = Object.assign(Object.create(Race.prototype),this,{resolving:true})
-    sim.riders = this.riders.map(r => ({...r}))
+    sim.down=[]
+    sim.incidents=this.incidents.map(p=>({...p,ids:p.ids.slice()}))
+    sim.riders=this.riders.map(r=>({...r,wreck:r.wreck&&{...r.wreck,body:{...r.wreck.body},bike:{...r.wreck.bike}}}))
     sim.order = sim.riders.slice().sort(compare)
     sim.player = sim.riders[0]
     while (sim.order.some(r=>r.finish===null)) sim.step(1/30)

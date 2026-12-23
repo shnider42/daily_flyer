@@ -1,6 +1,8 @@
 // Canvas fallback. Use the same course coordinates, riders, and race clock as
 // the WebGL renderer. The road follows the projected centreline, while scenery
 // and the points of the rider skeletons project individually in camera space.
+import {ragdoll,bikePose} from './ragdoll.js';
+
 const {sin,cos,abs,max,min,PI}=Math;
 const ink='#15243b', ice='#fffdf0', red='#f44937', gold='#ffcf19', blue='#2464ba';
 const kits=[red,blue,gold,ice,'#33bca1','#ff8053'];
@@ -146,6 +148,168 @@ function prop(c,item,time,stage){
   }
 }
 
+// A wreck uses the same 3D joints and rigid bike as WebGL. Each has its own
+// camera-space origin, because they can fly in opposite directions. Unlike the
+// ordinary cyclist below, the shared poses specify positive z toward the rear.
+function wreckProjection(p,yaw){
+  const {d,u,v,heading,grade}=p;
+  const sn=sin(heading-yaw),cs=cos(heading-yaw);
+  const depth=({x,z})=>d-cs*z-sn*x;
+  const pt=({x,y,z})=>{
+    const k=d/max(.43,d-cs*z-sn*x);
+    return [(u+cs*x-sn*z)*k-u,v-(v+y-grade*z)*k];
+  };
+  pt.shadow=({x,y,z})=>pt({x:x+y*.16,y:0,z});
+  pt.depth=depth;
+  return pt;
+}
+
+function fallenRider(c,r,q,pt,detail){
+  const {kit,accent,skin}=r;
+  const hip=pt(q.hip),chest=pt(q.chest),head=pt(q.head);
+  const limbs=q.limbs;
+  const back=pt.depth(limbs[0].shoulder)>pt.depth(limbs[1].shoulder)?0:1;
+  const shadow='#1017253b';
+  c.lineCap='round';
+  stroke(c,shadow,.35,pt.shadow(q.hip),pt.shadow(q.chest));
+  for(const limb of limbs){
+    stroke(c,shadow,.13,pt.shadow(limb.hip),pt.shadow(limb.ankle));
+    if(detail)stroke(c,shadow,.085,pt.shadow(limb.shoulder),pt.shadow(limb.hand));
+  }
+  const arm=l=>{
+    const shoulder=pt(l.shoulder),elbow=pt(l.elbow),hand=pt(l.hand);
+    stroke(c,skin,.083,elbow,hand);
+    stroke(c,kit,.116,shoulder,elbow);
+    if(detail)oval(c,accent,...elbow,.055,.051);
+    oval(c,ink,...hand,.059,.06);
+  };
+  const leg=l=>{
+    const knee=pt(l.knee),foot=pt(l.ankle),start=pt(l.hip);
+    stroke(c,skin,.093,knee,foot);
+    stroke(c,ice,.078,foot,pt(l.toe));
+    stroke(c,skin,.117,start,knee);
+    stroke(c,ink,.147,start,[start[0]*.29+knee[0]*.71,start[1]*.29+knee[1]*.71]);
+  };
+  leg(limbs[back]);arm(limbs[back]);
+  stroke(c,skin,.117,chest,head);
+  stroke(c,kit,.32,hip,chest);
+  stroke(c,ink,.181,pt(limbs[0].hip),pt(limbs[1].hip));
+  stroke(c,accent,.069,pt(limbs[0].shoulder),pt(limbs[1].shoulder));
+  leg(limbs[1-back]);arm(limbs[1-back]);
+  const angle=Math.atan2(head[0]-chest[0],chest[1]-head[1]);
+  oval(c,skin,...head,.115,.139,angle);
+  const hx=head[0]+.055*sin(angle),hy=head[1]-.055*cos(angle);
+  oval(c,accent,hx,hy,.147,.119,angle);
+  oval(c,kit,hx,hy,.106,.115,angle);
+  if(detail)oval(c,ice,hx,hy,.021,.108,angle);
+}
+
+function fallenBike(c,r,pt,detail){
+  const {bike,age}=r.wreck,pose=bikePose(bike);
+  const point=(x,y,z)=>pt(pose.point(x,y,z));
+  const hub=z=>pose.point(0,.34,z);
+  const front=hub(-.525),rear=hub(.525);
+  const tail=pt(rear),nose=pt(front),seat=point(0,.87,.21);
+  const crank=point(0,.31,.04),stem=point(0,.85,-.40);
+  c.lineCap='round';
+  stroke(c,'#10172540',.21,pt.shadow(front),pt.shadow(rear));
+  stroke(c,'#10172535',.14,pt.shadow(pose.point(0,.87,.21)),pt.shadow(pose.point(0,.31,.04)));
+  // An explicit rim avoids singular canvas transforms at grazing angles.
+  const wheel=z=>{
+    const steps=detail?20:10;
+    c.beginPath();
+    for(let i=0;i<steps;i++){
+      const a=i*2*PI/steps;
+      c.lineTo(...point(0,.34+.329*cos(a),z+.329*sin(a)));
+    }
+    c.closePath();c.lineWidth=.049;c.strokeStyle='#0c1421';c.stroke();
+    if(!detail)return;
+    c.lineWidth=.009;c.strokeStyle='#a4b5ca';c.stroke();
+    const spin=39*(1-Math.exp(-age));
+    c.beginPath();
+    for(let i=0;i<4;i++){
+      const a=spin+i*PI/4,y=.31*cos(a),dz=.31*sin(a);
+      c.moveTo(...point(0,.34+y,z+dz));c.lineTo(...point(0,.34-y,z-dz));
+    }
+    c.strokeStyle='#dae2e9a4';c.lineWidth=.008;c.stroke();
+  };
+  const far=pt.depth(front)>pt.depth(rear)?-.525:.525;
+  wheel(far);
+  stroke(c,ink,.031,tail,crank);stroke(c,r.accent,.04,tail,seat);
+  stroke(c,ink,.043,seat,crank);stroke(c,r.kit,.047,seat,stem);
+  stroke(c,r.kit,.054,stem,crank);stroke(c,ink,.051,nose,stem);
+  stroke(c,ink,.061,point(0,.91,.31),point(0,.91,.12));
+  stroke(c,ink,.044,point(-.23,.90,-.46),point(.23,.90,-.46));
+  if(detail){
+    oval(c,ink,...crank,.076,.076);
+    for(const m of [-1,1])stroke(c,ink,.036,crank,point(.115*m,.31+.15*m,.04));
+  }
+  wheel(-far);
+}
+
+// Marks are sampled by displacement, not frame count. Bursts use the wreck
+// clock so they freeze during pause and disappear when the wreck settles.
+function scrape(c,r,part,pt,cache){
+  const {age,severity}=r.wreck,piece=r.wreck[part],metal=part==='bike';
+  const {s,x,y,v,vx,hits,impulse}=piece;
+  let fx=cache.get(piece);
+  if(!fx){
+    fx={hits:0,path:[],burst:null};cache.set(piece,fx);
+  }
+  const contact=y<.085;
+  if(hits>fx.hits){
+    fx.hits=hits;
+    if(age-piece.lastHit<.16)fx.burst={age,s,x,v,vx,power:.32+.35*severity+.52*(impulse||0)};
+  }
+  const path=fx.path;
+  if(path.length&&age-path[path.length-1].age>.25&&(abs(v)+abs(vx)>1))path.length=0;
+  const last=path[path.length-1];
+  if((!last||abs(s-last.s)+abs(x-last.x)>.31||last.contact!==contact)&&(contact||last?.contact)){
+    path.push({s,x,contact,age});
+    if(path.length>11)path.shift();
+  }
+  c.lineCap='round';
+  c.strokeStyle=metal?'#20263683':'#36364350';c.lineWidth=metal?.056:.155;
+  c.beginPath();
+  let touching=false;
+  for(const a of path){
+    if(a.contact){
+      const ground=pt({x:a.x-x,y:0,z:s-a.s});
+      if(touching)c.lineTo(...ground);else c.moveTo(...ground);
+    }
+    touching=a.contact;
+  }
+  if(touching)c.lineTo(0,0);
+  c.stroke();
+  for(const a of path){
+    const t=age-a.age;
+    if(!a.contact||t>.34||t<=0)continue;
+    const dust=pt({x:a.x-x+t*.38*sin(a.s*6),y:t*.48,z:s-a.s});
+    oval(c,'#f7e3b72b',...dust,.055+.55*t,.042+.32*t);
+    if(metal&&t<.16){
+      const ground=pt({x:a.x-x,y:0,z:s-a.s});
+      const spark=pt({x:a.x-x+t*1.5*cos(a.s*5),y:t*1.27,z:s-a.s+t*.83});
+      stroke(c,t<.07?'#fff4b0':'#ffac46',.038,ground,spark);
+    }
+  }
+  const burst=fx.burst;
+  if(!burst)return;
+  const t=age-burst.age;
+  if(t>.76){fx.burst=null;return}
+  const power=burst.power;
+  for(let i=0;i<6+6*severity;i++){
+    const phi=i*2.4+r.id,vy=power*(2.6+1.46*sin(phi*4.3));
+    const h=vy*t-5.6*t*t;
+    if(h<0)continue;
+    const dx=burst.x-x+(.42*burst.vx+2.37*power*sin(phi))*t;
+    const dz=s-burst.s-(.49*burst.v+2.81*power*cos(phi))*t;
+    const chip=pt({x:dx,y:h+.035,z:dz});
+    if(metal&&i%2===0)stroke(c,t<.18?'#fff19e':'#fa993d',.034,chip,
+      pt({x:dx-.11*sin(phi),y:h+.035-.036*(vy-11.2*t),z:dz-.16}));
+    else oval(c,i%3?ink:r.kit,...chip,.033,.017,phi+t*18);
+  }
+}
+
 // Local points are (across, height, forward). Projecting each point gives the
 // wheels and the rider the same vanishing point even on steep bends.
 function cyclist(c,r,p,cam,spin,time,menu){
@@ -153,15 +317,10 @@ function cyclist(c,r,p,cam,spin,time,menu){
   const {kit,accent,skin}=r;
   const angle=heading-cam.yaw+(r.lean||0)*.24;
   const sn=sin(angle),cs=cos(angle);
-  const crash=r.crash>0,age=crash?max(0,3-r.crash):0;
-  const fall=crash?min(1,age*2.7)*(r.id%2?1:-1):0;
-  if(crash)spin=.56;
-  const lean=fall*1.55+(r.lean||0)+sin(spin)*(r.sprinting?.065:.016);
+  const lean=(r.lean||0)+sin(spin)*(r.sprinting?.065:.016);
   const a=cos(lean),b=sin(lean);
-  const point=(x,y,z,body=false)=>{
-    const lift=body&&crash?max(0,sin(min(PI,age*4.4)))*.79:0;
-    if(body)z+=.72*abs(fall);
-    const lateral=x*a+y*b+(body?fall*.73:0), vertical=y*a-x*b+lift+abs(fall)*.18;
+  const point=(x,y,z)=>{
+    const lateral=x*a+y*b,vertical=y*a-x*b;
     const depth=max(.43,d+cs*z-sn*lateral);
     return [(u+cs*lateral+sn*z)*d/depth-u,v-(v+vertical+grade*z)*d/depth];
   };
@@ -169,8 +328,8 @@ function cyclist(c,r,p,cam,spin,time,menu){
   const near=k>29||r.id===0||menu&&k>18;
   const from=point(.08,0,-.6),to=point(.08,0,.6);
   const dx=to[0]-from[0],dy=to[1]-from[1];
-  oval(c,'#10172550',from[0]+dx/2,from[1]+dy/2,.16+.16*abs(fall),.12+.6*Math.hypot(dx,dy),Math.atan2(dx,-dy));
-  if(!near&&!crash){
+  oval(c,'#10172550',from[0]+dx/2,from[1]+dy/2,.16,.12+.6*Math.hypot(dx,dy),Math.atan2(dx,-dy));
+  if(!near){
     stroke(c,ink,.092,point(0,0,-.45),point(0,.9,-.16));
     stroke(c,ink,.092,point(0,0,.45),point(0,.9,.38));
     for(const m of [-1,1]){
@@ -210,14 +369,14 @@ function cyclist(c,r,p,cam,spin,time,menu){
     stroke(c,ink,.04,point(-.23,.9,.46),point(.23,.9,.46));
   }else stroke(c,ink,.096,seat,crank);
   const tuck=r.tuck||0, rise=r.sprinting?.082:0;
-  const body=(x,y,z)=>point(x,y,z,true);
+  const body=point;
   const hip=body(0,.96+rise,-.20+rise);
   const shoulder=body(0,1.33-.15*tuck+rise,.23+.13*tuck);
   const head=body(0,1.51-.17*tuck+rise,.35+.1*tuck);
   for(const m of [-1,1]){
     const knee=body(m*.146,.627+m*sin(spin)*.132,.118+m*cos(spin)*.086);
     const foot=body(m*.111,.29+m*sin(spin)*.166,-.063+m*cos(spin)*.166);
-    if(!crash)stroke(c,ink,.021,crank,foot);
+    stroke(c,ink,.021,crank,foot);
     stroke(c,skin,.09,knee,foot);
     stroke(c,skin,.108,knee,hip);
     stroke(c,ink,.149,hip,[hip[0]*.32+knee[0]*.68,hip[1]*.32+knee[1]*.68]);
@@ -266,6 +425,7 @@ export class Compat {
   }
   load(stage,road){
     this.stage=stage;this.road=road;
+    this.marks=new WeakMap();
     this.last=undefined;
     const props=this.props=[];
     const add=(type,s,x,n,label='')=>props.push({...road.at(s,x),s,type,side:Math.sign(x),n,label});
@@ -295,16 +455,32 @@ export class Compat {
     const player=race.player,menu=view==='menu',portrait=w/h<1;
     const dir=view==='rear'||menu?-1:1,wide=view==='wide',low=view==='low';
     const dt=max(0,min(.15,time-(this.last??time)));this.last=time;
+    const wreck=view==='crash'&&player.wreck;
+    const pull=wreck?1-Math.exp(-5.7*wreck.age):0;
     const f=h*(menu?(portrait?.78:1.08):(portrait?.69:.90));
-    const track=road.at(player.s,player.x);
-    const back=menu?(portrait?3.06:2.44):wide?7.35:low?4:5.4;
-    const height=menu?(portrait?.97:1.12):wide?4.12:low?1.94:2.84;
-    const side=menu?(portrait?2.78:2.29)+.11*sin(time*.4):0;
-    const yaw=track.heading+(dir<0?PI:0)+(menu?(portrait?.70:max(.22,.76-.16*w/h)):0);
+    let centerS=player.s,centerX=player.x;
+    let back=menu?(portrait?3.06:2.44):wide?7.35:low?4:5.4;
+    let height=menu?(portrait?.97:1.12):wide?4.12:low?1.94:2.84;
+    let side=menu?(portrait?2.78:2.29)+.11*sin(time*.4):0;
+    if(wreck){
+      // Ease up above the second row. The body leads the framing, with room
+      // for the loose bike and a few metres of road for a following pile-up.
+      const {bike,body}=wreck;
+      const settle=min(1,max(0,wreck.age-1.35)*.75);
+      const share=(delta,limit)=>max(-limit,min(limit,delta*.28))*pull*(1-.54*settle);
+      centerX+=share(bike.x-body.x,portrait?1.05:1.95);
+      centerS+=share(bike.s-body.s,1.30);
+      const spread=min(3.1,.37*abs(bike.s-body.s)+.32*abs(bike.x-body.x));
+      back+=pull*(3.15+spread)*(1-.48*settle);
+      height+=pull*(1.62+.38*spread+.24*body.y)*(1-.58*settle);
+      side=pull*wreck.side*(portrait?.42:1.23);
+    }
+    const track=road.at(centerS,centerX);
+    const yaw=track.heading+(dir<0?PI:0)+(menu?(portrait?.70:max(.22,.76-.16*w/h)):-Math.atan2(side,back));
     const ox=track.x-dir*back*sin(track.heading)+side*cos(track.heading);
     const oz=track.z+dir*back*cos(track.heading)+side*sin(track.heading);
     const oy=track.y+height-dir*back*track.grade;
-    const horizon=h*(menu?.414:.31)+f*dir*(track.grade*.75+road.at(player.s+dir*18).grade*.25);
+    const horizon=h*(menu?.414:.31-pull*(portrait?.069:.16))+f*dir*(track.grade*.75+road.at(centerS+dir*18).grade*.25);
     const sn=sin(yaw),cs=cos(yaw);
     const project=point=>{
       const dx=point.x-ox,dz=point.z-oz;
@@ -314,7 +490,7 @@ export class Compat {
     const pal=palettes[stage.theme];
     skyFeatures(c,w,h,stage.theme,horizon,yaw,pal);
     const rows=[];
-    const start=dir*2*Math.floor((player.s*dir-back)/2);
+    const start=dir*2*Math.floor((centerS*dir-back)/2);
     const coast=stage.theme==='coast';
     let highest=h+1;
     for(let i=0;i<204;i+=i<4?1:i<48?2:i<100?4:8){
@@ -359,37 +535,49 @@ export class Compat {
       }
     }
     const visible=[];
-    const enqueue=(p,obj,r)=>{
+    const enqueue=(p,obj,r,part)=>{
       const tail=rows[rows.length-1];
       if(!tail||p.d>tail.d+4)return;
       // If the road drops away behind a crest, draw only the portion still
       // visible over the ridge. This applies to other riders and gates too.
       const row=rows.find(row=>row.d>p.d);
       const cutoff=row?.crest??tail.crest;
-      if(p.y-p.k*(obj?12:2.25)>cutoff)return;
+      if(p.y-p.k*(obj?12:part?2.25+r.wreck[part].y:2.25)>cutoff)return;
       if(obj&&p.y<highest-1)return;
-      visible.push({p,obj,r,cutoff});
+      visible.push({p,obj,r,cutoff,part});
     };
     for(const obj of this.props){
       if(obj.s>player.s+174)break;
       const delta=dir*(obj.s-player.s);
-      if(delta>174||delta< -10)continue;
+      if(delta>174||delta< -max(back+2,10))continue;
       const p=project(obj),margin=p.k*(obj.type==='gate'?7:obj.type==='fan'?1:4);
       if(p.d>1.3&&p.x>=-margin&&p.x<w+margin){
         enqueue(p,obj);
       }
     }
     for(const r of race.riders){
+      if(r.wreck){
+        for(const part of ['body','bike']){
+          const piece=r.wreck[part],delta=(piece.s-centerS)*dir;
+          if(delta< -back+1.24||delta>165)continue;
+          const p=project(road.at(piece.s,piece.x));
+          if(p.d<1.25||p.x< -p.k*2||p.x>w+p.k*2||p.y-p.k*(2+piece.y)>h)continue;
+          enqueue(p,null,r,part);
+        }
+        continue;
+      }
       this.spin[r.id]=((this.spin[r.id]??r.id*1.74)+dt*(r.cadence||0)*PI/30)%(2*PI);
-      const delta=(r.s-player.s)*dir;
+      const delta=(r.s-centerS)*dir;
       if(delta< -back+1.24||delta>165)continue;
       const p=project(road.at(r.s,r.x));
       if(p.d<1.25||p.x< -p.k*2||p.x>w+p.k*2||p.y-p.k*2>h)continue;
-      if(r!==player&&delta<0&&abs(player.x-r.x)<.68)continue;
+      if(!wreck&&r!==player&&delta<0&&abs(player.x-r.x)<.68)continue;
       enqueue(p,null,r);
     }
     visible.sort((a,b)=>b.p.d-a.p.d);
-    for(const {p,obj,r,cutoff} of visible){
+    const subject=wreck&&project(road.at(player.s,player.x));
+    let pointer;
+    for(const {p,obj,r,cutoff,part} of visible){
       c.save();
       if(cutoff<h&&p.y>cutoff+1){
         c.beginPath();c.rect(0,0,w,cutoff+1);c.clip();
@@ -397,7 +585,34 @@ export class Compat {
       c.translate(p.x,p.y);c.scale(p.k,p.k);
       if(p.d>108)c.globalAlpha=max(0,min(1,(179-p.d)/71));
       if(obj)prop(c,obj,time,stage.theme);
-      else cyclist(c,r,p,{yaw},this.spin[r.id],time,menu);
+      else if(part){
+        const pt=wreckProjection(p,yaw),detail=p.k>28||r===player;
+        if(detail)scrape(c,r,part,pt,this.marks);
+        if(part==='bike')fallenBike(c,r,pt,detail);
+        else{
+          const pose=ragdoll(r,this.spin[r.id]??0);
+          fallenRider(c,r,pose,pt,detail);
+          if(wreck&&r===player){
+            const hip=pt(pose.hip),chest=pt(pose.chest),head=pt(pose.head);
+            pointer=[p.x+.5*p.k*(hip[0]+chest[0]),p.y+p.k*(min(hip[1],chest[1],head[1])-.22)];
+          }
+        }
+      }else{
+        if(subject&&p.d<subject.d){
+          const y=subject.y-subject.k*(wreck.body.y+.35);
+          const width=.34*p.k+.51*subject.k;
+          if(y>p.y-1.87*p.k&&y<p.y+.23*p.k&&abs(p.x-subject.x)<width)
+            c.globalAlpha=.33+.67*abs(p.x-subject.x)/width;
+        }
+        cyclist(c,r,p,{yaw},this.spin[r.id],time,menu);
+      }
+      c.restore();
+    }
+    if(pointer){
+      const scale=w/(this.canvas.clientWidth||w);
+      c.save();c.translate(...pointer);c.scale(scale,scale);
+      fill(c,ink,-7,-15,7,-15,0,-3);
+      fill(c,gold,-4.6,-13.5,4.6,-13.5,0,-5.8);
       c.restore();
     }
   }

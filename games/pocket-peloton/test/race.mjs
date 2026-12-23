@@ -106,7 +106,8 @@ for (const stage of stages) {
     for (let i=0;i<60*300 && p.finish===null;i++) {
       const {curve}=road.at(p.s+12), {grade}=road.at(p.s)
       const safe=Math.sqrt(6.3/Math.abs(curve))
-      const brake=Math.max(0,Math.min(1,(p.v-safe)*.8))
+      // React to the same obstruction warning a human sees, as well as corner speed.
+      const brake=p.danger?1:Math.max(0,Math.min(1,(p.v-safe)*.8))
       const target=p.rank>1 && p.s>stage.length-200 ? 2.9 : Math.sign(curve)*.55
       const sprint=(p.energy>.61 && p.s<stage.length-450) ||
         (p.energy>.02 && p.sprinting) || p.s>stage.length-175

@@ -62,31 +62,76 @@ function spectators(d) {
   }
 }
 
-function tumble(d) {
-  // Rubber sliding, the rider hitting the ground, then frame and rims rattling.
-  let bass = 0;
+// These are individual contacts. The simulation times each landing and skip.
+function bodyHit(d) {
+  let low = 0;
   for (let i = 0; i < d.length; i++) {
-    bass += 0.13 * (noise() - bass);
-    d[i] = (0.2 * noise() + bass * 0.51) * Math.exp(-3 * i / hz);
+    const t = i / hz;
+    low += 0.14 * (noise() - low);
+    const phase = tau * (71 * t + 1.88 * (1 - Math.exp(-54 * t)));
+    d[i] = (0.65 * Math.sin(phase) + 0.25 * Math.sin(phase * 2.21) +
+      0.91 * low) * Math.exp(-24 * t) + noise() * 0.32 * Math.exp(-94 * t);
   }
-  for (const [start, pitch, gain] of [
-    [0, 113, 0.81], [0.095, 76, 0.67], [0.18, 634, 0.51],
-    [0.24, 984, 0.28], [0.45, 411, 0.29], [0.68, 826, 0.2], [0.83, 583, 0.13]
-  ]) {
+}
+
+function metal(d, rim) {
+  // Short, damped chain slap on contact. The rim rings longer on landing.
+  const strikes = rim ? [[0, 434, 1], [.014, 1530, .46], [.039, 946, .27]]
+    : [[0, 870, .91], [.009, 1287, .51], [.023, 1880, .35], [.043, 679, .25]];
+  for (const [start, pitch, level] of strikes) {
     const at = Math.round(start * hz);
-    for (let i = 0; i < hz * 0.34; i++) {
+    for (let i = 0; i + at < d.length; i++) {
       const t = i / hz, phase = tau * pitch * t;
-      d[at + i] += gain * Math.exp(-t * 22) * (0.55 * Math.sin(phase) +
-        0.27 * Math.sin(phase * 2.69) + noise() * 0.58);
+      const ring = Math.exp(-t * (rim ? 19 : 72));
+      d[at + i] += level * (ring * (0.32 * Math.sin(phase) +
+        0.21 * Math.sin(phase * 2.69) + 0.13 * Math.sin(phase * 4.38)) +
+        noise() * 0.65 * Math.exp(-t * 125));
     }
   }
 }
+
+function scrape(d) {
+  let grain = 0;
+  for (let i = 0; i < d.length; i++) {
+    if (Math.random() < 0.007) grain = Math.random();
+    grain *= 0.991;
+    d[i] = noise() * (0.28 + 0.72 * grain);
+  }
+}
+
+// Pool continuous sounds by material instead of running a loop per fallen rider.
+function layer() {
+  return { power: 0, pan: 0, speed: 0 };
+}
+
+function blend(layer, level, pan, speed) {
+  const weight = level * level;
+  layer.power += weight;
+  layer.pan += weight * pan;
+  layer.speed += weight * speed;
+}
+
+const panAt = (dx, ds) => dx / Math.sqrt(2.2 + dx * dx + 0.16 * ds * ds);
 
 function gain(ctx, target, level) {
   const n = ctx.createGain();
   n.gain.value = level;
   n.connect(target);
   return n;
+}
+
+// Reserve headroom for simultaneous impacts, braking and race cues. Quiet
+// passages pass unchanged. Peaks above 0.62 bend smoothly towards 0.95.
+function output(ctx) {
+  if (!ctx.createWaveShaper) return ctx.destination;
+  const limiter = ctx.createWaveShaper();
+  limiter.curve = Float32Array.from({length: 1025}, (_, i) => {
+    const x = (i - 512) / 256;
+    if (Math.abs(x) <= 0.62) return x;
+    return Math.sign(x) * (0.62 + 0.33 * Math.tanh((Math.abs(x) - 0.62) / 0.33));
+  });
+  limiter.connect(ctx.destination);
+  return gain(ctx, limiter, 0.5);
 }
 
 export class RaceSound {
@@ -101,7 +146,7 @@ export class RaceSound {
       const ctx = this.ctx || (this.ctx = new Audio());
       if (ctx.state !== 'running') ctx.resume().catch(() => {});
       if (!this.master) {
-        this.master = gain(ctx, ctx.destination, this.level);
+        this.master = gain(ctx, output(ctx), this.level);
         this.road = gain(ctx, this.master, 0);
         this.clips = {
           air: clip(ctx, 2.5, d => {
@@ -109,7 +154,10 @@ export class RaceSound {
           }),
           wheel: clip(ctx, 0.72, freewheel),
           crowd: clip(ctx, 4.8, spectators),
-          fall: clip(ctx, 1.25, tumble)
+          snag: clip(ctx, 0.13, d => metal(d, false)),
+          bike: clip(ctx, 0.32, d => metal(d, true)),
+          body: clip(ctx, 0.23, bodyHit),
+          scrape: clip(ctx, 1.13, scrape)
         };
       }
     } catch {
@@ -134,13 +182,13 @@ export class RaceSound {
 
   start() {
     const ctx = this.ctx;
-    const loop = (sample, type, freq, q = 0.7, side = 0) => {
+    const loop = (sample, type, freq, q = 0.7, side) => {
       const src = ctx.createBufferSource();
       src.buffer = this.clips[sample];
       src.loop = true;
       const level = gain(ctx, this.road, 0);
       let output = level;
-      if (side && ctx.createStereoPanner) {
+      if (side !== undefined && ctx.createStereoPanner) {
         output = ctx.createStereoPanner();
         output.pan.value = side;
         output.connect(level);
@@ -152,13 +200,16 @@ export class RaceSound {
       src.connect(filter);
       filter.connect(output);
       src.start(0, Math.random() * src.buffer.duration);
-      return { src, level, filter };
+      return { src, level, filter, pan: output.pan };
     };
     this.voices = {
       wind: loop('air', 'lowpass', 810),
       tyres: loop('air', 'bandpass', 1480),
       gravel: loop('air', 'bandpass', 420, 0.4),
       skid: loop('air', 'bandpass', 1780, 4.2),
+      brakes: loop('air', 'bandpass', 1460, 5, 0),
+      fabric: loop('scrape', 'lowpass', 1100, 0.8, 0),
+      frame: loop('scrape', 'bandpass', 2450, 1.4, 0),
       hub: loop('wheel', 'lowpass', 4900, 0.7, 0.19),
       chain: loop('wheel', 'lowpass', 2800, 0.7, -0.16),
       groupL: loop('wheel', 'lowpass', 3500, 0.7, -0.68),
@@ -200,6 +251,67 @@ export class RaceSound {
     }
   }
 
+  // Keep the clearest contact of each type per mix tick. A nearby chain
+  // reaction can move left to right without 32 identical transients piling up.
+  wreck(rider, listener, own, hits, fabric, frame, stale) {
+    const w = rider.wreck;
+    const id = rider.id;
+    let seen = this.falls[id];
+    const fresh = seen?.count !== rider.crashes;
+    if (fresh) this.falls[id] = seen = {count: rider.crashes, body: 0, bike: 0};
+    for (const key of ['body', 'bike']) {
+      const part = w[key], isBike = key === 'bike';
+      const dx = part.x - listener.x, ds = part.s - listener.s;
+      const d2 = dx * dx + ds * ds;
+      const near = (own ? 1 : 0.72) / (1 + d2 / 39);
+      const landed = part.hits > seen[key];
+      seen[key] = part.hits;
+      if (near < 0.025) continue;
+      const pan = panAt(dx, ds);
+      const speed = Math.hypot(part.v, part.vx);
+      const drag = clamp((speed - 0.7) / 14) * clamp(1 - part.y * 8);
+      if (drag) blend(isBike ? frame : fabric, near * drag, pan, speed);
+      if (stale && w.age > 0.23) continue;
+      const contact = (type, force, side) => {
+        const level = near * (0.14 + 0.86 * force);
+        if (level < 0.04 || level <= (hits[type]?.level ?? 0)) return;
+        const receding = (ds * (part.v - listener.v) + dx * (part.vx - listener.vx)) /
+          Math.sqrt(1 + d2);
+        const pitch = 1.1 - force * 0.18 - receding / 340 + noise() * 0.085;
+        hits[type] = { level, pan: side, pitch, own };
+      };
+      if (!isBike && fresh) {
+        const force = w.severity * (w.kind === 'slide' ? 0.52 : 1);
+        contact('snag', force, own ? w.side * 0.22 : pan);
+      }
+      if (landed) contact(key, part.impulse, pan);
+    }
+  }
+
+  impacts(hits, t) {
+    for (const type in hits) {
+      const { level, pan, pitch, own } = hits[type];
+      if (t < this.cooldown[type] && !own) continue;
+      // Even the player's bouncing rims should resolve into separate skips.
+      if (own && t < this.personal[type]) continue;
+      this.cooldown[type] = t + (type === 'body' ? 0.127 : 0.086);
+      if (own) this.personal[type] = t + 0.049;
+      const ctx = this.ctx;
+      const src = ctx.createBufferSource();
+      src.buffer = this.clips[type];
+      src.playbackRate.value = pitch;
+      const amplitude = type === 'body' ? 0.64 : type === 'bike' ? 0.41 : 0.34;
+      const out = gain(ctx, this.road, level * amplitude);
+      if (ctx.createStereoPanner) {
+        const pos = ctx.createStereoPanner();
+        pos.pan.value = pan;
+        src.connect(pos);
+        pos.connect(out);
+      } else src.connect(out);
+      src.start(t + (type === 'bike' ? 0.009 : 0));
+    }
+  }
+
   update(race, stage) {
     if (!this.ctx || !this.level) {
       this.pause();
@@ -213,30 +325,31 @@ export class RaceSound {
     if (race !== this.race || race.time < this.lastTime) {
       this.race = race;
       this.falls = [];
-      this.nextBell = this.nextFall = 0;
+      this.cooldown = {};
+      this.personal = {};
+      this.nextBell = 0;
+      this.lastTime = 0;
     }
+    const stale = race.time - this.lastTime > 0.24;
     this.lastTime = race.time;
-    let left = 0, right = 0, speed = 0, impact = 0;
+    const listener = p.wreck?.body ?? p;
+    const hits = {}, brakes = layer(), fabric = layer(), frame = layer();
+    let left = 0, right = 0, speed = 0;
     for (const r of race.riders) {
-      const dx = r.x - p.x, ds = r.s - p.s;
-      const near = 1 / (1 + (dx * dx + ds * ds) / 17);
-      if (r.crashes > (this.falls[r.id] || 0)) {
-        impact = Math.max(impact, r === p ? 1 : near * 0.65);
+      if (r.wreck) {
+        this.wreck(r, listener, r === p, hits, fabric, frame, stale);
+        continue;
       }
-      this.falls[r.id] = r.crashes;
+      const dx = r.x - listener.x, ds = r.s - listener.s;
+      const near = 1 / (1 + (dx * dx + ds * ds) / 17);
       if (p === r || r.crash || near < 0.02) continue;
+      const skid = clamp(Math.max((r.brake - 0.61) * 2.56, (0.64 - r.grip) * 2));
+      if (skid) blend(brakes, near * skid * clamp(r.v / 11), panAt(dx, ds), r.v);
       if (dx < 0) left += near;
       else right += near;
       speed += near * r.v;
     }
-    if (impact > 0.075 && (impact === 1 || race.time > this.nextFall)) {
-      this.nextFall = race.time + 0.32;
-      const src = ctx.createBufferSource();
-      src.buffer = this.clips.fall;
-      src.playbackRate.value = 1 + noise() * 0.09;
-      src.connect(gain(ctx, this.road, impact * 0.78));
-      src.start();
-    }
+    this.impacts(hits, t);
 
     const ride = (key, volume, rate, freq, glide = 0.08) => {
       const {src, level, filter} = this.voices[key];
@@ -244,13 +357,29 @@ export class RaceSound {
       src.playbackRate.setTargetAtTime(Math.max(0.1, rate), t, 0.042);
       if (freq) filter.frequency.setTargetAtTime(freq, t, 0.07);
     };
+    const surface = (key, mix, level, freq) => {
+      const voice = this.voices[key];
+      if (!mix.power) {
+        if (voice.audible) voice.level.gain.setTargetAtTime(0, t, 0.046);
+        voice.audible = false;
+        return;
+      }
+      voice.audible = true;
+      const speed = mix.speed / mix.power;
+      voice.pan?.setTargetAtTime(mix.pan / mix.power, t, 0.034);
+      ride(key, level * clamp(Math.sqrt(mix.power)), 0.68 + speed / 34, freq + speed * 45, 0.027);
+    };
+    surface('brakes', brakes, 0.24, 1080);
+    surface('fabric', fabric, 0.49, 590);
+    surface('frame', frame, 0.36, 1760);
     const v = p.crash ? 0 : p.v, rolling = clamp(v / 7);
-    const rush = clamp(v / 23) * (1 - p.draft * 0.49);
+    const rush = p.crash ? clamp(Math.abs(listener.v) / 32) * 0.5 : clamp(v / 23) * (1 - p.draft * 0.49);
     const legs = p.crash ? 0 : clamp(p.cadence / 45);
     const pack = speed / Math.max(0.001, left + right);
     const skid = Math.max(clamp((p.brake - 0.68) * 3), clamp((0.8 - p.grip) * 2.2));
     const fans = crowdAt(stage, p.s);
-    ride('wind', rush * 0.51, 0.95, 420 + rush * 1260, 0.21);
+    const ambience = 1 - 0.29 * clamp(brakes.power + fabric.power + frame.power);
+    ride('wind', ambience * rush * 0.51, 0.95, 420 + rush * 1260, 0.21);
     ride('tyres', rolling * (0.055 + v * 0.002), 0.59 + 0.019 * v, 940 + 51 * v);
     ride('gravel', p.onShoulder ? 0.32 * rolling : 0, 0.81, 225 + v * 18);
     ride('skid', rolling * skid * 0.29, 1.24, 1140 + 51 * v, 0.03);
@@ -259,7 +388,7 @@ export class RaceSound {
     const groupLevel = clamp(pack / 9) * 0.26;
     ride('groupL', clamp(left / 3) * groupLevel, pack / 13.2);
     ride('groupR', clamp(right / 3) * groupLevel, pack / 12.5);
-    ride('crowd', fans * 0.65, 1 + 0.017 * Math.sin(race.time), 5200, 0.47);
+    ride('crowd', ambience * fans * 0.65, 1 + 0.017 * Math.sin(race.time), 5200, 0.47);
 
     if (fans && race.time >= this.nextBell) {
       const pitch = 690 + noise() * 206;

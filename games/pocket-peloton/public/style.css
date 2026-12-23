@@ -195,3 +195,29 @@ label{font-weight:700;font-size:15px}
 #gap{color:#ffe876}
 @media(max-width:380px){#conditions{gap:7px;padding:6px 8px;font-size:11px}}
 @media(min-width:620px) and (max-width:780px) and (max-height:580px){#notice{left:57%;font-size:12px}}
+
+.modes{gap:0}
+.modes button{font-size:.85em;gap:.32em;padding:.98em .18em}
+.modes button+button:before{left:0}
+.modes #drill[aria-pressed=true] svg{fill:none;stroke-width:2.45}
+@media(max-height:580px) and (min-aspect-ratio:9/10), (max-width:365px){
+ .modes button{font-size:max(11px,.9em);padding:.85em .06em}
+ .modes svg{display:none}
+}
+#hud.downed :is(#hint,#instrument,#touch,#conditions){display:none!important}
+#fall{
+ top:auto;bottom:var(--safeB);padding:9px 10px 9px 16px;gap:16px;
+ display:flex;align-items:center;justify-content:space-between;
+ text-align:left;box-shadow:0 5px 15px #0b15285e;
+ min-width:min(364px,92vw);max-width:95vw;border-left:5px solid var(--red)
+}
+#reason{font-size:26px;margin:0 0 4px}
+#damage{font-size:13px;font-weight:700;color:#cfdfed}
+#remount{width:auto;padding:0 17px;font-size:22px}
+#remount:disabled{background:#243d56;color:white;opacity:1}
+@media(max-height:510px),(max-width:400px){
+ #fall{gap:9px;padding:6px 8px 6px 10px}
+ #reason{font-size:22px}
+ #remount{font-size:20px;min-height:44px;padding-inline:12px}
+ #damage{font-size:12px}
+}

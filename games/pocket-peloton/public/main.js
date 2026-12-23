@@ -9,11 +9,13 @@ import {$,icon} from './icons.js';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),params=new URLSearchParams(location.search);
 let saved={},persistence=true;
 try{saved=JSON.parse(localStorage.getItem('dfe.peloton.v1'))||{}}catch{persistence=false}
-const prefs={auto:true,autoRemount:false,assist:.8,difficulty:'club',units:'mph',volume:.58,mute:false,camera:'chase',
+const prefs={slowFalls:!matchMedia('(prefers-reduced-motion: reduce)').matches,auto:true,autoRemount:false,assist:.8,difficulty:'club',units:'mph',volume:.58,mute:false,camera:'chase',
   touch:'auto',lefty:false,steer:'floating',travel:51,size:1,opacity:.5,lift:0,hints:true,quality:'auto',renderer:'auto',kit:'#ffce18',...saved.prefs};
 let tour=saved.tour||[],best=saved.best||{},series=saved.series??true,chosen=saved.chosen||0;
 const link=stages.findIndex(s=>s.theme===params.get('stage'));
-if(link>=0){series=false;chosen=link}
+let drill=params.get('drill')==='1',lookBack=false;
+if(link>=0&&!drill){series=false;chosen=link}
+let drillIndex=link>=0?link:stages.findIndex(s=>s.theme==='alpine');
 let index=series?nextLeg(tour):chosen,stage,road,race,result,dirty=true,mode='home',panel='',count=0,toast='',expires=0;
 let previous=0,paint=0,accum=0,elapsed=0,remount=false,bail=false,lastLap=0;
 const sound=new RaceSound(),canvas=$('world');
@@ -26,7 +28,7 @@ const speed=v=>Math.round(v*(prefs.units==='mph'?2.23694:3.6));
 const distance=m=>prefs.units==='mph'?(m>320?(m/1609.34).toFixed(2)+' mi':Math.round(m*3.28084)+' ft'):(m>=1000?(m/1000).toFixed(2)+' km':Math.round(m)+' m');
 const stageNo=i=>'Stage '+String(i+1).padStart(2,'0');
 const trim=s=>s.charAt(0).toUpperCase()+s.slice(1);
-const jersey=()=>series&&tour.length&&tour.length<stages.length?totals(tour)[0].id:-1;
+const jersey=()=>!drill&&series&&tour.length&&tour.length<stages.length?totals(tour)[0].id:-1;
 function save(){
   try{localStorage.setItem('dfe.peloton.v1',JSON.stringify({prefs,tour,best,series,chosen}))}
   catch{persistence=false}
@@ -38,7 +40,7 @@ function setMix(){
 }
 function message(text,seconds=2.2){toast=text;expires=elapsed+seconds}
 for(const el of document.querySelectorAll('[data-icon]'))el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon));
-for(const key of ['sound','help','setup','tour','single','prev','next','route','ride','cam','pause','bail','close','remount'])$(key).onclick=()=>command(key);
+for(const key of ['sound','help','setup','tour','single','drill','prev','next','route','ride','cam','pause','bail','close','remount'])$(key).onclick=()=>command(key);
 document.addEventListener('pointerdown',()=>sound.unlock(),{once:true});
 function elevation(i,live=false){
   const r=roads[i],s=stages[i],heights=Array.from({length:101},(_,k)=>r.at(k*s.length/100).y);
@@ -82,7 +84,7 @@ function suspend(){
 }
 function newRace(){
   const leader=jersey();
-  return new Race(stage,road,{...prefs,leader,kit:leader>0&&prefs.kit==='#ffce18'?'#00e1cf':prefs.kit,accent:'#14273b'});
+  return new Race(stage,road,{...prefs,drill,leader,kit:leader>0&&prefs.kit==='#ffce18'?'#00e1cf':prefs.kit,accent:'#14273b'});
 }
 function load(i){
   index=(i+stages.length)%stages.length;
@@ -92,9 +94,10 @@ function load(i){
   }
   dirty=true;
 }
-function home(i=series?nextLeg(tour):chosen){
+function home(i=drill?drillIndex:series?nextLeg(tour):chosen){
   mode='home';sound.pause();hide();input.reset();input.layout();load(i);
-  if(!series)chosen=index;
+  if(drill)drillIndex=index;
+  else if(!series)chosen=index;
   save();
   race=newRace();
   // Pose a lead-out train for the start screen, with the camera looking back up the road.
@@ -104,22 +107,25 @@ function home(i=series?nextLeg(tour):chosen){
     r.lean=.105+.12*Math.cos(r.id);r.cadence=0;r.v=0;
   }
   $('hud').hidden=true;$('home').hidden=false;
-  $('tour').setAttribute('aria-pressed',series);$('single').setAttribute('aria-pressed',!series);
-  $('stageTop').textContent=stageNo(index)+(series?' of '+stages.length:'')+'  /  '+stage.type;
-  $('name').textContent=stage.name;$('destination').textContent=stage.route;
+  $('tour').setAttribute('aria-pressed',!drill&&series);$('single').setAttribute('aria-pressed',!drill&&!series);
+  $('drill').setAttribute('aria-pressed',drill);
+  $('stageTop').textContent=drill?'Pileup drill  /  10 seconds':stageNo(index)+(series?' of '+stages.length:'')+'  /  '+stage.type;
+  $('name').textContent=stage.name;$('destination').textContent=drill?'Brake or steer clear of the crash':stage.route;
   $('profile').innerHTML=elevation(index);
   const down=road.drop>road.gain*2,change=down?road.drop:road.gain;
-  $('elevation').textContent=distance(stage.length)+'  ·  '+(down?'↓ ':'↑ ')+(prefs.units==='mph'?Math.round(change*3.28084)+' ft':change+' m');
-  $('ride').innerHTML=(series?(tour.length===stages.length?'New tour':tour.length?'Continue tour':'Start tour'):'Race stage')+icon('go');
+  $('elevation').textContent=drill?'32 riders  ·  Practice only':distance(stage.length)+'  ·  '+(down?'↓ ':'↑ ')+(prefs.units==='mph'?Math.round(change*3.28084)+' ft':change+' m');
+  $('ride').innerHTML=(drill?'Start drill':series?(tour.length===stages.length?'New tour':tour.length?'Continue tour':'Start tour'):'Race stage')+icon('go');
   $('loading').hidden=true;
 }
 function start(){
-  if(series&&tour.length===stages.length){
+  if(!drill&&series&&tour.length===stages.length){
     modal('reset','New tour', '<p>Starting a new tour replaces the completed standings. Stage records stay on this device.</p>',button('home','Back')+button('reset','Start tour',true));return;
   }
   sound.unlock();hide();input.reset();input.layout();race=newRace();
-  mode='count';count=3;elapsed=accum=lastLap=0;previous=0;expires=0;remount=bail=false;
-  $('home').hidden=true;$('hud').hidden=false;$('map').innerHTML=elevation(index,true);
+  lookBack=false;mode='count';count=drill?2:3;elapsed=accum=lastLap=0;previous=0;expires=0;remount=bail=false;
+  $('home').hidden=true;$('hud').hidden=false;$('map').innerHTML=drill?
+    '<svg viewBox="0 0 300 32" preserveAspectRatio="none" aria-label="Ten seconds, wheel slip at 2.5"><path d="M0 16H300" stroke="#518598" stroke-width="7"/><path d="M0 16H300" stroke="#eefcff" stroke-dasharray="2 28" stroke-width="15"/><path d="M75 1l8 15-8 15-8-15Z" fill="#ff644d"/></svg>':
+    elevation(index,true);
   $('units').textContent=prefs.units;notifyCount();hud();dirty=true;
 }
 function notifyCount(){
@@ -130,8 +136,9 @@ function hud(){
   const p=race.player,m=Math.max(0,stage.length-p.s),cur=road.at(p.s);
   const put=(id,value)=>{const s=String(value);if($(id).textContent!==s)$(id).textContent=s};
   put('position',p.rank);put('clock',clock(race.time));put('digits',speed(p.v));put('units',prefs.units);
-  put('toGo',distance(m)+' left');
-  $('point').style.left=($('map').offsetLeft+($('map').offsetWidth-3)*Math.max(0,p.s/stage.length))+'px';
+  put('toGo',drill?'Pileup drill':distance(m)+' left');
+  const progress=drill?clamp(race.time/10,0,1):clamp(p.s/stage.length,0,1);
+  $('point').style.left=($('map').offsetLeft+($('map').offsetWidth-3)*progress)+'px';
   const g=Math.round(cur.grade*100);
   put('grade',(g>0?'+':'')+g+'%');
   put('wind',stage.wind?(stage.wind>0?'→ ':'← ')+speed(Math.abs(stage.wind))+' '+prefs.units:'Calm');
@@ -142,11 +149,19 @@ function hud(){
   const state=p.crash?'Down':p.exhausted?'Rest':p.brake>.1?'Brake':p.sprinting?'Sprint':p.tuck>.5?'Tuck':p.effort?Math.round(p.effort)+' W':'Coast';
   put('watts',state+'  ·  '+Math.round(p.energy*100)+'%');
   put('draft',p.draft>.05?'Draft  '+Math.round(100*p.draft)+'%':p.rank===1?'Leading':'In the wind');
-  $('fall').hidden=!p.crash;$('bail').hidden=!!p.crash;
+  if($('fall').hidden===!!p.crash){
+    input.reset();lookBack=false;
+    $('hud').classList.toggle('downed',!!p.crash);
+    $('fall').hidden=!p.crash;$('bail').hidden=!!p.crash;
+  }
   $('touch').style.visibility=p.crash?'hidden':'';
   if(p.crash){
-    put('reason',p.crashReason);$('remount').disabled=!p.canRemount;
-    put('remount',p.canRemount?(prefs.autoRemount?'Remount now':'Remount  ·  A / R'):'Sliding…');
+    const n=race.incidents[p.wreck.incident].ids.length;
+    put('reason',n>1?n+'-rider pileup':p.crashReason);
+    put('damage',(n>1?p.crashReason+' · ':'')+speed(p.wreck.speed)+' '+prefs.units);
+    $('remount').disabled=!p.canRemount;
+    const prompt=prefs.autoRemount?'Remount now':$('touch').hidden?'Remount  ·  A / R':'Remount';
+    put('remount',p.canRemount?prompt:p.wreck.body.y>.25?'Tumbling…':'Sliding…');
   }
   let danger=p.onShoulder?'Off road':p.grip<.85?'Brake · losing grip':'';
   if(!danger&&p.v>13){
@@ -156,14 +171,18 @@ function hud(){
       if(limit<slowest){slowest=limit;danger=(k>0?'Right':'Left')+' bend  ·  Brake to '+speed(limit*.96)+' '+prefs.units}
     }
   }
+  if(p.danger)danger='Crash ahead · Brake';
   $('alert').hidden=!danger||!!p.crash;put('alert',danger);
   let note=expires>elapsed?toast:'';
-  if(mode==='count')note=stage.name+'  ·  '+stage.type;
+  const recent=race.incidents.findLast(i=>race.time-i.last<2&&i.ids.length>1);
+  if(mode==='count')note=drill?'Stay upright for 10 seconds':stage.name+'  ·  '+stage.type;
+  else if(recent)note=recent.ids.length+'-rider pileup';
+  else if(drill)note=race.time<2.5?'Watch the front row':'Stay clear of loose bikes';
   else if(!note&&elapsed<5)note=prefs.auto?'Auto-pedal on  ·  Follow a wheel':'Pedal to build speed';
   else if(!note&&m<=200)note='Final '+distance(m);
   else if(!note&&race.sprint>p.s&&race.sprint-p.s<130)note='Sprint  ·  '+distance(race.sprint-p.s);
   else if(!note&&stage.kom>p.s&&stage.kom-p.s<130)note='Summit  ·  '+distance(stage.kom-p.s);
-  $('notice').hidden=!note||!!p.crash;put('notice',note);
+  $('notice').hidden=!note||!!p.crash||!!p.danger;put('notice',note);
 }
 function advance(dt){
   if(mode==='count'){
@@ -172,21 +191,28 @@ function advance(dt){
     else if(n!==Math.ceil(count))notifyCount();
     return;
   }
+  const fall=race.player.wreck;
+  if(fall&&prefs.slowFalls){
+    const fraction=clamp((fall.age-.58)/.64,0,1);
+    dt*=.49+.51*fraction;
+  }
   elapsed+=dt;accum+=dt;
   const inputNow=input.read();
   while(accum>=1/60&&race.player.finish===null){
     race.step(1/60,{...inputNow,bail,remount});
     remount=bail=false;accum-=1/60;
+    if(drill&&race.time>=10&&!race.player.crash)break;
   }
   const p=race.player;
-  if(p.finish!=null){finish();return}
+  if(drill&&race.time>=10&&!p.crash){finishDrill();return}
+  if(p.finish!=null){if(drill)finishDrill();else finish();return}
   if((p.sprintTime!=null&&lastLap===0)||(p.komTime!=null&&lastLap===1)){
     const split=lastLap++?'komTime':'sprintTime';
     const rank=1+race.riders.filter(r=>r[split]!=null&&r[split]<p[split]).length;
     message((lastLap===1?'Sprint':'Summit')+'  ·  #'+rank+'  ·  +'+([10,6,4,2,1][rank-1]||0)+' pts',3);
     sound.cue('sprint');
   }
-  $('count').hidden=elapsed>.62;
+  $('count').hidden=elapsed>.62||!!p.crash;
   sound.update(race,stage);
 }
 function frame(now){
@@ -198,7 +224,8 @@ function frame(now){
     advance(Math.min(.2,raw));hud();
   }
   if(active||dirty||mode==='home'&&!panel&&now-paint>42){
-    world.render(race,mode==='home'?now/1000:elapsed,mode==='home'?'menu':prefs.camera);
+    const view=mode==='home'?'menu':race.player.crash?(lookBack?'rear':'crash'):prefs.camera;
+    world.render(race,mode==='home'?now/1000:race.time,view);
     dirty=false;paint=now;
   }
   requestAnimationFrame(frame);
@@ -209,17 +236,20 @@ function command(cmd){
     if(cmd==='sound'){prefs.mute=!prefs.mute;setMix();sound.unlock();sound.cue('click');save()}
     if(cmd==='setup')settings();
     if(cmd==='help')help();
-    if(['tour','single','mode','cam'].includes(cmd)){
-      series=cmd==='tour'?true:cmd==='single'?false:!series;
+    if(['tour','single','drill','mode','cam'].includes(cmd)){
+      const pick=['mode','cam'].includes(cmd)?(drill?'tour':series?'single':'drill'):cmd;
+      drill=pick==='drill';
+      if(!drill)series=pick==='tour';
       home();
     }
-    if(cmd==='next'||cmd==='prev'){series=false;home(index+(cmd==='next'?1:-1))}
+    if(cmd==='next'||cmd==='prev'){if(!drill)series=false;home(index+(cmd==='next'?1:-1))}
     if(cmd==='route'||cmd==='up')routes();
     if(cmd==='down')settings();
     if(['accept','ok','ride','space'].includes(cmd))start();
   }else if(mode==='play'||mode==='count'){
     if(cmd==='pause')pause();
     if(cmd==='cam'){
+      if(race.player.crash){lookBack=!lookBack;return}
       prefs.camera=({chase:'low',low:'wide',wide:'rear',rear:'chase'})[prefs.camera];
       message(trim(prefs.camera)+' camera');save();
     }
@@ -253,9 +283,9 @@ function pause(){
   if(mode==='play'||mode==='count')lastMode=mode;
   mode='paused';sound.pause();input.reset();bail=remount=false;
   modal('pause','Paused','<div class="kicker">'+stageNo(index)+' / '+stage.type+'</div><h3>'+stage.name+'</h3><p>'+stage.tip+'</p>'+
-    (series&&tour.length?button('standings','Tour standings'+icon('cup')):'')+
+    (!drill&&series&&tour.length?button('standings','Tour standings'+icon('cup')):'')+
     button('setup','Settings'+icon('settings'))+button('help','How to race'+icon('help'))+
-    button('restart','Restart stage'+icon('flag')),button('home','Main menu')+button('resume','Resume'+icon('go'),true));
+    button('restart',(drill?'Restart drill':'Restart stage')+icon('flag')),button('home','Main menu')+button('resume','Resume'+icon('go'),true));
 }
 function dialogCommand(cmd){
   if(cmd==='accept'){
@@ -284,7 +314,7 @@ function dialogCommand(cmd){
     else if(mode==='results'||panel==='reset'){home();return}
     else {hide();return}
   }
-  if(cmd.startsWith('leg-')){series=false;home(Number(cmd.slice(4)));return}
+  if(cmd.startsWith('leg-')){if(!drill)series=false;home(Number(cmd.slice(4)));return}
   if(cmd.startsWith('tab-')){standings(cmd.slice(4));return}
   if(cmd==='setup')settings();
   if(cmd==='help')help();
@@ -299,7 +329,7 @@ function dialogCommand(cmd){
 }
 function routes(){
   const list=stages.map((s,i)=>'<button data-cmd="leg-'+i+'" class="'+(i===index?'selected':'')+'"><b>'+String(i+1).padStart(2,'0')+'</b><span>'+s.name+'<small>'+s.type+' · '+distance(s.length)+(best[s.theme]?' · '+clock(best[s.theme]):'')+'</small></span><div class="mini">'+elevation(i)+'</div>'+icon('right')+'</button>').join('');
-  modal('routes','Choose a stage','<p>Ride any stage on its own. Your tour progress stays saved.</p>'+list,
+  modal('routes',drill?'Drill location':'Choose a stage',(drill?'<p>One rider loses grip on the approach. Avoid the pileup. No stage times or points are recorded.</p>':'<p>Ride any stage on its own. Your tour progress stays saved.</p>')+list,
    (tour.length?button('standings','Tour standings'):'')+button('back','Back',true));
 }
 function help(){
@@ -307,6 +337,8 @@ function help(){
    <p>You’re rider <b>01</b> in a field of 32. The pack rolls out at speed. Auto-pedal is ${prefs.auto?'on. Use Coast to rest':'off. Hold Pedal to accelerate'}.</p>
    <h3>Stay on a wheel</h3><p>Steer behind another rider to build draft. In a crosswind, move slightly in the direction of the arrow. A strong draft cuts drag and restores sprint energy.</p>
    <h3>Pick your moment</h3><p>Hold Sprint to attack. If you empty the yellow bar, release Sprint and recover past 15%. Hold Tuck downhill to coast with less drag. Brake before a sharp bend. Overlapping wheels or running wide can bring down the pack.</p>
+   <h3>Survive the pileup</h3><p>Look past the first rider. A bouncing frame can sweep across two lanes. Brake early and steer toward open road. If you fall, the yellow marker follows your rider. Use the camera to look back, then remount when the slide ends.</p>
+   <p>Choose Pileup drill to practise. One rider loses grip at the front. The rest depends on who brakes, moves over or strikes the wreckage. Your tour and records stay untouched.</p>
    <h3>Controls</h3>
    <p><b>Touch</b> &nbsp; Drag the left pad to steer. Hold the right buttons with your other thumb. Tap the camera to change views.</p>
    <p><b>Keyboard</b> &nbsp; A/D or arrows steer, W pedals, Q coasts with auto-pedal, S brakes, Space sprints, Shift tucks. C changes camera, B bails, R remounts, Esc pauses.</p>
@@ -324,7 +356,7 @@ function settings(){
     select('difficulty','Rivals',{rookie:'Rookie',club:'Club',pro:'Pro'})+
     select('kit','Jersey',{'#ffce18':'Sun yellow','#00e1cf':'Turquoise','#ff5c28':'Tangerine','#fa6ace':'Pink','#fffcec':'Ivory'})+
     '<small>Jersey and rival changes apply at the next start.</small>'+
-    toggle('auto','Auto-pedal')+toggle('autoRemount','Automatic remount')+
+    toggle('auto','Auto-pedal')+toggle('autoRemount','Automatic remount')+toggle('slowFalls','Slow motion on falls')+
     slider('assist','Steering assist',0,1)+select('units','Units',{mph:'Miles', 'km/h':'Kilometres'})+
     '<h3>Controls</h3>'+select('touch','Touch controls',{auto:'Automatic',show:'Always',hide:'Off'})+
     select('steer','Steering',{floating:'Floating stick',fixed:'Fixed stick',arrows:'Arrows'})+
@@ -350,6 +382,17 @@ function settings(){
       $('body').querySelector('[data-pref='+key+']').focus({preventScroll:true});
     }
   };
+}
+function finishDrill(){
+  mode='results';sound.pause();sound.cue('finish');input.reset();
+  const fallen=new Set(race.incidents.flatMap(i=>i.ids)).size;
+  const clear=!race.player.crashes;
+  modal('practice',clear?'Stayed upright':'Caught in the pack',
+    '<div class="kicker">Pileup drill · '+stage.name+'</div><h3>'+fallen+' of 32 riders fell</h3>'+
+    '<p>Largest pileup · '+race.biggest+' riders</p><p>'+
+    (clear?'You made it past the wreckage. Try a different approach or switch stages.':'Brake as the front row falls. Leave room for the second wave of sliding bikes.')+
+    '</p><small>Practice only. Tour standings and best times are unchanged.</small>',
+    button('home','Menu')+button('restart','Try again'+icon('go'),true));
 }
 function finish(){
   mode='results';sound.pause();sound.cue('finish');input.reset();

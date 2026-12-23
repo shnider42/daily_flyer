@@ -1,6 +1,7 @@
 // Articulated road bikes and riders, in metres. A part is shared by the whole
 // field, including both sides of paired limbs. Only its instance transforms move.
 import * as THREE from './three.module.js';
+import {bikePose,ragdoll} from './ragdoll.js';
 
 const TAU = 2 * Math.PI;
 const CAP = 64;
@@ -11,7 +12,6 @@ const Y = new THREE.Vector3(0, 1, 0);
 const colors = new Map();
 const vec = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const clamp = a => Math.min(1, Math.max(0, a));
-const ease = t => (t=clamp(t), t*t*(3-2*t));
 function pigment(c) {
   if (!colors.has(c)) colors.set(c, c < 0 ? [c,0,0] : new THREE.Color(c).toArray());
   return colors.get(c);
@@ -379,9 +379,111 @@ export function createRiders(scene) {
     segment(lower,parent,joint,b,state);
   }
 
-  function update(riders,road,time,playerId=0) {
+  function roadFrame(road,p) {
+    const track=road.at(p.s,p.x);
+    return pose(null,track.x,track.y+.014,track.z,
+      Math.atan(track.grade/(1-(track.curve||0)*p.x)),-track.heading);
+  }
+  function orient(frame,basis,origin) {
+    const m=mats[ptr++].makeBasis(basis.right,basis.up,basis.back);
+    return m.setPosition(origin.x,origin.y,origin.z).premultiply(frame);
+  }
+  function airborne(ground,height) {
+    if(height<=0)return ground;
+    // Keep the launch vertical in world space on steep descents. The rest
+    // of the skeleton and the two shadows stay parallel to the local grade.
+    const frame=mats[ptr++].copy(ground);
+    const e=frame.elements;
+    e[12]-=height*e[4];
+    e[13]+=height*(1-e[5]);
+    e[14]-=height*e[6];
+    return frame;
+  }
+  function drawBike(rig,state,bike,rear,front,crankAngle) {
+    rig.frame.add(bike,state);
+    rig.wheel.add(pose(bike,0,.34,.505,rear),state);
+    rig.wheel.add(pose(bike,0,.34,-.525,front),state);
+    rig.crank.add(pose(bike,0,.276,.083,-crankAngle),state);
+  }
+  const toeAxis=vec(0,0,-1);
+  const inverseView=new THREE.Quaternion(), focus=vec(), testPoint=vec();
+  let eye=null;
+  // Test each moving part independently. A cyclist can land behind the
+  // chase camera while their loose bike is still crossing the player's line.
+  function occludes(frame,height,radius) {
+    if(!eye)return false;
+    testPoint.set(0,height,0).applyMatrix4(frame).sub(eye).applyQuaternion(inverseView);
+    const depth=-testPoint.z;
+    if(depth<.92)return true;
+    if(depth> -focus.z-1.08||depth> -focus.z*.83)return false;
+    const factor=testPoint.z/focus.z;
+    const dx=testPoint.x-factor*focus.x,dy=testPoint.y-factor*focus.y;
+    return dx*dx+dy*dy<radius*radius;
+  }
+  function drawCrash(r,road,state,rig,detail,player) {
+    const w=r.wreck, bike=w.bike, body=w.body;
+    const ground=roadFrame(road,body), bikeGround=roadFrame(road,bike);
+    const local=airborne(ground,body.y), bikeLocal=airborne(bikeGround,bike.y);
+    const frame=bikePose(bike);
+    const pose3=ragdoll(r,state.alpha);
+    // The wheels freewheel after the pedals release. The rear wheel and
+    // crank lose speed first when the chain strikes the road.
+    if(state.wreck!==w) {
+      state.wreck=w;
+      state.wheelRate=(w.speed??r.v)/.34;
+      state.rear=state.front=state.spin;
+      state.crank=state.alpha;
+      state.age=0;
+    }
+    const dt=Math.min(.25,Math.max(0,w.age-state.age));
+    state.age=w.age;
+    state.wheelRate*=Math.exp(-dt*(bike.y>.08?.32:1.85));
+    state.front-=dt*state.wheelRate;
+    state.rear-=dt*state.wheelRate*Math.exp(-w.age*.53);
+    state.crank+=dt*state.wheelRate*.31*Math.exp(-w.age*2.48);
+    if(player||!occludes(bikeLocal,bike.y+.33,.54)) {
+      drawBike(rig,state,orient(bikeLocal,frame,frame.origin),state.rear,state.front,state.crank);
+      shade.add(pose(bikeGround,0,.004,0,0,-bike.yaw)
+        .scale(scale.set(1.27-.4*clamp(bike.y),1,2.19-.45*clamp(bike.y))));
+    }
+    if(!player&&occludes(local,pose3.hip.y,.74))return;
+
+    const torso=orient(local,pose3,pose3.hip);
+    rig.torso.add(torso,state);
+    if(detail) bib.add(pose(torso,0,.274,.129,.058),state);
+    const {head,neck}=pose3;
+    dir.subVectors(head,neck).normalize();
+    const flex=Math.max(-.84,Math.min(.58,dir.dot(pose3.back)*.83));
+    const tilt=Math.max(-.68,Math.min(.68,-dir.dot(pose3.right)));
+    const headFrame=orient(local,pose3,head);
+    rig.head.add(pose(headFrame,0,0,0,flex-.16+.78*Math.exp(-w.age*8),tilt*.34,tilt),state);
+    for(const l of pose3.limbs) {
+      segment(rig.thigh,local,l.hip,l.knee,state);
+      segment(rig.calf,local,l.knee,l.ankle,state);
+      segment(rig.sleeve,local,l.shoulder,l.elbow,state);
+      segment(rig.arm,local,l.elbow,l.hand,state);
+      const shoe=orient(local,pose3,l.ankle);
+      dir.subVectors(l.toe,l.ankle).normalize();
+      pos.set(dir.dot(pose3.right),dir.dot(pose3.up),dir.dot(pose3.back));
+      q.setFromUnitVectors(toeAxis,pos);
+      rig.shoe.add(shoe.multiply(mats[ptr++].makeRotationFromQuaternion(q)),state);
+    }
+    const [left,right]=pose3.limbs;
+    const dx=.5*(left.ankle.x+right.ankle.x)-head.x;
+    const dz=.5*(left.ankle.z+right.ankle.z)-head.z;
+    shade.add(pose(ground,head.x+dx*.5,.005,head.z+dz*.5,0,Math.atan2(dx,dz))
+      .scale(scale.set(1.09-.32*clamp(body.y),1,1.32+.7*Math.hypot(dx,dz))));
+  }
+
+  function update(riders,road,time,playerId=0,camera=null) {
     for(const group of batches) group.start();
     const leader=riders.find(r=>r.id===playerId) || riders[0];
+    eye=camera&&leader?.wreck?camera.position:null;
+    if(eye) {
+      const b=leader.wreck.body, p=road.at(b.s,b.x);
+      inverseView.copy(camera.quaternion).invert();
+      focus.set(p.x,p.y+b.y+.34,p.z).sub(eye).applyQuaternion(inverseView);
+    }
     for (const r of riders) {
       const distance=Math.abs(r.s-leader.s);
       if(distance>175 || r.id>=CAP) continue;
@@ -399,35 +501,25 @@ export function createRiders(scene) {
       }
       const dt=Math.min(.1,Math.max(0,time-state.clock));
       state.clock=time;
-      const falling=r.crash>0;
-      state.alpha=(state.alpha+(falling?0:dt*TAU*r.cadence/60))%TAU;
+      if(r.wreck) {
+        drawCrash(r,road,state,rig,detail,r===leader);
+        continue;
+      }
+      state.wreck=null;
+      state.alpha=(state.alpha+dt*TAU*r.cadence/60)%TAU;
       state.spin=(state.spin-dt*r.v/.34)%TAU;
-      const t=falling?Math.max(0,3-r.crash):0;
-      const sign=((id+(r.crashes||0))%2)?1:-1;
-      const free=ease(t/.48), roll=ease(t/.84), slide=1-(1-clamp(t/1.55))**3;
-      const hop=4*clamp(t/.84)*(1-clamp(t/.84));
-      const bounce=t<.84?0:Math.abs(Math.sin((t-.84)*14))*Math.exp(-5*(t-.84));
       const beat=Math.sin(state.alpha);
       const effort=r.sprinting?1:0, tuck=clamp(r.tuck||0);
-      const p=road.at(r.s,r.x);
-      const base=pose(null,p.x,p.y+.014,p.z,Math.atan(p.grade/(1-(p.curve||0)*r.x)),-p.heading);
+      const base=roadFrame(road,r);
+      if(occludes(base,1.07,.71))continue;
       const steering=-Math.atan2(r.vx||0,Math.max(9,r.v));
       const lean=-(r.lean||0)+beat*effort*.082;
-      const bx=-sign*slide*.56, bz=.36*slide;
-      const bike=pose(base,bx,.019*roll+.36*hop+.14*bounce,bz,-.68*hop,steering*(1-roll)+sign*.9*slide,
-        lean*(1-roll)+sign*(1.36*roll+.22*bounce),'YZX');
-      rig.frame.add(bike,state);
-      rig.wheel.add(pose(bike,0,.34,.505,state.spin),state);
-      rig.wheel.add(pose(bike,0,.34,-.525,state.spin),state);
-      rig.crank.add(pose(bike,0,.276,.083,-state.alpha),state);
+      const bike=pose(base,0,0,0,0,steering,lean,'YZX');
+      drawBike(rig,state,bike,state.spin,state.spin,state.alpha);
       const hx=beat*(.012+effort*.062), hy=1.029+effort*.072+Math.cos(state.alpha*2)*(.005+.021*effort);
       const hz=.225-.104*effort;
-      const fx=sign*.53*slide, fz=hz-1.31*slide;
-      const hip=falling?
-        pose(base,fx,hy+1.06*hop-.826*roll+.24*bounce,fz,-1.21*hop-.34*roll,
-          -sign*.19*slide,-sign*(1.54*roll+.28*bounce),'YZX'):
-        pose(bike,hx,hy,hz);
-      const spine=-.868-tuck*.395-effort*.12-.2*hop+.54*roll;
+      const hip=pose(bike,hx,hy,hz);
+      const spine=-.868-tuck*.395-effort*.12;
       const twist=-beat*(.027+.075*effort);
       const torso=pose(hip,0,0,0,spine,twist,beat*(.02+.068*effort));
       rig.torso.add(torso,state);
@@ -441,29 +533,14 @@ export function createRiders(scene) {
         const crankY=.166*side*Math.cos(state.alpha), crankZ=-.166*side*beat;
         a.set(side*.089,0,0);
         b.set(side*.119-hx,.276+crankY+.103-hy,.083+crankZ+.057-hz);
-        if(falling) {
-          const lower=side===sign;
-          pos.set(side*(.142+.11*hop)*(1-roll)+sign*.128*roll,lower?-.81:-.664,
-            (lower?.225:-.143)+.117*hop);
-          b.lerp(pos,free);
-        }
         connect(rig.thigh,rig.calf,hip,state,.433,.429,side,true);
-        rig.shoe.add(pose(hip,b.x,b.y,b.z,anklePitch+.67*free,side*.04),state);
-
+        rig.shoe.add(pose(hip,b.x,b.y,b.z,anklePitch,side*.04),state);
         a.set(side*.171,.492,0).applyEuler(euler.set(spine,twist,beat*(.02+.068*effort),'YXZ'));
         b.set(side*.2-hx,.879-.102*tuck-hy,-.559-hz);
-        if(falling) {
-          pos.set(side*(.2+.21*hop)*(1-roll)+sign*.155*roll,
-            a.y+.29*hop-(side===sign?.13:.4)*roll,a.z-(side===sign?.52:.26));
-          b.lerp(pos,free);
-        }
         connect(rig.sleeve,rig.arm,hip,state,.309,.347,side,false);
       }
-
-      shade.add(pose(base,falling?fx:-lean*.67,.004,falling?fz:0,0,falling?-sign*.97*roll:steering).scale(
-        scale.set(1.03-.36*hop,1,2.25-.55*hop)));
-      if(falling) shade.add(pose(base,bx,.004,bz,0,sign*.9*slide).scale(scale.set(1.32,1,2.12)));
-      else if(detail) for(const z of [-.525,.505]) {
+      shade.add(pose(base,-lean*.67,.004,0,0,steering).scale(scale.set(1.03,1,2.25)));
+      if(detail) for(const z of [-.525,.505]) {
         shade.add(pose(base,z*Math.sin(steering),.005,z*Math.cos(steering),0,steering).scale(scale.set(.19,1,.61)));
       }
     }

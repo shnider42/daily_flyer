@@ -1,4 +1,21 @@
-# Pocket Peloton 1.0 performance
+# Pocket Peloton 1.1 performance
+
+These are 30-second foreground runs of the 32-rider Côte d’Azur drill on Linux, Xeon Platinum 8573C, headless Chromium 158.0.8127.0, nominal 60 Hz. The harness ran the race and renderer with Auto resolution and the chase camera, excluding HUD and audio. It continued past the practice screen’s ten-second cutoff. The first wheel slips at 2.5 seconds and the incident involves six riders. Canvas warmed up for 4.6 seconds and WebGL for four before measurement. The viewport and buffer sizes are in pixels. Intervals are in milliseconds.
+
+| Backend | CSS viewport | DPR | First → last buffer | Mean FPS | p50 | p95 | Longest |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Canvas 2D, GPU disabled | 1280×720 | 1 | 1099×618 → 1119×629 | 59.36 | 16.7 | 18.8 | 66.9 |
+| Canvas 2D, GPU disabled | 2560×1440 | 1 | 1099×618 → 720×405 | 55.42 | 16.7 | 26.5 | 82.7 |
+| Canvas 2D, touch emulation | 428×926 | 3 | 561×1213 → 627×1356 | 53.81 | 16.7 | 31.9 | 136.8 |
+| Canvas 2D, touch emulation | 926×428 | 3 | 1213×561 → 1356×627 | 55.37 | 16.7 | 27.7 | 88.1 |
+| WebGL 2, forced SwiftShader | 1280×720 | 1 | 1280×720 → 686×386 | 4.92 | 183.3 | 500.0 | 916.7 |
+| WebGL 2, forced SwiftShader | 2560×1440 | 1 | 1638×922 → 686×386 | 2.60 | 349.9 | 866.6 | 1100.0 |
+
+The software WebGL runs simulated only 21.62 and 13.75 seconds of racing. Auto uses the compatibility renderer on known software adapters. Both desktop backends missed the 60 FPS target. The phone layouts exceeded the 30 FPS compatibility target on this host. Hardware WebGL and physical phone performance remain unmeasured. The 1.0 runs below used a different harness and browser graphics settings, so these numbers cannot establish an improvement between versions.
+
+Separate browser checks covered the La Plagne crash camera, manual recovery and pause on both rendering paths, plus touch braking on Canvas. The 18-rider pileup is larger than the six-rider performance case.
+
+## Pocket Peloton 1.0 performance
 
 **Software graphics fell below both DFE targets.** The compatibility renderer was faster than SwiftShader WebGL in these runs. Use the hardware-accelerated renderer on devices with a supported GPU. See the [DFE performance checklist](../../docs/3d-game-performance.md).
 
