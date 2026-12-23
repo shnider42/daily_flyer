@@ -389,9 +389,10 @@ test('Pocket Broadcast opens the same Patriots viewer from Catch up and 2D, outs
   }
 });
 
-test('Pocket Peloton and Stock Lab retain separate launches, shortcuts and favorites',()=>{
+test('Pocket Peloton, Stock Lab and Weather Lab retain separate launches, shortcuts and favorites',()=>{
   for(const [id,type,query,paths] of [
     ['pocket-peloton','games','Tour de France',['coast','vineyard','summit','alpine','lavender','paris'].map(stage=>'?stage='+stage)],
+    ['weather-lab','tools','weather prediction',['#scores','#backtest','#sources']],
     ['stock-lab','tools','paper trading',['#backtest','#portfolio']]
   ]){
     const found=selectProjects(catalog,{type,query,device:'mobile'});

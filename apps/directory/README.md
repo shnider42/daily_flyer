@@ -19,6 +19,10 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.13.0 · December 23, 2026
+
+[Weather Lab](https://dfe-weather-lab.onrender.com/) joins Stock Lab in [DFE Visual](https://dfe-directory.onrender.com/?type=tools&q=DFE+Visual). Open the forecast, scores, backtest or sources from one listing. The directory now includes 89 themes across 55 games, 22 tools, 8 catch-ups and 4 stories.
+
 ### Version 2.12.0 · December 23, 2026
 
 The directory lists 88 themes across 55 games, 21 tools, 8 catch-ups and 4 stories. C4 Cup joins Pocket 3D and Iron Cathedral joins Squad action. Pocket Broadcast, Pocket Peloton and Kirby, NO. reflect the latest public releases.

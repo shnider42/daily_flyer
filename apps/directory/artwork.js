@@ -8,6 +8,7 @@ export const ART_PALETTES = Object.freeze({
   'riftburn':{background:'#06152c',foreground:'#f1fbff',accent:'#ff6122'},
   'pocket-broadcast':{background:'#0b2142',foreground:'#fdf5dc',accent:'#ff5454'},
   'pocket-peloton':{background:'#fbd540',foreground:'#fff8dc',accent:'#0e4754'},
+  'weather-lab':{background:'#12243a',foreground:'#f4f6ee',accent:'#62e9c1'},
   'stock-lab':{background:'#f4efdf',foreground:'#123c36',accent:'#d95023'},
   'kirby-no':{background:'#2d2057',foreground:'#fffbdf',accent:'#ffca5b'},
   'you-are-traffic':{background:'#354456',foreground:'#fff8df',accent:'#ffcc36'},
@@ -322,6 +323,22 @@ M212 198a50 50 0 1 0 100 0a50 50 0 1 0-100 0"/>
         <use href="#${u}-rider" transform="translate(218 329) scale(.8)" color="#f45e35"/>
         <use href="#${u}-rider" transform="translate(355 362) scale(1.16)" color="#ffda29"/>
       </g>${paper(u,.2)}`,
+  }),
+  'weather-lab':u=>({
+    defs:`<pattern id="${u}-grid" width="40" height="40" patternUnits="userSpaceOnUse">${line('M0 40V0H40','#bfe3ef',1.5,'opacity=".14"')}</pattern>`,
+    body:`${rect(0,0,640,420,'#12243a')}${rect(0,0,640,420,`url(#${u}-grid)`)}
+      ${type('Weather',28,119,117,'#f4f6ee',{family:'sans',width:407,spacing:-6})}
+      ${type('Lab',29,224,127,'#f4f6ee',{family:'sans',width:201,spacing:-6})}
+      <circle cx="536" cy="108" r="68" fill="#ffcb5e"/>
+      <path d="M424 213a37 37 0 1 1 2-74 62 62 0 0 1 121-8 41 41 0 1 1 11 82Z" fill="#f7f8ee"/>
+      <path d="M292 276C389 280 431 207 493 244S572 246 653 184V317C569 372 531 339 485 325S365 284 292 276Z" fill="#6b65bf" opacity=".6"/>
+      ${line('M292 276C389 280 431 207 493 244S572 246 653 184M292 276C365 284 439 311 485 325S569 372 653 317','#a999ff',4)}
+      ${line('M292 276C378 306 415 230 498 281S593 273 653 250','#d6d2ff',8,'stroke-dasharray="16 10"')}
+      ${line('M292 152V420','#bacddd',3,'stroke-dasharray="4 7"')}
+      ${line('M-10 326C28 324 53 253 91 265S150 337 211 305 254 262 292 276','#62e9c1',11)}
+      <circle cx="292" cy="276" r="14" fill="#12243a" stroke="#62e9c1" stroke-width="8"/>
+      ${note('OBSERVED',265,394,'#62e9c1',{anchor:'end',size:17,spacing:3})}${note('FORECAST',322,394,'#cbc1ff',{size:17,spacing:3})}
+      ${paper(u,.17)}`,
   }),
   'stock-lab':u=>({
     defs:`<pattern id="${u}-grid" width="40" height="40" patternUnits="userSpaceOnUse">${line('M0 40V0H40','#173e37',1.5,'opacity=".14"')}</pattern>`,

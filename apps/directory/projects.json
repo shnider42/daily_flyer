@@ -732,6 +732,65 @@
     ]
   },
   {
+    "id": "weather-lab",
+    "featureEligible": false,
+    "title": "Weather Lab",
+    "subtitle": "How close did the forecast come?",
+    "description": "See where models disagree on highs, lows and precipitation. Check past forecasts against weather station readings.",
+    "type": "tools",
+    "subtype": "Weather forecasts",
+    "tags": [
+      "Weather",
+      "Forecasts",
+      "Temperature",
+      "Precipitation",
+      "Models",
+      "Forecast accuracy",
+      "Backtesting"
+    ],
+    "art": "weather-lab",
+    "url": "https://dfe-weather-lab.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/weather-lab/apps/weather-lab",
+    "createdAt": "2026-12-23",
+    "datePrecision": "day",
+    "dateSource": "First public Render deployment for dfe-weather-lab (11dbfe4), New York time.",
+    "aliases": [
+      "WeatherLab",
+      "DFE Visual",
+      "Weather prediction",
+      "Weather forecast",
+      "Rain",
+      "National Weather Service",
+      "NWS",
+      "Open-Meteo",
+      "Boston"
+    ],
+    "updatedAt": "2026-12-23",
+    "updatedTime": "11:08:07",
+    "updateSummary": "The seven-day chart shows how far apart the forecasts are. Scores update when station readings arrive.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/11dbfe432d1f74144ef36a45c52491b7b734e15e",
+    "device": {
+      "best": "both",
+      "note": "Pick a city and a day on your phone or compare model forecasts on a larger screen."
+    },
+    "featureWeight": 2,
+    "starts": [
+      {
+        "label": "Scores",
+        "url": "https://dfe-weather-lab.onrender.com/#scores"
+      },
+      {
+        "label": "Backtest",
+        "url": "https://dfe-weather-lab.onrender.com/#backtest"
+      },
+      {
+        "label": "Sources",
+        "url": "https://dfe-weather-lab.onrender.com/#sources"
+      }
+    ]
+  },
+  {
     "id": "stock-lab",
     "featureEligible": false,
     "title": "Stock Lab",
