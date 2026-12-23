@@ -142,8 +142,12 @@ export class RaceFeed{
    if(src.rider){
     const r=dst.rider={...src.rider},prev=old?.rider;
     const delta=msg.time-(this.prior?.time??msg.time);
-    if(inRace&&prev?.mode===r.mode&&delta>.01&&delta<.21&&!snap){
+    if(inRace&&prev?.mode===r.mode&&!!prev.electric===!!r.electric&&prev.fall?.seed===r.fall?.seed&&delta>.01&&delta<.21&&!snap){
      const f=Math.min(1,age/delta);
+     if(r.fall){
+      const a=prev.fall,b=r.fall;
+      r.fall={...b,age:a.age+(b.age-a.age)*f,travel:a.travel+(b.travel-a.travel)*f}
+     }
      for(const k of ['s','d','cycle','wheel','angle','lean','steer']){
       r[k]=prev[k]+(r[k]-prev[k])*f
      }

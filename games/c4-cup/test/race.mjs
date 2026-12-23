@@ -81,7 +81,7 @@ for (const t of tracks) {
     const player = r.cars[0];
     assert.equal(player.position, 6);
     // Use the same AI to supply analog controls through the human input path.
-    while (r.time < 300 && !r.order.at(-1).finishTime) {
+    while (r.time < Math.max(300,t.length/14) && !r.order.at(-1).finishTime) {
       r.driveAI(player, dt);
       r.step(dt, player.ai);
     }

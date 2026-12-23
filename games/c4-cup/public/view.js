@@ -249,12 +249,15 @@ export class View{
    }
   });
   // Render the actual course for its selector so the preview follows scenery changes.
-  const sp=t.id===1?t.turns.find(a=>a.number==='8').s-9:t.id===3?t.turns.find(a=>a.number==='2').s-154:t.id===0?-80:-84, p=t.at(sp),q=t.at(sp+(t.id===1?55:61));
+  const sample=[['7',71, 4,5.2, 0],['8',9,5,8,0],['1',34,4,4.8,-3],
+                ['2',154,-4,5,2],['7',61,4,6.2,0]][t.id];
+  const [corner,approach,side,height,target]=sample;
+  const sp=t.turns.find(a=>a.number===corner).s-approach,p=t.at(sp),q=t.at(sp+55);
   const ctx=this.preview.getContext('2d');
   this.renderer?.setSize(820,410,false);
   this.cam.aspect=2;this.cam.fov=52;this.cam.updateProjectionMatrix();
-  this.cam.position.set(...xyz(p,t.id===1?5:t.id===3?-4:-7,t.id===1?8:t.id===3?5:6.3));this.cam.up.set(0,1,0);
-  this.cam.lookAt(...xyz(q,t.id===1?0:t.id===3?2:4,t.id===1?1.8:2.9));
+  this.cam.position.set(...xyz(p,side,height));this.cam.up.set(0,1,0);
+  this.cam.lookAt(...xyz(q,target,t.id===1?1.8:2.9));
   if(this.renderer){this.world.skybox.position.copy(this.cam.position);this.renderer.render(this.world.scene,this.cam);
   ctx.drawImage(this.canvas,0,0,this.preview.width,this.preview.height)}else simpleCircuit(this.preview,this.cam,t,sp);this.resize();this.showroom(0);
  }
@@ -315,9 +318,10 @@ export class View{
     body=this.riders[c.id]=this.lite?new T.Group():createRider(liveries[this.gridIds[c.id]]);
     if(!this.lite)this.world.scene.add(body)
    }
-   body.visible=!(c===car&&!back&&mode===2);
+   body.visible=!(c===car&&!r.fall&&!back&&mode===2);
    if(!body.visible)continue;
    const p=onRoad(t,r.s,r.d,.026);
+   if(r.fall){r.leftGap=wallDistance(t,r.s,-1)+r.d;r.rightGap=wallDistance(t,r.s,1)-r.d}
    body.position.set(...p.point);body.rotation.set(p.pitch,-p.yaw,p.bank,'YXZ');
    body.rotateY(-r.angle);
    if(!this.lite)body.userData.update(r)
@@ -351,8 +355,25 @@ export class View{
   }
   const wreck=!rider&&car.dnf&&Math.max(...(car.wear?.collapse||[0]))>.27;
   const approach=!!car.wallRun&&!car.dnf;
-  const isHood=!wreck&&!approach&&mode===2&&!back;
-  if(rider){
+  const isHood=!wreck&&!approach&&!rider?.fall&&mode===2&&!back;
+  if(rider?.fall){
+   // Pull out of the helmet view and track the flight from inside the walls.
+   // Keep the horizon steady on the banking and let the bike leave the frame.
+   const r=rider,f=r.fall,sign=back?-1:1,a=f.age;
+   const dir=r.d>2?-1:r.d<-2?1:(f.seed&4?1:-1);
+   if(this.spillSeed!==f.seed){this.spillSeed=f.seed;this.spillDir=dir}
+   const swing=reduced?0:Math.min(1,a*.84);
+   const lift=Math.max(0,f.lift*a-4.905*a*a);
+   const dist=sign*(6.15+Math.min(1.3,Math.abs(f.speed)*.043)-1.75*swing);
+   const s=r.s-dist,offset=clamp(r.d+this.spillDir*(1.1+2.3*swing),
+     -wallDistance(t,s,-1)+.6,wallDistance(t,s,1)-.6);
+   const p=t.at(s),base=t.at(r.s),bump=this.shake*(Math.random()-.5)*.26;
+   this.yaw=undefined;this.shot=null;
+   const rise=3.15+.68*swing+lift*.56+Math.max(0,(r.d-offset)*p.bank);
+   cam.position.set(...xyz(p,offset,rise+bump));cam.up.set(0,1,0);
+   cam.lookAt(...xyz(base,r.d,.53+lift*.78));
+   cam.fov=55+(cam.aspect<1?22:0)
+  }else if(rider){
    this.shot=null;this.yaw=undefined;
    const r=rider,hood=mode===2&&!back;
    const depth=hood?-.12:mode===3?7.3:mode===1?3.68:4.95;

@@ -382,3 +382,17 @@ nav #onlineBtn{width:auto;padding:0 .95rem;height:2.55rem;border-radius:6px;back
  .outside #pedals{right:2.6vw}
  .outside #steer{left:.8vw}
 }
+
+#travel #altRide{background:#105b58;border-color:#6ce6cd}
+#travel #altRide.bail{background:#342419f5;color:#ffcf87;border-color:#ffb356}
+#hud.powered #meter #travelMode{color:#75f3dd}
+#hud.down :is(#touch,#surveyStats,#timing,#map,.tach){display:none}
+#hud.down #meter #travelMode{color:#ffc790}
+#hud.down #travel #toggleRide:disabled{background:#262f39;opacity:.9;border-color:#ffffff65}
+#hud.down #travel #toggleRide:not(:disabled){background:#10725d;border-color:#96efbe}
+#hud.down #message{max-width:48vw}
+#hud.down #effort{margin-top:.4rem}
+@media(orientation:landscape) and (max-width:755px){
+ .outside #travel button svg{display:none}
+ .outside #travel button{padding:.26rem}
+}

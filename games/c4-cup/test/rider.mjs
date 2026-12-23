@@ -60,3 +60,61 @@ for(const scale of [15,170]){
  assert(paths>10);paths=0
 }
 console.log('All eight rider kits, footfalls, pedals, steering, tuck and freewheel passed.');
+
+// The model must replay an entire fall directly from a late network snapshot,
+// including the free bicycle and bottle. Limb geometry is a unit-height loft.
+{
+ const rig=createRider(liveries[3]),set=r=>rig.userData.update(r);
+ const parts=name=>rig.children.filter(o=>o.name===name);
+ const [motor]=parts('battery'),[tire]=parts('wheel'),[frame]=parts('frame');
+ const [helmet]=parts('helmet'),[bottle]=parts('bottle');
+ const road=tire.geometry;
+ set({mode:'bike',electric:true});
+ assert(motor.visible&&parts('lamps')[0].visible&&tire.geometry!==road);
+ set({mode:'bike'});
+ assert(!motor.visible&&tire.geometry===road);
+ const matrices=()=>rig.children.filter(o=>o.visible).flatMap(o=>o.matrix.elements);
+ const world=(x,y,z)=>[300+x*81,260-y*81,6-z];
+ for(let seed=1;seed<=20;seed++){
+  const ride=seed%3!==0,speed=seed%2?24:-8;
+  const fall={seed,kind:['traffic','wall','bail','slide','bike'][seed%5],
+    age:0,speed,lift:2+(seed%6),side:Math.sin(seed)*7,mph:Math.abs(speed)*2.24};
+  const r={mode:ride?'bike':'foot',electric:!!(seed%2),speed,cycle:seed*.7,fall};
+  let high=0,low=10,apart=0;
+  for(let sample=0;sample<=60;sample++){
+   fall.age=sample/12;
+   set(r);
+   const y=point(helmet).y;
+   high=Math.max(high,y);low=Math.min(low,y);
+   assert(y>=.149&&y<5.1);
+   assert(frame.visible===ride&&bottle.visible===ride);
+   assert(matrices().every(Number.isFinite));
+   for(const [name,length] of [['thigh',.44],['shin',.441],['sleeve',.313],['forearm',.342]]){
+    for(const part of parts(name)){
+     const len=point(part).distanceTo(point(part,0,1));
+     assert(Math.abs(len-length)<.052,name+' stretched to '+len)
+    }
+   }
+   if(ride){
+    const ctr=point(frame,0,.49,0);
+    apart=Math.max(apart,ctr.distanceTo(point(helmet)));
+    if(fall.age===.5&&speed>16)assert(point(bottle,0,.487,-.073).distanceTo(point(frame,0,.487,-.073))>.18);
+    assert(ctr.y>=.02&&ctr.y<4)
+   }
+   if(sample===6||sample===54)drawRider(ctx,world,liveries[3],r)
+  }
+  assert(high-low>.9&&point(helmet).y<.4);
+  if(ride)assert(apart>1.1);
+  const settled=matrices();
+  fall.age=9;set(r);assert.deepEqual(matrices(),settled);
+  // Replay with a seek instead of receiving regular frames.
+  fall.age=0;set(r);fall.age=5;set(r);assert.deepEqual(matrices(),settled);
+  r.leftGap=.65;r.rightGap=9;set(r);
+  assert(point(helmet).x>=-.51);
+  if(ride)assert(point(frame,0,.49,0).x>=-.65)
+ }
+ set({mode:'foot'});
+ assert(!motor.visible&&!frame.visible&&!bottle.visible&&point(helmet).y>1.58);
+ rig.userData.dispose()
+}
+console.log('E-bike conversion, articulated falls, loose bike, bottle, clearance and late replay passed.');

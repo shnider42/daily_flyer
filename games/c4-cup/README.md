@@ -1,6 +1,6 @@
 # DFE C4 Cup
 
-Race an original model of the Chevrolet Corvette C4 in eight period-inspired liveries. The field uses the same rear-wheel-drive handling, tire grip, contact and drafting model. The four arcade layouts draw on Lime Rock Park, Laguna Seca, the Daytona tri-oval and the Watkins Glen short course. Geometry, elevation, banking, lengths and braking points are tuned for play. This is an unofficial fan game.
+Race an original model of the Chevrolet Corvette C4 in eight period-inspired liveries. The field uses the same rear-wheel-drive handling, tire grip, contact and drafting model. The five race layouts draw on Lime Rock Park, Laguna Seca, the Daytona tri-oval and both the short and GP courses at Watkins Glen. Geometry, elevation, banking, lengths and braking points are tuned for play. This is an unofficial fan game.
 
 ## Start
 
@@ -10,20 +10,38 @@ Serve the public directory with any static web server. For local development, ru
 
 - Single race supports one to seven computer opponents, one to ten laps and three AI pace settings.
 - Time trial gives you clear track. Your best recorded lap becomes the ghost on subsequent laps, including your next visit in this browser. Disable the ghost in Settings.
-- Cup series begins at the selected venue and continues through the other three. At your finish, the running order scores 10, 8, 6, 5, 4, 3, 2 and 1 points. The most recent race breaks a tie. Leaving the Cup for the garage ends that series.
+- Cup series begins at the selected venue and continues through the other four. At your finish, the running order scores 10, 8, 6, 5, 4, 3, 2 and 1 points. The most recent race breaks a tie. Leaving the Cup for the garage ends that series.
 - Multiplayer supports two to four human drivers. The host chooses the circuit, lap count, impact damage and zero to six computer opponents, with eight cars total. Each player picks an available livery, gearbox and stability setting. The starting order rotates on rematches.
 
 Settings, your driver alias, local lap records and ghosts stay in browser storage. Online races send your alias, livery, assist settings and inputs to the race server. Other drivers see the roster and race state. An online lap may include AI driving during a disconnect, so it never sets a time trial record.
 
 ## Track walk and cycling
 
-Choose **Track walk** in the garage for untimed, solo practice. Start on foot beside your car, use **Ride bike** and select **Corners** to see the elevation profile. Jump to the approach to a corner or visit a sector on the other two circuits. **Back to C4** returns you instantly to the car wherever you left it. Try [the Corkscrew on a bike](https://dfe-c4-cup.onrender.com/?walk=laguna&turn=8) or [the Inner Loop on a bike](https://dfe-c4-cup.onrender.com/?walk=glen&turn=IL).
+Choose **Track walk** in the garage for untimed, solo practice. Start on foot beside your car, use **Ride bike** and select **Corners** to see the elevation profile. Jump to the approach to any listed corner. **Back to C4** returns you instantly to the car wherever you left it. Try [the Corkscrew on a bike](https://dfe-c4-cup.onrender.com/?walk=laguna&turn=8) or [the Inner Loop on a bike](https://dfe-c4-cup.onrender.com/?walk=glen&turn=IL).
 
-Laguna Seca uses the modern infield, the climb to the Corkscrew, the drop through 8A and Rainey Curve. Watkins Glen uses the short course, with the uphill Esses, the Inner Loop chicane and the banked Outer Loop. Both are hand-built approximations. Records and ghosts for the earlier versions stay separate.
+### Choose a circuit
+
+Each garage link selects the course for racing. Each ride link starts an untimed run on the e-bike before the indicated corner.
+
+| Circuit | In-game length | E-bike start | Landmarks |
+| --- | --- | --- | --- |
+| [Lime Rock Park](https://dfe-c4-cup.onrender.com/?track=lime) | 1.50 mi | [Uphill](https://dfe-c4-cup.onrender.com/?walk=lime&turn=5&ride=ebike) | Classic course, Big Bend, blind climb, West Bend and Downhill |
+| [Laguna Seca](https://dfe-c4-cup.onrender.com/?track=laguna) | 2.24 mi | [Corkscrew](https://dfe-c4-cup.onrender.com/?walk=laguna&turn=8&ride=ebike) | Modern infield and the descent through 8A into Rainey Curve |
+| [Daytona](https://dfe-c4-cup.onrender.com/?track=daytona) | 2.50 mi | [Turn 1](https://dfe-c4-cup.onrender.com/?walk=daytona&turn=1&ride=ebike) | Tri-oval, double yellow line, three lanes and 31° turns |
+| [Watkins Glen](https://dfe-c4-cup.onrender.com/?track=glen) | 2.45 mi | [Inner Loop](https://dfe-c4-cup.onrender.com/?walk=glen&turn=IL&ride=ebike) | Short course, uphill Esses, chicane, banked Outer Loop |
+| [Watkins Glen GP](https://dfe-c4-cup.onrender.com/?track=boot) | 3.40 mi | [Toe of the Boot](https://dfe-c4-cup.onrender.com/?walk=boot&turn=7&ride=ebike) | Inner Loop and the full Boot, including the Chute, Toe, Heel and off-camber return |
+
+The tracks are hand-built approximations. Each layout uses its own lap records and ghosts. Revised circuits keep earlier records separate.
+
+### E-bike and rider crashes
+
+Stop the Corvette and select **Get out**, then **E-bike**. Hold Power for motor assist. Boost gives a short burst and uses the reserve. Coast or brake to recharge. Brake to a near stop before dismounting. The original pedal bike remains available through **Ride bike**.
+
+Bail at any speed or risk a spill by clipping a wall, carrying too much speed into a corner, colliding with another rider or stepping in front of a car. A walking driver can also be knocked down. The camera pulls out to follow the tumble. Impact speed and distance travelled appear in mph and feet. The rider, bike and loose bottle move independently. Choose **Get up** once the slide slows. You return on foot with a short grace period. Only solo play slows time for the launch.
 
 In a race, stop and select **Get out**. Steer and use the pedals to walk or cycle. The rider follows the course while you choose your line. Use short sprints, coast to recover, tuck on descents and draft other riders online. Slow down before dismounting. A retired solo driver can leave the wreck from the results screen.
 
-The clock keeps running. Only the Corvette advances your race distance. An interrupted lap cannot set a record or save a ghost. Riders and parked cars are nonblocking. Returning gives you a brief grace period, preserves damage and never reverses retirement. Online riders stay with their parked car's entry through a temporary disconnect.
+The clock keeps running. Only the Corvette advances your race distance. An interrupted lap cannot set a record or save a ghost. Parked cars and riders cannot impede race cars. Passing cars can still knock riders down. Returning gives you a brief grace period, preserves damage and never reverses retirement. Online riders stay with their parked car's entry through a temporary disconnect.
 
 ## Shared races
 
@@ -74,7 +92,9 @@ The construction reference is [Chevrolet’s 1985 Corvette vehicle information k
 | Get out / back to C4 | G | D-pad up |
 | Ride bike / dismount | B | D-pad right |
 | Corners during Track walk | N | D-pad left |
-| Run / sprint | Space | A |
+| E-bike while on foot | E | RB |
+| Bail / get up | X | B |
+| Run / sprint / boost | Space | A |
 | Tuck on bike | Shift | X |
 | Pause or race menu | Escape or P | Menu |
 

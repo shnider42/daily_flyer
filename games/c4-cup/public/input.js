@@ -6,8 +6,8 @@ const racePad={12:'exit',15:'bike',14:'turns',0:'handbrake',1:'up',2:'down',3:'c
 const menuPad={10:'scout',8:'lab',0:'accept',1:'back',3:'mode',2:'online',4:'prev',5:'next',9:'pause',12:'up',13:'down',14:'left',15:'right'};
 
 export class Input {
- constructor(action,state){
-  this.action=action;this.state=state;this.previous=[];this.pad=null;this.clear();
+ constructor(action,state,outside=()=>false){
+  this.outside=outside;this.action=action;this.state=state;this.previous=[];this.pad=null;this.clear();
   window.addEventListener('keydown',e=>{
    if(e.metaKey||e.ctrlKey||e.altKey)return;
    const race=state()==='race',menu=state()==='menu';
@@ -16,7 +16,8 @@ export class Input {
     e.preventDefault();action(menuKeys[e.code]);return
    }
    if(!race&&!menu)return;
-   const key=(race?raceKeys:menuKeys)[e.code];
+   const rider=race&&this.outside();
+   const key=rider&&e.code==='KeyE'?'ebike':rider&&e.code==='KeyX'?'bail':(race?raceKeys:menuKeys)[e.code];
    if(menu&&['SELECT','INPUT'].includes(e.target?.tagName))return;
    if(menu&&e.code==='Enter'&&e.target.tagName==='BUTTON')return;
    if(!key&&!(race&&driving.includes(e.code)))return;
@@ -59,7 +60,8 @@ export class Input {
   try{this.pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p&&p.connected)}catch{this.pad=null}
   if(!this.pad){this.previous=[];return}
   const buttons=this.pad.buttons.map(b=>b.pressed),map=this.state()==='race'?racePad:menuPad;
-  for(let k in map)if(buttons[k]&&!this.previous[k]){this.action(map[k]);break}
+  for(let k in map)if(buttons[k]&&!this.previous[k]){const rider=map===racePad&&this.outside();
+   this.action(rider&&k==='1'?'bail':rider&&k==='5'?'ebike':map[k]);break}
   this.previous=buttons
  }
  read(){

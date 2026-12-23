@@ -58,7 +58,7 @@ export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=
  // At a side-on crash angle longitudinal painter order is ambiguous. Keep the
  // subject until after the road so a nearer strip cannot erase the tumble.
  const subject=race?.cars[watching];
- const special=!subject?.rider&&(subject?.wallRun||subject?.dnf&&Math.max(...(subject.wear?.collapse||[0]))>.27);
+ const special=!!subject?.rider?.fall||!subject?.rider&&(subject?.wallRun||subject?.dnf&&Math.max(...(subject.wear?.collapse||[0]))>.27);
  const paintCars=limit=>{
   while(visible.length&&visible[0].delta>=limit){
    const car=visible.shift(),o=car.obj;o.updateMatrix();
@@ -90,7 +90,7 @@ export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=
   const strip=(u,v,h1,h2,c)=>quad(ctx,P(u,h1),P(v,h2),Q(v,h2),Q(u,h1),c);
   // A broadside view can see the shoulder even with the centreline behind it.
   if(special||P(0)[2]>0||Q(0)[2]>0){
-   if(t.turns&&(t.id===1||t.id===3))venueStrip(ctx,t,project,b,dir,strip,P,Q,quad);
+   if(t.turns)venueStrip(ctx,t,project,b,dir,strip,P,Q,quad);
    else{
    if(b%12===0)for(let side of [-1,1])roadside(ctx,t,project,b,side*(W+6.5));
    strip(-W-4.7,W+4.7,0,0,t.id===1?'#c9ae79':t.id===2?'#959697':'#86a34e');
@@ -106,7 +106,7 @@ export function simpleCircuit(canvas,camera,t,s,models=[],race=null,ids=[],hood=
    }
    }
    if(Math.abs(race?race.distance(b,0):b)<.01){
-    const post=(d,y)=>project(...xyz(q,d,y));
+    const post=(d,y)=>project(...xyz(q,d,t.id===2&&y>0?y-d*q.bank:y));
     for(let j=0;j<22;j++){
      const u=W*(j/11-1),v=u+W/11,r=t.at(b+.92);
      quad(ctx,Q(u),Q(v),project(...xyz(r,v)),project(...xyz(r,u)),j%2?'#fff':'#171717')

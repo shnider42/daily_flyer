@@ -113,7 +113,7 @@ function generate(id){
 }
 
 export function backdrop(ctx,track,width,height,yaw,horizonY){
-  const id=track.id;
+  const id=track.id===4?3:track.id;
   if(!atlas||atlas.id!==id)atlas=generate(id);
   const scale=max(height/518,width/1260);
   const w=atlas.sky.width*scale,h=atlas.sky.height*scale;
@@ -129,8 +129,8 @@ function building(c,section,stand,id,key){
   function strip(x,y,w,h,col){
     poly(c,col,pt(0,x,y),pt(1,x,y),pt(1,w,h),pt(0,w,h));
   }
-  const high=id===2?12:7,depth=id===2?13:8;
-  const far=(id===1||id===3)&&pt(0,0,0)[2]>93;
+  const high=id===2?16:7,depth=id===2?22:8;
+  const far=pt(0,0,0)[2]>93;
   if(stand){
     for(let end=0;end<2;end++)
       poly(c,'#637386',pt(end,1,0),pt(end,depth,0),pt(end,depth,high),pt(end,1,1.3));
@@ -149,6 +149,17 @@ function building(c,section,stand,id,key){
         c.fillRect(a[0]+(b[0]-a[0])*pos,a[1]+(b[1]-a[1])*pos,size*.71,size);
       }
     }
+    if(id===2){
+      strip(depth,high+2.5,depth+18,high+15,'#496781');
+      for(let j=0;j<9;j+=far?3:1){
+        const y=high+2.6+j*1.35;
+        strip(depth+j*2,y,depth+j*2+1.2,y+.82,['#c39544','#c2cdd0','#284267','#973e38'][(j+key+800)%4]);
+      }
+      strip(depth+18,high+15,depth+18,high+16,'#d8dbdb');
+      strip(depth,high+.2,depth,high+1.95,'#243b51');
+      strip(1,0,1,1.2,trim[id]);
+      return;
+    }
     strip(1,0,1,1.2,trim[id]);
     strip(depth,high+2.3,.5,high+2.9,'#788793');
     strip(.5,high+2.1,.5,high+3.2,trim[id]);
@@ -165,7 +176,11 @@ function building(c,section,stand,id,key){
     if(h>5){
       strip(3,5.28,3,7.9,'#21394f');
       strip(3,6.86,3,7.78,'#4a657a');
-      strip(11,h,2,h+.2,'#a4adb0');
+      if(id===0){
+        strip(11,h,7,h+3,'#93292a');
+        strip(7,h+3,2,h,'#bf3730');
+        for(const e of [0,1])poly(c,'#f3edd9',pt(e,2,h),pt(e,7,h+3),pt(e,11,h));
+      }else strip(11,h,2,h+.2,'#a4adb0');
       strip(2,h-.32,2,h+.16,trim[id]);
     }
     if(!far)for(let j=0;j<=4;j++){
@@ -184,18 +199,42 @@ function building(c,section,stand,id,key){
 }
 
 export function roadside(ctx,track,project,s,d){
-  const id=track.id,L=track.length,side=d>0?1:-1;
+  const id=track.id===4?3:track.id,L=track.length,side=d>0?1:-1;
   const dist=s-L*Math.round(s/L),k=Math.round(dist/12),key=((k*313+side*67+21731)%613+613)%613;
-  const custom=id===1||id===3,zone=custom?setting(track,s,side):null;
+  const custom=!!track.turns,zone=custom?setting(track,s,side):null;
   const at=a=>{
     const r=custom?side*(wallDistance(track,a,side)+2):d;
-    const p=track.at(a),co=cos(p.heading),si=sin(p.heading),y=p.y+(p.bank||0)*r;
+    const p=track.at(a),co=cos(p.heading),si=sin(p.heading),y=p.y+(p.bank||0)*(r-side*2);
     return (x,h,z=0)=>project(p.x+co*(r+side*x)+si*z,y+h,p.z+si*(r+side*x)-co*z);
   };
   const F=at(s),base=F(0,0);
   if(base[2]<=1||custom&&(base[0]<-ctx.canvas.width*.5||base[0]>ctx.canvas.width*1.5)) return;
   const stadium=custom?zone.pits||zone.terrace:abs(dist)<(id===2?148:62),near=base[2]<132;
   const fence=custom?zone.fence:stadium||id===2||abs(k%18)<4;
+  if(id===2&&side>0&&k%7===0){
+    const lamp=(x,y)=>F(.2,y,x);
+    if(lamp(-3,0)[2]>1&&lamp(3,0)[2]>1){
+      poly(ctx,'#586473',F(0,-.5),F(.25,-.5),F(.25,20),F(0,20));
+      poly(ctx,'#263547',lamp(-3.2,17.8),lamp(3.2,17.8),lamp(3.2,20.1),lamp(-3.2,20.1));
+      for(let i=-3;i<=2;i++)poly(ctx,'#fffbe4',lamp(i,18),lamp(i+.85,18),lamp(i+.85,19.8),lamp(i,19.8));
+    }
+  }
+  if(zone?.picnic&&near){
+    for(let row=0;row<2;row++){
+      const d=6+row*7,y=groundHeight(terrain(track,s,side),d+2),a=F(d,y,row*4),b=F(d,y+1,row*4);
+      const h=a[1]-b[1],x=a[0],v=a[1],col=['#b93028','#ecb733','#227f95','#295b38'][(key+row)%4];
+      if(h<1||a[2]<2)continue;
+      if((key+row)%3){
+        ctx.fillStyle='#e8e2da';ctx.fillRect(x,v-2*h,h*.084,2*h);
+        poly(ctx,col,[x-1.6*h,v-1.8*h],[x,v-2.5*h],[x+1.6*h,v-1.8*h]);
+        poly(ctx,'#fffbe7',[x-.6*h,v-1.8*h],[x,v-2.5*h],[x+.6*h,v-1.8*h]);
+      }
+      for(let j=-1;j<=1;j++){
+        ctx.fillStyle=j?col:'#dfdace';ctx.fillRect(x+(j*.7-.2)*h,v-h,h*.44,h);
+        ctx.fillStyle='#ce9f7e';ctx.fillRect(x+(j*.7-.14)*h,v-1.26*h,h*.28,h*.29);
+      }
+    }
+  }
   if(!stadium){
     if(!atlas||atlas.id!==id)atlas=generate(id);
     const tree=(away,h,variant,z=0)=>{
@@ -211,18 +250,32 @@ export function roadside(ctx,track,project,s,d){
       const tight=track.at(s).curve*side>.012;
       // The isolated oak down the fall line marks the blind second apex.
       if(id===1&&side===-1&&abs((s%L+L)%L-venuePlan(track).stations['8A'])<6)tree(2.6,12.6,1);
-      if(!tight&&!zone.camp&&(!zone.open||id===3)&&(id===3||key%4===0||zone.grove))
+      if(!tight&&!zone.camp&&!zone.picnic&&id!==2&&(id!==0||near&&key%3!==0)&&(!zone.open||id===3)&&(id!==1||key%4===0||zone.grove))
        tree(12+key%10,(id===1?8:zone.open?7:12)+key%6,(key+3)%8,-4);
-      if(!tight&&!zone.camp&&(zone.grove||!zone.open&&(id===3||key%4===0)||zone.open&&key%8===0))
+      if(!tight&&!zone.camp&&!zone.picnic&&(id===2?side<0&&key%3===0:zone.grove||!zone.open&&(id!==1||key%4===0)||zone.open&&key%8===0))
        tree(4+key%6,(id===1?5:8)+key%6,key%8);
       if(zone.camp&&key%5!==1){
-        const near=F(5,0),top=F(5,3.1),H=near[1]-top[1],w=H*1.84;
+        const depth=5+key%5,near=F(depth,.38),top=F(depth,3.35),H=near[1]-top[1],w=H*1.84;
         if(near[2]>1&&H>0){
          const x=near[0]-w/2,y=top[1];
+         ctx.fillStyle='#2d3327';ctx.fillRect(x-w*.023,y+H*.98,w*1.05,H*.15);
          ctx.fillStyle='#f2ebd9';ctx.fillRect(x,y,w,H);
          ctx.fillStyle='#aeb8bc';ctx.fillRect(x+w*.42,y-H*.13,w*.39,H*.14);
          ctx.fillStyle=key%2?'#c44124':'#285477';ctx.fillRect(x,y+H*.6,w,H*.13);
          ctx.fillStyle='#283949';for(let k=0;k<3;k++)ctx.fillRect(x+w*(.05+k*.32),y+.16*H,w*.25,H*.28);
+         if(H>7){
+          ctx.fillStyle='#161c20';
+          for(const u of [.19,.82]){
+            ctx.beginPath();ctx.arc(x+w*u,y+H,H*.125,0,TAU);ctx.fill()
+          }
+          ctx.fillStyle='#b7b5a7';ctx.fillRect(x+w*.65,y+.07*H,.01*w,H*.88);
+          if(key%3){
+           const color=key%2?'#e6af30':'#30759b';
+           ctx.fillStyle='#63737c';ctx.fillRect(x-w*.31,y+H*.5,w*.022,H*.61);
+           poly(ctx,color,[x-w*.32,y+H*.52],[x,y+H*.12],[x+w*.32,y+H*.52]);
+           ctx.fillStyle='#f6ede0';ctx.fillRect(x-w*.32,y+H*.52,w*.64,H*.065);
+          }
+         }
         }
       }
     }else{
@@ -280,6 +333,16 @@ function structure(ctx,o,project,quad){
 
 export function venueStrip(ctx,t,project,b,dir,strip,P,Q,quad){
  const W=t.width*.5,L=t.length,a=b+dir*6,u=(b%L+L)%L,depth=Q(0)[2];
+ // Lake Lloyd lies beyond the infield edge of the Daytona backstretch.
+ if(t.id===2&&u>1699&&u<2515){
+  const shore=(x,radius)=>Math.sqrt(Math.max(0,1-((x-2106.5)/radius)**2));
+  const point=(s,z)=>project(L*.5-s,-.25,-135+z);
+  const patch=(r,w,color)=>{
+   const v=u+dir*6,p=shore(v,r)*w,q=shore(u,r)*w;
+   quad(ctx,point(v,p),point(v,-p),point(u,-q),point(u,q),color);
+  };
+  patch(407,118,'#d8cc9f');patch(400,112,'#4797ac')
+ }
  for(const k of [-1,1])hillside(t,a,b,k,(a,b,c,d,col)=>quad(ctx,P(...a),P(...b),Q(...c),Q(...d),css(col)),depth);
  if(b%12===0)for(let side of [-1,1])roadside(ctx,t,project,b,side*(W+6.5));
  strip(-W,W,0,0,b%12?'#606064':'#5f6063');

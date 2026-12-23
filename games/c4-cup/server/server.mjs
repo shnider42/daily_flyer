@@ -69,7 +69,8 @@ function lobby(room) {
 function carFrame(c) {
   const w=c.wear,r=c.rider;
   return {
-    rider:r?{mode:r.mode,s:rnd(r.s),d:rnd(r.d),speed:rnd(r.speed),side:rnd(r.side),
+    rider:r?{mode:r.mode,electric:r.electric,assist:rnd(r.assist),slipTime:rnd(r.slipTime),
+      ...(r.fall?{fall:{...r.fall,age:rnd(r.fall.age),travel:rnd(r.fall.travel)}}:{}),s:rnd(r.s),d:rnd(r.d),speed:rnd(r.speed),side:rnd(r.side),
       angle:rnd(r.angle),lean:rnd(r.lean),steer:rnd(r.steer),cycle:rnd(r.cycle),
       wheel:rnd(r.wheel),sprint:r.sprint,tuck:r.tuck,grade:rnd(r.grade),draft:rnd(r.draft),
       cadence:rnd(r.cadence),energy:rnd(r.energy),spent:r.spent,effort:Math.round(r.effort),
@@ -318,8 +319,8 @@ export function createRaceServer({countdown=7,reconnectMs=RECONNECT_MS,clock=()=
     if (m.type==='action') {
       if (room.phase!=='race' || p.away) return;
       const race=room.race,car=race.cars[p.slot];
-      if(['exit','return','bike','walk'].includes(m.action)){
-        if(!race.driverAction(m.action,car))reject(ws,'mode','Slow down before switching.');
+      if(['exit','return','bike','ebike','walk','bail','stand'].includes(m.action)){
+        if(!race.driverAction(m.action,car))reject(ws,'mode',car.rider?.fall?'Wait for the slide to end.':'Slow down before switching.');
         else p.input=IDLE;
         return
       }

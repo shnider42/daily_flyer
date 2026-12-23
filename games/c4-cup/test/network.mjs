@@ -197,3 +197,19 @@ test('Riders interpolate independently and disappear on returning to a parked ca
   feed.sample(1160);
   assert.equal(race.cars[0].rider,null);
 });
+
+test('A fall has its own timeline, and a new fall never blends with a previous one',()=>{
+  const {race,feed,frame}=setup();
+  function publish(time,seed,age,travel,stamp){
+    const rider={mode:'bike',electric:true,s:20+travel,d:0,cycle:0,wheel:1,angle:0,lean:0,steer:0,
+      fall:{seed,age,travel,kind:'bail',lift:4,speed:21,side:3}};
+    feed.push(frame(time,{1:{rider,s:0,speed:0}}),stamp)
+  }
+  publish(1,30,1,17,1000);feed.sample(1000);
+  publish(1.08,30,1.08,18,1080);feed.sample(1120);
+  assert(Math.abs(race.cars[0].rider.fall.age-1.04)<.0001);
+  assert.equal(race.cars[0].rider.fall.travel,17.5);
+  publish(1.16,31,.01,.2,1160);feed.sample(1160);
+  assert.equal(race.cars[0].rider.fall.age,.01);
+  assert.equal(race.cars[0].rider.s,20.2)
+});

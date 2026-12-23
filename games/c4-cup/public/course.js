@@ -61,15 +61,15 @@ function signage(scene,t,s,d,y,w,h,text,background,foreground){
  const box=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex,side:T.DoubleSide}));box.position.set(...xyz(p,d,y));box.rotation.y=-p.heading;scene.add(box);
 }
 export function circuit(t,env){
- const scene=new T.Scene(),fog=[0xd1e5f0,0xffedce,0xc4ecfb,0xffd2a6][t.id];
+ const scene=new T.Scene(),id=t.id===4?3:t.id,fog=[0xd1e5f0,0xffedce,0xc4ecfb,0xffd2a6][id];
  scene.environment=env;scene.fog=new T.Fog(fog,120,660);scene.background=color(fog);
- const skybox=sky(t.id);scene.add(skybox,scenery(t));
- const sun=new T.DirectionalLight(t.id===3?0xffd6ae:0xfff3df,2.28);sun.position.set(-45,65,-30);
+ const skybox=sky(id);scene.add(skybox,scenery(t));
+ const sun=new T.DirectionalLight(id===3?0xffd6ae:0xfff3df,2.28);sun.position.set(-45,65,-30);
  scene.add(sun,new T.HemisphereLight(0xd9ebff,0xd5c8b4,1.92));
  const asphalt=pavement();asphalt.wrapT=T.RepeatWrapping;
  const paint=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),road=new T.MeshBasicMaterial({color:0xffffff,side:T.DoubleSide,map:asphalt});
  const W=t.width/2, edge=W+4.5, total=Math.ceil(t.length/3.2), len=t.length/total;
- const blue=t.id===3,oval=t.id===2,venue=blue||t.id===1;
+ const blue=id===3,oval=id===2,venue=!!t.turns;
  const colors=new Map(),faces=()=>({p:[],c:[],uv:[]});
  function quad(g,a,b,c,d,col,u=0,v=0){
   g.p.push(...a,...b,...c,...a,...c,...d);
@@ -105,7 +105,7 @@ export function circuit(t,env){
       return [xyz(pt,x,rise-.09-run*grade),xyz(pt,f,-.27-pt.y-pt.bank*f)];
      };
      const [a,b]=rim(p,s),[d,e]=rim(q,s+len);
-     quad(g,a,b,e,d,blue?0x768742:0xc1a063);
+     quad(g,a,b,e,d,blue?0x768742:id===1?0xc1a063:t.ground);
     }
     continue;
    }
@@ -147,7 +147,7 @@ export function circuit(t,env){
     c.fillStyle=hex(m.panel);c.fillRect(0,y,1024,128);
     c.fillStyle=hex(m.ink);
     c.textAlign='center';c.textBaseline='middle';
-    if(m.bridge){
+    if(m.bridge||oval){
      c.font='italic 900 88px Arial,sans-serif';
      for(let k=0;k<3;k++)for(const x of [32,936])c.fillRect(x+21*k,y+24,14,80);
      c.fillText(m.text,512,y+67,780);
@@ -188,7 +188,10 @@ export function circuit(t,env){
   mesh.position.set(...xyz(pole,d,y)); mesh.rotation.y=-pole.heading;scene.add(mesh);
  };
  const span=W+(venue?4.95:2.9);
- for(let side of [-1,1])beam(side*span,3.8,.45,7.6,.45);
+ for(let side of [-1,1]){
+  const h=7.6-side*span*pole.bank;
+  beam(side*span,h*.5,.45,h,.45);
+ }
  beam(0,6.8,span*2+.6,1.85,.5);
  signage(scene,t,-.3,0,6.8,span*2+.2,1.8,'DFE    /    C4 CUP     '+t.name.toUpperCase(),'#151a21','#fffaf2');
  return {scene,skybox};

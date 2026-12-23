@@ -2,6 +2,7 @@
 // leg solver follow Pocket Peloton. Coordinates in metres, facing local -Z.
 // Both renderers use the same component profiles and joint transforms.
 import * as T from './vendor/three.module.js';
+import {sampleFall} from './ragdoll.js';
 
 const TAU=Math.PI*2, ink='#111725', carbon='#293142', white='#fffbee';
 const steel='#aebace', chrome='#e4ebf0', rubber='#17171e', gum='#d3a16e';
@@ -10,6 +11,7 @@ const cos=Math.cos,sin=Math.sin;
 const bb=[0,.276,.083],seat=[0,.79,.20],neck=[0,.817,-.35],crown=[0,.642,-.41];
 const contact=[0,.34,-.525],rear=[0,.34,.505],crank=.166;
 const steeringPivot=new T.Vector3(...neck);
+const bolt='#64ffd8',gold='#e5ad45';
 const kits=new WeakMap();
 function kit(livery){
  if(kits.has(livery))return kits.get(livery);
@@ -35,15 +37,48 @@ function kit(livery){
  }
  // Brake bridge, bottle, polished chainset, rear derailleur and chain.
  rod([-.043,.70,.26],[.043,.70,.26],.012,steel);
- rod([0,.419,.01],[0,.551,-.149],.035,white);
- rod([0,.447,-.024],[0,.512,-.102],.036,a);
- rod([0,.551,-.149],[0,.569,-.173],.036,b,.018);
- rod([0,.569,-.173],[0,.579,-.187],.014,ink);
  rod([.033,.276,.083],[.05,.276,.083],.102,steel,.102,20);
  rod([.05,.276,.083],[.055,.276,.083],.087,carbon,.087,18);
  rod([.03,.34,.505],[.056,.34,.505],.049,steel,.032,12);
  line(.0045,ink,[.052,.379,.083],[.052,.375,.505],[.052,.324,.552],[.052,.206,.523],[.052,.175,.083]);
  rod([.061,.333,.521],[.061,.206,.523],.011,steel);
+ section('bottle');
+ rod([0,.419,.01],[0,.551,-.149],.035,white);
+ rod([0,.447,-.024],[0,.512,-.102],.036,a);
+ rod([0,.551,-.149],[0,.569,-.173],.036,b,.018);
+ rod([0,.569,-.173],[0,.579,-.187],.014,ink);
+ // E-bike conversion with a belly battery, geared motor, copper fork
+ // sliders, segmented charge indicator and twin rear running lamps.
+ section('battery');
+ rod([-.077,.276,.083],[.077,.276,.083],.118,ink,.118,16);
+ rod([-.079,.276,.083],[-.08,.276,.083],.077,steel,.077,12);
+ rod([-.082,.276,.083],[-.084,.276,.083],.054,carbon,.054,12);
+ rod([-.085,.276,.083],[-.086,.276,.083],.029,bolt,.029,10);
+ rod([0,.309,.022],[0,.591,-.361],.072,ink,.054,8);
+ rod([0,.381,-.077],[0,.558,-.314],.073,carbon,.059,8);
+ for(const i of [-1,1]){
+  rod([i*.059,.346,-.015],[i*.048,.565,-.321],.012,bolt,.008);
+  rod([i*.046,.367,.502],[i*.068,.725,.321],.018,carbon,.013);
+  rod([i*.068,.725,.321],[i*.061,.768,.273],.02,'#ff493a');
+  rod([i*.068,.725,.321],[0,.768,.212],.013,ink);
+ }
+ rod([-.07,.79,.234],[.07,.79,.234],.022,ink);
+ rod([-.062,.795,.243],[.062,.795,.243],.017,bolt);
+ section('lamps');
+ for(const i of [-1,1]){
+  rod([i*.043,.34,-.525],[i*.043,.49,-.467],.024,carbon);
+  rod([i*.043,.489,-.467],[i*.039,.631,-.402],.021,gold);
+  rod([i*.039,.575,-.426],[0,.665,-.398],.028,ink)
+ }
+ rod([0,.753,-.376],[0,.753,-.479],.044,ink,.054,10);
+ rod([0,.753,-.479],[0,.753,-.489],.053,bolt,.041,10);
+ rod([0,.753,-.489],[0,.753,-.492],.041,white,.04,10);
+ section('display');
+ rod([-.071,.905,-.483],[.071,.905,-.483],.042,carbon);
+ for(let j=0;j<4;j++){
+  const x=-.045+j*.026;
+  rod([x,.924,-.446],[x+.015,.924,-.446],.006,bolt);
+ }
  section('bars');
  rod(neck,[0,.867,-.466],.015,chrome);
  rod([-.201,.867,-.466],[.201,.867,-.466],.013,steel);
@@ -126,7 +161,60 @@ const matrices=Array.from({length:32},()=>new T.Matrix4());
 const euler=new T.Euler(),dir=new T.Vector3(),q=new T.Quaternion(),scale=new T.Vector3();
 const start=new T.Vector3(),joint=new T.Vector3(),end=new T.Vector3();
 const parts=[];
+const axisX=new T.Vector3(),axisY=new T.Vector3(),axisZ=new T.Vector3();
+const seatPoint=new T.Vector3(),shoulders=new T.Vector3();
+const reverse=new T.Matrix4().makeTranslation(0,-.487,.073);
+const shadeInfo={},bikePosition=new T.Vector3(),bikePose=new T.Matrix4();
+function reflect(r,x,radius){
+ const lo=radius-(r.leftGap??Infinity),hi=(r.rightGap??Infinity)-radius;
+ if(x<lo)return Math.min(hi,lo+.4*(lo-x));
+ if(x>hi)return Math.max(lo,hi-.4*(x-hi));
+ return x
+}
+// The rig, number patch and helmet all follow the constrained shoulder
+// line. A detached frame and spinning wheels share their own rigid pose.
+function fallPose(r,sim,add,bone,frame,root){
+ const {legs,head,bike,bottle}=sim,[left,right]=legs;
+ seatPoint.lerpVectors(left.hip,right.hip,.5);
+ shoulders.lerpVectors(left.shoulder,right.shoulder,.5);
+ const y=axisY.subVectors(shoulders,seatPoint).normalize();
+ const x=axisX.subVectors(right.shoulder,left.shoulder);
+ const z=axisZ.crossVectors(x,y).normalize();
+ x.crossVectors(y,z).normalize();
+ const torso=frame(null,0,0,0).makeBasis(x,y,z).setPosition(seatPoint);
+ add('suit',torso);
+ add('bib',frame(torso,0,.296,.128,.047));
+ const neckAxis=dir.subVectors(head,shoulders).normalize().lerp(y,.5).normalize();
+ q.setFromUnitVectors(y,neckAxis);
+ const casque=frame(null,0,0,0).makeRotationFromQuaternion(q);
+ casque.multiply(torso).setPosition(head);
+ add('helmet',casque);
+ for(const [index,l] of legs.entries()){
+  const {hip,knee,ankle,shoulder,elbow,hand}=l,i=index*2-1;
+  bone('thigh',root,hip,knee,i);bone('shin',root,knee,ankle,i);
+  bone('sleeve',root,shoulder,elbow,i);bone('forearm',root,elbow,hand,i);
+  add('hand',frame(null,0,0,0).copy(torso).setPosition(hand),index);
+  // Bend each ankle to keep the sole clear when the leg lies on its side.
+  dir.subVectors(knee,ankle).normalize();
+  q.setFromUnitVectors(y,dir);
+  const shoe=frame(null,0,0,0).makeRotationFromQuaternion(q).multiply(torso);
+  const e=shoe.elements;
+  const reach=.085*Math.abs(e[5])+(e[9]>0?.17:.072)*Math.abs(e[9]);
+  add('foot',shoe.setPosition(ankle.x,Math.max(ankle.y,reach),ankle.z),index)
+ }
+ const center=joint.lerpVectors(shoulders,seatPoint,.5);
+ const lying=1-Math.abs(y.y);
+ Object.assign(shadeInfo,{x:center.x,z:center.z,w:.33,h:.35+.52*lying,
+  angle:Math.atan2(y.x,y.z),alt:center.y,bike:bike?bikePosition:null});
+ if(bottle){
+  const thrown=frame(null,0,0,0).multiplyMatrices(bottle.matrix,reverse);
+  thrown.elements[12]+=reflect(r,bottle.p.x,.13)-bottle.p.x;
+  add('bottle',thrown)
+ }
+}
+
 function pose(r){
+ const fall=r.fall?sampleFall(r,pose):null;
  let next=0,used=0;
  function frame(parent,x,y,z,pitch=0,yaw=0,roll=0){
   const m=matrices[next++].makeRotationFromEuler(euler.set(pitch,yaw,roll,'YXZ')).setPosition(x,y,z);
@@ -159,16 +247,41 @@ function pose(r){
  const sprint=ride?walk*clamp(+r.sprint||0):0,tuck=ride?walk*clamp(+r.tuck||0):0;
  const lean=(r.lean||0)+(ride?-beat*sprint*.085:0);
  const body=frame(null,0,0,0,0,0,-lean);
- const steer=-(r.steer||0)*.42/(1+speed*.21);
+ const steer=fall?fall.bike?.steer:-(r.steer||0)*.42/(1+speed*.21);
  if(ride){
-  const yaw=frame(body,...neck,0,steer);
+  const base=fall?bikePose.copy(fall.bike.matrix):body;
+  if(fall){
+   bikePosition.copy(fall.bike.p);
+   const gap=reflect(r,bikePosition.x,.72)-bikePosition.x;
+   bikePosition.x+=gap;base.elements[12]+=gap
+  }
+  const yaw=frame(base,...neck,0,steer);
   const fork=frame(yaw,0,-neck[1],-neck[2]);
-  const spin=-(r.wheel??a*3.2);
-  add('frame',body);add('bars',fork);
-  add('wheel',frame(body,...rear,spin));
+  const spin=-(r.wheel??a*3.2)-(fall?Math.abs(r.fall.speed)*1.5*(1-Math.exp(-2*fall.tick/90)):0);
+  add('frame',base);add('bars',fork);
+  if(!fall?.bottle)add('bottle',base);
+  if(r.electric){add('battery',base);add('lamps',fork);add('display',fork)}
+  add('wheel',frame(base,...rear,spin));
   add('wheel',frame(fork,...contact,spin),1);
-  add('cranks',frame(body,...bb,-a))
+  add('cranks',frame(base,...bb,-a))
  }
+ if(fall){
+  const first=used;
+  fallPose(r,fall,add,bone,frame,body.identity());
+  // Keep the outermost limb on the course side of the rail. Use local
+  // clearance here so remote and local falls replay the same joint poses.
+  let shift=0;
+  for(const p of fall.nodes){
+   if(p.x-p.radius< -r.leftGap)shift=Math.max(shift,-r.leftGap-p.x+p.radius);
+   if(p.x+p.radius>r.rightGap)shift=Math.min(shift,r.rightGap-p.x-p.radius)
+  }
+  if(shift){
+   for(let i=first;i<used;i++)if(parts[i].name!=='bottle')parts[i].matrix.elements[12]+=shift;
+   shadeInfo.x+=shift
+  }
+  parts.length=used;return parts
+ }
+ Object.assign(shadeInfo,{x:(r.lean||0)*.45,z:0,w:.246,h:ride?.921:.317,angle:0,alt:0,bike:null});
  const stopped=ride?1-clamp(speed/.9):0;
  const hx=ride?beat*(.012+sprint*.064)-.05*stopped:walk*.019*beat;
  const hy=ride?1.029+sprint*.064-(.007+sprint*.023)*cos(2*a)-.111*stopped:
@@ -221,7 +334,7 @@ function pose(r){
 
 // One static vertex-colour mesh per moving part. Pose changes only replace
 // object matrices. The two wheels and opposite limbs share their geometry.
-function geometry(shapes){
+function geometry(shapes,wide=false){
  const vertices=[],colors=[],indices=[];
  const v=new T.Vector3(),color=new T.Color();
  function rings(rows,n,at,cap){
@@ -246,9 +359,9 @@ function geometry(shapes){
  for(const shape of shapes){
   const {rows,p,r,t,n,c}=shape;
   if(shape.rim){
-   rings([[-.009,.30],[-.009,.315,steel],[-.012,.325,gum],[-.01,.337,rubber],[0,.34,rubber],
-    [.01,.337,rubber],[.012,.325,rubber],[.009,.315,gum],[.009,.30,steel],[-.009,.30,chrome]],
-    36,([x,r],a)=>v.set(x,r*cos(a),r*sin(a)),false)
+   rings([[-.009,.30],[-.009,.315,steel],[-.012,.325,wide?bolt:gum],[-.01,.337,rubber],[0,.34,rubber],
+    [.01,.337,rubber],[.012,.325,rubber],[.009,.315,wide?bolt:gum],[.009,.30,steel],[-.009,.30,chrome]],
+    36,([x,r],a)=>v.set(x*(wide?2.58:1),r*cos(a),r*sin(a)),false)
   }else if(rows)rings(rows,n,([h,x,z,,offset=0],a)=>v.set(x*sin(a),h,z*cos(a)+offset),true);
   else{
    const a=new T.Vector3(...p),delta=new T.Vector3(...shape.q).sub(a);
@@ -286,23 +399,34 @@ export function createRider(livery){
  const number=new T.MeshBasicMaterial({map});
  const shade=new T.MeshBasicMaterial({color:0x0b101c,transparent:true,opacity:.35,depthWrite:false});
  const shadow=new T.Mesh(new T.CircleGeometry(1,20).rotateX(-Math.PI/2),shade);
- root.add(shadow);
+ const bikeShade=new T.Mesh(shadow.geometry,shade);
+ root.add(shadow,bikeShade);
  for(const [name,list] of Object.entries(shapes))geometryByName[name]=geometry(list);
+ geometryByName.fat=geometry(shapes.wheel,true);
  geometryByName.bib=new T.PlaneGeometry(.204,.153);
  // Allocate each moving component once even if we enter on foot.
- for(const {name} of pose({mode:'bike'})){
+ for(const {name} of pose({mode:'bike',electric:true})){
   const part=new T.Mesh(geometryByName[name],name==='bib'?number:cloth);
   part.name=name;part.matrixAutoUpdate=false;root.add(part);
   (meshes[name]??=[]).push(part)
  }
  root.userData.update=r=>{
   const riding=r.mode==='bike';
-  shadow.position.set((r.lean||0)*.45,.008,0);
-  shadow.scale.set(.246,1,riding?.921:.317);
-  for(const part of ['frame','bars','cranks','wheel'])for(const o of meshes[part])o.visible=riding;
+  for(const part of ['frame','bars','cranks','wheel','bottle'])for(const o of meshes[part])o.visible=riding;
+  for(const part of ['battery','lamps','display'])meshes[part][0].visible=riding&&!!r.electric;
+  for(const wheel of meshes.wheel)wheel.geometry=r.electric?geometryByName.fat:geometryByName.wheel;
   for(const {name,matrix,index} of pose(r)){
    const o=meshes[name][index];
    o.matrix.copy(matrix);o.matrixWorldNeedsUpdate=true;
+  }
+  const s=shadeInfo;
+  shadow.position.set(s.x,.008,s.z);shadow.rotation.y=s.angle;
+  shadow.scale.set(s.w,1,s.h);
+  shade.opacity=.35/(1+.4*s.alt);
+  bikeShade.visible=!!s.bike;
+  if(s.bike){
+   bikeShade.position.set(s.bike.x,.009,s.bike.z);
+   bikeShade.scale.set(.46,1,.57)
   }
  };
  root.userData.dispose=()=>{
@@ -355,15 +479,22 @@ export function drawRider(ctx,project,livery,r){
  }
  ctx.save();
  ctx.lineCap=ctx.lineJoin='round';
- const shade=[];
- for(let i=0;i<18;i++){
-  const a=TAU*i/18;
-  shade.push(project((r.lean||0)*.45+.246*sin(a),.008,(ride?.921:.317)*cos(a)))
+ const posed=pose(r),s=shadeInfo;
+ function shadow(x,z,w,h,angle,alt){
+  const shade=[];
+  for(let i=0;i<18;i++){
+   const a=TAU*i/18,u=w*sin(a),v=h*cos(a);
+   shade.push(project(x+u*cos(angle)+v*sin(angle),.008,z+v*cos(angle)-u*sin(angle)))
+  }
+  if(shade.some(p=>p[2]<.15))return;
+  path(shade);ctx.fillStyle='rgba(11,16,28,'+.35/(1+.4*alt)+')';ctx.fill()
  }
- path(shade);ctx.fillStyle='rgba(11,16,28,.35)';ctx.fill();
- for(const {name,matrix} of pose(r)){
+ shadow(s.x,s.z,s.w,s.h,s.angle,s.alt);
+ if(s.bike)shadow(s.bike.x,s.bike.z,.46,.57,0,s.bike.y);
+ for(const {name,matrix} of posed){
   const e=matrix.elements;
   const P=(x,y,z)=>project(x*e[0]+y*e[4]+z*e[8]+e[12],x*e[1]+y*e[5]+z*e[9]+e[13],x*e[2]+y*e[6]+z*e[10]+e[14]);
+  if(P(0,0,0)[2]<.35)continue;
   if(name==='bib'){
    if(near){
     const a=P(-.102,.076,0),b=P(.102,.076,0),c=P(-.102,-.076,0);
@@ -375,7 +506,7 @@ export function drawRider(ctx,project,livery,r){
    if(rim){
     const ring=[],n=near?32:14;
     for(let i=0;i<n;i++)ring.push(P(0,.320*cos(i*TAU/n),.320*sin(i*TAU/n)));
-    items.push({depth:P(0,0,0)[2],wheel:ring});
+    if(ring.every(p=>p[2]>.12))items.push({depth:P(0,0,0)[2],wheel:ring});
    }else if(rows){
     if(!near){
      const [y,x,,,z=0]=rows[0],[h,,,,d=0]=rows[rows.length-1];
@@ -408,6 +539,7 @@ export function drawRider(ctx,project,livery,r){
    }else{
     if(!near&&radius<.009)continue;
     const a=P(...p),b=P(...q);
+    if(a[2]<.12||b[2]<.12)continue;
     items.push({depth:(a[2]+b[2])*.5,line:[a,b],color:c,width:px*(radius+t)})
    }
   }
@@ -416,9 +548,9 @@ export function drawRider(ctx,project,livery,r){
  for(const item of items){
   if(item.line)stroke(item.line,item.color,item.width);
   else if(item.wheel){
-   stroke(item.wheel,rubber,.041*px,true);
+   stroke(item.wheel,rubber,(r.electric?.067:.041)*px,true);
    if(near){
-    stroke(item.wheel,gum,.018*px,true);
+    stroke(item.wheel,r.electric?bolt:gum,.018*px,true);
     stroke(item.wheel,steel,.009*px,true)
    }
   }else if(item.bib){

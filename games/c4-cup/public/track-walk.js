@@ -1,9 +1,11 @@
+import {canStand} from './spill.js';
 // A route notebook for untimed scouting. All positions come from the same
 // centreline as the race, including the turn markers and the elevation trace.
 const $=id=>document.getElementById(id);
 const mod=(x,n)=>(x%n+n)%n;
 export const courseKey=t=>String(t.id)+(t.revision?'-v'+t.revision:'');
 export function turnLabel(turn){
+ if(turn.number==='TV')return turn.name;
  const tag=turn.number==='IL'?'IL':'T'+turn.number;
  return /^turn \d/i.test(turn.name)?tag:tag+' · '+turn.name
 }
@@ -19,7 +21,7 @@ function sections(t){
  return Array.from({length:4},(_,i)=>({s:t.length*(i+.5)/4,number:String(i+1),name:'Sector '+(i+1)}))
 }
 export function notebook(t,r,open,go){
- const stops=[{number:'S',name:'Start / finish',s:0},...sections(t)];
+ const stops=[{number:'S',name:t.id===2?'Tri-oval · Start':'Start / finish',s:0},...sections(t).filter(p=>p.s!==0)];
  const gap=p=>mod(p.s-r.s+20,t.length)-20;
  let selected=stops.findIndex(p=>gap(p)<180&&gap(p)>=-20);
  if(selected===-1)selected=stops.findIndex(p=>p.s>mod(r.s,t.length));
@@ -57,31 +59,47 @@ export function walkInterface(){
  let previous='';
  return function show(c,scout,canLeave,showMode,manual){
   const r=c.rider,ride=r?.mode==='bike';
-  const state=[r?.mode,scout,canLeave,!!showMode,manual,!!c.dnf].join();
+  const down=!!r?.fall,ready=canStand(r);
+  const state=[r?.mode,r?.electric,down,ready,scout,canLeave,!!showMode,manual,!!c.dnf].join();
   if(state!==previous){
    previous=state;
    $('hud').classList.toggle('outside',!!r);
    $('hud').classList.toggle('scouting',!!scout);
    $('travel').hidden=!showMode||(!r&&!canLeave);
+   $('hud').classList.toggle('down',down);
+   $('hud').classList.toggle('powered',!!r?.electric);
    $('toggleRide').hidden=!r;
-   $('chooseTurn').hidden=!scout||!r;
+   $('toggleRide').disabled=down&&!ready;
+   $('toggleRide').title=down?'Get up (X)':'Ride or dismount (B)';
+   $('altRide').hidden=!r||down;
+   $('altRide').title=ride?'Bail (X)':'Ride an e-bike (E)';
+   $('altRide').classList.toggle('bail',ride);
+   $('altSign').setAttribute('href',ride?'#bailIcon':'#electricIcon');
+   btn('altText',ride?'Bail':'E-bike');
+   $('chooseTurn').hidden=!scout||!r||down;
    $('returnText').textContent=r?(c.dnf?($('roomTag').hidden?'Results':'Spectate'):'Back to C4'):'Get out';
-   btn('rideText',ride?'Dismount':'Ride bike');
-   $('rideSign').setAttribute('href',ride?'#walkIcon':'#bikeIcon');
+   btn('rideText',down?(ready?'Get up':'Sliding…'):ride?'Dismount':'Ride bike');
+   $('rideSign').setAttribute('href',ride||down?'#walkIcon':'#bikeIcon');
    $('returnSign').setAttribute('href',r?(c.dnf?'#flag':'#carIcon'):'#walkIcon');
    $('shifts').hidden=!!r||!manual;
    $('recover').hidden=!!r;
    $('tuck').hidden=!ride;
-   pedal.textContent=ride?'Pedal':r?'Walk':'Gas';
+   pedal.textContent=r?.electric?'Power':ride?'Pedal':r?'Walk':'Gas';
    brake.textContent=r&&!ride?'Back':'Brake';
-   sprint.textContent=ride?'Sprint':r?'Run':'E-brake';
+   sprint.textContent=r?.electric?'Boost':ride?'Sprint':r?'Run':'E-brake';
   }
-  if(!r)return;
+  if(!r){btn('unit','mph');return}
+  if(down){
+   btn('travelMode','Slide');btn('speed',String(Math.round(r.fall.travel*3.28084)));
+   btn('unit','ft');btn('motionInfo','Impact');btn('reserve',r.fall.mph+' mph');
+   return
+  }
+  btn('unit','mph');
   btn('tripMiles',(r.distance/1609.344).toFixed(2));
   btn('grade',(r.grade>.0049?'+':'')+Math.round(r.grade*100)+'%');
-  btn('travelMode',ride?'Bike':'Foot');
+  btn('travelMode',r.electric?'E-bike':ride?'Bike':'Foot');
   btn('speed',String(Math.round(Math.hypot(r.speed,ride?0:r.side)*2.23694)));
-  btn('motionInfo',ride?(r.tuck?'Tucked':r.sprint?'Sprint':r.draft>.23?'Draft':r.cadence>2?Math.round(r.cadence)+' rpm':'Coast'):r.sprint?'Running':'On foot');
+  btn('motionInfo',r.electric?(r.sprint?'Boost':r.tuck?'Tucked':r.draft>.23?'Draft':r.assist>.01?'Motor':'Regen'):ride?(r.tuck?'Tucked':r.sprint?'Sprint':r.draft>.23?'Draft':r.cadence>2?Math.round(r.cadence)+' rpm':'Coast'):r.sprint?'Running':'On foot');
   btn('reserve',(r.spent?'Recover · ':'')+Math.round(r.energy*100)+'%');
   $('rev').style.width=r.energy*100+'%';
   $('rev').style.background=r.spent?'#ff694e':r.energy<.28?'#ffd05c':'#63dfc4';

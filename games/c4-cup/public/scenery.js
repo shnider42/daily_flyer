@@ -4,7 +4,7 @@ import {wallDistance,venuePlan,terrain,groundHeight,setting} from './landmarks.j
 // Build a fixed, seeded landscape in spatial batches. All lighting and contact
 // shadows are baked into vertex colors so crowds and trees need no per-frame work.
 export function scenery(track) {
-  const root = new THREE.Group(), i = Number(track.id);
+  const root = new THREE.Group(), i = track.id===4?3:track.id;
   root.name = 'Circuit grounds';
   const TAU = Math.PI*2, {sin, cos, abs, min, max, floor} = Math;
   let seed = 77553 + i*317;
@@ -12,7 +12,7 @@ export function scenery(track) {
   const range = (a,b) => a+(b-a)*rand(), pick = a => a[floor(rand()*a.length)];
   const grass = [0x80a44f,0xcbac70,0x65a353,0x839749][i];
   const inside = [1,-1,-1,1][i], verge = track.width/2 + 4.5, dry = i===1, oval = i===2;
-  const venue=dry||i===3, turns=venue?venuePlan(track).stations:{};
+  const venue=!!track.turns, turns=venue?venuePlan(track).stations:{};
   const accent = [0xbc3829,0x11639d,0x1b4a8a,0x246caf][i];
   const names = ['LIME ROCK PARK','LAGUNA SECA','DAYTONA','WATKINS GLEN'];
   const leaves = [
@@ -50,7 +50,7 @@ export function scenery(track) {
   function trackside(s,side,offset=0,follow=false){
     const p=track.at(s),wall=wallDistance(track,s,side);
     if(venue)offset+=wall-verge;
-    const slope=follow&&venue?side*(track.at(s+6).y-track.at(s-6).y)/12:0;
+    const slope=follow&&venue&&!oval?side*(track.at(s+6).y-track.at(s-6).y)/12:0;
     return frame(p.x+side*offset*cos(p.heading),p.z+side*offset*sin(p.heading),
                  p.heading+(side<0?Math.PI:0),(p.y||0)+(p.bank||0)*side*wall,slope);
   }
@@ -224,6 +224,28 @@ export function scenery(track) {
     for(let p=0;p<3;p++) block(pit,11.45,18.28-.43*p,1.18,.09,.44,2.36,[0xde3725,0xfff7e7,0x215093][p]);
   }
 
+  // Spectators at Lime Rock sit on the grass under striped sunshades.
+  if(i===0)for(const side of [-1,1])for(let s=0;s<track.length;s+=8){
+    if(!setting(track,s,side).picnic)continue;
+    for(let row=0;row<2;row++){
+      const d=7+row*7+rand()*3,rim=terrain(track,s,side);
+      if(rim.run<d)continue;
+      const F=trackside(s+row*3,side,verge+d),y=groundHeight(rim,d);
+      if(!clear(F(0,0,0),2.4))continue;
+      reserve(F(0,0,0),2.4);
+      const shade=pick([0xe9af2e,0xbc3831,0x267b96,0x26715b]);
+      if(rand()<.46){
+        block(F,0,y-.6,0,.065,2.7,.065,0xf2ece0);
+        const rim=ring(F,0,y+1.85,0,1.65,1.65,8);
+        for(let j=0;j<8;j++)tri(F.b,rim[j],rim[(j+1)%8],F(0,y+2.6,0),j%2?shade:0xf1e9db);
+      }
+      for(let j=-1;j<=1;j++){
+        const x=-.83,z=j*.85,top=y+range(.73,1.3);
+        block(F,x,y-.43,z,.39,top-y+.43,.48,j?shade:0xbbcbc2);
+        block(F,x,top,z,.29,.25,.27,0xe0a56b);
+      }
+    }
+  }
   const fans=[0xef4436,0x283f67,0xf4f2dc,0xddb262,0x52a6c8,0xfdf9e3,0x314352,0xb84236,0x293a48];
   function stand(s,side,n,rows,len=32,roof=true){
     const F=trackside(s,side,verge+2.5,true), depth=rows*.97, h=rows*.54+1.12;
@@ -242,6 +264,24 @@ export function scenery(track) {
           F(x+.015,top,t-.12),pick([0xf3be8a,0x975133,0x39444b,0xe6a06f]));
       }
     }
+    if(oval){
+      // Second tier and long glass-fronted club level. Use only a few
+      // large surfaces at this range instead of individual spectators.
+      block(F,depth+4,h-1.4,0,6,4,len,0xa7b2be);
+      block(F,depth+.9,h+.23,0,.28,1.88,len,0x233b54);
+      quad(F.b,F(depth,h+2.65,-len/2),F(depth,h+2.65,len/2),
+       F(depth+22,h+18,len/2),F(depth+22,h+18,-len/2),0x3c526b);
+      for(let j=0;j<15;j++){
+        const x=depth+j*1.455,y=h+2.74+j;
+        for(let k=-4;k<4;k++){
+          const z=k*len/8;
+          quad(F.b,F(x,y,z),F(x,y,z+len/8-.09),F(x+1,y+.69,z+len/8-.09),F(x+1,y+.69,z),pick(fans),.66);
+        }
+      }
+      block(F,depth+22,h+17,0,1,2,len,0xe1e6e8);
+      for(const side of [-1,1])block(F,depth+22,h+18,side*9,.13,3,.13,0xcacfd2);
+      block(F,depth+22,h+20,9.94,.16,.98,1.85,pick([0x1e4791,0xcd2925,0xe3e4d0]));
+    }
     if(roof) {
       for(let z=-len*.47;z<=len*.48;z+=len*.47) {
         block(F,depth+1.5,0,z,.35,h+3.5,.35,0xc8cfce);
@@ -256,11 +296,11 @@ export function scenery(track) {
     }
     block(F,1.46,.57,0,.18,.78,len,accent);
   }
-  const standCount=oval?4:venue?(dry?2:3):1;
+  const standCount=oval?13:dry?2:i===0?-1:3;
   for(let q=-standCount;q<=standCount;q++)
-    stand(q*35,-inside,q===0?0:q%2===0?2:4,oval?19:i===0?7:10,33,oval||q===0);
+    stand(q*35,-inside,q===0?0:q%2===0?2:4,10,33,!oval&&q===0);
   if(venue){
-    const viewing=dry?[[2,1],[5,1],[11,1]]:[[1,-1],[6,1],[7,-1]];
+    const viewing=dry?[[2,1],[5,1],[11,1]]:i!==3?[]:track.id===4?[[1,-1],[10,1],[11,-1]]:[[1,-1],[6,1],[7,-1]];
     for(const [key,side] of viewing){
       if(!Number.isFinite(turns[key]))continue;
       const s=turns[key];
@@ -312,7 +352,7 @@ export function scenery(track) {
 
   // Motorhomes, hospitality awnings and adjacent track marshals.
   for(let s=105;s<track.length-78;s+=venue?57:range(80,188)){
-    const side=venue?1:rand()>.5?1:-1;
+    const side=oval?-1:venue?1:rand()>.5?1:-1;
     if(venue&&!setting(track,s,side).camp)continue;
     for(let j=0;j<range(2,5);j++){
       const F=trackside(s+j*13,side,verge+range(7,venue?12:16),true);
@@ -335,8 +375,8 @@ export function scenery(track) {
   }
   if(oval) {
     // Infield lake, floodlights, and the beachfront skyline beyond the speedway.
-    ovalPatch(W,-50,-.261,50,406,190,0xd8cc9f,1,32);
-    ovalPatch(W,-50,-.25,50,399,184,0x4797ac,1,32);
+    ovalPatch(W,-95,-.261,-135,407,118,0xd8cc9f,1,32);
+    ovalPatch(W,-95,-.25,-135,400,112,0x4797ac,1,32);
     for(let j=0;j<35;j++){
       const F=frame(range(-990,990),range(-740,-545));
       const height=range(18,65);
@@ -441,8 +481,8 @@ export function scenery(track) {
       for(let s=0;s<track.length;s+=stride*range(.75,1.45)){
         const where=venue?setting(track,s,side):null;
         if(venue){
-          if(where.pits||where.terrace||where.camp)continue;
-          if(!where.grove&&rand()<(where.open?(dry?.8:.38):dry?.43:.12))continue;
+          if(where.pits||where.terrace||where.camp||where.picnic||oval&&side===1)continue;
+          if(!oval&&!where.grove&&rand()<(where.open?(dry?.8:.38):dry?.43:.12))continue;
         }else if(row===0&&sin(.042*s+side)<-.59&&!oval)continue;
         const d=verge+(venue?(row===0?range(7,14):range(16,22)):
                        row===0?range(7,24):row===1?range(28,55):range(55,108));

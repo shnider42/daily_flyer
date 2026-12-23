@@ -79,7 +79,7 @@ test('Health, origin policy, host permissions, lobby capacity and eight-car grid
   assert.equal((await b.read('error')).reason,'host_only');
   a.send('settings',{settings:{track:500,laps:-3,ai:100,difficulty:-4,damage:true}});
   assert.deepEqual((await b.read('room',m=>m.settings.ai===6)).settings,
-    {track:3,laps:1,ai:6,difficulty:0,damage:true});
+    {track:4,laps:1,ai:6,difficulty:0,damage:true});
   b.send('driver',{name:'<fake> & Blake',car:5,assist:false});
   const changed=await a.read('room',m=>m.players[1].car===5);
   assert(!changed.players[1].name.includes('<'));
@@ -339,4 +339,29 @@ test('Riders move independently, keep their seats across reconnect and cannot mo
   online.send('input',{gas:1});await online.flush();advance(950);
   online.send('action',{action:'exit'});await online.read('error',m=>m.reason==='mode');
   assert(car.speed>3&&!car.rider);
+});
+
+test('GP room synchronizes e-bike power, falls, recovery and parked position',async t=>{
+  const {pair,advance}=await setup(t,{countdown:.05});
+  const {a,b,instance}=await pair({track:4,laps:2,ai:0});
+  a.send('start');await a.flush();advance(200);
+  assert.equal(instance.race.track.name,'Watkins Glen GP');
+  const car=instance.race.cars[0],s=car.s;
+  for(const action of ['exit','ebike'])a.send('action',{action});
+  for(let j=0;j<7;j++){
+    a.send('input',{gas:1,handbrake:true});await a.flush();advance(450)
+  }
+  const state=await b.read('state',m=>m.cars[0].rider?.electric&&m.cars[0].rider.speed>14);
+  assert(state.cars[0].rider.assist>0);
+  a.send('action',{action:'bail',speed:100,seed:0,lift:200});
+  await a.flush();advance(160);
+  const [one,two]=await Promise.all([a,b].map(w=>w.read('state',m=>m.cars[0].rider?.fall)));
+  const f=one.cars[0].rider.fall,g=two.cars[0].rider.fall;
+  assert.equal(f.seed,g.seed);assert(f.speed<30&&g.lift<=7&&f.kind==='bail');
+  a.send('action',{action:'stand'});await a.read('error',m=>m.reason==='mode');
+  for(let j=0;j<10;j++){advance(425);await a.flush()}
+  assert(car.rider.fall.travel>15);
+  a.send('action',{action:'stand'});await a.flush();advance(130);
+  const up=await b.read('state',m=>m.time>one.time&&m.cars[0].rider?.mode==='foot');
+  assert(!up.cars[0].rider.fall&&!car.rider.electric&&car.s===s&&!car.completed)
 });

@@ -1,15 +1,6 @@
-import {laguna,glen,roadProfile} from './route-data.js';
+import {lime,laguna,daytona,glen,glenGP,roadProfile} from './route-data.js';
 // Distances refer to the in-game centreline. Curvature is positive to the right.
-const routes=[
- {name:'Lime Rock Park',state:'Connecticut',place:'Lakeville',width:15,size:2390,smooth:53,ground:0x80a44f,
-  line:[[0,0],[-300,0],[-365,-18],[-408,-70],[-408,-135],[-372,-190],[-308,-211],[-260,-189],[-222,-132],[-164,-116],[-114,-138],[-62,-234],[-14,-261],[104,-265],[188,-279],[285,-347],[355,-341],[505,-236],[534,-176],[486,-54],[440,-9],[367,0]],
-  heights:[[0,0],[.49,0],[.60,2],[.67,12],[.75,12],[.83,1],[.87,0],[1,0]]},
- laguna,
- {name:'Daytona',state:'Florida',place:'Daytona Beach',width:19,size:4010,smooth:73,ground:0x65a353,
-  line:[[0,0],[140,-7],[340,-56],[520,-104],[642,-138],[751,-206],[811,-308],[820,-420],[786,-548],[698,-639],[590,-685],[485,-695],[-485,-695],[-590,-685],[-698,-639],[-786,-548],[-820,-420],[-811,-308],[-751,-206],[-642,-138],[-520,-104],[-340,-56],[-140,-7]],
-  heights:[[0,0],[1,0]]},
- glen
-];
+const routes=[lime,laguna,daytona,glen,glenGP];
 const wrap=(a,n)=>((a%n)+n)%n;
 function uniform(pts,N){
  let ds=[0]; for(let i=0;i<pts.length;i++){let a=pts[i],b=pts[(i+1)%pts.length];ds.push(ds[i]+Math.hypot(a[0]-b[0],a[1]-b[1]));}
@@ -37,11 +28,7 @@ function course(info,id){
  const points=out.map(([x,z],i)=>{
   x*=scale;z*=scale;minX=Math.min(minX,x);minZ=Math.min(minZ,z);maxX=Math.max(maxX,x);maxZ=Math.max(maxZ,z);
   let curve=delta(hh[wrap(i-7,N)],hh[(i+7)%N])/14;
-  if(info.profile)return {x,z,...roadProfile(info,i),heading:hh[i],curve};
-  let t=i/N, hs=info.heights,k=0;while(t>hs[k+1][0])k++;
-  const [u,a]=hs[k],[v,b]=hs[k+1], m=(t-u)/(v-u);
-  const bank=id===2?Math.max(0,Math.min(.27,(-curve-.0007)*82)):0;
-  return {x,z,y:a+(b-a)*(.5-.5*Math.cos(m*Math.PI))+bank*(info.width/2+5),heading:hh[i],curve,bank}
+  return {x,z,...roadProfile(info,i),heading:hh[i],curve};
  });
  const cx=(minX+maxX)/2,cz=(minZ+maxZ)/2;
  points.forEach(p=>{p.x-=cx;p.z-=cz});

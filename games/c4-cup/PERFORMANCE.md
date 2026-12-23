@@ -71,3 +71,20 @@ An isolated CPU test of the final scenery in @napi-rs/canvas at 840 × 480 used 
 Four local WebSocket clients sent rider inputs at 30 Hz alongside four AI cars. One car took a 36 m/s impact. In five seconds each client received 75 snapshots at 19.77–19.89 kB/s compressed. Round-trip ping median and p95 were 0.15 and 1.00 ms. The 600 server physics steps took 0.049 ms median, 0.121 ms p95 and 3.72 ms maximum, excluding serialization, transport and rendering.
 
 Automated runs covered full bicycle laps on all four circuits, eight-car races at all three difficulty settings on the revised circuits, grade, corner directions, rider animation, drafting, reconnect, timing and retirement. The phone layouts were checked at 430 × 932 and 844 × 390 in Chrome. Hardware WebGL, physical gamepad and iPhone Safari performance remain unmeasured.
+
+## Watkins Glen GP, electric bikes and falls
+
+The development build ran with one e-bike and seven nearby AI cars approaching the Toe of the Boot at Watkins Glen GP. The rider started at 24 m/s and bailed after six foreground warm-up frames. Managed Chrome sampled at least 30 seconds per viewport at DPR 1. These readings cover the crash camera and the first version of the articulated fall, before final joint constraints, background drawing and loose-bike clearance adjustments. The one-second frame scheduler still dominated the median, so no hardware frame rate is inferred.
+
+| CSS viewport | Renderer | Buffer | Average FPS | p50 / p95 / worst (ms) |
+| --- | --- | --- | ---: | --- |
+| 2560 × 1440 | Auto / Canvas 2D | 869 × 488 | 0.98 | 1016 / 1017 / 1017 |
+| 1280 × 720 | Auto / Canvas 2D | 869 × 488 | 0.98 | 1016 / 1017 / 1017 |
+| 430 × 932 | Auto / Canvas 2D | 430 × 932 | 0.98 | 1016 / 1017 / 1017 |
+| 844 × 390 | Classic 3D / Canvas 2D | 844 × 390 | 1.68 | 1016 / 1017 / 1017 |
+
+Final empty-track scenery draws in @napi-rs/canvas at 840 × 480 included one pixel readback per frame. After five warm-up views, 40 chase samples per layout measured median / p95 of 8.89 / 29.71 ms at Lime Rock, 7.93 / 29.81 ms at Daytona and 21.85 / 35.55 ms at the Glen GP on a shared executor. Local rendering checks also exercised the full bike, airborne and settled rider poses on all three courses. Physical phone, gamepad and hardware WebGL performance remain unverified.
+
+Four connected e-bikes bailed at once with four AI cars, including a 36 m/s impact, on a local GP server. Over five seconds of controls at 30 Hz each client received 75 snapshots at 21.04–21.17 kB/s compressed. Round-trip median and p95 were 0.16 and 0.39 ms. The 600 server physics steps took 0.049 ms median, 0.122 ms p95 and 1.75 ms maximum. Steps exclude serialization, transport and rendering. Each client reconstructs joints and detached equipment at 90 Hz from a shared compact launch record.
+
+Both phone layouts passed a flow through the five courses including mount, boost, bail, stand, return, no scoring and retirement preservation. The simulation suite covers all five layouts at all three AI difficulties, car and rider collisions across the start line, independent bike contacts, excessive corner speed, hard wall hits, recovery protection and late observation of a fall.

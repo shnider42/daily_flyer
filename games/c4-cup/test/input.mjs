@@ -52,3 +52,12 @@ assert.deepEqual(actions.slice(-3),['exit','bike','turns']);
 events.keydown({code:'ShiftLeft',preventDefault(){}});assert(input.read().tuck);
 events.keyup({code:'ShiftLeft'});assert(!input.read().tuck);
 push(2);assert(input.read().tuck);push(2,0);assert(!input.read().tuck);
+
+input.outside=()=>true;
+for(const i of [5,1]){push(i);push(i,0)}
+assert.deepEqual(actions.slice(-2),['ebike','bail']);
+for(const code of ['KeyE','KeyX'])events.keydown({code,preventDefault(){}});
+assert.deepEqual(actions.slice(-2),['ebike','bail']);
+input.outside=()=>false;
+for(const i of [5,1]){push(i);push(i,0)}
+assert.deepEqual(actions.slice(-2),['service','up']);

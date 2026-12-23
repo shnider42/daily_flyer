@@ -430,7 +430,7 @@ export class Sound {
       this.prevGas=0;
       this.stagedRPM=p.rpm;
       this.nextPop=0;this.nextThump=0;
-      this.lastLanding=0;this.nextLanding=0;
+      this.lastSpill=this.riderLanded=null;this.lastLanding=0;this.nextLanding=0;
     }
     const staged=race.time===0;
     const throttle=staged?clamp(input?.gas||0):p.throttle;
@@ -476,6 +476,29 @@ export class Sound {
       set(this.road.freq,260+310*motion,t);
       set(this.grit.level,r.offroad?.24*motion:0,t);
       if(this.hiss)set(this.hiss.level,0,t);
+      if(r.electric&&!r.fall){
+       set(this.howl.level,.13*(r.assist||0)+.018*motion,t);
+       set(this.howl.freq,340+1140*motion+75*(r.assist||0),t)
+      }
+      if(r.fall){
+       const f=r.fall,force=.42+.58*clamp(f.mph/75);
+       if(this.lastSpill!==f.seed&&f.age<.5){
+        this.burst('triangle',172,52,.52*force,.16);
+        this.burst('noise',3550,630,.68*force,.22);
+        if(ride)this.burst('sine',1180,710,.13,.21,.056,-.35)
+       }
+       this.lastSpill=f.seed;
+       if(f.age>2*f.lift/9.81){
+        set(this.grit.level,.48*motion,t);
+        set(this.grit.freq,1020+1200*motion,t);
+        if(this.riderLanded!==f.seed&&f.age<2*f.lift/9.81+.42){
+         this.burst('sine',154,41,.7*force,.26);
+         this.burst('noise',1380,295,.66*force,.32);
+         if(ride)for(let i=0;i<3;i++)this.burst('noise',3100,750,.3/(i+1),.13,.17+i*.13,.36);
+        }
+        this.riderLanded=f.seed
+       }
+      }
       const step=Math.floor(r.cycle/Math.PI);
       if(motion>.016&&step!==this.lastStep){
        if(ride&&r.cadence>5)this.burst('noise',3200,1300,.045,.072);
@@ -485,7 +508,7 @@ export class Sound {
        }
       }
       this.lastStep=step;
-      if(ride&&r.cadence<5&&r.speed>1&&t>=(this.ratchetAt||0)){
+      if(ride&&!r.fall&&r.cadence<5&&r.speed>1&&t>=(this.ratchetAt||0)){
        this.burst('noise',4620,1810,.065,.032);
        this.ratchetAt=t+Math.max(.039,.24/r.speed)
       }

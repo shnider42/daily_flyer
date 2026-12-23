@@ -1,3 +1,4 @@
+import {riderContacts} from './spill.js';
 import {changeMode,stepRider} from './explore.js';
 import {wallDistance} from './landmarks.js';
 import { launch, tumble } from './tumble.js';
@@ -230,6 +231,7 @@ export class Race {
         if (Math.abs(gap) < 9) this.contact(a, b, gap);
       }
     }
+    for(const c of this.cars)if(c.rider)riderContacts(this,c);
     this.order.sort((a, b) => Number(a.dnf) - Number(b.dnf) ||
       (a.finishTime && b.finishTime ? a.finishTime - b.finishTime :
       a.finishTime ? -1 : b.finishTime ? 1 : (b.retiredS ?? b.s) - (a.retiredS ?? a.s)));

@@ -106,10 +106,7 @@ export const laguna={
 // https://svra.com/wp-content/uploads/2018/07/2018-TRACK-MAP.pdf
 // https://www.nascar.com/news-media/2018/08/01/analyzing-each-turn-at-watkins-glen-international/
 // https://porschenet.com/wp-content/uploads/2022/09/WGI-2025-Track-Rats-Pack-v3.pdf
-export const glen={
- name:'Watkins Glen',state:'New York',place:'Watkins Glen',width:13.5,size:3943,
- revision:2,smooth:14,ground:0x839749,
- line:plan(157,362,-69,[
+const fromNinetyToLoop=[
   [157,202],[157,187,165,180,181,180],
   [285,180],[325,180,344,199,361,235],
   [375,265],[389,295,418,302,434,309],
@@ -117,8 +114,15 @@ export const glen={
   [480,620],[480,629,474,633,469,637],[463,642,461,645,461,653],
   [461,673],[461,681,463,684,471,690],[476,694,480,700,480,707],
   [480,736],[480,765,458,788,430,788],[410,788,396,777,387,762],
-  [261,558],[251,542,243,535,226,535],
+];
+const backToStraight=[[251,542,243,535,226,535],
   [187,535],[170,535,157,521,157,502]
+];
+export const glen={
+ name:'Watkins Glen',state:'New York',place:'Watkins Glen',width:13.5,size:3943,
+ revision:2,smooth:14,ground:0x839749,
+ line:plan(157,362,-69,[
+  ...fromNinetyToLoop,[261,558],...backToStraight
  ]),
  turns:turns([
   [435,'1','The Ninety'],[849,'2','Climbing Esses'],[1140,'3','The Esses'],
@@ -138,7 +142,114 @@ export const glen={
   [3190,3295,3360,3430,6],[3430,3500,3585,3660,-6]]
 };
 
+
+// The long course uses the same first sector and pit straight. Turn 6
+// drops through the Chute. The low point precedes the climb out of the Toe.
+// Heights use the 1,490–1,631 ft range in the PCA elevation diagram above.
+export const glenGP={
+ ...glen,name:'Watkins Glen GP',size:5472,
+ line:plan(157,362,-69,[
+  ...fromNinetyToLoop,[354,709],
+  [346,696,331,693,320,701],[303,713,293,729,278,740],
+  [216,793.56],[187,817.56,157,800.56,157,766.56],
+  [157,578],[157,557,180,548,195,562],
+  [268,665],[277,677,291,682,304,673],[317,665,318,651,309,636],
+  [261,558],...backToStraight
+ ]),
+ turns:[
+  ...glen.turns.slice(0,6),
+  ...turns([[2902,'6','The Chute'],[3374,'7','Toe of the Boot'],[4016,'8','Heel of the Boot'],
+            [4469,'9','Off Camber'],[4862,'10','Turn 10'],[5070,'11','Turn 11']])
+ ],
+ profile:[
+  ...glen.profile.filter(([s])=>s<=2690).map(([s,y,g])=>[s,y+5.18,g]),
+  [2750,31.64,-.02182],[2840,25.3,-.099],[2902,19.9,-.07],[3010,12.8,-.045],[3170,5.4,-.052],
+  [3307,0,0],[3374,2.3,.058],[3550,15.9,.058],[3780,22.4,0],
+  [4016,19.8,-.008],[4150,20.3,.019],[4360,27.9,.032],[4469,30.48,0],
+  [4649,24.28,-.027],
+  ...glen.profile.filter(([s])=>s>=3330).map(([s,y,g])=>[s+1529,y+5.18,g])
+ ],
+ banks:[
+  ...glen.banks.slice(0,5),[2780,2869,2944,3020,6],
+  [3200,3325,3375,3490,-6],[3850,3975,4050,4160,-6],[4270,4390,4520,4620,-1.2],
+  [4719,4824,4889,4959,6],[4959,5029,5114,5189,-6]
+ ]
+};
+
+// Lime Rock Park, classic seven turns without the optional chicanes.
+// https://limerock.com/wp-content/uploads/2022/09/TrackMap-classiclayout_PLNstraight.pdf
+// https://limerock.com/wp-content/uploads/2022/01/LapofLRP_TurnByTurn.pdf
+export const lime={
+ name:'Lime Rock Park',state:'Connecticut',place:'Lakeville',width:12.5,size:2414,
+ revision:2,smooth:10,ground:0x80a44f,
+ line:plan(811,738,0,[
+  [284,738],[216,738,164,683,164,616],[164,540],
+  [164,490,198,450,242,439],[287,429,339,434,379,450],
+  [485,494],[536,516,612,499,648,427],
+  [685,350],[706,307,736,285,786,283],[947,279],
+  [1000,278,1044,260,1072,245],[1216,170],
+  [1265,145,1314,149,1364,186],[1504,291],
+  [1562,335,1571,392,1544,449],[1451,655],
+  [1429,704,1380,738,1319,738]
+ ]),
+ turns:turns([
+  [433,'1','Big Bend'],[610,'2','Big Bend exit'],[890,'3','Lefthander'],[1070,'4','Righthander'],
+  [1480,'5','Uphill'],[1725,'6','West Bend'],[1998,'7','Downhill']
+ ]),
+ // Model a flat valley, a compression at turn-in, the blind crest after
+ // the Uphill, then the plunge under the bridge into the final right.
+ profile:[
+  [0,1,-.003],[270,.1,-.002],[440,0,0],[615,.9,.004],[850,1.2,0],
+  [1080,.4,-.004],[1260,.6,.004],[1390,.8,0],[1440,.56,0],[1480,2.4,.10],
+  [1530,9.45,.16],[1570,14.9,.081],[1591,15.72,0],[1660,15.1,0],
+  [1730,15.9,.009],[1775,16.2,0],[1835,13.9,-.095],[1900,5.5,-.121],
+  [1950,1.13,-.04],[1980,.65,0],[2040,1.45,.012],[2150,1.7,0],[2414,1,-.003]
+ ],
+ banks:[[337,400,477,533,-2.7],[533,591,648,756,-1.9],[791,861,903,978,1.8],
+  [982,1040,1095,1165,-2.45],[1208,1250,1290,1345,1.2],[1350,1440,1496,1550,-3],
+  [1610,1690,1760,1810,-2.7],[1880,1950,2000,2044,-3],[2044,2080,2090,2180,.9]]
+};
+
+// Daytona, tri-oval. Two matching end sweeps and tangent chutes on
+// either side of the shallow arc through start/finish. Dimensions are
+// fitted to the 2.5-mile distance. Banking follows the speedway guide.
+// https://www.daytonainternationalspeedway.com/wp-content/uploads/sites/1003/2021/03/05/2020_DIS_Media_Guide.pdf
+function oval(){
+ const half=497,R=319,r=1180,a=.248,co=Math.cos(a),si=Math.sin(a);
+ const y=(half+(R-r)*si)*si/co+(r-R)*(1-co);
+ const line=[];
+ function arc(cx,cz,r,from,to,n){
+  for(let i=0;i<=n;i++){
+   const angle=from+(to-from)*i/n;
+   line.push([cx+r*Math.sin(angle),cz+r*Math.cos(angle)])
+  }
+ }
+ arc(0,-r,r,0,a,120);
+ arc(half,-y-R,R,a,Math.PI,400);
+ arc(-half,-y-R,R,Math.PI,2*Math.PI-a,400);
+ arc(0,-r,r,-a,0,120);
+ line.pop();
+ return line
+}
+export const daytona={
+ name:'Daytona',state:'Florida',place:'Daytona Beach',width:14,size:4023,
+ revision:2,smooth:8,ground:0x65a353,line:oval(),
+ turns:turns([[0,'TV','Tri-oval'],[811,'1','Turn 1'],[1280,'2','Turn 2'],
+  [2743,'3','Turn 3'],[3212,'4','Turn 4']]),
+ // Mirror the bank transitions about the middle of the backstretch.
+ // Anchor the infield edge to the floor as the outside wall climbs.
+ banking:[[0,18],[150,18],[360,10],[475,10],[645,31],[1420,31],[1590,3],[2012,3]]
+};
+
 export function roadProfile(info,s){
+ if(info.banking){
+  const u=Math.min(s,info.size-s);
+  let i=0;
+  while(u>info.banking[i+1][0])i++;
+  const [a,h]=info.banking[i],[b,k]=info.banking[i+1],f=(u-a)/(b-a);
+  const bank=Math.tan((h+(k-h)*f*f*(3-2*f))*Math.PI/180);
+  return {bank,y:(info.width*.5+4.5)*bank}
+ }
  const hs=info.profile;
  let i=0;
  while(s>hs[i+1][0])i++;
