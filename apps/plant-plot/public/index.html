@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#153f32">
+  <meta name="description" content="Pin landscaping work, keep a visit history and plan when to return with a forecast for each plot.">
+  <title>Plant Plot · Landscaping journal</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="heading.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="vendor/leaflet.js" defer></script>
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="#overview"><img src="mark.svg" alt="">Plant Plot</a>
+  <nav aria-label="Main"></nav>
+  <div class="actions" id="top"></div>
+</div></header>
+<div class="wrap" id="persistence" role="alert" hidden></div>
+<main class="wrap" id="main"><p>Opening your plots…</p></main>
+<footer class="wrap"><span>Plant Plot &nbsp;·&nbsp; <a href="https://dfe-directory.onrender.com/">Daily Flyer</a></span><button data-a="settings">Data &amp; sources</button></footer>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<div id="notice" role="status" hidden></div>
+<input type="file" id="file" accept="application/json,.json" hidden>
+</body></html>
