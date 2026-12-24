@@ -35,9 +35,9 @@
       "Majors"
     ],
     "updatedAt": "2026-12-24",
-    "updatedTime": "01:19:23",
-    "updateSummary": "Faster greens, a smaller ball and a wider shot camera. Switch views mid-flight and mix club sounds, crowd reactions and course ambience.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/321084026590033b03dda92a5cc556ae692fee79",
+    "updatedTime": "09:17:12",
+    "updateSummary": "Set your own power with the new three-click swing. Compare longer drives on soft, normal and firm fairways at the range. Course ambience starts muted.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/af40e3f4fe29c5b5601e04c9cb71e8b62ced3297",
     "device": {
       "best": "mobile",
       "note": "Use touch, keyboard and mouse or a controller. Up to four players can share the device."
