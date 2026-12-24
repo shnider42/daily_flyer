@@ -67,7 +67,7 @@ test('new venues paint each series grid, retain sections across laps and bound t
     ['endurance',3980,'LES ÉCLUSES'],['mesa',2370,'BIG AIR'],['forest',1218,'FIRE TOWER']
   ]){
     let length
-    for(const series of ['bike','pod','formula','stock','chariot','prototype','atv','rally','chaos']){
+    for(const series of ['bike','pod','formula','stock','chariot','prototype','atv','rally','tuner','chaos']){
       length=setup(id,series)
       assert.ok(draw(0,false).track.includes('PIT'),id+' '+series)
       assert.equal(draw(length,false).stamps,0,'reuse terrain on next lap')

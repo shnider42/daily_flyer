@@ -1,6 +1,6 @@
 'use strict'
 const { createHash } = require('node:crypto')
-const { maxBytes,validPod,createVerifier } = require('./verify.cjs')
+const { maxBytes,validModel,createVerifier } = require('./verify.cjs')
 const Ghosts = require('../public/ghosts.js')
 const ghostId = id => typeof id==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)
 
@@ -14,12 +14,12 @@ const validAlias = value => typeof value==='string' && /^[a-zA-Z0-9 _-]{2,12}$/.
 
 function validBoard({track,series,mode}){
   return typeof track==='string' && Object.hasOwn(LENGTHS,track) &&
-    ['formula','stock','bike','pod','chariot','prototype','atv','rally'].includes(series) && ['hotlap','trial','sprint'].includes(mode)
+    ['formula','stock','bike','pod','chariot','prototype','atv','rally','tuner'].includes(series) && ['hotlap','trial','sprint'].includes(mode)
 }
 
 // Allow for a shorter line through bends, downhill runs and the extra
 // top gear headroom of a well-timed manual. Values in metres per second.
-const sectorLimits={pod:155,chariot:35,prototype:119,rally:80,atv:48}
+const sectorLimits={pod:155,chariot:35,prototype:119,rally:80,atv:48,tuner:99}
 function plausible({track,mode,ms,splits,series}){
   const speedLimit=sectorLimits[series]??109
   const laps=mode==='trial'?3:1
@@ -145,9 +145,9 @@ function createBoards({env=process.env,fetchImpl=fetch}={}){
       const result=await response.json()
       if(ghost){
         if(!result.replay)return fail(404,'Ghost unavailable')
-        const {alias,ms,replay:{frames,period,pod,splits,air}}=result
-        if(!validAlias(alias)||!validPod(data.series,pod)||!plausible({...data,ms,splits}))return unavailable()
-        const row={alias,ms,replay:{frames,period,pod,splits,air}}
+        const {alias,ms,replay:{frames,period,pod,tuner,splits,air}}=result
+        if(!validAlias(alias)||!validModel(data.series,pod,tuner)||!plausible({...data,ms,splits}))return unavailable()
+        const row={alias,ms,replay:{frames,period,pod,tuner,splits,air}}
         Ghosts.playback(row)
         return res.end(JSON.stringify(row))
       }

@@ -439,6 +439,19 @@ function drawWorld(t,cam){
       continue
     }
     CarArt.draw(g,c,t,{cam,center,rotation:yaw+cam.rot})
+    // Two drivers can pick identical paint and hardware. Keep a small,
+    // screen-sized pointer off the local car's bodywork in traffic.
+    if(c===me&&c.kind==='tuner'&&cars.length>1&&state==='run'&&!c.walk&&!c.d.out){
+      const m=Roster.tuner(c.tunerModel),a=yaw+cam.rot
+      const span=(m.length*abs(cos(a))+m.width*abs(sin(a)))*.5
+      const y=center.y+span*center.k*cam.cr/center.z+5
+      g.save()
+      g.setTransform(D,0,0,D,D*center.x,D*y)
+      g.beginPath();g.moveTo(-5,4);g.lineTo(0,0);g.lineTo(5,4)
+      g.lineJoin='round';g.lineWidth=5;g.strokeStyle='#08101c';g.stroke()
+      g.lineWidth=2.5;g.strokeStyle='#dcff39';g.stroke()
+      g.restore()
+    }
     if(c.pit?.phase==='service'&&c.pit.remaining>0)pitCrew(c,t)
     CarArt.effects(g,c,t,{cam,center,rotation:yaw+cam.rot})
   }
@@ -677,7 +690,7 @@ function monitor(d){
     bar(34,111,22,31,max(d.tires[2],d.tires[3]))
     return
   }
-  if(me.stock){
+  if(me.stock||me.kind==='tuner'){
     const [fl,fr,l,r,rl,rr]=d.crush
     bar(8,5,74,9,d.front)
     bar(12,16,32,25,max(d.engine,fl));bar(46,16,32,25,max(d.engine,fr))
@@ -1064,7 +1077,7 @@ function crewHud(w,key,locked,steal){
   if(steal){
     const attempt=w.theft,parked=steal.isKart?!cars[steal.ownerId]?.walk?.kart:!!steal.walk
     const off=steal.engineOff,team=steal.kind==='chariot',pod=steal.kind==='pod'
-    const machine=steal.isKart?(steal.fleet?Fleet.name(steal):steal.comet?'Comet':'Kart'):steal.kind==='bike'?'Bike':team?'Chariot':pod?'Pod':steal.stock?'Stock':steal.kind==='atv'?'ATV':steal.kind==='prototype'?'Prototype':steal.kind==='rally'?'Rally':'Formula'
+    const machine=steal.isKart?(steal.fleet?Fleet.name(steal):steal.comet?'Comet':'Kart'):steal.kind==='bike'?'Bike':team?'Chariot':pod?'Pod':steal.stock?'Stock':steal.kind==='atv'?'ATV':steal.kind==='prototype'?'Prototype':steal.kind==='rally'?'Rally':steal.kind==='tuner'?Roster.tuner(steal.tunerModel).name:'Formula'
     const stage=attempt?.phase
     const wire=team?'Take reins':pod?'Sync pod':'Hotwire'
     const step=stage==='wire'?wire:stage==='pull'?'Pull driver':stage?'Take ride':!parked?'Hijack':off?wire:'Steal'
@@ -1431,7 +1444,7 @@ function drawHud(throttle=0){
   $('hud').classList.toggle('ridingBike',!!moto)
   textAt('gear',me.d.out?'–':me.reverse?'R':me.engineOff?'N':me.trans?String(me.trans.gear):active?(me.boosting?'▲':''):String(me.gear||1))
   const powerBar=active&&!me.trans
-  const revs=me.trans?me.trans.rev:powerBar?me.energy:me.rpm?clamp(me.rpm/RaceAudio.limitFor(me.kind,me.stock),0,1):0
+  const revs=me.trans?me.trans.rev:powerBar?me.energy:me.rpm?clamp(me.rpm/RaceAudio.limitFor(me.kind,me.stock,me.tunerModel),0,1):0
   $('rpm').style.transform='scaleX('+revs+')'
   $('rpm').style.background=(powerBar?revs<.18:revs>(me.trans?.98:.95))?'#ff7351':'var(--lime)'
   const msg=Damage.status(me),condition=me.rig&&Damage.condition(me)
@@ -1446,7 +1459,7 @@ function drawHud(throttle=0){
   const p=at(me.s)
   const pit=Garage.hud()
   const off=circuit==='talladega'?me.t< -7.4:circuit==='indy'?me.t<-(p.halfWidth+1):abs(me.t)>(p.halfWidth??8.6)
-  const warn=pit|| (me.d.out?'Retired':me.engineOff&&throttle>0?(me.kind==='chariot'?'Tap TEAM to go':'Engine off · Tap '+(me.kind==='pod'?'POD':me.kind==='bike'?'BIKE':me.kind==='atv'?'ATV':me.kind==='prototype'?'V6':me.kind==='rally'?'I4':me.stock?'V8':'V10')):cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':off?(circuit==='talladega'?'Apron':'Off track'):
+  const warn=pit|| (me.d.out?'Retired':me.engineOff&&throttle>0?(me.kind==='chariot'?'Tap TEAM to go':'Engine off · Tap '+(me.kind==='pod'?'POD':me.kind==='bike'?'BIKE':me.kind==='atv'?'ATV':me.kind==='prototype'?'V6':me.kind==='rally'?'I4':me.kind==='tuner'?Roster.tuner(me.tunerModel).motor:me.stock?'V8':'V10')):cos(me.yaw)<-.25?'Wrong way':me.gravel?'Gravel · low grip':off?(circuit==='talladega'?'Apron':'Off track'):
     me.v>p.safe-2&&p.safe<85?'Brake':'')
   showLights()
   stockSpotter()

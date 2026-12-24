@@ -26,7 +26,7 @@ function start(series='formula',extra={}){
 }
 
 test('all vehicle classes share the service fleet and race positions stay put',()=>{
-  for(const series of ['formula','stock','bike','pod','chariot','prototype','atv','rally','chaos']){
+  for(const series of ['formula','stock','bike','pod','chariot','prototype','atv','rally','tuner','chaos']){
     for(const [fleet,model] of Object.entries(Fleet.models)){
       const {c,b,cars,tick,room,press}=start(series)
       const parked=[c.s,c.t,c.completed,b.s,b.t]

@@ -54,8 +54,8 @@ const Ghosts=(()=>{
       if(packed===previous&&repeat<63)view.setUint32((words-1)*4,packed|(++repeat<<26),true)
       else append(packed)
     }
-    function proof(pod){
-      return overflow?null:{inputs:encode(bytes.subarray(0,words*4)),pod:pod||null}
+    function proof(pod,tuner){
+      return overflow?null:{inputs:encode(bytes.subarray(0,words*4)),pod:pod||null,...(tuner?{tuner}:{})}
     }
     return {push,proof}
   }
@@ -120,6 +120,7 @@ const Ghosts=(()=>{
             length=Math.min(length,Math.ceil(lap.ms/period))
             write(meters*(timing.mode==='trial'?3:1),car.t,car.yaw,bank,z,pitch)
             result={period,frames:encode(new Uint8Array(buffer,0,length*8)),pod:car.podModel||null,splits:lap.splits}
+            if(car.tunerModel)result.tuner=car.tunerModel
             if(air)result.air=encode(air.subarray(0,length*2))
           }
         }
@@ -135,7 +136,7 @@ const Ghosts=(()=>{
     return {step}
   }
   function playback({ms,replay}){
-    const {period,frames,pod,splits}=replay
+    const {period,frames,pod,tuner,splits}=replay
     if(!Number.isSafeInteger(ms)||ms<=0||ms>18000000||!Number.isInteger(period)||period<100||
       period>1600||typeof frames!=='string'||frames.length>270000||!Array.isArray(splits)||splits.at(-1)!==ms)
       throw Error('Invalid ghost')
@@ -161,7 +162,7 @@ const Ghosts=(()=>{
       const pitch=z?(air.getInt8(2*i+1)*(1-f)+air.getInt8(2*i+3)*f)/100:0
       return {jumpZ:z,jumpPitch:pitch,s:(a+(b-a)*f)/100,t:(left+(right-left)*f)/100,
         yaw:yaw+(diff>Math.PI?diff-2*Math.PI:diff< -Math.PI?diff+2*Math.PI:diff)*f,
-        v:Math.min(140,Math.abs(b-a)*10/duration),steer:bank,lean:bank,drift:bank,podModel:pod}
+        v:Math.min(140,Math.abs(b-a)*10/duration),steer:bank,lean:bank,drift:bank,podModel:pod,...(tuner?{tunerModel:tuner}:{})}
     }
   }
 
@@ -236,6 +237,6 @@ const Ghosts=(()=>{
     ctx.restore()
   }
   return {maxTicks,maxWords,recorder,trace,playback,read,save,begin,target,input,step,draw,map,
-    proof:()=>log?.proof(me.podModel),get rival(){return rival}}
+    proof:()=>log?.proof(me.podModel,me.tunerModel),get rival(){return rival}}
 })()
 if(typeof module!=='undefined')module.exports=Ghosts

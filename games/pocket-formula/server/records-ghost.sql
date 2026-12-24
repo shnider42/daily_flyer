@@ -3,7 +3,7 @@
 -- keep following that driver's fastest verified run when it improves.
 create table if not exists pf_private.verified (
   track text not null check (track in ('spa','laguna','indy','nord','talladega','suzuka','imola','monaco','sonoma','isleman','mugello','lemans','canyon','foundry','endurance','mesa','forest')),
-  series text not null check (series in ('formula','stock','bike','pod','chariot','prototype','atv','rally')),
+  series text not null check (series in ('formula','stock','bike','pod','chariot','prototype','atv','rally','tuner')),
   mode text not null check (mode in ('trial','sprint','hotlap')),
   driver text not null check (driver ~ '^[a-f0-9]{64}$'),
   ghost uuid unique not null default gen_random_uuid(),

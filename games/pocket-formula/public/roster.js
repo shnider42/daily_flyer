@@ -113,6 +113,80 @@ const Roster=(()=>{
     const stable=stables[teamIndex]
     return {teamIndex,team:stable?.name||'Aurelia',color:stable?.color||'#ec4428',accent:'#ffe294'}
   }
+  // US manual cars. Dimensions in metres, curb weights in lb. The
+  // speed caps (mph), gear speeds (m/s) and tire limits are game targets.
+  // Model identity travels with the chassis, independent of driver/slot.
+  const tuners=[
+    {id:'supra',name:'Supra Mk4',make:'Toyota',model:'Supra Mk4 Turbo',year:1993,drive:'RWD',motor:'I6',engine:'3.0 L twin-turbo I6',
+      hp:320,torque:315,lb:3480,length:4.52,width:1.81,wheelbase:2.55,redline:6800,gears:[15.8,25.7,36.8,46.6,60,75.5],
+      mph:160,push:6.45,brake:9.67,grip:.95,spool:.27,color:'#ff781e',accent:'#222938',
+      note:'The second turbo comes on strong. Progressive throttle keeps the rear tires hooked up.'},
+    {id:'viper',name:'Viper GTS',make:'Dodge',model:'Viper GTS',year:1997,drive:'RWD',motor:'V10',engine:'8.0 L V10',
+      hp:450,torque:490,lb:3375,length:4.49,width:1.92,wheelbase:2.44,redline:6000,gears:[25.8,38.6,52.4,68.7,93,137],
+      mph:185,push:7.25,brake:9.1,grip:.98,spool:0,color:'#2458cd',accent:'#f7fbff',
+      note:'No stability control. Straighten the wheel before using all 490 lb-ft or the rear can come around.'},
+    {id:'sti',name:'WRX STi',make:'Subaru',model:'Impreza WRX STi',year:2004,drive:'AWD',motor:'H4',engine:'2.5 L turbo flat-four',
+      hp:300,torque:300,lb:3263,length:4.42,width:1.74,wheelbase:2.54,redline:7000,gears:[14.8,22.6,30.8,40.7,53.3,68.2],
+      mph:145,push:7.15,brake:9.43,grip:.90,spool:.18,color:'#2467fa',accent:'#f7c346',
+      note:'Launch hard on all four tires. Brake early to keep the nose from pushing wide under power.'},
+    {id:'evo',name:'Evo IX',make:'Mitsubishi',model:'Lancer Evolution IX',year:2006,drive:'AWD',motor:'I4',engine:'2.0 L turbo I4',
+      hp:286,torque:289,lb:3274,length:4.54,width:1.77,wheelbase:2.63,redline:7000,gears:[16.8,25.9,35.2,47.6,70.5],
+      mph:155,push:6.85,brake:10.15,grip:.96,spool:.21,color:'#ef3738',accent:'#252838',
+      note:'Quick turn-in and strong braking. Use the front grip to set up an early exit on boost.'},
+    {id:'rx7',name:'RX-7 FD',make:'Mazda',model:'RX-7 FD',year:1993,drive:'RWD',motor:'2R',engine:'1.3 L twin-turbo rotary',
+      hp:255,torque:217,lb:2789,length:4.29,width:1.76,wheelbase:2.43,redline:8000,gears:[17.8,29.4,42.7,59,82],
+      mph:156,push:5.95,brake:9.98,grip:.97,spool:.2,color:'#ffd22d',accent:'#292438',
+      note:'A light, short chassis changes direction quickly. Catch the rear early as boost builds.'},
+    {id:'z32',name:'300ZX TT',make:'Nissan',model:'300ZX Twin Turbo',year:1996,drive:'RWD',motor:'V6',engine:'3.0 L twin-turbo V6',
+      hp:300,torque:283,lb:3532,length:4.31,width:1.79,wheelbase:2.45,redline:7000,gears:[19.5,32.4,48.4,63,83.6],
+      mph:155,push:5.54,brake:9.22,grip:.90,spool:.24,color:'#c5ced7',accent:'#303e54',
+      note:'The heaviest car here. Finish braking before turn-in and let the twin turbos pull you out.'},
+    {id:'s2000',name:'S2000',make:'Honda',model:'S2000',year:2000,drive:'RWD',motor:'I4',engine:'2.0 L VTEC I4',
+      hp:240,torque:153,lb:2780,length:4.12,width:1.75,wheelbase:2.4,redline:9000,gears:[19.6,30,41.5,53.2,63.7,73],
+      mph:146,push:5.32,brake:9.72,grip:.92,spool:0,color:'#17bdaa',accent:'#202a31',
+      note:'Keep it above 6,000 rpm. Downshift before the apex to stay in the power band.'},
+    {id:'integra',name:'Integra R',make:'Acura',model:'Integra Type R',year:2001,drive:'FWD',motor:'I4',engine:'1.8 L VTEC I4',
+      hp:195,torque:130,lb:2639,length:4.4,width:1.71,wheelbase:2.57,redline:8400,gears:[18.2,27.9,39.1,51.5,67.4],
+      mph:143,push:4.95,brake:9.65,grip:.92,spool:0,color:'#fff8df',accent:'#d51f35',
+      note:'The front tires steer and drive. Lift to tuck the nose in, then unwind the wheel as you accelerate.'}
+  ]
+  const byModel=new Map()
+  for(const t of tuners){
+    const kg=t.lb*.45359237,top=t.mph*.44704,base=.17
+    // Wheel power per unit mass limits acceleration as speed builds.
+    const watts=t.hp*745.7*(t.drive==='AWD'?.79:.85)/kg
+    Object.assign(t,{top,base,watts,air:(watts/top-base)/top**2*.95,
+      mass:kg/800,hull:{length:t.length*.5,width:t.width*.5+.065,offset:0}})
+    byModel.set(t.id,t)
+  }
+  const tuner=id=>byModel.get(id)||tuners[0]
+  function fitTuners(field,players,choices,track){
+    const chosen=new Map()
+    function fit(i,spec){
+      const count=chosen.get(spec.id)||0
+      // Reserve the signature paint for the first driver of each model.
+      // Duplicate cars still carry their number and distinguishing trim.
+      const color=count?['#bd243f','#d7e6ea','#636a79','#52c68a'][(tuners.indexOf(spec)+count)%4]:spec.color
+      field[i]={...field[i],tunerModel:spec.id,color,accent:spec.accent}
+      chosen.set(spec.id,count+1)
+    }
+    for(let slot=0;slot<players;slot++){
+      const i=field.length-1-slot
+      if(field[i].kind==='tuner')fit(i,tuner(choices?.[slot]))
+    }
+    // Vary the smaller mixed grids by venue. Peer and host rebuilds
+    // must always pick the same rivals, even across a reconnect.
+    let order,next=0
+    for(let i=0;i<field.length-players;i++)if(field[i].kind==='tuner'){
+      if(!order){
+        const start=Array.from(track||'').reduce((n,c)=>n+c.charCodeAt(0),0)%tuners.length
+        order=tuners.slice(start).concat(tuners.slice(0,start))
+        order.sort((a,b)=>chosen.has(a.id)-chosen.has(b.id))
+      }
+      fit(i,order[next++%order.length])
+    }
+    return field
+  }
   const chaosEntries=[
     {...home,name:'Formula',kind:'formula',stock:false},
     {...stockHome,name:'Stock',kind:'stock',number:'24',team:'Flint City',color:'#fa6024',accent:'#111c34'},
@@ -121,9 +195,10 @@ const Roster=(()=>{
     {name:'Motorcycle',kind:'bike',number:'88',team:'Redline',color:'#ff375b',accent:'#f6f4df',stock:false},
     {name:'Prototype',kind:'prototype',number:'51',team:'Port Racing',color:'#56dffa',accent:'#ff6c38',stock:false},
     {name:'ATV',kind:'atv',number:'31',team:'Mesa Works',color:'#ff993b',accent:'#1e2042',stock:false},
-    {name:'Rally',kind:'rally',number:'12',team:'Northstar',color:'#296bfb',accent:'#ffdd49',stock:false}
+    {name:'Rally',kind:'rally',number:'12',team:'Northstar',color:'#296bfb',accent:'#ffdd49',stock:false},
+    {name:'Tuners',kind:'tuner',number:'80',team:'Street',color:tuners[0].color,accent:tuners[0].accent,stock:false}
   ]
-  const guestNumbers=[[47,46,45],[29,26,25],[8,9,10],[98,97,96],[87,86,85],[52,53,54],[32,33,34],[13,14,15]]
+  const guestNumbers=[[47,46,45],[29,26,25],[8,9,10],[98,97,96],[87,86,85],[52,53,54],[32,33,34],[13,14,15],[79,78,77]]
   const stockEntries=stockPaddock.flatMap(([team,color,accent,...pair],i)=>
     pair.map(([number,name,...profile],j)=>{
       stockStyles[number]=style(...profile)
@@ -175,9 +250,9 @@ const Roster=(()=>{
   }
   // Single-class bikes and pods share racecraft profiles and a fictional
   // championship roster. The kind selects a drivetrain, never a ruleset.
-  const motorsport=kind=>kind==='prototype'||kind==='atv'||kind==='rally'
+  const motorsport=kind=>kind==='prototype'||kind==='atv'||kind==='rally'||kind==='tuner'
   const dedicated=series=>motorsport(series)||series==='bike'||series==='pod'||series==='chariot'
-  const labels={formula:'Formula',stock:'Stock cars',bike:'Bikes',pod:'Pods',chariot:'Chariots',prototype:'Prototypes',atv:'ATVs',rally:'Rally',chaos:'Total Chaos'}
+  const labels={formula:'Formula',stock:'Stock cars',bike:'Bikes',pod:'Pods',chariot:'Chariots',prototype:'Prototypes',atv:'ATVs',rally:'Rally',tuner:'Tuners',chaos:'Total Chaos'}
   const seriesIds=Object.keys(labels)
   const squads=[
     ['Redline','Inez Cruz','Ezra Green'],['Seabird','Sol Alves','Cleo Shen'],
@@ -188,7 +263,7 @@ const Roster=(()=>{
     ['Granite','Lex Stone','Pia Costa']
   ]
   const oneMake={}
-  for(const kind of ['bike','pod','prototype','atv','rally']){
+  for(const kind of ['bike','pod','prototype','atv','rally','tuner']){
     const list=entries.map(({number,color,accent},i)=>{
       const pair=squads[i>>1],a=styles[number]
       const note=a.attack>.7?'Attacks small gaps.':a.defend>.7?'Protects the inside.':'Waits for an opening.'
@@ -265,8 +340,11 @@ const Roster=(()=>{
     const order=chaosEntries.map(c=>c.kind).sort((a,b)=>taken.has(a)-taken.has(b))
     const used=new Set(seats.map(c=>c.number))
     let formula=0,stock=0,team=4,spare=60
+    // In the partial third cycle of classes use smaller vehicles alongside
+    // parked players. Leave a clear lane for foot starts and recovery.
+    const tail=['prototype','atv','bike']
     const ai=Array.from({length:count},(_,i)=>{
-      const kind=order[i%order.length]
+      const kind=tail[i-2*order.length]??order[i%order.length]
       const base=kind==='stock'?stockEntries[stock++]:entries[formula++]
       const car={...base,kind,stock:kind==='stock',sourceNumber:base.number}
       if(kind==='chariot')Object.assign(car,chariot(team++%8))
@@ -278,9 +356,9 @@ const Roster=(()=>{
   }
   // Assign seats in join order, from the back of the grid. Adding a
   // guest must never change an earlier driver's assigned car.
-  function grid(drivers=[],gridSize,track,choice,playersOnly=0,podChoices){
+  function grid(drivers=[],gridSize,track,choice,playersOnly=0,podChoices,tunerChoices){
     const n=Math.min(maxPlayers,Math.max(1,playersOnly||drivers.length))
-    if(choice==='chaos')return fitPods(chaosGrid(drivers,gridSize,playersOnly),n,podChoices)
+    if(choice==='chaos')return fitTuners(fitPods(chaosGrid(drivers,gridSize,playersOnly),n,podChoices),n,tunerChoices,track)
     const id=series(track,choice),stock=id==='stock'
     const pool=entrants(id),custom=local(id)
     const select=id=>valid(id,track,choice)?pool[id]:custom
@@ -304,9 +382,10 @@ const Roster=(()=>{
     // Resolve duplicates from the normal roster first. A small private
     // field then contains just the occupied seats, with no placeholder cars.
     if(playersOnly)field=field.slice(-playersOnly)
+    if(id==='tuner')return fitTuners(field,n,tunerChoices,track)
     return id==='pod'?fitPods(field,n,podChoices):field
   }
-  return {maxPlayers,pods,pod,dedicated,motorsport,labels,seriesIds,entrants,local,home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles,chaosEntries}
+  return {maxPlayers,pods,pod,tuners,tuner,dedicated,motorsport,labels,seriesIds,entrants,local,home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles,chaosEntries}
 })()
 
 if(typeof module!=='undefined'&&module.exports)module.exports=Roster

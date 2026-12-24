@@ -3,14 +3,20 @@ const { Worker, isMainThread, parentPort } = require('node:worker_threads')
 const Ghosts = require('../public/ghosts.js')
 const Roster = require('../public/roster.js')
 const maxBytes=4*Ghosts.maxWords*4/3+1024
-const validPod=(series,pod)=>series==='pod'?Roster.pods.some(spec=>spec.id===pod):pod===null
+// Older proofs only include the nullable pod field. New tuner runs
+// must identify their exact powertrain before replaying any controls.
+function validModel(series,pod,tuner){
+  if(series==='pod')return tuner==null&&Roster.pods.some(spec=>spec.id===pod)
+  if(series==='tuner')return pod===null&&Roster.tuners.some(spec=>spec.id===tuner)
+  return pod===null&&tuner==null
+}
 
 // Decode once and count ticks before invoking physics. Refuse logs whose
 // run lengths would amplify a small upload into an unbounded CPU task.
 function unpack({series,mode,ms,proof}){
   const text=proof?.inputs
   if(typeof text!=='string'||!text.length||text.length>maxBytes-1024||
-    text.length%4!==0||!validPod(series,proof.pod))return null
+    text.length%4!==0||!validModel(series,proof.pod,proof.tuner))return null
   const bytes=Buffer.from(text,'base64')
   if(bytes.length%4||bytes.toString('base64')!==text)return null
   let ticks=0,transmission,marker=false
@@ -37,7 +43,7 @@ function unpack({series,mode,ms,proof}){
 }
 
 let simulation
-function verify({track,series,mode,ms,splits,pod,bytes}){
+function verify({track,series,mode,ms,splits,pod,tuner,bytes}){
   if(!simulation){
     const source=require('./server.cjs').simulationSource()
     const factory=new Function('module','CircusRace','"use strict";\n'+source+'\n;return {'+
@@ -45,7 +51,7 @@ function verify({track,series,mode,ms,splits,pod,bytes}){
     simulation=factory(undefined,require('../public/chariot/race.js'))
   }
   const sim=simulation,trace=Ghosts.trace()
-  sim.reset('medium',()=>.5,{track,series,mode,pods:[pod]})
+  sim.reset('medium',()=>.5,{track,series,mode,pods:[pod],tuners:[tuner]})
   const car=sim.car,timing=sim.timing,meters=sim.meters,local={boost:false}
   const boostable=sim.guestRig(car),brakeable=sim.Drift.supports(car)
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
@@ -128,10 +134,10 @@ function createVerifier(){
     const {track,series,mode,ms,splits,proof}=data
     return new Promise((resolve,reject)=>{
       // Buffers pooled by Node cannot be transferred to a worker.
-      const job={track,series,mode,ms,splits,pod:proof.pod,bytes:Uint8Array.from(log.bytes)}
+      const job={track,series,mode,ms,splits,pod:proof.pod,tuner:proof.tuner,bytes:Uint8Array.from(log.bytes)}
       queue.push({job,resolve,reject})
       next()
     })
   }
 }
-module.exports={maxBytes,validPod,unpack,verify,createVerifier}
+module.exports={maxBytes,validModel,unpack,verify,createVerifier}

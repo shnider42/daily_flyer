@@ -1802,7 +1802,7 @@ const CarArt = (() => {
     if(c.fleet)return FleetArt.draw(g,c,d,time,view,x,y,roll)
     if(c.comet)return comet(g,c,d,time,view,x,y,roll)
     if(c.isKart)return kart(g,c,d,time,view,x,y,roll)
-    if(motorArt&&(c.kind==='atv'||c.kind==='prototype'||c.kind==='rally'))
+    if(motorArt&&(c.kind==='atv'||c.kind==='prototype'||c.kind==='rally'||c.kind==='tuner'))
       return motorArt(g,c,d,time,view,x,y,roll)
     const atlas=skin(c,d,view)
     // Bypass the distant, upright stamp while the wreck rotates. The
@@ -2250,7 +2250,7 @@ const CarArt = (() => {
     const lost=d.broken||0,noTail=lost&8
     const burning=d.fire||c.comet&&c.blaze>0
     const flame=burning?max(0,min(1,(16-age)/11)):0
-    const stock=(c.stock||c.kind==='rally')&&!c.isKart
+    const stock=(c.stock||c.kind==='rally'||c.kind==='tuner')&&!c.isKart
     const missingMotor=stock?lost&1:noTail
     const motor=stock?(missingMotor?-.68:-1.67+.36*max(d.crush?.[0]||0,d.crush?.[1]||0)):(noTail?.71:1.4)
     const roll=view&&c.breaks?.[0]?.roll&&typeof Damage!=='undefined'&&Damage.roll(c)
@@ -2264,7 +2264,7 @@ const CarArt = (() => {
     else if(c.comet)g.scale(.68,.83)
     else if(c.isKart)g.scale(.5,.47)
     else if(c.kind==='atv')g.scale(.6,.42)
-    else if(c.kind==='rally')g.scale(.95,.86)
+    else if(c.kind==='rally'||c.kind==='tuner')g.scale(.95,.86)
     else if(c.kind==='prototype')g.scale(.98,.93)
     // The kart carries its motor off-center behind the driver's right elbow.
     const motorX=c.isKart&&!c.comet&&!helicopter&&!noTail?.44*(roll?cos(roll.angle):1):0
@@ -2524,5 +2524,20 @@ const CarArt = (() => {
     }
     g.restore()
   }
-  return {draw,effects,debris,cometShadow}
+  // Same body, wheels and glazing as the circuit renderer. The fixed
+  // front three-quarter view uses the road transform with no perspective.
+  function tunerPreview(g,id,width=g.canvas.width,height=g.canvas.height){
+    const m=Roster.tuner(id)
+    const k=min(width/5.23,height/3.23),cr=.425,rotation=-2.195
+    const cam={x:0,y:0,cr,sr:Math.sqrt(1-cr*cr),f:60*k,rot:0}
+    const car={kind:'tuner',tunerModel:m.id,color:m.color,accent:m.accent,preview:true}
+    g.save()
+    g.clearRect(0,0,width,height)
+    g.translate(width*.5,height*.681)
+    g.scale(k,k*cr)
+    g.rotate(rotation)
+    draw(g,car,0,{cam,center:{x:0,y:0,z:1,k},rotation})
+    g.restore()
+  }
+  return {draw,effects,debris,cometShadow,tunerPreview}
 })()

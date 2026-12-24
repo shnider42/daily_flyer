@@ -7,6 +7,7 @@ const SoundDemo=(()=>{
   // tightly bunched group engages the pack limiter for the whole clip.
   const arrival=[13.1,14.66]
   const profiles={
+    tuner:{cue:'Street car upshifts',group:'tuners',pass:62},
     prototype:{cue:'Hybrid V6 upshifts',group:'prototypes',pass:92},
     rally:{cue:'Turbo four upshifts',group:'rally cars',pass:59,surface:'gravel'},
     atv:{cue:'Single-cylinder upshifts',group:'ATVs',pass:35,surface:'dirt'}
@@ -17,12 +18,13 @@ const SoundDemo=(()=>{
   function car(id,stock,t){
     return {id,stock,s:0,t,v:0,yaw:0,pedal:0,d:{engine:0,drive:0,out:''}}
   }
-  function start(stock,kind,podModel){
+  function start(stock,kind,podModel,tunerModel){
     RaceAudio.silence()
     RaceAudio.unlock()
     listener=car(-1,!!stock,-6.5)
     listener.slot=0
     if(kind)listener.kind=kind
+    if(kind==='tuner')listener.tunerModel=tunerModel
     if(kind==='pod')listener.podModel=podModel
     const road=profiles[kind]
     if(road?.surface)listener.surface=road.surface
@@ -31,6 +33,7 @@ const SoundDemo=(()=>{
       rival.v=(road?.pass??(kind==='chariot'?23:76))-i*1.2
       rival.slot=i+1
       if(kind)rival.kind=kind
+      if(kind==='tuner')rival.tunerModel=Roster.tuners[i+1].id
       rival.pedal=.9
       return rival
     })

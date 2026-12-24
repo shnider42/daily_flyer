@@ -8,7 +8,8 @@ const Timing=(()=>{
   }
   const fixedTires=series=>Roster.dedicated(series)&&!Roster.motorsport(series)
   const rules=series=>(fixedTires(series)?'Medium damage.':series==='rally'?'Rally tires and medium damage.':'Medium tires and damage.')+
-    ' Wall contact or leaving the track invalidates the time.'
+    ' Wall contact or leaving the track invalidates the time.'+
+    (series==='tuner'?' All models share one Tuners board.':'')
   const endpoint='https://dfe-pocket-formula-race.onrender.com/records'
   let mode='race',footStart=false,board,records,personal,current,submitted,local=false,improvement,notice=''
   const selected=()=>({series:Garage.options().series,track:circuit,mode:mode==='race'?'hotlap':mode})
@@ -90,7 +91,8 @@ const Timing=(()=>{
     const driver=pick==='rival'?challenge:pick==='leader'?view.rows[0]:null
     const own=pick==='mine'&&Ghosts.read(id)
     const show=row=>{
-      if(Ghosts.target(row))hint.textContent=(row.alias||'My best')+' · '+format(row.ms)+' · No contact'
+      const model=b.series==='tuner'&&row.replay?.tuner?' · '+Roster.tuner(row.replay.tuner).name:''
+      if(Ghosts.target(row))hint.textContent=(row.alias||'My best')+model+' · '+format(row.ms)+' · No contact'
       else hint.textContent='Ghost unavailable'
     }
     const next=driver?.ghost?id+'/'+driver.ghost+'/'+(driver.ms||0):''
@@ -332,7 +334,9 @@ const Timing=(()=>{
     for(const r of rows){
       const tr=document.createElement('tr')
       if(r.mine)tr.className='mine'
-      const label=local?new Date(r.at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):r.alias
+      const date=local?new Date(r.at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''
+      const label=local&&r.tuner?Roster.tuner(r.tuner).name:local?date:r.alias
+      if(local&&r.tuner)tr.title=date
       for(const text of [r.rank,label,format(r.ms),r.rank===1?'—':delta(r.ms-rows[0].ms)]){
         const cell=document.createElement('td')
         cell.textContent=text;tr.append(cell)
@@ -355,7 +359,7 @@ const Timing=(()=>{
     if(submitted===run)return
     submitted=run
     const difference=personal?delta(run.ms-personal.ms):''
-    improvement=records.finish(current,run,ghosts?Ghosts.proof:null)
+    improvement=records.finish(current,run,ghosts?Ghosts.proof:null,me.tunerModel)
     if(ghosts&&run.valid)syncOpponent(current)
     notice=!run.valid?'Invalid · '+run.reason:(improvement?'New PB':'Last')+' '+format(run.ms)+' '+difference
     personal=records.history(current)[0]

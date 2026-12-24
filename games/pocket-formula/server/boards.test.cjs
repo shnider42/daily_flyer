@@ -137,7 +137,7 @@ test('excess writes from one driver do not block reads or another driver',async 
 
 test('each vehicle has its own leaderboard and accepts only plausible sector speeds',async t=>{
   const {post,calls}=await setup(t)
-  for(const series of ['bike','pod','prototype','atv','rally']){
+  for(const series of ['bike','pod','prototype','atv','rally','tuner']){
     assert.equal((await post({...lap,series})).status,200)
     assert.equal(calls.at(-1).body.p_series,series)
   }
@@ -147,7 +147,7 @@ test('fast sector limits depend on vehicle class',async t=>{
   const {post}=await setup(t)
   const fast={...lap,ms:30000,splits:[9000,19200,30000]}
   assert.equal((await post({...fast,series:'pod'})).status,200)
-  for(const series of ['stock','formula','bike','chaos','atv','rally'])
+  for(const series of ['stock','formula','bike','chaos','atv','rally','tuner'])
     assert.equal((await post({...fast,series})).status,400)
   assert.equal((await post({...fast,series:'pod',splits:[5000,14000,30000]})).status,400)
 })

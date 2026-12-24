@@ -78,7 +78,7 @@ test('a seated driver can resist before a second attempt ejects them and takes t
 test('capability, hold type and chassis identity are checked before a theft input reaches the simulation',async t=>{
   const {connect,advance,engine}=await setup(t)
   const host=await connect(),guest=await connect()
-  const caps={maxPlayers:4,series:'chaos',chaos:true,karts:true,extras:true,foot:true,stunts:true,theft:true,combat:true,police:true,helicopter:true,football:true,motors:true,drift:true}
+  const caps={maxPlayers:4,series:'chaos',chaos:true,karts:true,extras:true,foot:true,stunts:true,theft:true,combat:true,police:true,helicopter:true,football:true,motors:true,drift:true,tuner:'supra'}
   host.send({...caps,type:'create',noAI:true})
   const {code}=await host.read('room')
   guest.send({...caps,type:'join',code,theft:false})
@@ -99,4 +99,21 @@ test('capability, hold type and chassis identity are checked before a theft inpu
   assert.equal(engine.inputs[0].vehicleId,1)
   assert.equal(engine.inputs[0].target,undefined)
   assert.equal(engine.inputs[0].age,undefined)
+})
+
+test('a hot-wired tuner carries its actual model to the new driver on every compact client',{timeout:20000},async t=>{
+  const {peers,tick}=await chaosRoom(t,[3,8],{tuners:['viper']})
+  const [host,guest]=peers
+  assert.equal(guest.app.me.tunerModel,'viper')
+  await walkAcross(tick,host)
+  await tick(42)
+  for(const p of peers){
+    const owner=p.app.cars[host.app.me.id],former=p.app.cars[guest.app.me.id]
+    assert.equal(owner.kind,'tuner')
+    assert.equal(owner.tunerModel,'viper')
+    assert.equal(owner.podModel,null)
+    assert.equal(former.kind,'pod')
+    assert.equal(former.tunerModel,null)
+    assert.equal(former.podModel,'vector')
+  }
 })

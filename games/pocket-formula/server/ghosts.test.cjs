@@ -13,7 +13,7 @@ const sim=new Function('module','CircusRace',simulationSource()+
 // Follow the centerline through ordinary steering and pedal inputs.
 function run(series='formula',mode='sprint',laps=1,transmission='auto',track='indy',handbrake=false){
   const log=Ghosts.recorder(),trace=Ghosts.trace()
-  sim.reset('medium',()=>.5,{track,series,mode,pods:['dart'],drivers:[2]})
+  sim.reset('medium',()=>.5,{track,series,mode,pods:['dart'],tuners:['sti'],drivers:[2]})
   const c=sim.car,t=sim.timing
   let command,replay,shiftSeq=0,sideSlip=0
   for(let n=0;n<120000&&(!t.result||c.completed<laps);n++){
@@ -45,7 +45,7 @@ function run(series='formula',mode='sprint',laps=1,transmission='auto',track='in
   if(transmission!=='auto')assert.ok(shiftSeq>0)
   if(handbrake)assert.ok(sideSlip>.01)
   const {ms,splits}=t.result
-  const data={series,track,mode,ms,splits,alias:'Test 42',proof:log.proof(c.podModel)}
+  const data={series,track,mode,ms,splits,alias:'Test 42',proof:log.proof(c.podModel,c.tunerModel)}
   return {replay,data}
 }
 
@@ -109,6 +109,22 @@ for(const [series,gearbox,track] of [['formula','auto','indy'],['rally','clutch'
   })
 }
 
+test('verified tuner laps preserve the selected car and reject a swapped or missing powertrain',()=>{
+  const {data,replay}=run('tuner','sprint',1,'auto')
+  assert.equal(replay.tuner,'sti')
+  assert.equal(data.proof.tuner,'sti')
+  assert.equal(Ghosts.playback({ms:data.ms,replay})(500).tunerModel,'sti')
+  const {bytes}=unpack(data)
+  const job={...data,bytes,pod:null,tuner:data.proof.tuner}
+  assert.deepEqual(verify(job),replay)
+  assert.equal(verify({...job,tuner:'viper'}),null)
+  for(const tuner of ['__proto__',null,undefined,123,['sti']]){
+    assert.equal(unpack({...data,proof:{...data.proof,tuner}}),null)
+  }
+  assert.equal(unpack({...data,series:'formula'}),null)
+  assert.equal(unpack({...data,proof:{...data.proof,pod:'dart'}}),null)
+})
+
 test('verification rejects invalid or oversized logs before replay',()=>{
   const {data}=run('pod')
   for(const proof of [null,{}, {inputs:'????',pod:'dart'}, {...data.proof,pod:'invalid'},
@@ -120,8 +136,8 @@ test('verification rejects invalid or oversized logs before replay',()=>{
   assert.equal(unpack({...data,mode:'hotlap',proof:{inputs:bytes.toString('base64'),pod:'dart'}}),null)
 })
 
-test('HTTP replay worker publishes only verified trajectories, board rows expose no proof or driver hash',async t=>{
-  const {data,replay}=run()
+for(const series of ['formula','tuner'])test(series+' HTTP replay worker publishes only verified trajectories, board rows expose no proof or driver hash',async t=>{
+  const {data,replay}=run(series)
   const ghost='2825b658-ab29-4359-a625-ece1e2b53f4d'
   const row={rank:1,ms:data.ms,ghost,alias:data.alias,mine:true}
   const env={PF_SUPABASE_URL:'https://store.test/',PF_SUPABASE_KEY:'key',PF_RECORDS_SECRET:'private'}
@@ -153,7 +169,7 @@ test('HTTP replay worker publishes only verified trajectories, board rows expose
   assert.deepEqual(calls[0].body.p_replay,replay)
   assert.equal(JSON.stringify(calls[0].body).includes(data.proof.inputs),false)
   assert.equal(JSON.stringify(calls[0].body).includes(token),false)
-  const path=endpoint+'&track=indy&series=formula&mode=sprint'
+  const path=endpoint+'&track=indy&series='+series+'&mode=sprint'
   assert.equal((await fetch(path+'&ghost=broken')).status,400)
   const challenge=await fetch(path+'&ghost='+ghost)
   assert.deepEqual(await challenge.json(),{alias:data.alias,ms:data.ms,replay})

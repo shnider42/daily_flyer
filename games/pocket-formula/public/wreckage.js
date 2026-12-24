@@ -8,11 +8,18 @@ const Wreckage=(()=>{
   function launch(c,e){
     let seed=(Math.round(e.s*100)^Math.imul(c.id+1,16807)^Math.imul(e.mask,31337))>>>0
     const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
-    const kart=c.isKart,stock=c.stock&&!kart,pieces=[],co=cos(e.yaw),si=sin(e.yaw)
+    const kart=c.isKart,stock=(c.stock||c.kind==='tuner')&&!kart,pieces=[],co=cos(e.yaw),si=sin(e.yaw)
     const power=clamp(e.speed/75,.4,1.24)
+    const roadCar=!kart&&c.kind==='tuner'&&Roster.tuner(c.tunerModel)
     // Each piece starts at its own mounting point in the incoming pose.
     function add(type,x,y,mass,radius,index=0,size=1){
       const wheel=type==='wheel',chip=type==='carbon'||type==='splinter'
+      if(roadCar){
+        const scale=roadCar.width/2.14
+        x*=scale
+        y*=wheel||type==='arm'?roadCar.wheelbase/3.08:roadCar.length/5.08
+        radius*=scale;size*=scale
+      }
       const s=e.s+y*co-x*si,t=e.t+x*co+y*si
       const theta=rnd()*2*PI,burst=(4+12*rnd())*power/mass
       const vx=e.along*(wheel ? .37 : stock ? .29 : .17)+burst*cos(theta)-si*x*3
@@ -180,7 +187,7 @@ const Wreckage=(()=>{
     for(const e of c.breaks){
       const age=max(0,now-e.time)
       if(age>=life||abs(roadGap(e,cam))>cam.radius+100)continue
-      sparks(g,cam,e,age,c.stock&&!c.isKart,c.isKart)
+      sparks(g,cam,e,age,(c.stock||c.kind==='tuner')&&!c.isKart,c.isKart)
       for(const p of sample(c,e,age)){
         if(age>=p.life)continue
         p.age=age

@@ -3,7 +3,7 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {setup,gameClient,chaosRoom}=require('./room-fixture.cjs')
 
-for(const [series,track,noAI] of [['prototype','endurance',false],['rally','forest',true],['atv','mesa',false]]){
+for(const [series,track,noAI] of [['prototype','endurance',false],['rally','forest',true],['atv','mesa',false],['tuner','suzuka',false]]){
   test(series+' at '+track+' keeps four separate gearboxes and tire choices',{timeout:20000},async t=>{
     const {connect,advance}=await setup(t,true)
     const players=[],all=type=>Promise.all(players.map(p=>p.receive(type)))
@@ -276,7 +276,7 @@ test('ineligible vehicles cannot equip rally tires in the garage, a ride change,
   host.send({type:'create',series:'formula',compound:'rally'})
   assert.match((await host.read('error')).message,/tire/)
   const caps={maxPlayers:4,series:'chaos',stock:true,chaos:true,foot:true,karts:true,extras:true,
-    stunts:true,theft:true,combat:true,police:true,helicopter:true,football:true,motors:true,drift:true}
+    stunts:true,theft:true,combat:true,police:true,helicopter:true,football:true,motors:true,drift:true,tuner:'supra'}
   host.send({...caps,type:'create',noAI:true,driver:7,compound:'rally'})
   const {code}=await host.read('room')
   guest.send({...caps,type:'join',code,driver:5,compound:'rally'})

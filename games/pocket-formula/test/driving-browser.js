@@ -71,6 +71,10 @@ module.exports=async function drivingChecks(browser,base,errors){
     },opener)
     assert.ok(result,'wheel opener '+opener)
   }
+  await start('tuner')
+  await p.evaluate(()=>{cameraMode='onboard';cameraLabel()})
+  await p.waitForSelector('#hud.mounted')
+  await instruments([...driving,'pitBtn','handbrake'])
   await start('chaos')
   await p.evaluate(()=>{cameraMode='onboard';cameraLabel()})
   await p.waitForSelector('#hud.mounted')

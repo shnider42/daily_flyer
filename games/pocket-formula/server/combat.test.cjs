@@ -3,11 +3,11 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { setup,chaosRoom } = require('./room-fixture.cjs')
 
-for(const series of ['formula','stock','chaos']){
+for(const series of ['formula','stock','tuner','chaos']){
   test(series+' validates combat and police calls, ignores invented hits and expires stalled controls',{timeout:5000},async t=>{
     const {connect,advance,engine}=await setup(t)
     const host=await connect(),guest=await connect()
-    const caps={maxPlayers:4,series,stock:true,chaos:true,foot:true,karts:true,extras:true,stunts:true,theft:true,combat:true,police:true,helicopter:true,football:true,motors:true,drift:true}
+    const caps={maxPlayers:4,series,singleClass:true,stock:true,chaos:true,foot:true,karts:true,extras:true,stunts:true,theft:true,combat:true,police:true,helicopter:true,football:true,motors:true,drift:true,tuner:'supra'}
     host.send({type:'create',noAI:true,...caps})
     const {code,combat}=await host.read('room')
     assert.equal(!!combat,series==='chaos')

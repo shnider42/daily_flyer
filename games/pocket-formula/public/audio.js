@@ -31,10 +31,22 @@ const RaceAudio=(()=>{
     rally:{limit:8200,idle:1350,shifts:ratios('rally',[15,25,35,44.5,54.5,64]),pulses:[1,.63,.82,.94]},
     atv:{limit:9500,idle:1500,shifts:ratios('atv',[10.5,17,24,31,37]),pulses:[1]}
   }
-  const profileFor=kind=>Object.hasOwn(motors,kind)?motors[kind]:null
-  const limitFor=(kind,stock)=>profileFor(kind)?.limit??(stock?stockRedline:redline)
-  function transmission(m={},stock=false,kind){
-    m.stock=stock;m.profile=profileFor(kind)
+  // Keep the existing mixer and engine voices in sync with the actual
+  // gearbox and rev counter, including a vehicle taken over in Chaos.
+  const tunerProfiles=new Map()
+  function profileFor(kind,model){
+    if(kind!=='tuner')return Object.hasOwn(motors,kind)?motors[kind]:null
+    const roster=typeof Roster==='undefined'?require('./roster.js'):Roster
+    const car=roster.tuner(model)
+    if(!tunerProfiles.has(car.id)){
+      const pulses=car.motor==='V10'?undefined:car.motor==='I6'||car.motor==='V6'?motors.prototype.pulses:motors.rally.pulses
+      tunerProfiles.set(car.id,{limit:car.redline,idle:900,shifts:car.gears,turbo:!!car.spool,pulses})
+    }
+    return tunerProfiles.get(car.id)
+  }
+  const limitFor=(kind,stock,model)=>profileFor(kind,model)?.limit??(stock?stockRedline:redline)
+  function transmission(m={},stock=false,kind,model){
+    m.stock=stock;m.profile=profileFor(kind,model)
     m.gear=1;m.rpm=m.profile?.idle??(stock?1450:3600);m.shift=m.load=m.lift=m.pop=m.t=0
     return m
   }
@@ -555,10 +567,10 @@ const RaceAudio=(()=>{
       })
     }
     function swap(v,b,set){
-      const kind=b.kind,profile=kind==='pod'?rotorFor(b):null
+      const kind=b.kind,profile=kind==='pod'?rotorFor(b):kind==='tuner'?profileFor(kind,b.tunerModel):null
       if(v.kind===kind&&(!profile||v.profile===profile))return
       const pod=kind==='pod',horses=kind==='chariot',v8=kind==='stock',bike=kind==='bike'
-      const spec=profileFor(kind)
+      const spec=profileFor(kind,b.tunerModel)
       if(horses)v.team??=team(v.pass,v.index)
       else v.engine.setPeriodicWave(pod?turbine(profile):bike?twin:spec?roadWave(spec):v8===stock?wave:other)
       set(v.tone,horses?0:pod?.85:bike?1.26:spec?1.32:v8?1.04:.86,.01)
@@ -2291,7 +2303,7 @@ const RaceAudio=(()=>{
       if(!v){
         for(const slot of traffic)if(!slot.active){v=slot;break}
         v.key=pick.key;v.active=true
-        transmission(v.revs,b.kind?b.stock===true:s.stock,b.kind)
+        transmission(v.revs,b.kind?b.stock===true:s.stock,b.kind,b.tunerModel)
         const id=Number.isFinite(b.id)?b.id:i
         v.revs.t=id*.37
         v.tune=.993+(id*.00371)%.015
@@ -2310,7 +2322,7 @@ const RaceAudio=(()=>{
         const hz=v.revs.rpm/120*shift
         // Match the pulse frequency to the passing engine even when
         // the listener's graph uses the other series' pressure sample.
-        const ratio=(v.revs.profile?.pulses.length??(v.revs.stock?8:10))/(s.stock?8:10)
+        const ratio=(v.revs.profile?.pulses?.length??(v.revs.stock?8:10))/(s.stock?8:10)
         set(v.freq,hz,pick.voice?.026:.005)
         set(v.rate,hz*s.cycleRate*ratio,pick.voice?.026:.005)
       }
@@ -2539,7 +2551,7 @@ const RaceAudio=(()=>{
   }
   function roadMotor(s,spec,rev,load,speed,brake,power,set){
     s.selectMotor(spec)
-    const quad=spec===motors.atv,hybrid=spec===motors.prototype,turbo=spec===motors.rally
+    const quad=spec===motors.atv,hybrid=spec===motors.prototype,turbo=spec===motors.rally||!!spec?.turbo
     if(quad||s.quad){
       const v=s.quad??=s.quadVoice()
       const flutter=1+.009*sin(m.t*27)+.005*sin(m.t*38)
@@ -2560,11 +2572,11 @@ const RaceAudio=(()=>{
     // A network snapshot can replace the local object without changing seats.
     const stock=c.stock===true
     const won=c.kind&&c.steals>m?.steals&&owner?.id===c.id
-    const fresh=m?.stock!==stock||m?.profile!==profileFor(c.kind)||m?.vehicleId!==c.vehicleId||owner?.kind!==c.kind||c!==owner&&(!owner||c.id==null||c.id!==owner.id||
+    const fresh=m?.stock!==stock||m?.profile!==profileFor(c.kind,c.tunerModel)||m?.vehicleId!==c.vehicleId||owner?.kind!==c.kind||c!==owner&&(!owner||c.id==null||c.id!==owner.id||
        (c.s<0&&!c.v&&!c.d.out&&(owner.v||owner.d.out)))
     if(fresh){
       stopRadio()
-      m=transmission({},stock,c.kind)
+      m=transmission({},stock,c.kind,c.tunerModel)
       if(sound){sound.history.clear();sound.broken.clear();for(const v of sound.traffic)v.key=null}
     }
     owner=c
@@ -2592,10 +2604,10 @@ const RaceAudio=(()=>{
     }
     const vehicle=seat||c,speed=Math.abs(vehicle.v)
     const pedal=seat?(seat.reverse?-1:1)*(seat.pedal||0):throttle
-    const spec=m.profile,quad=spec===motors.atv,rally=spec===motors.rally
+    const spec=m.profile,quad=spec===motors.atv,rally=spec===motors.rally||!!spec?.turbo
     const drive=clip(speed/(seat?55:spec?.shifts.at(-1)??90)),brake=clip(-pedal)*clip(speed/18)
     const load=max(m.load,clip(-m.shift/.145)*.65)
-    const rev=m.rpm/limitFor(c.kind,stock)
+    const rev=m.rpm/limitFor(c.kind,stock,c.tunerModel)
     roadMotor(s,spec,rev,load,speed,brake,power,set)
     const overrun=(1-load)*clip((c.v-9)/22)
     const shake=(stock?.0035:.002)*sin(m.t*23)+d.engine*.017*sin(m.t*49)
@@ -2603,7 +2615,7 @@ const RaceAudio=(()=>{
     const duck=utterance?.21:typeof CoDriver!=='undefined'&&CoDriver.speaking?.32:0
     set(s.master,.68-duck*mix.spotter,stock?.018:.008)
     set(s.motor,hz,.012)
-    set(s.burn,hz*s.cycleRate*(spec?spec.pulses.length/10:1),.012)
+    set(s.burn,hz*s.cycleRate*(spec?.pulses?spec.pulses.length/10:1),.012)
     set(s.colour,stock?940+rev*1430+load*3410:1420+rev*1710+load*3840,.019)
     set(s.bark,power*(.155+.216*load+.091*rev+.056*overrun)*(quad?0:stock?1.08:1),.009)
     set(s.chest,power*(.125+.104*load+.111*overrun)*(quad?0:stock?1.34:1),.018)

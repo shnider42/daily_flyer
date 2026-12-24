@@ -13,7 +13,7 @@ const RaceNav=(()=>{
     for(const id of [...Object.keys(icons),'chaosRecords']){
       $(id).insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+(icons[id]||icons.recordsBtn)+'"/></svg>')
     }
-    const silhouettes={formula:0,stock:1,chariot:2,bike:4,pod:3,prototype:5,atv:6,rally:7}
+    const silhouettes={formula:0,stock:1,chariot:2,bike:4,pod:3,prototype:5,atv:6,rally:7,tuner:8}
     for(const b of $('series').children){
       const ride=silhouettes[b.dataset.series]
       if(ride!=null)b.prepend($('rides').children[ride].querySelector('svg').cloneNode(true))
@@ -38,18 +38,18 @@ const RaceNav=(()=>{
     if(state!==previous){$('panel').scrollTop=0;previous=state}
     $('entryTag').hidden=state!=='grid'
     if(state!=='grid')return
-    const {track,series,drivers,pods,gridSize}=Garage.options()
+    const {track,series,drivers,pods,tuners,gridSize}=Garage.options()
     const option=RaceDesk.options(),solo=Timing.mode!=='race'
     const laps=option.laps,kind=me.kind
     const driver='#'+me.number+' '+(series==='chaos'?me.name:me.team)
     $('entryTag').textContent=(series==='stock'?'Experimental · ':'')+driver
-    const brief=laps+(laps===1?' lap':' laps')+' · '+gridSize+' '+(series==='formula'||series==='stock'?'cars':'racers')
+    const brief=laps+(laps===1?' lap':' laps')+' · '+gridSize+' '+(series==='formula'||series==='stock'||series==='tuner'?'cars':'racers')
     $('configBrief').textContent=me.stageSplits?Strategy.compounds[me.compound].name+' tires':solo?'#'+me.number+' · '+({bike:'Rider',atv:'Rider',pod:'Pilot'}[kind]||'Driver'):brief
     const rally=series==='rally',stage=!!me.stageSplits
-    $('machine').hidden=series!=='chaos'&&!pods&&(!rally||stage)
-    $('machineType').textContent=series==='chaos'?'Vehicle':'Chassis'
-    $('vehiclesTitle').textContent=series==='chaos'?'Choose a ride':'Pod chassis'
-    $('machineName').textContent=pods?Roster.pod(pods[0]).name+(series==='chaos'?' pod':''):
+    $('machine').hidden=series!=='chaos'&&!pods&&!tuners&&(!rally||stage)
+    $('machineType').textContent=series==='chaos'?'Vehicle':tuners?'Choose car':'Chassis'
+    $('vehiclesTitle').textContent=series==='chaos'?'Choose a ride':tuners?'Choose a tuner':'Pod chassis'
+    $('machineName').textContent=tuners?Roster.tuner(tuners[0]).name:pods?Roster.pod(pods[0]).name+(series==='chaos'?' pod':''):
       series==='chaos'?Roster.chaosEntries[drivers[0]].name:''
     if(rally){
       $('machineType').textContent='3 routes'

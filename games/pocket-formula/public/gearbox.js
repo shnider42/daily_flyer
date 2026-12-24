@@ -12,8 +12,12 @@ const Gearbox=(()=>{
     atv:[10.5,17,24,31,37],
     bike:[23,36,48,59,71,91]
   }
-  const supports=(kind='formula')=>Object.hasOwn(sets,kind)
-  const ratios=(kind='formula')=>supports(kind)?sets[kind]:null
+  const supports=(kind='formula')=>kind==='tuner'||Object.hasOwn(sets,kind)
+  function ratios(kind='formula',model){
+    if(kind!=='tuner')return supports(kind)?sets[kind]:null
+    const roster=typeof Roster==='undefined'?require('./roster.js'):Roster
+    return roster.tuner(model).gears
+  }
   const mode=(kind,request)=>supports(kind)&&(request==='sequential'||request==='clutch')?request:'auto'
   const automatic={power:1,limit:Infinity,drag:0}
   const disconnected={power:0,limit:Infinity,drag:0}
@@ -105,7 +109,7 @@ const Gearbox=(()=>{
       if(c.trans)delete c.trans
       return automatic
     }
-    const rack=ratios(kind)
+    const rack=ratios(kind,c.tunerModel)
     let t=c.trans
     if(changed||t?.kind!==kind||t.mode!==selected)t=engage(c,kind,selected,rack)
     const manual=selected==='clutch'

@@ -4,7 +4,7 @@
 // the physical machines in place so the old car stays solid where it was left.
 const Theft=(()=>{
   const {hypot,atan2,min,max}=Math
-  const chassis=('vehicleId kind podModel stock number team teamIndex livery sourceNumber color accent engineOff '+
+  const chassis=('vehicleId kind podModel tunerModel boostPressure stock number team teamIndex livery sourceNumber color accent engineOff '+
     's t yaw v u d compound wear tireSlip wallLock gravel gravelTime dust impact pedal steer retired surface onLip jumpZ jumpV jumpHeight jumpPitch '+
     'rig event breaks hazard slick pelt slide skating wake suction tow pushed energy drift bash cooldown boosting winded chaos moto').split(' ')
   const now=()=>clock+retireTime

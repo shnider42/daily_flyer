@@ -13,7 +13,7 @@ const sim=new Function('module',source+`
 `)(undefined)
 const dt=1/90
 
-for(const series of ['prototype','rally','atv']){
+for(const series of ['prototype','rally','atv','tuner']){
   test(series+' launches a full single-class field on every circuit',()=>{
     for(const [track,length] of Object.entries(LENGTHS)){
       sim.reset('medium',()=>.6,{series,track,drivers:[10],gridSize:22})

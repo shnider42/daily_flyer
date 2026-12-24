@@ -144,3 +144,16 @@
 #hud.touch.manual #pads #pedals #handbrake{right:var(--shifter-edge)}
 [data-layout=mirror] #hud.touch.manual:has(#handbrake:not([hidden])) #shiftKeys{left:calc(var(--shifter-edge) + var(--boost-gap));right:auto}
 [data-layout=mirror] #hud.touch.manual #pads #pedals #handbrake{left:var(--shifter-edge);right:auto}
+
+/* Hood view moves the desktop speedometer to the left edge. Put its
+   handbrake on the inside, except when Chaos centers the instruments. */
+@media(orientation:landscape) and (min-width:951px){
+  #hud.mounted:not(.touch):has(#loadout[hidden]) #speed #handbrake{
+    left:calc(100% + 8px);right:auto
+  }
+}
+@media(orientation:landscape) and (max-width:950px){
+  #hud.mounted:not(.touch):has(#loadout[hidden]) #speed #handbrake{
+    left:0;right:auto;transform:none
+  }
+}

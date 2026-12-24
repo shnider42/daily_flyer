@@ -1,4 +1,4 @@
-/* Race menu. All nine series share the same selectors and start controls. */
+/* Race menu. All circuit series share the same selectors and start controls. */
 main{
   --face:clamp(14px,1.18vw,21px);
   --space:clamp(10px,1.9vh,24px);
@@ -347,14 +347,14 @@ main.results #panel .actions #start{flex:1.8 1 0}
   main.results #panel #quickLinks svg{display:none}
 }
 
-/* Three rows leave room for legible names and a full touch target. */
-#panel #series{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+/* Keep every class visible above the circuit card. */
+#panel #series{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
 #panel #series button{
-  flex-direction:row;justify-content:flex-start;gap:.55em;
-  min-height:max(44px,3.1em);padding:.35em .6em
+  flex-direction:column;justify-content:center;gap:.18em;
+  min-height:max(48px,3.9em);padding:3px 0
 }
-#panel #series button svg{flex:0 0 3em;width:3em;height:1.45em}
-#vehicles #rides{grid-template-columns:repeat(4,minmax(0,1fr))}
+#panel #series button svg{flex:0 0 1.48em;width:3.3em;height:1.48em}
+#vehicles #rides{grid-template-columns:repeat(3,minmax(0,1fr))}
 #rides [data-ride="5"]{--paint:#70e6f4}
 #rides [data-ride="6"]{--paint:#ffae57}
 #rides [data-ride="7"]{--paint:#a2baff}
@@ -363,13 +363,12 @@ main.results #panel .actions #start{flex:1.8 1 0}
 #garage #trackChoice [data-track=forest]:not([aria-pressed=true]){background:#183a32;color:#b4f0c4}
 #gameRoot[data-class=prototype] main:not(.results) #panel #title{font-size:2.84em}
 @media(max-width:545px){
-  #panel #series button{gap:.29em;padding:4px;justify-content:center}
-  #panel #series button svg{flex-basis:2.4em;width:2.4em}
+  #panel #series button{font-size:clamp(10px,2.82vw,13px);white-space:normal;line-height:1.06;min-height:48px}
   #gameRoot[data-class=prototype] main:not(.results) #panel #title{font-size:8.6vw}
 }
 @media(orientation:landscape) and (max-height:630px){
   main:not(.results) #panel{width:min(88vw,780px)}
-  #panel #series{grid-template-columns:repeat(9,minmax(0,1fr));font-size:clamp(10px,1.45vw,13px);gap:2px}
+  #panel #series{grid-template-columns:repeat(10,minmax(0,1fr));font-size:clamp(10px,1.45vw,13px);gap:2px}
   #panel #series button{justify-content:center;flex-direction:column;gap:1px;padding:2px 0}
   #gameRoot[data-class=prototype] main:not(.results) #panel #title{font-size:min(4.8vw,8.5vh)}
 }
@@ -382,3 +381,54 @@ main.results #panel .actions #start{flex:1.8 1 0}
 #venue:is([data-course=mesa],[data-course=arroyo]):before{background:linear-gradient(55deg,#994427 38%,transparent 39%),linear-gradient(-50deg,#d57635 41%,transparent 42%),radial-gradient(circle at 48% 36%,#fff1a0 0 19%,#ffa363 21%)}
 #venue[data-course=fjord]:before{background:linear-gradient(48deg,#274369 36%,transparent 37%),linear-gradient(-60deg,#457f8c 40%,transparent 41%),linear-gradient(#edc894 50%,#608eac 50%)}
 #venue:is([data-course=forest],[data-course=spruce]):before{background:linear-gradient(50deg,#123d36 44%,transparent 45%),linear-gradient(-52deg,#287459 49%,#bee3cd 50%)}
+
+/* Tuners use the existing vehicle sheet in both garages. */
+#gameRoot[data-class=tuner] main,#gameRoot[data-class=tuner] #overlay{--lime:#ffaf63}
+#rides [data-ride="8"]{--paint:#ffaf63}
+#vehicles #rides button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px}
+#vehicles #rides svg{width:38%;max-height:28px}
+#vehicles #rides small{display:none}
+#tunerGarage{margin-top:12px}
+#tunerSpec{font:600 14px/1.35 Arial;color:#c4d6e2}
+#tunerName{display:block;color:#fff;font:italic 900 clamp(17px,4.6vw,23px)/1.2 Arial;letter-spacing:-.025em}
+#tunerEngine{display:block;margin-top:3px}
+#tunerData{display:grid;grid-template-columns:repeat(4,1fr);margin:10px 0;background:#102330}
+#tunerData b{text-align:center;padding:9px 1px;font:800 15px Arial;color:#ffbf82;white-space:nowrap}
+#tunerData b+b{border-left:1px solid #354855}
+#tunerAdvice{min-height:2.7em;margin:0 0 10px;color:#e2edf5;line-height:1.35}
+#tunerRack{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#tunerRack button{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 1px 9px;gap:3px;
+  background:#162837;border:1px solid #354655;border-bottom:3px solid #445564;color:#fff;min-width:0}
+#tunerRack button:hover,#tunerRack [aria-pressed=true]{background:#2b4051;border-color:#ffb56c}
+#tunerRack [aria-pressed=true] strong{color:#ffc489}
+#tunerRack canvas{width:100%;max-width:130px;height:auto}
+#tunerRack strong{font:italic 900 15px Arial}
+#tunerRack small{font:600 12px Arial;color:#c1d2e2;text-transform:none;letter-spacing:0}
+#garage #tunerChoice,#waiting #tunerLobby{display:flex;align-items:center;gap:10px;white-space:nowrap}
+#tunerSelect,#roomTuner{min-width:0;flex:1;border-left:3px solid #ffaf63}
+#waiting #tunerLobby{margin:8px 0 12px;font-size:16px}
+@media(max-width:545px){
+  #tunerData b{font-size:clamp(11px,3.25vw,14px)}
+  #tunerSpec{font-size:13px}
+  #tunerRack{gap:4px}
+  #tunerRack strong{font-size:clamp(11px,3.18vw,14px)}
+  #tunerRack small{font-size:clamp(10px,2.65vw,12px)}
+  #vehicles #rides button{gap:2px}
+}
+@media(max-width:360px){
+  #tunerRack{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #tunerRack button{display:grid;grid-template-columns:42% 58%;gap:1px;padding:5px 2px;min-height:47px}
+  #tunerRack canvas{grid-row:1/3}
+  #vehicles #rides button{font-size:10px}
+}
+@media(orientation:landscape) and (max-height:630px){
+  #overlay #vehicles{width:min(800px,100%)}
+  #vehicles #rides{grid-template-columns:repeat(5,minmax(0,1fr))}
+  #tunerGarage{display:grid;grid-template-columns:35% 1fr;gap:10px}
+  #tunerData{grid-template-columns:repeat(2,1fr)}
+  #tunerRack strong{font-size:12px}
+  #tunerRack small{font-size:10px}
+  #tunerRack canvas{max-width:98px}
+  #tunerSpec{font-size:12px}
+  #tunerName{font-size:17px}
+}

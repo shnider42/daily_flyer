@@ -67,7 +67,7 @@ const LapRecords=(()=>{
         if(view.seq===seq){view.loading=false;changed(b)}
       }
     }
-    function finish(b,result,makeProof){
+    function finish(b,result,makeProof,tuner){
       if(!result.valid)return false
       const runs=history(b),best=!runs.length||result.ms<runs[0].ms
       // A private result stays private even if sharing is enabled later.
@@ -82,6 +82,7 @@ const LapRecords=(()=>{
         if(!proof){submit=false;view.warning='Local only · restart to record a new replay'}
       }
       const row={ms:result.ms,splits:result.splits,at:Date.now(),alias:alias(),shared:shared()}
+      if(b.series==='tuner'&&tuner)row.tuner=tuner
       if(submit)set('pending.'+key(b),JSON.stringify({...row,proof}))
       runs.push(row)
       runs.sort((a,b)=>a.ms-b.ms)

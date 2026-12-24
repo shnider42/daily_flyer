@@ -31,7 +31,7 @@ function reset(level,random=Math.random,options={}){
   if(stock)count=startDuration=4
   const gridSize=stock?33:options.gridSize===33?22:options.gridSize
   const players=options.online?clamp(options.players??2,2,Roster.maxPlayers):1
-  startGrid=Roster.grid(options.drivers,gridSize,circuit,options.series,options.online&&options.noAI?players:0,options.pods)
+  startGrid=Roster.grid(options.drivers,gridSize,circuit,options.series,options.online&&options.noAI?players:0,options.pods,options.tuners)
   if(stageRace)startGrid=startGrid.slice(-players)
   if(timed){
     startGrid=startGrid.slice(-1)
@@ -133,7 +133,7 @@ function wingPart(c,type,zone){
 function scatter(c,type,side,index=0,zone='side'){
   const wheel=type==='wheel',spark=type==='spark',sand=type==='sand'
   const n=spark?9:type==='shard'?4:1
-  const size=c.isKart?.45:c.kind==='atv'?.5:c.kind==='bike'?.6:c.kind==='rally'?.87:1
+  const size=c.isKart?.45:c.kind==='atv'?.5:c.kind==='bike'?.6:c.kind==='tuner'?Roster.tuner(c.tunerModel).width*.5:c.kind==='rally'?.87:1
   const p=sand?point(c.s,c.t):point(c.s+size*(zone==='front'?2:zone==='rear'?-2:index<2?1.5:-1.5),c.t+size*side)
   const spray=sand?c.tireSlip||0:0
   if(sand){
@@ -220,7 +220,7 @@ function hit(c,zone,side,severity,speed,wall=0,frontal=0,axle=0){
     d.events.length=first
     if(!retired&&!wall)c.slide={along:event.along,spin:side*min(6,speed*.058)}
   }
-  if(c.d.out&&(c.skating||(c.stock||c.isKart||d.fire)&&!retired&&!c.walk)){
+  if(c.d.out&&(c.skating||(c.stock||c.kind==='tuner'||c.isKart||d.fire)&&!retired&&!c.walk)){
     // Keep the incoming heading when even a single lost wheel ends a run.
     c.slide??={along:c.skating?.along??(c.reverse?-c.v*cos(c.yaw):c.human?c.v*cos(Drift.heading(c)):c.v),
       spin:c.skating?.rate??side*min(4,speed*.073)}
@@ -232,7 +232,14 @@ function hit(c,zone,side,severity,speed,wall=0,frontal=0,axle=0){
 }
 // Turn input produces a yaw rate in world space. Tire grip limits how
 // quickly the car can rotate at speed. The road never supplies steering.
-function steeringRate(v,grip=1){
+function steeringRate(v,grip=1,car){
+  if(car?.kind==='tuner'){
+    // Road tires have no Formula-style aero term. Banking assists the
+    // loaded outside tires on the ovals, but adds nothing on a flat road.
+    const bank=ovalCourse()?9.81*abs(sin(at(car.s).bank||0)):0
+    const t=Roster.tuner(car.tunerModel)
+    return Math.sign(v)*min(abs(v)*.46/t.wheelbase,1.8,(9.81*t.grip+bank)/max(1,abs(v)))*grip
+  }
   const speed=abs(v)
   return Math.sign(v)*min(speed*.155,1.92,(25+.0022*speed*speed)/max(1,speed))*grip
 }
@@ -280,7 +287,7 @@ function cometThrust(k,dt,input,pilot){
 // Collision spins still use the two-axle solver below.
 const Drift=(()=>{
   const supports=c=>!!c&&!c.isKart&&!c.isPolice&&!c.comet&&
-    (!c.kind||c.kind==='formula'||c.kind==='stock'||c.kind==='prototype'||c.kind==='rally')
+    (!c.kind||c.kind==='formula'||c.kind==='stock'||c.kind==='prototype'||c.kind==='rally'||c.kind==='tuner')
   const heading=c=>c.yaw-(c.slipAngle||0)
   const loose=c=>c.surface==='dirt'||c.surface==='gravel'||c.surface==='sand'
   function clear(c){
@@ -299,7 +306,18 @@ const Drift=(()=>{
     // flight buttons stay available while the driver is out of the grid.
     if(c.reverse||c.skating||c.z>0||!c.isKart&&!supports(c))return wheel*rate
     const dirt=loose(c),lock=c.handbrake
-    if(!dirt&&!lock&&!old&&!c.driftMotion)return wheel*rate
+    const car=c.kind==='tuner'?Roster.tuner(c.tunerModel):null
+    // The driven axle spends some of its cornering grip on acceleration.
+    // Front drive pushes wide, all-wheel drive shares the load. Rear
+    // torque beyond the tire budget rotates the body around its velocity.
+    const gas=car?clamp(effort,0,1):0
+    const loadFactor=car?gas*clamp((c.v-3)/10,0,1)*clamp(1.38-c.v/65,.22,1):0
+    const steerLoad=loadFactor*abs(wheel)
+    if(car&&car.drive!=='RWD')rate*=1-steerLoad*(car.drive==='FWD'?.36:car.id==='sti'?.17:.09)
+    const torqueLoad=car?.spool?.71+.29*(c.boostPressure||0):1
+    const stress=car?.drive==='RWD'?car.torque*3400/car.lb/320*loadFactor*torqueLoad:0
+    const spin=max(0,stress-.91+.68*abs(wheel)+(dirt?.22:0))
+    if(!dirt&&!lock&&!old&&!c.driftMotion&&(!spin||!wheel))return wheel*rate
     const tread=c.kind==='rally'&&c.compound==='rally'
     const speed=clamp((c.v-4)/15,0,1)
     const power=max(0,effort),brake=max(0,-effort)
@@ -321,12 +339,12 @@ const Drift=(()=>{
     const sideways=clamp(abs(old)*3.2,0,1)
     const catchRate=!dirt?9:tread?6.1:c.kind==='rally'?2.95:c.stock?2.35:1.9
     const counter=wheel*old<0?min(1,abs(wheel)*2):0
-    const bite=catchRate*(1.07-.43*power*sideways-.22*transfer)
+    const bite=catchRate*(car?.drive==='AWD'?1.16:1)/(1+spin*3.1)*(1.07-.43*power*sideways-.22*transfer)
     const recovery=(lock?.65:bite)+(1-speed)*11+counter*(tread?8:5)
-    const torque=wheel*rate*load*(sand?1.55:gravel?1.22:1.16)*(tread?.79:1)
+    const torque=wheel*spin*2.9+wheel*rate*load*(sand?1.55:gravel?1.22:1.16)*(tread?.79:1)
     const pivot=lock?wheel*speed*(dirt?1.94:1.65):0
     // Longer, heavier cars and fast slides take more time to arrest.
-    const weight=c.stock?1.15:c.kind==='rally'?.9:1
+    const weight=car?car.lb/3300*car.wheelbase/2.55:c.stock?1.15:c.kind==='rally'?.9:1
     const lag=weight*(.05+.035*speed+.055*sideways)*(1-counter*.56)
     const target=torque+pivot-old*recovery
     m.swing+=(target-m.swing)*(1-Math.exp(-dt/lag))
@@ -335,7 +353,7 @@ const Drift=(()=>{
     // Front tire force redirects travel. Bound the turn by grip and
     // let sideways motion run wide before the tires hook up again.
     const follow=old*(lock?.15:!dirt?3.1:tread?2.3:1.2)
-    const turn=clamp(wheel*rate*(1-.25*load-(lock?.48:0))+follow,-rate,rate)
+    const turn=clamp(wheel*rate*(1-.25*load-.26*spin-(lock?.48:0))+follow,-rate,rate)
     m.bend+=(turn-m.bend)*(1-Math.exp(-dt/(.045+.08*sideways)))
     const path=turn+(m.bend-turn)*max(lock?.83:0,sideways)
     if(abs(c.slipAngle)<.0004&&abs(m.swing)<.005){
@@ -375,14 +393,14 @@ function advancePlayer(c,dt,turn,grip,loose,pull,prevSpeed,effort){
   const demand=turn*(.55+.45*abs(turn))
   if(!demand)c.steer=0
   else{
-    const response=demand*c.steer<0?42:26
+    const response=demand*c.steer<0?42:c.kind==='tuner'?26*2.5/Roster.tuner(c.tunerModel).wheelbase:26
     c.steer+=(demand-c.steer)*(1-Math.exp(-dt*response))
   }
   if(abs(c.steer)<.0001)c.steer=0
   // The short wheelbase turns tighter at pit speed. Grip limits the
   // lateral acceleration and reverse changes the direction of rotation.
   const rate=c.comet&&c.z?2.35/(1+abs(c.v)*.012):
-    c.isKart?Math.sign(c.v)*min(abs(c.v)*.32,2.5,15/max(1,abs(c.v)))*grip:steeringRate(c.v,grip)
+    c.isKart?Math.sign(c.v)*min(abs(c.v)*.32,2.5,15/max(1,abs(c.v)))*grip:steeringRate(c.v,grip,c)
   const travel=Drift.heading(c)
   const bend=Drift.steer(c,dt,c.steer,rate,effort)+pull*.033
   const delta=dt*bend
@@ -408,7 +426,7 @@ function advancePlayer(c,dt,turn,grip,loose,pull,prevSpeed,effort){
   c.u=c.v*sin(Drift.heading(c))+slip
   // Holding the lock past about 63 degrees can put the car into a spin.
   // Hand both the velocity and the actual rotation to the axle solver.
-  if(c.handbrake&&c.v>12&&abs(c.slipAngle)>1.1){
+  if((c.handbrake||c.kind==='tuner')&&c.v>12&&abs(c.slipAngle)>1.1){
     c.skating={along:c.v*cos(Drift.heading(c)),rate:clamp(bend+c.driftMotion.swing,-5.8,5.8),age:0}
     Drift.clear(c)
   }
@@ -1248,8 +1266,16 @@ function traffic(c,p,grip,hill){
     pace=min(pace*sqrt(surface.grip),sqrt((ahead.safe*c.pace)**2*next.grip+2*spec.brake*surface.brake*max(12,c.v*.82)))
   }
   if(spec.hull)pace=min(spec.top*(.91+.08*style.attack),pace*(c.kind==='prototype'&&p.safe>=86?1.12:1))
+  if(c.kind==='tuner'){
+    // Road brakes need an earlier lift than the Formula braking marker.
+    const bend=at(c.s+max(10,c.v*(1.24-.25*style.brake)))
+    const lateral=9.81*(spec.grip*surface.grip*grip+abs(sin(p.bank||0)))
+    const apex=sqrt(lateral/max(.0001,abs(p.k)))*min(1,c.pace+.06)
+    const limit=bend.safe*c.pace*.77*sqrt(spec.grip*surface.grip)
+    pace=min(pace,apex,sqrt(limit**2+2*spec.brake*surface.brake*c.v*.88))
+  }
   const mind=Racecraft.plan(c,now,pace,risk,wear,yellow)
-  const brakingRate=min(15.5,18*hill.load-hill.gravity)*surface.brake
+  const brakingRate=min(15.5,(c.kind==='tuner'?spec.brake:18)*hill.load-hill.gravity)*surface.brake
   const horizon=25+c.v*2,scale=clamp(1-c.t*p.k,.55,1.45)
   const straight=motor&&!yellow&&!c.gravel&&pace>65&&abs(p.k)<.001&&ChaosDrive.runway(c)
   let target=Flags.pace(c,controlled?min(Speedway.limit,pace):straight?min(motor.top-2,pace*motor.top/78):pace),lo=-8.4,hi=8.4,oppositeFree=true,pass=false,headway=8.8
@@ -1454,6 +1480,13 @@ function traffic(c,p,grip,hill){
       controls.throttle=clamp(controls.throttle,-.32,.48)
     }
   }
+  if(c.kind==='tuner'&&spec.drive==='RWD'&&controls.throttle>0){
+    const demand=abs(controls.turn)+min(1,abs(p.k)*c.v*c.v/16)
+    // Smooth drivers roll onto power. Aggressive ones wait for more
+    // yaw before lifting. Braking and obstacle avoidance still win.
+    if(abs(c.slipAngle)>.14+.12*style.attack)controls.throttle*=.32
+    else if(demand>.42)controls.throttle*=1-min(.56,(demand-.42)*spec.torque/620)*(1-.42*style.attack)
+  }
   if(Drift.loose(c)){
     const safe=clearBend&&!avoid&&!walkers&&!blocks&&!runners&&!controls.reverse&&
       !c.backout&&!c.pit&&!c.walk&&!c.d.out&&abs(controls.turn)<.72
@@ -1525,7 +1558,28 @@ const RoadContact=(()=>{
     atv:{push:9,brake:14.4,base:1.02,air:.00571,top:37,mass:.36,hull:atv}
   }
   const standard={push:12,brake:20,base:1.1,air:.00132,top:91,mass:1}
-  const vehicle=c=>spec[c.kind]||standard
+  const vehicle=c=>c.kind==='tuner'?Roster.tuner(c.tunerModel):spec[c.kind]||standard
+  // Tire-limited launches give way to wheel power / speed. Model turbo
+  // response on the car itself so lifting to change gear costs boost.
+  function tunerDrive(c,t,dt,gas){
+    if(t.spool){
+      const load=clamp(gas,0,1)
+      const prev=c.boostPressure||0
+      c.boostPressure=prev+(load-prev)*(1-Math.exp(-dt/(load>prev?t.spool:.14)))
+    }
+    let band=1
+    if(t.id==='s2000'||t.id==='integra'||t.id==='supra'){
+      // The automatic uses the same gear speeds as the tachometer.
+      // Let the clutch slip on takeoff. A good manual launch starts
+      // in the power band immediately.
+      let gear=c.trans?.gear||1
+      if(!c.trans)while(gear<t.gears.length&&c.v>=t.gears[gear-1])gear++
+      const rev=c.trans?.launch?1:c.trans?.rev??max(.49,c.v/t.gears[gear-1])
+      band=t.id==='supra'?.92+.08*clamp((rev-.53)/.1,0,1):.72+.28*clamp((rev-.54)/.15,0,1)
+    }
+    const boost=t.spool?.71+.29*c.boostPressure:1
+    return min(t.push,t.watts/max(1,c.v))*boost*band
+  }
   const patch=(grip,power,brake,drag,slip)=>({grip,power,brake,drag,slip})
   const clean=patch(1,1,1,0,0)
   const rallyRoad={asphalt:patch(1.025,1,1,0,0),dirt:patch(.83,.83,.8,.032,.38),
@@ -1533,6 +1587,7 @@ const RoadContact=(()=>{
   // Each column covers the entire racing width. Traps beyond the edge
   // still have much deeper, unpacked material than a graded gravel road.
   const surfaces={
+    tuner:{asphalt:clean,dirt:patch(.68,.69,.68,.06,.44),gravel:patch(.6,.61,.59,.079,.55),sand:patch(.42,.47,.46,.13,.74)},
     formula:{asphalt:clean,dirt:patch(.55,.57,.58,.083,.62),gravel:patch(.5,.52,.51,.09,.72),sand:patch(.34,.39,.4,.157,.84)},
     stock:{asphalt:clean,dirt:patch(.74,.74,.71,.061,.45),gravel:patch(.69,.68,.65,.071,.51),sand:patch(.49,.52,.54,.117,.69)},
     prototype:{asphalt:patch(.96,1,1,0,0),dirt:patch(.5,.54,.53,.09,.66),gravel:patch(.46,.49,.48,.104,.78),sand:patch(.31,.35,.37,.164,.88)},
@@ -1543,6 +1598,7 @@ const RoadContact=(()=>{
   }
   function sample(c,name='asphalt'){
     if(c.kind==='pod'||c.z>0||c.jumpZ>0)return clean
+    if(c.kind==='tuner'&&name!=='asphalt'&&Roster.tuner(c.tunerModel).drive==='AWD')return rallyRoad[name]||clean
     const set=c.kind==='rally'&&c.compound!=='rally'?rallyRoad:
       surfaces[c.kind]||(c.stock?surfaces.stock:surfaces.formula)
     return set[name]||clean
@@ -1571,7 +1627,7 @@ const RoadContact=(()=>{
       if(c===me)impactPulse=max(impactPulse,c.impact)
     }
   }
-  return {sample,vehicle,jump,clean}
+  return {sample,vehicle,jump,clean,tunerDrive}
 })()
 
 function drive(c,dt,turn,throttle,ability=false,command=null){
@@ -1713,7 +1769,8 @@ function drive(c,dt,turn,throttle,ability=false,command=null){
     off?c.v*.76*float:circuit==='talladega'&&c.t< -7.4?3.4:0):0
   const beat=mixedSeries&&typeof Ritmo!=='undefined'?Ritmo.gain(c,cars):1
   const power=airborne?0:health.power*surface.power*(box?.power??1)*beat
-  const force=airborne?0:throttle>0?spec.push*power*(1+(rubber.traction-1)*max(.12,1-c.v/50))*(1-.65*trap):
+  const push=c.kind==='tuner'?RoadContact.tunerDrive(c,spec,dt,airborne||!power?0:throttle):spec.push
+  const force=airborne?0:throttle>0?push*power*(1+(rubber.traction-1)*max(.12,1-c.v/50))*(1-.65*trap):
     spec.brake*health.braking*rubber.braking*hill.load*surface.brake*(1-.6*trap)
   const prevSpeed=c.v
   // Brake to zero, then hold as on the kart. Normal AI braking (e.g.
@@ -1777,14 +1834,16 @@ function drive(c,dt,turn,throttle,ability=false,command=null){
     const scrub=airborne?0:Drift.scrub(c)
     const acceleration=locked-scrub+hill.gravity-resistance-health.drag-drag-compression+11*min(0,alignment)
     const cap=Number.isFinite(box?.limit)?max(c.v,box.limit):box?.power===0?max(c.v,spec.top):spec.top
-    c.v=clamp(c.v+dt*acceleration,0,cap)
+    // The Viper's tall cruising sixth and other overdrive ratios do
+    // not remove the road car's maximum speed or factory governor.
+    c.v=clamp(c.v+dt*acceleration,0,c.kind==='tuner'?min(cap,spec.top):cap)
   }
   if(!reversing&&c.skating)advanceSlide(c,dt,turn,throttle,grip,prevSpeed,point(c.s))
   else if(!reversing&&ai){
     // AI steering describes a lane offset, so include the turn needed
     // to stay on the circuit itself when calculating rear slip.
-    if(Drift.supports(c)&&(Drift.loose(c)||c.driftMotion||c.handbrake)){
-      const rate=steeringRate(c.v,grip)
+    if(Drift.supports(c)&&(c.kind==='tuner'||Drift.loose(c)||c.driftMotion||c.handbrake)){
+      const rate=steeringRate(c.v,grip,c)
       const wheel=clamp(p.k*c.v/max(.15,rate)+turn*.52,-1,1)
       Drift.steer(c,dt,wheel,rate)
     }
@@ -2422,6 +2481,7 @@ function onlineRace(options){
           ...(mixedSeries&&c.law?{law:Police.snapshot(c)}:{}),
           ...(mixedSeries&&c.combat?{combat:Combat.snapshot(c)}:{}),
           ...(mixedSeries||c.kind==='pod'?{podModel:c.podModel??null}:{}),
+          ...(mixedSeries||c.kind==='tuner'?{tunerModel:c.tunerModel??null}:{}),
           ...(c.kind?{kind:c.kind,...(mixedSeries&&typeof Theft!=='undefined'?Theft.snapshot(c):{}),
             ...(guestRig(c)?ChaosDrive.snapshot(c):{})}:{}),
           ...(c.human?{}:{temper:typeof Temper!=='undefined'?Temper.snapshot(c):null,walk:driver.walk??null}),

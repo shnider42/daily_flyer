@@ -67,7 +67,7 @@ const Mixer=(()=>{
     const mix=values()
     const bike=me.kind==='bike',pod=me.kind==='pod',team=me.kind==='chariot'
     const name=series()
-    const engine=me.kind==='prototype'?'Hybrid V6':me.kind==='atv'?'Single':me.kind==='rally'?'Turbo four':
+    const engine=me.kind==='tuner'?Roster.tuner(me.tunerModel).engine:me.kind==='prototype'?'Hybrid V6':me.kind==='atv'?'Single':me.kind==='rally'?'Turbo four':
       bike?'Twin':pod?Roster.pod(me.podModel).name:team?'Team':me.stock?'V8':'V10'
     const group=bike?'bikes':pod?'pods':team?'teams':me.kind==='atv'?'ATVs':'cars'
     $('mixSeries').textContent=Roster.labels[name]+' · '+engine
@@ -184,7 +184,7 @@ const Mixer=(()=>{
     $('mixPreview').onclick=()=>{
       if(!sfx||live)return
       if(SoundDemo.playing)SoundDemo.stop()
-      else SoundDemo.start(!!me.stock,Roster.dedicated(me.kind)?me.kind:undefined,me.podModel)
+      else SoundDemo.start(!!me.stock,Roster.dedicated(me.kind)?me.kind:undefined,me.podModel,me.tunerModel)
       transport()
     }
     const stopPreview=()=>{

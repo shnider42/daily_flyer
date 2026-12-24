@@ -84,7 +84,7 @@ const Skid=(()=>{
       }
       return
     }
-    const bike=c.kind==='bike',quad=c.kind==='atv'
+    const bike=c.kind==='bike',quad=c.kind==='atv',road=c.kind==='tuner'?Roster.tuner(c.tunerModel):null
     const moto=bike&&c.moto
     const earth=c.surface&&c.surface!=='asphalt'
     const ink=earth?(c.surface==='sand'?'#874820':c.surface==='gravel'?'#392d28':'#502b1d'):rubber
@@ -105,8 +105,8 @@ const Skid=(()=>{
     }
     let patch,strongest=0
     for(let i=0;i<4;i+=bike?2:1){
-      const w=wheels[i],rear=i>=2,side=bike?0:(i%2?1:-1)*(quad?.59:c.kind==='rally'?.85:c.isKart?.61:1)
-      const along=bike?(rear?-.815:.815):quad?(rear?-.72:.7):c.isKart?(rear?-.68:.65):c.kind==='rally'?(rear?-1.23:1.26):rear?-1.51:1.56
+      const w=wheels[i],rear=i>=2,side=bike?0:(i%2?1:-1)*(road?road.width*.43:quad?.59:c.kind==='rally'?.85:c.isKart?.61:1)
+      const along=road?road.wheelbase*(rear?-.5:.5):bike?(rear?-.815:.815):quad?(rear?-.72:.7):c.isKart?(rear?-.68:.65):c.kind==='rally'?(rear?-1.23:1.26):rear?-1.51:1.56
       // At the start of a fishtail, the rear contact patches can scrub
       // the road before the front tires lose their line.
       const sliding=unit((abs(lateral+along*(spin?.rate||0))-3.5)/9)

@@ -188,13 +188,13 @@ const Damage = (() => {
   function impact(c,zone,side,severity,speed=0,frontal=0,axle=0,wall=0,timed=false) {
     const d=c.d,prior=d.out
     const area=(zone==='front'?0:zone==='rear'?4:2)+(side>0?1:0)
-    const fatigue=(c.stock||c.isKart) ? .56*d.crush[area]+.22*d.floor : .28*d.crush[area]
+    const fatigue=(c.stock||c.kind==='tuner'||c.isKart) ? .56*d.crush[area]+.22*d.floor : .28*d.crush[area]
     const energy=speed*speed*(1+fatigue)
-    if((c.stock||c.isKart)&&zone==='side'&&!prior&&!axle&&severity>=.04)axle=d.random()<.5?-1:1
+    if((c.stock||c.kind==='tuner'||c.isKart)&&zone==='side'&&!prior&&!axle&&severity>=.04)axle=d.random()<.5?-1:1
     damagePanels(c,zone,side,severity,speed,axle,frontal,timed)
     if(speed<=0||d.level==='basic')return
     let mask=c.isKart?kartFailure(d,zone,side,energy):
-      c.stock?stockFailure(d,zone,side,Math.sqrt(energy),frontal,axle):
+      (c.stock||c.kind==='tuner')?stockFailure(d,zone,side,Math.sqrt(energy),frontal,axle):
       formulaFailure(d,zone,side,speed,frontal,energy)
     const turns=!prior&&!timed&&severity>=.65&&trip(c,zone,side,speed,wall,frontal)
     // A tripped wheel tears its side panel away, even below the speed
@@ -208,7 +208,7 @@ const Damage = (() => {
     for(let i=0;i<6;i++)if(lost&[1,1,2,4,8,8][i])d.crush[i]=1
     if(lost&1)d.front=1
     if(lost&8)d.rear=d.drive=1
-    if(lost&(c.stock&&!c.isKart?1:8))d.engine=1
+    if(lost&((c.stock||c.kind==='tuner')&&!c.isKart?1:8))d.engine=1
     for(let i=0;i<4;i++){
       if(lost&(i<2?1:8))d.tires[i]=d.suspension[i]=1
     }
@@ -225,7 +225,7 @@ const Damage = (() => {
     const rules = modes[d.level]
     const full = d.level === 'hardcore'
     const lateral = zone === 'side'
-    const stock=c.stock&&!c.isKart,engineEnd=stock?'front':'rear'
+    const stock=(c.stock||c.kind==='tuner')&&!c.isKart,engineEnd=stock?'front':'rear'
     const rear = zone === 'rear' || (lateral && !d.out && ((stock||c.isKart)&&axle ? axle<0 : d.random()<.5))
     const index = (rear ? 2 : 0) + (side > 0 ? 1 : 0)
     const emit = type => d.events.push({type, side, zone, index})
@@ -475,8 +475,8 @@ const Damage = (() => {
     if(c.isKart)return issues.map(issue=>issue.replace('Front wing','Front bumper')
       .replace('Rear wing','Rear bumper').replace('Nose torn off','Front axle lost')
       .replace('Rear assembly separated','Rear axle lost'))
-    if(c.stock)return issues.map(issue=>issue.replace('Front wing','Front bumper')
-      .replace('Rear wing','Spoiler').replace('front wing','front bumper')
+    if(c.stock||c.kind==='tuner')return issues.map(issue=>issue.replace('Front wing','Front bumper')
+      .replace('Rear wing',c.kind==='tuner'?'Rear bumper':'Spoiler').replace('front wing','front bumper')
       .replace('Nose torn off','Front clip torn off').replace('Rear assembly separated','Rear clip torn off')
       .replace('sidepod','door').replace('Sidepods','Doors')
       .replace('Nose','Hood').replace('nose','hood').replace('Tail','Trunk').replace('tail','trunk'))

@@ -17,7 +17,7 @@ const RaceDesk=(()=>{
     const o=Garage.options()
     return Meeting.rules({...o,activities,event,rules,footStart:Timing.footStart})
   }
-  const keyFor=o=>'cup.v1.'+[o.series,o.track,o.gridSize,o.laps,o.drivers[0],o.pods?.[0]].join('.')
+  const keyFor=o=>'cup.v1.'+[o.series,o.track,o.gridSize,o.laps,o.drivers[0],o.pods?.[0]??o.tuners?.[0]].join('.')
   function season(o){
     const key=keyFor(o),calendar=Meeting.calendar(o.track)
     if(cup?.key===key&&cup.round<3)return cup

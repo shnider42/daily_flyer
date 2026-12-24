@@ -218,6 +218,72 @@ const Onboard=(()=>{
       g.restore()
     }
   }
+  // Road-car bonnet cameras keep the two fenders visible for placement.
+  // Use the same hood landmarks as the full body, including the STi scoop,
+  // the Evo heat extractor, flush RX-7 doors and the Viper's long stripes.
+  function tuner(c){
+    const d=c.d,id=Roster.tuner(c.tunerModel).id
+    const viper=id==='viper',sti=id==='sti',evo=id==='evo',fd=id==='rx7'
+    const sedan=sti||evo,twin=id==='integra',wedge=id==='z32'
+    const paint=c.color,ink='#091321'
+    const [left,right]=d.crush,shift=38*(left-right)
+    const depth=viper?113:sedan?75:fd?82:wedge?87:twin?78:id==='s2000'?96:90
+    const tip=-depth+min(46,31*(left+right)),w=sedan?316:wedge?302:viper?234:278
+    const skin=g.createLinearGradient(0,tip-9,0,18)
+    skin.addColorStop(0,'#d6ecff');skin.addColorStop(.145,paint)
+    skin.addColorStop(.72,paint);skin.addColorStop(1,'#1e2a36')
+    if(!(d.broken&1)){
+      poly(ink,-509,19,-w-80,tip+12,-w,tip,shift,tip-4,w,tip,w+80,tip+12,509,19)
+      poly(skin,-497,21,-w-78,tip+14,-w,tip+2,shift,tip-2,w,tip+2,w+78,tip+14,497,21)
+      for(const s of [-1,1]){
+        const dent=s<0?left:right,peak=tip+dent*19-(viper?10:id==='s2000'?8:0)
+        g.save();g.scale(s,1)
+        poly('#14233c62',w*.61,tip+3,w*.78,peak+4,359,12,278,12)
+        poly('#ffffff7d',w*.78,peak+4,w*.84,peak+3,397,12,359,12)
+        poly(skin,w*.84,peak+3,w+21,peak+4,w+61,tip+14,487,13,397,12)
+        line('#1d3247',1.5,w*.65,tip+4,290,13)
+        if(fd){
+          poly('#00081b82',w*.67,peak+4,w+31,peak+7,w+74,peak+31,w*.77,peak+30)
+          poly(skin,w*.68,peak+6,w+28,peak+9,w+68,peak+29,w*.78,peak+28)
+        }else if(viper){
+          poly(c.accent,14+shift*s,tip,69+shift*s,tip,131,12,26,12)
+          for(let j=0;j<3;j++){
+            const q=93+j*11,y=tip+36+j*12
+            poly(ink,q,y,q+50,y-1,q+59,y+6,q+4,y+6)
+            line('#bed9fa',1.5,q+5,y+7,q+59,y+7)
+          }
+        }else if(wedge||twin){
+          line(ink,2,w*.94,peak+3,w+7,peak+6,w+47,peak+20,427,11)
+          if(twin)line(c.accent,4,347,peak+17,439,9)
+        }
+        if(dent>.05){
+          const bend=tip-14*dent
+          poly('#0d182f7d',102,tip+16,191,bend,215,tip+27,361,-16,261,-21)
+          line('#ffffe9',3,102,tip+16,191,bend,215,tip+27,361,-16)
+        }
+        g.restore()
+      }
+      g.save();g.translate(shift,tip)
+      if(sti){
+        poly('#0b204890',-152,15,152,15,211,65,-211,65)
+        poly(paint,-148,8,-131,-13,131,-13,148,8,184,55,-184,55)
+        poly('#ffffff62',-131,-12,131,-12,145,8,-145,8)
+        line('#f4ffff',2.5,-127,-12,127,-12)
+        line('#00183287',4,-146,11,-181,54);line('#00183287',4,146,11,181,54)
+      }else if(evo||viper){
+        const q=viper?58:149
+        poly(ink,-q,10,q,10,q*.88,33,-q*.88,33)
+        if(evo)for(let i=0;i<3;i++)line('#788fa2',3,-q+i*6,13+i*8,q-i*6,13+i*8)
+      }
+      g.restore()
+    }else{
+      poly(ink,-427,13,-343,-38,-222,-24,-184,-47,-38,-29,82,-39,147,-21,326,-46,430,9)
+      line('#879aa8',4,-343,-38,-222,-24,-184,-47,-38,-29,82,-39,147,-21,326,-46)
+    }
+    poly('#0f1721',-480,6,-246,-17,0,-21,246,-17,480,6,480,34,-480,34)
+    line(ink,6,-281,-8,-199,-23,62,-32)
+    line('#728aa2',1.4,-199,-26,62,-35)
+  }
   function quad(c){
     const paint=c.color,trim=c.accent||'#fef6e7',steer=c.steer||0
     const dark='#111927'
@@ -278,6 +344,7 @@ const Onboard=(()=>{
     if(c.jumpZ)g.translate(0,-128*(c.jumpPitch||0))
     if(c.kind==='atv')quad(c)
     else if(c.kind==='rally'||c.kind==='prototype')enclosed(c)
+    else if(c.kind==='tuner')tuner(c)
     else if(c.stock)stock(c,t)
     else formula(c,t)
     g.restore()

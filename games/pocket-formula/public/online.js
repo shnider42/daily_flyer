@@ -6,7 +6,7 @@ const Online=(()=>{
   const {maxPlayers}=Roster
   let socket,room,sequence=0,sendLoop,started=false,order=null
   let latest,previous,arrived,final=false,latency=0,localInput=null
-  let actionSeq=0,pending=null,queuedAction=null,pendingRide=null,pendingPod=null,noticeTimer,returning=false,starting=false
+  let actionSeq=0,pending=null,queuedAction=null,pendingRide=null,pendingPod=null,pendingTuner=null,noticeTimer,returning=false,starting=false
   const sent=new Map(),slideFrames=new Map(),departed=new Set()
   const stageChoices=[]
   let pendingTire=null
@@ -29,7 +29,7 @@ const Online=(()=>{
     const ws=socket
     socket=room=null
     clearFrames()
-    started=final=returning=starting=false;pendingRide=pendingPod=pendingTire=null;departed.clear()
+    started=final=returning=starting=false;pendingRide=pendingPod=pendingTuner=pendingTire=null;departed.clear()
     $('raceCode').hidden=$('roomBar').hidden=true
     notice('')
     if(ws)ws.close()
@@ -37,7 +37,7 @@ const Online=(()=>{
   function leave(){
     stop()
     // A confirmed lobby switch may have changed our saved grid preview.
-    if(state!=='grid'||['chaos','pod'].includes(Garage.options().series))showMenu('grid')
+    if(state!=='grid'||['chaos','pod','tuner'].includes(Garage.options().series))showMenu('grid')
     else{Garage.modal();RaceAudio.silence()}
     if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search)
   }
@@ -144,7 +144,7 @@ const Online=(()=>{
       const hash='#room='+room.code
       if(location.hash!==hash)history.replaceState(null,'',location.pathname+location.search+hash)
       $('code').value=room.code
-      $('roomTire').disabled=$('roomPod').disabled=$('chaosPick').disabled=$('editRoom').disabled=$('applyRoom').disabled=false
+      $('roomTire').disabled=$('roomPod').disabled=$('roomTuner').disabled=$('chaosPick').disabled=$('editRoom').disabled=$('applyRoom').disabled=false
       notice('')
       updateButtons()
       if(room.phase==='race')return // The next message is a full snapshot.
@@ -162,7 +162,7 @@ const Online=(()=>{
       returning=false
     }
     const chaos=room.series==='chaos',waiting=room.phase==='waiting'
-    const grid=Roster.grid(room.drivers,room.gridSize,room.track,room.series,room.noAI?room.players:0,room.pods)
+    const grid=Roster.grid(room.drivers,room.gridSize,room.track,room.series,room.noAI?room.players:0,room.pods,room.tuners)
     if(typeof ShiftControls!=='undefined')ShiftControls.room(grid.at(-1-room.slot),!waiting)
     if(typeof CoDriver!=='undefined')CoDriver.room(grid.at(-1-room.slot),room.track,!waiting)
     const seats=room.drivers.map((_,slot)=>{
@@ -171,7 +171,8 @@ const Online=(()=>{
       const label=slot===(room.host??0)?'  ·  Host':''
       const presence=room.gone?.includes(slot)?'  ·  Left':room.away?.includes(slot)?'  ·  Reconnecting':
         room.waiting?.includes(slot)?'  ·  Waiting':''
-      const model=car.kind==='pod'?' · '+Roster.pod(car.podModel).name:''
+      const model=car.kind==='pod'?' · '+Roster.pod(car.podModel).name:
+        car.kind==='tuner'?' · '+Roster.tuner(car.tunerModel).name:''
       return '#'+car.number+'  '+name+model+label+presence+(room.cup?' · '+room.cup.points[slot]+' pts':'')
     })
     $('connect').hidden=true;$('waiting').hidden=false
@@ -195,6 +196,13 @@ const Online=(()=>{
     }
     $('podLobby').hidden=!selected||waiting||grid.at(-1-room.slot).kind!=='pod'
     $('roomPod').value=pendingPod??selected??'vector'
+    const tuner=room.tuners?.[room.slot]
+    if(pendingTuner===tuner&&pendingTuner){
+      Garage.rememberTuner?.(tuner)
+      pendingTuner=null
+    }
+    $('tunerLobby').hidden=!tuner||waiting||grid.at(-1-room.slot).kind!=='tuner'
+    $('roomTuner').value=pendingTuner??tuner??'supra'
     const tire=room.compounds[room.slot]
     if(pendingTire?.track!==room.track||pendingTire?.compound===tire)pendingTire=null
     $('roomStageTires').hidden=!isStage(room.track)||waiting
@@ -231,16 +239,16 @@ const Online=(()=>{
       if(!joining)Object.assign(packet,RaceDesk.options())
     }
     packet.pod=Garage.podModel??opts.pods?.[0]??'vector'
+    packet.tuner=Garage.tunerModel??opts.tuners?.[0]??'supra'
     if(!joining&&$('noAI').checked)packet.noAI=true
     if(!joining&&typeof Timing!=='undefined'&&Timing.footStart)packet.footStart=true
     if(!joining)stageSettings(packet)
     if(joining){
-      const other=packet.series==='stock'?'formula':'stock'
-      packet.otherDriver=Garage.driverFor(other)
-      packet.otherCompound=Garage.compoundFor(other)
+      // All garages include their own tire and driver choice. Avoid
+      // duplicating stock/formula fields within the 1 KiB handshake.
       packet.garages={}
       for(const choice of Roster.seriesIds)if(choice!==packet.series){
-        packet.garages[choice]={driver:Garage.driverFor(choice),compound:Garage.compoundFor(choice)}
+        packet.garages[choice]={driver:Garage.driverFor(choice)??undefined,compound:Garage.compoundFor(choice)}
       }
     }
     connect(packet)
@@ -253,7 +261,9 @@ const Online=(()=>{
         // track, laps and starting mode apply to subsequent heats.
         if(msg.maxPlayers!==maxPlayers||!msg.motors||!msg.extras||!msg.recovery||!msg.solos||!msg.stunts||!msg.karts||
            !room&&packet.footStart&&!msg.footStart||!msg.gridSize||!msg.foot||
-           !Roster.seriesIds.includes(msg.series)||['chaos','rally'].includes(msg.series)&&!msg.drift||
+           !Roster.seriesIds.includes(msg.series)||['chaos','rally','tuner'].includes(msg.series)&&!msg.drift||
+           ['chaos','tuner'].includes(msg.series)&&(!Array.isArray(msg.tuners)||msg.tuners.length!==msg.players||
+             msg.tuners.some(id=>Roster.tuner(id).id!==id))||
            isStage(msg.track)&&(!msg.stages||msg.series!=='rally'||!msg.noAI||msg.footStart)||
            msg.series==='chaos'&&(!msg.chaos||!msg.theft||!msg.combat||!msg.police||!msg.helicopter||!msg.football)||
            packet.type==='create'&&msg.series!==packet.series)
@@ -280,9 +290,9 @@ const Online=(()=>{
         lost(){
           clearFrames()
           clearInput()
-          pendingRide=pendingPod=pendingTire=null;returning=starting=false
+          pendingRide=pendingPod=pendingTuner=pendingTire=null;returning=starting=false
           $('launch').disabled=true
-          $('roomTire').disabled=$('roomPod').disabled=$('chaosPick').disabled=$('editRoom').disabled=$('applyRoom').disabled=true
+          $('roomTire').disabled=$('roomPod').disabled=$('roomTuner').disabled=$('chaosPick').disabled=$('editRoom').disabled=$('applyRoom').disabled=true
         }})
       socket.connect(packet)
       return
@@ -435,7 +445,7 @@ const Online=(()=>{
     if(sync){
       if(!packet.state.cars)return
       room.phase='race'
-      pendingTire=null
+      pendingTire=pendingTuner=null
       room.round=packet.round
       if(room.persistent)updateButtons()
       reset(room.level,Math.random,{...room,online:true})
@@ -725,6 +735,13 @@ const Online=(()=>{
       if(Roster.pod(pod).id!==pod||pod===(pendingPod??room.pods[room.slot]))return
       pendingPod=pod
       socket.send(JSON.stringify({type:'pod',pod}))
+    }
+    $('roomTuner').onchange=()=>{
+      if(!room?.tuners||started||room.phase==='waiting'||socket?.readyState!==1)return
+      const tuner=$('roomTuner').value
+      if(Roster.tuner(tuner).id!==tuner||tuner===(pendingTuner??room.tuners[room.slot]))return
+      pendingTuner=tuner
+      socket.send(JSON.stringify({type:'tuner',tuner}))
     }
     $('roomTire').onchange=()=>{
       if(!room||started||!isStage(room.track)||socket?.readyState!==1)return

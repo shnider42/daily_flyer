@@ -520,7 +520,7 @@ const Controller=(()=>{
     }
   }
   function init(){
-    for(const name of ['formula','stock','bike','pod','chariot','prototype','atv','rally'])profiles[name]=Input.profile(name==='stock',load('pad.'+name))
+    for(const name of ['formula','stock','bike','pod','chariot','prototype','atv','rally','tuner'])profiles[name]=Input.profile(name==='stock',load('pad.'+name))
     help=$('help').textContent;failed=!navigator.getGamepads
     initPanel();status()
     window.addEventListener('gamepaddisconnected',e=>{if(e.gamepad.index===pad?.index)disconnect()})

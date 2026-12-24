@@ -82,7 +82,7 @@ function cameraLabel(){
   shownCamera=mode
   const [name,short]=cameras[mode]
   $('angle').querySelector('strong').textContent=name
-  $('camLabel').textContent=mode==='onboard'?(me.kind==='chariot'?'Reins':me.kind==='pod'?'Pod':me.kind==='bike'||me.kind==='atv'?'Bars':me.stock||me.kind==='rally'?'Hood':me.kind==='prototype'?'Cockpit':'Nose'):short
+  $('camLabel').textContent=mode==='onboard'?(me.kind==='chariot'?'Reins':me.kind==='pod'?'Pod':me.kind==='bike'||me.kind==='atv'?'Bars':me.stock||me.kind==='tuner'||me.kind==='rally'?'Hood':me.kind==='prototype'?'Cockpit':'Nose'):short
   $('cycleCam').setAttribute('aria-label',name+' view. Cycle camera (C)')
 }
 function cycleCamera(){
@@ -115,7 +115,7 @@ $('sound').onclick=()=>setAudio(!sfx)
 let engineDisplay=''
 function syncEngine(){
   const retired=!!me.d?.out,auto=!!me.pit&&!retired
-  const label=retired?'IDLE':me.kind==='chariot'?'TEAM':me.kind==='pod'?'POD':me.kind==='bike'?'BIKE':me.kind==='atv'?'ATV':me.kind==='rally'?'I4':me.kind==='prototype'?'V6':me.stock?'V8':'V10',value=auto?'AUTO':me.engineOff?'OFF':'ON'
+  const label=retired?'IDLE':me.kind==='chariot'?'TEAM':me.kind==='pod'?'POD':me.kind==='bike'?'BIKE':me.kind==='atv'?'ATV':me.kind==='tuner'?Roster.tuner(me.tunerModel).motor:me.kind==='rally'?'I4':me.kind==='prototype'?'V6':me.stock?'V8':'V10',value=auto?'AUTO':me.engineOff?'OFF':'ON'
   if(engineDisplay===label+value)return
   engineDisplay=label+value
   const button=$('engine')

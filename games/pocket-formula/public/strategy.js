@@ -67,11 +67,14 @@ const Strategy = (() => {
       const slip = unit(c.tireSlip || 0)
       const lock = unit((brake-.72)/.28) * unit((c.v-20)/32)
       const rolling = .775 + .22*speed + .15*abs(turn)
-      const front = .11*brake + .72*lock + .8*slip
+      const drive=c.kind==='tuner'?Roster.tuner(c.tunerModel).drive:'RWD'
+      const split=drive==='FWD'?1:drive==='AWD'?.5:0
+      const driveWear=.13*push*(1-.52*speed)
+      const front = split*driveWear + .11*brake + .72*lock + .8*slip
       // A locked rear axle scrubs through the corner even on a light
       // throttle. Holding still at the lights costs no tire life.
       const handbrake = c.handbrake ? (.9+.6*slip)*unit((c.v-1)/12) : 0
-      const rear = .13*push*(1-.52*speed) + (.97-.63*brake)*slip + handbrake
+      const rear = (1-split)*driveWear + (.97-.63*brake)*slip + handbrake
       const perMeter = tire.rate/tireDistance()
       // A car holding its lane on a banked oval still loads the right
       // tires. On road courses either shoulder can be outside the turn.
@@ -91,10 +94,11 @@ const Strategy = (() => {
     // On pavement the tall tread blocks flex. Loose-surface bite and
     // drift recovery are handled by the same contact model as other cars.
     const grip = c.compound==='rally' && (c.surface??'asphalt')==='asphalt' ? .96 : tire.grip
+    const axle=c.kind==='tuner'?Roster.tuner(c.tunerModel).drive:'RWD'
     return {
       grip: weather * (grip - .62*front - .38*rear),
       braking: weather * (1 + .85*(grip-1) - .82*front - .18*rear),
-      traction: weather * (1 + .74*(grip-1) - rear)
+      traction: weather * (1 + .74*(grip-1) - (axle==='FWD'?front:axle==='AWD'?(front+rear)/2:rear))
     }
   }
 

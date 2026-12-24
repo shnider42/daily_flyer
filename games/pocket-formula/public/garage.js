@@ -1,8 +1,8 @@
 'use strict'
 const Garage=(()=>{
   let setups,race,change,voice,openSheet='',lastPit=null,editingStop=false,shownStop=false
-  let podModel
-  const homeCourse={prototype:'endurance',atv:'mesa',rally:'forest'}
+  let podModel,tunerModel
+  const homeCourse={prototype:'endurance',atv:'mesa',rally:'forest',tuner:'suzuka'}
   const stage=name=>typeof isStage==='function'&&isStage(name)
   const venues={
     spruce:['Spruce Run','SS1 · Spruce Run','Forest · Gravel and dirt','Finish braking before the tight bends. Straighten the car for both crests, then wait for the tires to bite.'],
@@ -32,6 +32,7 @@ const Garage=(()=>{
   const isChaos=()=>race?.series==='chaos'
   const special=kind=>kind==='pod'||kind==='chariot'||kind==='bike'
   const rideNotes={
+    tuner:'Street cars · Pick a model to compare power and handling.',
     prototype:'Le Mans prototype · Long gearing and downforce reward fast, sweeping corners. Brake early on loose surfaces.',
     atv:'Pocket ATV · Knobby tires hold a tight line in sand. Stay straight over the lip, then steer after landing.',
     rally:'All-wheel drive · Tap the handbrake on turn-in, release it and countersteer. Ease back onto the gas as the car straightens.',
@@ -55,7 +56,50 @@ const Garage=(()=>{
     const {laps,track,gridSize,tire,driver}=race
     return {series:seriesName(),laps,track,level,gridSize,compounds:[tire],drivers:[driver],
       ...(stage(track)?{laps:1,level:'medium',noAI:true}:{}),
+      ...(entry().kind==='tuner'?{tuners:[tunerModel]}:{}),
       ...(entry().kind==='pod'?{pods:[podModel]}:{})}
+  }
+  function rememberTuner(id){
+    tunerModel=Roster.tuner(id).id
+    store('tuner.model',tunerModel)
+  }
+  function chooseTuner(id){
+    if(state!=='grid'||entry().kind!=='tuner'||tunerModel===id)return
+    tunerModel=Roster.tuner(id).id
+    update()
+  }
+  function buildTuners(){
+    for(const spec of Roster.tuners){
+      const b=document.createElement('button'),canvas=document.createElement('canvas')
+      const name=document.createElement('strong'),stats=document.createElement('small')
+      b.dataset.model=spec.id
+      b.style.setProperty('--paint',spec.color)
+      b.onclick=()=>chooseTuner(spec.id)
+      canvas.width=280;canvas.height=170
+      canvas.setAttribute('aria-hidden','true')
+      if(typeof CarArt!=='undefined')CarArt.tunerPreview(canvas.getContext('2d'),spec.id)
+      name.textContent=spec.name
+      stats.textContent=spec.drive+' · '+spec.hp+' hp'
+      b.append(canvas,name,stats)
+      $('tunerRack').append(b)
+      for(const select of ['tunerSelect','roomTuner'])
+        $(select).add(new Option(spec.make+' '+spec.model+' · '+spec.drive,spec.id))
+    }
+    $('tunerSelect').onchange=e=>chooseTuner(e.target.value)
+  }
+  function tuners(show){
+    $('tunerGarage').hidden=!show
+    if(!show)return
+    const t=Roster.tuner(tunerModel)
+    buttons('tunerRack',t.id,'model')
+    $('tunerName').textContent=t.year+' '+t.make+' '+t.model
+    $('tunerEngine').textContent=t.engine+' · '+t.drive+' · '+t.gears.length+' gears'
+    $('tunerData').replaceChildren(...[t.hp+' hp',t.torque+' lb-ft',t.lb.toLocaleString('en-US')+' lb',t.redline.toLocaleString('en-US')+' rpm'].map(value=>{
+      const slot=document.createElement('b')
+      slot.textContent=value
+      return slot
+    }))
+    $('tunerAdvice').textContent=t.note
   }
   function rememberPod(id){
     podModel=Roster.pod(id).id
@@ -109,6 +153,7 @@ const Garage=(()=>{
     if(grid&&(mixed||series==='chariot'))globalThis.CircusAudio?.warmTeam?.()
     $('chariotLink').hidden=!grid||series!=='chariot'
     hangar(grid&&entry().kind==='pod')
+    tuners(grid&&entry().kind==='tuner')
     $('gameRoot').classList.toggle('stock',v8&&!mixed)
     $('gameRoot').classList.toggle('chaos',mixed)
     $('gameRoot').setAttribute('data-class',series)
@@ -167,11 +212,13 @@ const Garage=(()=>{
     $('gridSizes').hidden=v8
     for(const b of $('gridSizes').querySelectorAll('button'))b.textContent=b.dataset.grid+(mixed?' racers':kind==='atv'?' ATVs':car?' cars':' '+Roster.labels[series].toLowerCase())
     $('driverLabel').textContent=mixed?'Your ride':kind==='bike'||kind==='atv'?'Rider':kind==='pod'?'Pilot':'Driver'
+    $('tunerChoice').hidden=kind!=='tuner'
+    $('tunerSelect').value=tunerModel
     $('podChoice').hidden=kind!=='pod'
     $('podSelect').value=podModel
     $('startingTires').hidden=!car
     $('rideNote').hidden=!mixed&&car&&!homeCourse[kind]
-    if(mixed||!car||homeCourse[kind])$('rideNote').textContent=kind==='pod'?Roster.pod(podModel).note+' '+racingNotes.pod:
+    if(mixed||!car||homeCourse[kind])$('rideNote').textContent=kind==='tuner'?Roster.tuner(tunerModel).note:kind==='pod'?Roster.pod(podModel).note+' '+racingNotes.pod:
       mixed||homeCourse[kind]?rideNotes[kind]:racingNotes[kind]
     $('spotterVoice').hidden=!v8
     $('rosterName').textContent=mixed?'Mixed grid':v8?'Stock car roster':Roster.dedicated(kind)?'Circuit series':'2026 starting roster'
@@ -201,9 +248,10 @@ const Garage=(()=>{
     const key=seriesName()==='formula'?'':seriesName()+'.'
     store('series',seriesName())
     if(entry().kind==='pod')rememberPod(podModel)
-    if(location.search.includes('pod=')){
+    if(entry().kind==='tuner')rememberTuner(tunerModel)
+    if(/[?&](pod|tuner|vehicle)=/.test(location.search)){
       const url=new URL(location.href)
-      url.searchParams.delete('pod')
+      for(const key of ['pod','tuner','vehicle'])url.searchParams.delete(key)
       history.replaceState(null,'',url.pathname+url.search+url.hash)
     }
     store(key+'laps',String(laps));store(key+(isChaos()?chaosTireKey(race.driver):'compound'),tire)
@@ -385,10 +433,16 @@ const Garage=(()=>{
     setups=Object.fromEntries(Roster.seriesIds.map(id=>[id,id==='chaos'?savedChaos():savedSetup(id)]))
     const params=new URLSearchParams(location.search),track=params.get('track'),series=params.get('series')
     podModel=Roster.pod(params.get('pod')||pref('pod.model','vector')).id
+    tunerModel=Roster.tuner(params.get('tuner')||pref('tuner.model','supra')).id
     buildHangar()
+    buildTuners()
     const legacy=pref('track','')==='talladega'?'stock':'formula'
     race=setupFor(Roster.seriesIds.includes(series)?series:pref('series',legacy))
-    if(isChaos())restoreDamage()
+    if(isChaos()){
+      const ride=Roster.chaosEntries.findIndex(c=>c.kind===params.get('vehicle'))
+      if(ride>=0)race.driver=ride
+      restoreDamage()
+    }
     if(Object.hasOwn(venues,track)&&(race.series==='rally'||!stage(track)))race.track=track
     voice=pref('spotterVoice','on')!=='off'
     syncVoice()
@@ -436,6 +490,7 @@ const Garage=(()=>{
         const entry=document.createElement('div'),name=document.createElement('strong')
         num.style.color=c.color;num.textContent='#'+c.number
         name.textContent=c.name+' · '+(isChaos()?Roster.chaosEntries.find(v=>v.kind===c.kind).name:c.team)
+        if(c.kind==='tuner')name.textContent+=' · '+Roster.tuner(c.tunerModel).name
         if(c.kind==='pod')name.textContent+=' · '+Roster.pod(c.podModel).name
         entry.append(name,c.style?.note||rideNotes[c.kind]);row.append(num,entry)
         return row
@@ -538,5 +593,5 @@ const Garage=(()=>{
     }
     return ''
   }
-  return {init,options,rememberRide,rememberPod,get podModel(){return podModel},get isChaos(){return isChaos()},select:(series,track)=>choose(track,setupFor(series)),setVoice,get voice(){return voice},driverFor,compoundFor,refresh,hud,modal,back,selectPit,quickPit,label,get sheet(){return openSheet}}
+  return {init,options,rememberRide,rememberTuner,get tunerModel(){return tunerModel},rememberPod,get podModel(){return podModel},get isChaos(){return isChaos()},select:(series,track)=>choose(track,setupFor(series)),setVoice,get voice(){return voice},driverFor,compoundFor,refresh,hud,modal,back,selectPit,quickPit,label,get sheet(){return openSheet}}
 })()

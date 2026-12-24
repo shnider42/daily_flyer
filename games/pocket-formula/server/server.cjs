@@ -28,6 +28,8 @@ const MOTOR_TRACKS = new Set(['endurance','mesa','forest'])
 const fixedTires=series=>Roster.dedicated(series)&&!Roster.motorsport(series)
 const validPod = id=>Roster.pods.some(spec=>spec.id===id)
 const podGrid = series=>series==='chaos'||series==='pod'
+const validTuner = id=>Roster.tuners.some(spec=>spec.id===id)
+const tunerGrid = series=>series==='chaos'||series==='tuner'
 const GRIDS = [6,12,22]
 const MAX_PLAYERS = Roster.maxPlayers
 const HOST = 'https://dfe-pocket-formula.onrender.com'
@@ -84,8 +86,11 @@ function incompatible(m,track,series) {
   if(Roster.dedicated(series)&&(m.singleClass!==true||m.maxPlayers!==MAX_PLAYERS||
       m.foot!==true||m.karts!==true||m.extras!==true||m.stunts!==true))
     return 'Reload Pocket Racing to join this '+series+' race.'
+  // A tuner can appear on an AI grid or be stolen even if no player
+  // picked one. A model preference identifies builds that can render it.
+  if(tunerGrid(series)&&m.tuner===undefined)return 'Reload Pocket Racing for Tuners.'
   // A stolen rally car can put a new compound on any driver's HUD.
-  if((series==='chaos'||series==='rally')&&m.drift!==true)return 'Reload Pocket Racing for rally tires and handbrakes.'
+  if((tunerGrid(series)||series==='rally')&&m.drift!==true)return 'Reload Pocket Racing for rally tires and handbrakes.'
   if(series==='chaos'&&(m.chaos!==true||m.theft!==true||m.combat!==true||m.police!==true||m.helicopter!==true||m.football!==true||m.maxPlayers!==MAX_PLAYERS||m.foot!==true||
       m.karts!==true||m.extras!==true||m.stunts!==true))
     return 'Reload Pocket Formula to join Total Chaos.'
@@ -300,7 +305,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
   // only in the lobby, after any final results have been delivered.
   function seatLists(r) {
     const o=r.options
-    return r.chariot?[o.teams]:o.pods?[o.compounds,o.drivers,o.pods]:[o.compounds,o.drivers]
+    return r.chariot?[o.teams]:[o.compounds,o.drivers,o.pods,o.tuners].filter(Boolean)
   }
   function compact(r) {
     const lists=seatLists(r)
@@ -537,8 +542,9 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       const {maxPlayers=2}=m
       if(maxPlayers!==2&&maxPlayers!==MAX_PLAYERS)return problem(peer,'Invalid room capacity.')
       if(m.series!==undefined&&!Roster.seriesIds.includes(m.series))return problem(peer,'Unknown racing series.')
-      const {compound,driver=null,foot=false,pod='vector'}=m
+      const {compound,driver=null,foot=false,pod='vector',tuner}=m
       if(!validPod(pod))return problem(peer,'Unknown pod model.')
+      if(tuner!==undefined&&!validTuner(tuner))return problem(peer,'Unknown tuner model.')
       const karts=foot&&m.karts===true,extras=m.extras===true,stunts=karts&&extras&&m.stunts===true
       if(typeof foot!=='boolean')return problem(peer,'Invalid room settings.')
       if(compound!==undefined&&(typeof compound!=='string'||!Object.hasOwn(Strategy.compounds,compound)))return problem(peer,'Unknown tire compound.')
@@ -557,7 +563,8 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         const car=seatCar(series,driver),tire=startingTire(car,compound)
         if(!Strategy.available(car,tire))return problem(peer,'Unknown tire compound.')
         r={meeting:m.meeting===true,motors:m.motors===true,worlds:m.worlds===true,code:inviteCode(rooms),peers:[peer],maxPlayers,created:ms,frame:0,foot,karts,extras,stunts,
-          options:{laps,level,track,series,gridSize,...(podGrid(series)?{pods:[pod]}:{}),...(m.noAI?{noAI:true}:{}),
+          options:{laps,level,track,series,gridSize,...(podGrid(series)?{pods:[pod]}:{}),
+            ...(tunerGrid(series)?{tuners:[tuner]}:{}),...(m.noAI?{noAI:true}:{}),
             ...(m.footStart?{footStart:true}:{}),compounds:[fixedTires(series)?'medium':tire],drivers:[series==='chaos'?driver??0:driver]}}
         meeting(r,m)
         rooms.set(r.code,r)
@@ -597,6 +604,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         r.peers.push(peer)
         r.options.compounds.push(fixedTires(series)?'medium':tire)
         if(r.options.pods)r.options.pods.push(pod)
+        if(r.options.tuners)r.options.tuners.push(tuner)
         r.options.drivers.push(series==='chaos'?seat??0:seat)
       }
       peer.compact=m.compact===true
@@ -634,6 +642,12 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       if(r.race)return
       if(!validPod(m.pod))return problem(peer,'Unknown pod model.')
       r.options.pods[peer.slot]=m.pod
+      return lobby(r)
+    }
+    if(m.type==='tuner'&&r.options.tuners){
+      if(r.race)return
+      if(!validTuner(m.tuner))return problem(peer,'Unknown tuner model.')
+      r.options.tuners[peer.slot]=m.tuner
       return lobby(r)
     }
     if(m.type==='ride'&&!r.chariot&&r.options.series==='chaos'){

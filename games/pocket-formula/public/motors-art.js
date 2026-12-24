@@ -1,6 +1,6 @@
 'use strict'
 
-// The three closed-wheel classes share the road projection, wheel damage
+// The closed-wheel classes share the road projection, wheel damage
 // and rollover axes with CarArt. All coordinates below are in metres.
 // X is across the axle, Y is aft, and Z is height above the contact patch.
 function createMotorArt({rect,shape,line,disc,occupant,raceNumber,flightAxes,liftAircraft}) {
@@ -8,10 +8,23 @@ function createMotorArt({rect,shape,line,disc,occupant,raceNumber,flightAxes,lif
   const ink='#080f1b',carbon='#182231',chrome='#b6c8ce',white='#fffdf1',glass='#183650'
   const sides=[-1,1],stamps=new WeakMap()
   const span={prototype:2.5,rally:2.1,atv:1.10}
+  // Nose, belt, tail, roof heights, windshield base and top, back
+  // pillar, rear glass base, nose taper, and spoiler rise in metres.
+  const bodies={
+    supra:  [.61,.82,.89,1.27,-.84,-.13,.72,1.67,.73,.36],
+    viper:  [.59,.78,.83,1.19,-.51, .19,.89,1.69,.68,.07],
+    sti:    [.76,.91,.96,1.43,-1.1,-.39,.88,1.51,.85,.39],
+    evo:    [.77,.91,.95,1.45,-1.14,-.43,.96,1.54,.89,.42],
+    rx7:    [.54,.75,.79,1.23,-.69,.015,.71,1.69,.69,.13],
+    z32:    [.62,.82,.83,1.25,-.89,-.14,.75,1.66,.83,.07],
+    s2000:  [.64,.81,.86,1.25,-.61,.045,.91,1.14,.78,0],
+    integra:[.63,.83,.92,1.32,-1.1,-.31,.77,1.66,.79,.26]
+  }
   function paint(g,c,d,t,view,x,y,roll,detail){
     const atv=c.kind==='atv',rally=c.kind==='rally'
+    const model=c.kind==='tuner'?Roster.tuner(c.tunerModel):null
     const color=c.color||'#e73737',trim=c.accent||white
-    const length=span[c.kind],width=atv?.71:rally?.995:1.065
+    const length=model?model.length/2:span[c.kind],width=model?model.width/2:atv?.71:rally?.995:1.065
     const lost=d.broken||0,noFront=lost&1,noRear=lost&8
     const [fl=0,fr=0,dl=0,dr=0,rl=0,rr=0]=d.crush||[]
     const f=max(fl,fr),b=max(rl,rr)
@@ -73,15 +86,15 @@ function createMotorArt({rect,shape,line,disc,occupant,raceNumber,flightAxes,lif
       g.restore()
     }
     liftAircraft(g,view,x,y,z+(roll?.lift||0))
-    const center=atv?.48:rally?.71:.53
+    const center=model?.64:atv?.48:rally?.71:.53
     g.translate(center*(x-zx),center*(y-zy))
     function wheel(i){
       const back=i>1,s=i%2?1:-1
       if(back?noRear:noFront)return
       const damaged=d.suspension?.[i]||0,wear=d.tires?.[i]||0
-      const along=(back?1:-1)*(atv?.67:rally?1.32:1.5)
-      const u=s*((atv?.54:rally?.86:.90)-.09*damaged)
-      const v=along*(1-.14*damaged),r=wear===1?.09:wear>=.75?.215:atv?.35:.36
+      const along=(back?1:-1)*(model?model.wheelbase/2:atv?.67:rally?1.32:1.5)
+      const u=s*((model?width-.111:atv?.54:rally?.86:.90)-.09*damaged)
+      const v=along*(1-.14*damaged),r=wear===1?.09:wear>=.75?.215:model?.324:atv?.35:.36
       const origin=p(u,v,r)
       if(atv){
         rod(ink,.091,p(0,v,.36),origin)
@@ -93,7 +106,7 @@ function createMotorArt({rect,shape,line,disc,occupant,raceNumber,flightAxes,lif
       const xx=ax*co+bx*si,xy=ay*co+by*si,tx=bx*co-ax*si,ty=by*co-ay*si
       const eye=side*co+aft*si,distance=aft*co-side*si,reach=hypot(distance,roof)||1
       const dx=r*(roof*tx-distance*zx)/reach,dy=r*(roof*ty-distance*zy)/reach
-      const half=atv?(back?.174:.15):rally?.134:.16
+      const half=model?(model.id==='viper'&&back?.168:.119):atv?(back?.174:.15):rally?.134:.16
       // Two circular end caps and the strip tangent to both sidewalls.
       const edge=eye>0?half:-half
       function hub(offset,near){
@@ -101,16 +114,18 @@ function createMotorArt({rect,shape,line,disc,occupant,raceNumber,flightAxes,lif
         g.save();g.transform(tx,ty,zx,zy,origin[0]+offset*xx,origin[1]+offset*xy)
         disc(g,ink,0,0,r)
         if(near){
-          disc(g,wear>=.75?'#e09b44':rally?white:chrome,0,0,r*(atv?.59:.77))
+          disc(g,wear>=.75?'#e09b44':rally?white:model?.id==='sti'?trim:chrome,0,0,r*(atv?.59:.77))
           disc(g,carbon,0,0,r*(atv?.47:.63))
           if(detail){
             const motion=t*(c.v||0)/r
-            for(let j=0;j<6;j++){
-              const theta=j*Math.PI/3+motion
-              line(g,rally?white:'#758699',.037,0,0,r*.62*cos(theta),r*.62*sin(theta))
+            const spokes=model?.id==='sti'?10:model?5:6
+            for(let j=0;j<spokes;j++){
+              const theta=j*Math.PI*2/spokes+motion
+              line(g,rally?white:model?.id==='sti'?trim:model?chrome:'#758699',model?.046:.037,0,0,r*.62*cos(theta),r*.62*sin(theta))
             }
           }
-          disc(g,trim,0,0,.071)
+          if(model)disc(g,ink,0,0,.085)
+          disc(g,model&&model.id!=='sti'?chrome:trim,0,0,.071)
         }
         g.restore()
       }
@@ -454,12 +469,271 @@ function createMotorArt({rect,shape,line,disc,occupant,raceNumber,flightAxes,lif
       rod(trim,.052,visor(-.149,-.1,.108),visor(0,-.308,.14),visor(.149,-.1,.108))
       rod('#18233a',.052,visor(0,.19,.056),visor(0,.089,.211),visor(0,-.104,.209))
     }
+    // Road cars share a folding monocoque but have different overhangs,
+    // belt lines, glasshouses, hood pressings, lamps and wing sections.
+    function tuner(){
+      const id=model.id,w=width,axle=model.wheelbase*.5
+      const supra=id==='supra',viper=id==='viper',sti=id==='sti',evo=id==='evo'
+      const fd=id==='rx7',z=id==='z32',open=id==='s2000',dc=id==='integra'
+      const sedan=sti||evo
+      const [nose,waist,tail,rise,screen,crown,pillar,deck,taper,wing]=bodies[id]
+      const wind=max(front+.03,screen),start=max(wind+.04,crown)
+      const end=min(rear-.03,deck),capY=min(end-.06,pillar)
+      const f=noFront?waist:nose,h=noRear?waist:tail
+      const u=noFront?w*.9:w*taper,v=noRear?w*.9:w*(sedan?.9:.81)
+      const a=front+(noFront?0:sedan?.21:viper?.65:.47),b=rear-(noRear?0:.25)
+      const lip=front+(a-front)*.39,outer=w*(sedan?.979:.922)
+      const curved=front+(a-front)*.18,narrow=w*(sedan?.94:.846)
+      const glassW=w*(sedan?.9:.88),roofW=w*(sedan?.76:viper?.59:.68)
+      const arch=sedan?.02:viper?.14:.075
+      const lamp=d.cut?'#69757e':'#daffff',shade='#07183770',glint='#ffffff80'
+      function stripes(from,low,to,high){
+        for(const s of sides)panel(trim,s*.044,from,low,s*.236,from,low,s*.236,to,high,s*.044,to,high)
+      }
+      function aero(){
+        if(!wing||noRear||d.rear>=1)return
+        const y=rear-.19,height=tail+wing-.15*d.rear,edge=.88*w
+        for(const s of sides){
+          const x=s*edge
+          panel(color,x,y-.26,h,x,y-.16,height,x,y+.09,height,x,y+.06,h)
+          if(supra||dc)rod(color,.078,p(x,y-.26,h),p(x*.97,y-.14,height-.05),p(x*.88,y-.05,height))
+          if(sti||evo)panel(shade,x,y-.15,h+.04,x,y-.1,height-.04,x,y+.04,height-.04,x,y+.04,h+.04)
+        }
+        const crown=height+(supra?.045:0)
+        if(roof>0&&wing>.11)panel('#09142b66',-edge,y-.14,h,edge,y-.14,h,edge,y+.096,h,-edge,y+.096,h)
+        rod(ink,.07,p(-edge,y+.064,height),p(0,y+.094,crown),p(edge,y+.064,height))
+        panel(evo?carbon:color,-edge,y-.14,height,0,y-.10,crown,edge,y-.14,height,
+          edge,y+.065,height,0,y+.095,crown,-edge,y+.065,height)
+        rod(glint,.026,p(-edge,y-.14,height),p(0,y-.10,crown),p(edge,y-.14,height))
+      }
+      // Sills, wheel arches, flared quarters, and doors seen in profile.
+      for(const s of sides)if(side*s>0){
+        const x=s*w,q=x*.94
+        panel(ink,s*u,front,.15,s*outer,lip,.13,x,a,.12,q,-.65,.12,q,.65,.12,x,b,.12,v*s,rear,.14,
+          v*s,rear,h,x,b,h,q,.65,waist,q,-.65,waist,x,a,f,s*outer,lip,f,s*narrow,curved,f,s*u,front,f)
+        for(const j of sides){
+          if(j<0?noFront:noRear)continue
+          const tip=j<0?front:rear,tipW=s*(j<0?u:v),top=j<0?f:h
+          const shoulder=j<0?a:b,ha=waist+(j<0?arch:.04)
+          const y=j*axle
+          if(j<0){
+            panel(color,s*u,front,.2,s*outer,lip,.17,x,a,.16,x,a,f,s*outer,lip,f,s*narrow,curved,f,s*u,front,f)
+            panel(shade,s*u,front,.19,s*outer,lip,.16,x,a,.16,x,a,.42,s*outer,lip,.36,s*u,front,.31)
+            rod(carbon,.057,p(s*u,front,.135),p(s*outer,lip,.131),p(x,a,.13))
+          }
+          panel(color,tipW,tip,.18,x,shoulder,.18,x,y,.25,q,j*.67,.24,
+            q,j*.67,waist,x,y,ha,x,shoulder,top,tipW,tip,top)
+          panel(shade,tipW,tip,.18,x,shoulder,.18,x,y,.25,q,j*.67,.24,
+            q,j*.67,.4,x,y,ha-.06,x,shoulder,top-.16,tipW,tip,top-.13)
+          // Arch remains empty when the tire has come off.
+          panel(ink,x,y-.38,.14,x,y-.34,.47,x,y-.21,.64,x,y,.7,
+            x,y+.21,.64,x,y+.34,.47,x,y+.38,.14)
+          if(j<0)rod('#ffad3b',.041,p(s*outer,lip,.43),p(x,a-.025,.46))
+          if(detail)rod('#ffffff59',.026,p(x,y-.33,.51),p(x,y-.2,.675),p(x,y,.714),p(x,y+.18,.68))
+        }
+        if(lost&(s<0?2:4)){
+          rod(chrome,.06,p(q,-.65,.19),p(q,.65,waist))
+          rod(chrome,.06,p(q,.65,.19),p(q,-.65,waist))
+        }else{
+          panel(color,q,-.97,.15,q,.97,.15,q,.96,waist+.01,q,-.96,waist+.01)
+          panel('#02153648',q,-.97,.17,q,.97,.17,q,.96,waist-.15,q,-.96,waist-.08)
+          rod(shade,.056,p(q,-.91,.24),p(q,.9,.24))
+          rod(dc?trim:glint,.026,p(q,-.92,.18),p(q,.93,.18))
+          if(viper)panel(ink,q,-.93,.68,q,-.63,.63,q,-.73,.34,q,-.95,.36)
+          if(detail){
+            rod('#ffffff52',.035,p(q,-.874,waist-.041),p(q,.847,waist-.024))
+            const hinge=sedan?.11:.54
+            rod(shade,.016,p(q,hinge,waist),p(q,hinge-.045,.28))
+            rod(chrome,.032,p(q,hinge-.18,waist-.095),p(q,hinge-.06,waist-.095))
+            if(!c.preview){
+              g.save();g.transform(s*bx,s*by,-zx,-zy,...p(q,-.19,.52))
+              raceNumber(g,c,0,0,.37);g.restore()
+            }
+          }
+        }
+      }
+      if(aft<0){
+        panel(ink,-u,front,.1,u,front,.1,u,front,f,-u,front,f)
+        if(!noFront&&d.front<1){
+          panel(color,-u,front,.16,u,front,.16,u,front,f,-u,front,f)
+          if(viper)stripes(front,.165,front,f)
+          rod(glint,.025,p(-.84*u,front,f-.007),p(.84*u,front,f-.007))
+          panel('#00153255',-u,front,.18,u,front,.18,u,front,.31,-u,front,.31)
+          const grille=evo?.485:viper?.45:open?.35:.4
+          panel(ink,-grille,front,.225,grille,front,.225,grille*.9,front,f-.18,-grille*.9,front,f-.18)
+          if(detail){
+            rod('#354153',.038,p(-grille*.89,front,.258),p(grille*.89,front,.258))
+            if(supra||evo)rod('#697a86',.036,p(-grille*.86,front,.315),p(grille*.86,front,.315))
+          }
+          if(viper){
+            rod(color,.054,p(-grille,front,.32),p(grille,front,.32))
+            rod(color,.065,p(0,front,.2),p(0,front,.48))
+          }
+          if(sedan||z)panel(ink,-.34,front,f-.15,.34,front,f-.15,.38,front,f-.033,-.38,front,f-.033)
+          for(const s of sides){
+            if(!open)rod(ink,.091,p(u*s*.79,front,.29),p(u*s*.97,front,.305))
+            if(sti)cap('#bed6de',.061,p(u*s*.82,front,.29))
+            if(!dc&&!fd)rod(lamp,.05,p(s*u*.57,front,f-.052),p(s*u*.9,front,f-.042))
+          }
+          rod(carbon,.05,p(-u,front,.13),p(u,front,.13))
+        }
+      }
+      if(aft>0){
+        panel(ink,-v,rear,.14,v,rear,.14,v,rear,h,-v,rear,h)
+        if(!noRear){
+          panel(color,-v,rear,.24,v,rear,.24,v,rear,h,-v,rear,h)
+          if(viper)stripes(rear,.24,rear,h)
+          panel('#00143458',-v,rear,.24,v,rear,.24,v,rear,.42,-v,rear,.42)
+          panel(carbon,-.19,rear,.39,.19,rear,.39,.19,rear,.56,-.19,rear,.56)
+          if(z||fd)panel(ink,-v,rear,h-.24,v,rear,h-.24,v,rear,h,-v,rear,h)
+          for(const s of sides){
+            const y=h-.124
+            if(supra||fd||open){
+              rod(ink,.171,p(s*.34,rear,y),p(s*v*.9,rear,y))
+              const n=supra?4:2
+              for(let i=0;i<n;i++)cap(i===n-1&&supra?'#ffad43':brake,n>2?.046:.068,p(s*(.335+i*(v*.9-.335)/(n-1)),rear,y))
+            }else{
+              rod('#7d0e22',.158,p(s*.33,rear,y),p(s*v*.93,rear,y),p(s*w,b,h-.09))
+              rod(brake,.084,p(s*.34,rear,y),p(s*v*.93,rear,y))
+              if(z||sti||evo)rod(braking?white:'#c0bfd1',.033,p(s*.37,rear,y+.055),p(s*v*.89,rear,y+.055))
+            }
+            if(detail&&(viper||open||z||s<0)){
+              const pipe=p(s*(viper?.096:v*.7),rear,.225)
+              cap(chrome,.078,pipe);cap(ink,.052,pipe)
+            }
+          }
+        }
+      }
+      if(roof>0){
+        // A continuous painted deck prevents open seams between the facets.
+        const haunch=noRear?0:axle
+        panel(color,-u,front,f,u,front,f,narrow,curved,f,outer,lip,f,w,a,f,w,haunch,waist,w,b,h,v,rear,h,
+          -v,rear,h,-w,b,h,-w,haunch,waist,-w,a,f,-outer,lip,f,-narrow,curved,f)
+        panel('#ffffff17',-u,front,f,u,front,f,w*.7,wind,waist,-w*.7,wind,waist)
+        panel('#ffffff29',-glassW,end,waist,glassW,end,waist,v,rear,h,-v,rear,h)
+        if(viper&&!noFront)stripes(front,f,wind,waist)
+        if(viper&&!noRear)stripes(end,waist,rear,h)
+        for(const s of sides){
+          const x=w*s
+          if(!noFront){
+            const sh=waist+arch
+            panel(color,x,a,f,x,-axle,sh,x*.91,wind,waist,x*.61,wind,waist,x*.61,a,f)
+            panel(s<0?glint:shade,x*.79,a,f,x*.89,-axle,sh,x*.85,wind,waist,x*.71,wind,waist,x*.77,-axle,sh)
+            panel(s<0?'#ffffff51':'#05183735',x*.8,a,f,x,-axle,sh,x*.955,wind,waist,x*.83,wind,waist,x*.93,-axle,sh)
+            if(detail)rod('#06133265',.017,p(x*.57,a,f),p(x*.68,wind,waist))
+            if(dc){
+              // Hide forward-facing round lamps when a low chase camera
+              // would otherwise see their spherical caps through the flank.
+              if(aft<.98*roof)for(const n of [.56,.82]){
+                cap(ink,.104,p(x*n,front+.077,f-.083))
+                cap(lamp,.067,p(x*n,front+.07,f-.083))
+              }
+            }else if(fd){
+              // Flush pop-up doors and slim bumper indicators.
+              panel(shade,x*.48,a,f+.02,x*.91,a-.04,f+.02,x*.87,a+.3,f+.08,x*.53,a+.28,f+.08)
+              panel(color,x*.52,a+.03,f+.03,x*.87,a,f+.03,x*.84,a+.26,f+.08,x*.56,a+.25,f+.08)
+              rod(lamp,.049,p(x*.52,front+.05,f),p(x*.75,front+.1,f))
+            }else{
+              const tip=front+(z?.27:sti?.24:open?.52:.41)
+              panel(ink,s*u*.5,front+.005,f,s*u,front+.018,f,x*.96,tip,f+.04,
+                x*.73,tip+(viper?.13:.02),f+.055,x*.51,front+.17,f+.02)
+              rod(lamp,z?.093:.062,p(s*u*.63,front+.082,f),p(s*u*.92,front+.075,f),p(x*.808,tip-.047,f+.04))
+              if(z)rod('#7092aa',.046,p(x*.49,front+.14,f+.022),p(x*.805,front+.14,f+.022))
+              if(supra||sti)cap(lamp,.083,p(x*.619,front+.18,f+.02))
+              if(detail)rod('#ffb843',.039,p(x*.89,tip-.084,f+.04),p(x*.904,tip-.012,f+.06))
+            }
+            if(detail&&!noRear)rod('#08132782',.027,p(.97*x,wind+.13,waist),p(x*.98,.59,waist),p(x*.91,axle,waist+.041))
+            if(viper)for(let j=0;j<3;j++){
+              const y=-1.37+j*.117
+              rod(ink,.057,p(x*.34,y,waist),p(x*.56,y+.031,waist))
+            }
+          }
+          if(!noRear){
+            panel(s<0?glint:shade,x*.86,.92,waist,x,axle,waist+.04,x,b,h,x*.84,b,h,x*.89,axle,waist+.04)
+            rod(brake,.076,p(x*.96,b-.08,h),p(s*v,rear,h),p(s*v*.67,rear,h))
+          }
+          if(!(lost&(s<0?2:4))){
+            rod(ink,.073,p(x*.83,wind+.2,waist+.04),p(x*1.095,wind+.27,waist+.11))
+            rod(color,.1,p(x,wind+.28,waist+.132),p(x*1.116,wind+.29,waist+.132))
+          }
+        }
+        if(!noFront&&(sti||evo||viper)){
+          const y=sti?-1.49:evo?-1.64:-1.81,q=sti?.34:evo?.39:.19
+          const z=waist-(sti?.043:evo?.11:.072)
+          if(sti){
+            panel(shade,-q-.031,y,z+.16,q+.031,y,z+.16,.285,y+.36,z,-.285,y+.36,z)
+            panel(color,-q,y,z+.16,q,y,z+.16,.27,y+.33,z,-.27,y+.33,z)
+            panel('#ffffff3b',-q,y,z+.16,q,y,z+.16,.27,y+.33,z,-.27,y+.33,z)
+            panel(ink,-q,y,z,q,y,z,q*.94,y,z+.14,-q*.94,y,z+.14)
+            rod(white,.046,p(-q,y,z+.154),p(q,y,z+.154))
+          }else{
+            panel(ink,-q,y,z,q,y,z,q*.84,y+.28,z+.036,-q*.84,y+.28,z+.036)
+            if(evo)for(let i=0;i<3;i++)rod(chrome,.026,p(-.32,y+i*.12,z+.03),p(.32,y+i*.12,z+.03))
+          }
+        }
+      }
+      if(aft<0)aero()
+      // The S2000 has an open cabin, separate seats and twin roll hoops.
+      if(open&&roof>0){
+        panel(ink,-glassW,start,waist,glassW,start,waist,glassW,end,waist,-glassW,end,waist)
+        for(const s of sides){
+          const x=s*.366
+          rod(chrome,.069,p(x-.167,capY,waist),p(x-.15,capY,rise-.072),p(x+.15,capY,rise-.072),p(x+.167,capY,waist))
+          rod(carbon,.34,p(x,start+.24,waist),p(x,capY-.06,rise-.218))
+          if(s<0&&occupant(c)!=='empty'&&!c.preview&&!c.rescue?.absent){
+            const head=p(x,capY-.19,rise-.064)
+            cap(ink,.188,head);cap(occupant(c)==='hood'?white:trim,.153,head)
+          }
+        }
+        if(!c.preview&&!noRear)number(0,(rear+end)*.5,h+.02,.45)
+      }
+      if(!open){
+        for(const s of sides)if(s*side>-.56*roof){
+          const q=s*glassW,x=s*roofW
+          panel(color,q,wind,waist,x,start,rise,x,capY,rise,q,end,waist)
+          panel('#031b405e',x,start,rise,x,capY,rise,q,end,waist,q,wind,waist)
+          panel(ink,q,wind+.073,waist+.04,x,start+.027,rise-.055,x,capY-.044,rise-.053,q,end-.16,waist+.045)
+          panel(glass,q,wind+.22,waist+.087,x,start+.08,rise-.107,x,capY-.09,rise-.104,q,end-.32,waist+.08)
+          if(sedan||dc||z)rod(ink,.071,p(q,.333,waist+.05),p(x,.237,rise-.025))
+          if(detail)rod('#81bedc',.033,p(q,wind+.3,waist+.093),p(x,start+.18,rise-.12))
+        }
+        if(aft>-.82*roof){
+          panel(ink,-roofW,capY,rise,roofW,capY,rise,glassW,end,waist,-glassW,end,waist)
+          panel(glass,-roofW*.94,capY+.049,rise-.026,roofW*.94,capY+.049,rise-.026,
+            glassW*.89,end-.067,waist+.028,-glassW*.89,end-.067,waist+.028)
+          if(detail)rod('#8bb4ce',.039,p(-roofW*.65,capY+.069,rise-.032),p(.22,end-.11,waist+.042))
+        }
+        if(roof>0){
+          panel(color,-roofW,start,rise,roofW,start,rise,roofW,capY,rise,-roofW,capY,rise)
+          for(const s of sides)rod(s<0?glint:shade,.052,p(s*roofW,start,rise),p(s*roofW,capY,rise))
+          if(z)for(const s of sides)panel(glass,s*.055,start,rise,s*roofW*.96,start,rise,s*roofW*.96,capY-.19,rise,s*.055,capY-.19,rise)
+          if(viper)stripes(start,rise,capY,rise)
+          if(!c.preview)number(0,(start+capY)/2,rise+.008,min(.64,capY-start))
+        }
+      }
+      if(aft<.78*roof){
+        panel(ink,-glassW,wind,waist,glassW,wind,waist,roofW,start,rise,-roofW,start,rise)
+        panel(glass,-glassW*.89,wind+.06,waist+.04,glassW*.89,wind+.06,waist+.04,
+          roofW*.91,start-.05,rise-.04,-roofW*.91,start-.05,rise-.04)
+        panel('#40789a',-.61,wind+.08,waist+.052,-.34,wind+.08,waist+.052,.16,start-.067,rise-.049,-.12,start-.067,rise-.049)
+        rod('#a8d6e9',.036,p(-.20,wind+.1,waist+.071),p(.28,start-.07,rise-.056))
+        if(detail)rod('#86b6cb',.021,p(-glassW*.875,wind+.066,waist+.037),p(0,wind+.032,waist+.031),p(glassW*.875,wind+.066,waist+.037))
+        if(open)rod(color,.063,p(-roofW,start,rise),p(roofW,start,rise))
+      }
+      if(aft>=0)aero()
+      for(const s of sides)if(side*s>.5&&!(lost&(s<0?2:4))){
+        const x=w*s
+        rod(ink,.11,p(x*.91,wind+.19,waist+.03),p(x*1.074,wind+.3,waist+.102))
+        rod(color,.089,p(x,wind+.279,waist+.142),p(x*1.13,wind+.322,waist+.161))
+        if(detail)rod('#effaffaa',.025,p(x,wind+.279,waist+.187),p(x*1.13,wind+.322,waist+.201))
+      }
+    }
     function scars(){
       if(roof<=0)return
       for(const s of sides){
         const sideHit=s<0?dl:dr
         if(sideHit>.06||lost&(s<0?2:4)){
-          const u=width*s*.86,h=atv?.78:rally?.9:.63
+          const u=width*s*.86,h=atv?.78:(model||rally)?.9:.63
           panel(ink,u*.74,-.48,h,u,-.59,h,u*.91,-.15,h,u,.28,h,u*.77,.37,h,u*.84,-.16,h)
           line(g,chrome,.041,...p(u,-.59,h),...p(u*.9,-.16,h),...p(u,.27,h))
         }
@@ -468,7 +742,7 @@ function createMotorArt({rect,shape,line,disc,occupant,raceNumber,flightAxes,lif
         const front=j<0,dent=front?f:b,off=front?noFront:noRear
         if(dent<.03&&!off)continue
         const v=j*length*(off?.36:.86),u=off?0:width*.47*((front?fl-fr:rl-rr)>0?-1:1)
-        const h=atv?.81:rally?.76:j<0?.43:.61,w=width*(off?.75:.39)
+        const h=atv?.81:(model||rally)?.76:j<0?.43:.61,w=width*(off?.75:.39)
         const ridge=[...p(u-w,v,h),...p(u-.33*w,v-.12,h+.11),...p(u+.25*w,v+.08,h),...p(u+w,v-.08,h+.06)]
         shape(g,ink,...ridge,...p(u+.56*w,v-.24*j,h),...p(u-.57*w,v-.19*j,h))
         line(g,'#d4d8d5',.053,...ridge)
@@ -486,10 +760,13 @@ function createMotorArt({rect,shape,line,disc,occupant,raceNumber,flightAxes,lif
       const near=abs(side)>.43*radius?side>0?1:0:-1
       for(let i=0;i<4;i++)if(i%2!==near)wheel(i)
       const behind=aft<-.51*roof
-      if(behind)spoiler()
-      shell()
-      if(rally)hatch();else prototype()
-      if(!behind)spoiler()
+      if(model)tuner()
+      else{
+        if(behind)spoiler()
+        shell()
+        if(rally)hatch();else prototype()
+        if(!behind)spoiler()
+      }
       if(near>=0){wheel(near);wheel(near+2)}
       if(roof<=0)underside()
     }
@@ -500,10 +777,10 @@ function createMotorArt({rect,shape,line,disc,occupant,raceNumber,flightAxes,lif
   // Cache only distant, grounded poses. Closer vehicles, moving riders,
   // jumps and rolling damage stay continuous. Keep one stamp per car.
   return function draw(g,c,d,t,view,x,y,roll){
-    if(!view||view.center.k>18||roll||c.jumpZ||c.jumpPitch||abs(x)>1.66||abs(y)>2.7||typeof document==='undefined')
+    if(!view||c.preview||view.center.k>18||roll||c.jumpZ||c.jumpPitch||abs(x)>1.66||abs(y)>2.7||typeof document==='undefined')
       return paint(g,c,d,t,view,x,y,roll,true)
     let stamp=stamps.get(c)
-    const pose=[c.kind,c.color,c.number,c.accent,occupant(c),c.rescue?.safe,c.rescue?.absent,Math.round((c.steer||0)*2),c.pedal<-.12,
+    const pose=[c.kind,c.tunerModel,c.color,c.number,c.accent,occupant(c),c.rescue?.safe,c.rescue?.absent,Math.round((c.steer||0)*2),c.pedal<-.12,
       d.tires,d.crush,d.broken,d.suspension,d.cut,d.front,d.rear,d.fire].join('|')
     if(!stamp||stamp.pose!==pose||abs(stamp.x-x)>.14||abs(stamp.y-y)>.14){
       const image=stamp?.image||document.createElement('canvas')
