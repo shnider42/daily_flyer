@@ -11,7 +11,7 @@ const storage={
  set(key,val){try{localStorage.setItem(key,val)}catch{}}
 };
 
-export function openArchive({game,team,headline,q,exit,drive,autoplay=false,offline=false}){
+export function openArchive({game,team,headline,q,exit,drive,playId,autoplay=false,offline=false}){
  const ctx=$('field').getContext('2d');
  const plays=game.plays,drives=drivesFor(game);
  const clock=new Timeline(plays.length);
@@ -20,12 +20,14 @@ export function openArchive({game,team,headline,q,exit,drive,autoplay=false,offl
  const club=id=>id===game.away.abbr?game.away:game.home;
  const driveAt=plays.map((_,i)=>drives.findLastIndex(d=>d.index<=i));
  const startDrive=drives[drive-1];
+ const startPlay=playId?plays.findIndex(p=>p.id===playId):-1;
  let frame=0,last=null,painted=-1,previous='',active=-1,dragging=false;
- let ready=!startDrive&&!autoplay;
+ let ready=!startDrive&&startPlay<0&&!autoplay;
  const listeners=new AbortController();
  const listen=(el,event,fn)=>el.addEventListener(event,fn,{signal:listeners.signal});
  clock.setSpeed(Number(storage.get('pb.speed')));
- if(startDrive)clock.jump(startDrive.index);
+ if(startPlay>=0)clock.jump(startPlay);
+ else if(startDrive)clock.jump(startDrive.index);
  clock.playing=autoplay;
 
  document.body.classList.add('archive');
@@ -45,7 +47,21 @@ export function openArchive({game,team,headline,q,exit,drive,autoplay=false,offl
  $('seek').max=String(clock.length);
  $('sync').textContent=offline?'Saved game':'Full game · '+drives.length+' drives';
  $('teamFilter').replaceChildren(new Option('All drives','all'),...[game.away,game.home].map(t=>new Option(t.name,t.abbr)));
- $('drive').replaceChildren(...drives.map((d,i)=>new Option((i+1)+' · '+d.team+' · '+q(d.period)+' '+d.clock,String(i))));
+ $('drive').replaceChildren(...drives.map((d,i)=>new Option((game.classic?'D':'')+(i+1)+' · '+d.team+' · '+q(d.period)+' '+d.clock,String(i))));
+ if(game.moments?.length){
+  $('moments').hidden=false;
+  const options=game.moments.map(({id,label})=>{
+   const index=plays.findIndex(p=>p.id===id);
+   const p=plays[index];
+   return new Option(q(p.period)+' '+p.clock+' · '+label,String(index));
+  });
+  $('moments').replaceChildren(new Option('Key plays',''),...options);
+  listen($('moments'),'change',()=>{
+   const value=$('moments').value;
+   if(value!=='')jump(Number(value),true);
+   $('moments').value='';
+  });
+ }
  if(saved>0)$('resume').textContent='Resume at '+q(plays[saved].period)+' '+plays[saved].clock+' · Drive '+(driveAt[saved]+1);
 
  function chapters(){
@@ -82,7 +98,7 @@ export function openArchive({game,team,headline,q,exit,drive,autoplay=false,offl
   }
  }
  function remember(){
-  if(!ready)storage.set(key,clock.ended?'':plays[clock.index].id);
+  if(!ready)storage.set(key,clock.ended||clock.index===0?'':plays[clock.index].id);
  }
  function updatePanel(){
   const i=clock.index,p=plays[i],revealed=clock.revealed;
@@ -108,13 +124,15 @@ export function openArchive({game,team,headline,q,exit,drive,autoplay=false,offl
   write('when',q(p.period)+' · '+p.clock);
   write('result',revealed?headline(p):p.kind==='kickoff'?'Kickoff':club(p.team).name+' ball');
   const other=p.team===game.away.abbr?game.home:game.away;
-  const setup=p.kind==='kickoff'?club(p.team).name+' kicking to the '+other.name+'.':
+  const setup=p.twoPoint?club(p.team).name+' line up for two points.':
+   p.kind==='extra'?club(p.team).name+' line up for the extra point.':
+   p.kind==='kickoff'?club(p.team).name+' kicking to the '+other.name+'.':
    p.distance?club(p.team).name+' need '+p.distance+(p.distance===1?' yard':' yards')+(/goal/i.test(snap)?' to score.':' for a first down.'):'Ball at '+snap+'.';
   write('call',revealed?p.summary||p.text:setup);
   $('notes').hidden=!revealed||!p.summary||p.summary===p.text;
   if(!revealed)$('notes').open=false;
   write('raw',revealed?p.text:'');
-  document.title=game.away.abbr+' vs '+game.home.abbr+' · Full replay | Pocket Broadcast';
+  document.title=(game.classic?game.title+' · ':'')+game.away.abbr+' vs '+game.home.abbr+' · Full replay | Pocket Broadcast';
   $('seek').setAttribute('aria-valuetext','Drive '+(n+1)+', play '+(i+1)+' of '+plays.length+', '+q(p.period)+' '+p.clock);
   if(!dragging)remember();
  }
@@ -185,6 +203,7 @@ export function openArchive({game,team,headline,q,exit,drive,autoplay=false,offl
   $('chapterList').replaceChildren();
   $('playlog').hidden=false;
   $('chapters').hidden=true;
+  $('moments').hidden=true;
   $('transport').hidden=true;
   document.querySelector('.commands').hidden=false;
   document.body.classList.remove('archive');

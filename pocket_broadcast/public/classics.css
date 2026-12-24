@@ -1,0 +1,184 @@
+:root{--gold:#ffd179}
+header{gap:18px}
+header .brand{margin-right:auto}
+.classicsLink,.feedLink{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:0 15px;border:1px solid #3b4b62;border-radius:8px;background:#19263a;min-height:44px;font-size:15px;font-weight:750;touch-action:manipulation}
+.classicsLink span{font-size:11px;color:var(--gold);letter-spacing:-1px}
+.classicsLink:hover,.feedLink:hover{background:#2b3e5a}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+footer{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;line-height:1.6}
+footer a{text-decoration:underline;text-underline-offset:3px}
+footer nav{display:flex;gap:24px}
+footer nav a{font-weight:bold;color:#e1ebf7;padding:6px 0}
+.classic #gameDate{display:none}
+#classicTitle{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#101b2c;padding:9px 16px;color:#e7effa}
+#classicTitle b{font-size:16px;letter-spacing:-.3px}
+#classicTitle small{font:550 13px Arial,sans-serif;color:#c5d3e4;letter-spacing:0}
+.classic .team{background:linear-gradient(180deg,#ffffff18,#ffffff03 48%,#0001 49%,#070d2170),var(--uniform);box-shadow:inset 0 -4px var(--accent);text-shadow:1px 2px 1px #0007}
+.classic .score{border-block:1px solid #8999ae;background:linear-gradient(180deg,#273751,#0a1121 64%);box-shadow:inset 0 1px #b3c3dc}
+.classic .time b,.classic .team strong{font:900 clamp(27px,3vw,43px)/1 var(--mono);letter-spacing:-2px}
+.classic .time b{color:var(--gold);font-size:clamp(17px,2.1vw,29px);letter-spacing:-1px}
+.classic .team b{font-style:italic}
+.classic .team small{font-weight:bold;letter-spacing:.2px}
+.classic .team{padding:8px 9% 11px}
+.classic #moments{background:#2a2c33;color:var(--gold);border-color:#706044;width:116px;height:44px;font-size:16px;min-width:0;padding:0 7px;font-weight:700;overflow:hidden;text-overflow:ellipsis}
+.classic #drive{flex:1;min-width:0}
+.classic .chooseDrive{display:flex;gap:7px}
+.classic .chooseDrive label{font-size:0}
+.classic #restart{min-width:0}
+.classic .chooseDrive label:after{content:'Drives';font-size:14px}
+.classic .screen{border-radius:9px}
+.classic #source{color:#def0ff;text-decoration:underline}
+.classic #call{max-width:70ch}
+body.library{max-width:1210px;padding-bottom:24px}
+.library header{border-bottom:1px solid var(--line)}
+.library header h2{font-size:22px;letter-spacing:-.9px}
+.library main{display:block}
+.library h1{font-size:clamp(27px,3vw,40px);line-height:1.12;letter-spacing:-1.4px;margin:24px 0 18px;font-weight:850}
+.library .feature{position:relative;isolation:isolate;display:flex;align-items:center;border:1px solid #51647f;overflow:hidden;background:radial-gradient(ellipse at 77% 25%,#376695,#132e55 40%,#0c1e37 80%);border-radius:12px;min-height:280px}
+.library .feature:before{position:absolute;inset:0;content:"";z-index:-2;background:repeating-linear-gradient(-63deg,#ffffff06 0 1px,transparent 1px 8px),linear-gradient(113deg,transparent 51%,#7699c32e 51% 52%,#e44c54 52% 52.4%,transparent 52.4% 53%,#b2c9ed33 53% 53.4%,transparent 53.4%)}
+.library .feature:after{position:absolute;inset:0;content:"";z-index:-2;background:radial-gradient(circle at 60% 18%,#89c6fd4a,transparent 18%),radial-gradient(circle at 89% 18%,#89c6fd4a,transparent 18%)}
+.art{position:absolute;z-index:-1;right:0;bottom:0;width:51%;height:100%;display:flex;align-items:center;justify-content:center;mask-image:linear-gradient(to right,transparent,#000 10%)}
+.art canvas{width:100%;height:auto;aspect-ratio:384/200;image-rendering:pixelated;mask-image:linear-gradient(to bottom,#000 85%,transparent)}
+.cover{padding:32px 3.8%;position:relative}
+.eyebrow,.gameCard small,.shelf small{color:#c1d4e9;font:700 13px/1.3 var(--mono);letter-spacing:1px;text-transform:uppercase}
+.eyebrow{color:#d0dff6}
+.cover h2{font:italic 1000 clamp(40px,4.5vw,59px)/.98 Arial,sans-serif;letter-spacing:-2px;text-transform:uppercase;text-shadow:2px 3px 0 #04152a;margin:16px 0 12px}
+.cover h2 em{display:block;color:var(--gold);font-size:1.25em}
+.cover p{font-size:clamp(15px,1.75vw,20px);font-weight:700;letter-spacing:-.3px}
+.cover p span{color:#aabed9;font-size:.9em;margin:0 3px;font-weight:500}
+.coverActions{display:flex;align-items:center;gap:16px;margin-top:24px}
+.coverActions b{color:#1d1b15;background:var(--gold);font-size:16px;border-radius:7px;padding:13px 19px}
+.coverActions b span{font-size:13px;margin-right:5px}
+.coverActions small{color:#dae6f5;letter-spacing:0}
+.feature:hover{border-color:var(--gold)}
+.feature:hover b{background:#ffe7b7}
+.shelf{display:flex;align-items:center;justify-content:space-between;margin:24px 0 13px}
+.shelf h2{font-size:22px;letter-spacing:-.65px}
+.shelf small{font-size:11px;letter-spacing:1px;color:#b3bdce}
+#games{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.gameCard{display:flex;align-items:center;padding:16px 21px 16px 16px;border:1px solid #2e3c50;gap:20px;background:linear-gradient(113deg,var(--ink) -40%,#151f2f 33%);position:relative;overflow:hidden;border-radius:9px}
+.gameCard:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--stripe)}
+.gameCard:hover{border-color:var(--stripe);background-color:#203047}
+.gameCard>span{margin-left:auto;color:#b6c3d3;font-size:15px}
+.gameCard:hover>span{color:var(--gold)}
+.gameCard canvas{aspect-ratio:96/80;width:88px;image-rendering:pixelated;flex:none;filter:drop-shadow(1px 4px 2px #0005)}
+.gameCard h3{font-size:clamp(19px,2.1vw,24px);margin:3px 0;letter-spacing:-.8px;line-height:1.15}
+.gameCard p{font-size:16px;color:#d3deed}
+.gameCard small{color:#b5c5da;font-size:12px;letter-spacing:0;display:block}
+.library footer{margin-top:24px}
+@media(max-width:1000px){
+ .gameCard{gap:12px;padding:13px}
+ .gameCard canvas{width:72px}
+ .gameCard small{font-size:11px}
+ .classic .chooseDrive label{position:absolute;clip-path:inset(50%)}
+}
+@media(max-width:880px){
+ .library header h2{font-size:18px}
+ .library .feature{min-height:235px}
+ .cover{padding:22px}
+ .cover h2{font-size:36px}
+ .cover p{font-size:15px}
+ .coverActions{gap:10px;margin-top:16px}
+ .coverActions b{font-size:14px;padding:12px}
+ #games{grid-template-columns:1fr;gap:9px}
+ .gameCard{gap:17px}
+ .gameCard canvas{width:80px}
+ .gameCard h3{font-size:20px}
+ .shelf h2{font-size:19px}
+ .library h1{margin:18px 0 13px}
+ header{gap:8px}
+ .classicsLink,.feedLink{font-size:14px;padding:0 10px;gap:6px}
+ #classicTitle{padding:8px 11px}
+}
+@media(max-width:610px){
+ header #gameDate{display:none}
+ .library .feature{display:block;background:radial-gradient(ellipse at 49% 15%,#3c6a95,#18365b 45%,#0d203b 80%)}
+ .library .feature:before{mask-image:linear-gradient(#0008,transparent 52%)}
+ .library .feature:after{background:radial-gradient(circle at 19% 13%,#89c6fd4a,transparent 20%),radial-gradient(circle at 81% 13%,#89c6fd4a,transparent 20%)}
+ .art{position:relative;width:100%;height:clamp(128px,37vw,166px);mask-image:linear-gradient(#000 80%,transparent);overflow:hidden}
+ .art canvas{width:87%;max-width:375px;transform:translateY(4%)}
+ .cover{padding:4px 12px 18px;text-align:center}
+ .cover h2{font-size:clamp(24px,7.3vw,37px);letter-spacing:-1px;margin:9px 0 7px}
+ .cover h2 em{display:inline;font-size:inherit}
+ .cover p{font-size:clamp(13px,3.9vw,17px)}
+ .eyebrow{font-size:11px}
+ .coverActions{justify-content:center;gap:15px}
+ .coverActions b{padding:13px 17px}
+ .coverActions small{font-size:12px}
+ .shelf{margin:18px 1px 10px}
+ #classicTitle small{font-size:11px}
+ #classicTitle b{font-size:14px}
+ .classic .team strong{font-size:35px}
+ .classic .time b{font-size:20px}
+ .classic .chooseDrive{gap:5px}
+ .classic #moments{width:107px;padding:0 2px;letter-spacing:-.5px}
+ .classic #drive{padding:0 2px;letter-spacing:-.6px}
+ .classic #restart{font-size:0;min-width:36px;padding:0 4px}
+ .classic #restart:after{content:"↺";font-size:24px}
+ .gameCard{gap:12px;padding:12px 13px}
+ .gameCard canvas{width:69px}
+ .gameCard h3{font-size:19px}
+ .gameCard p{font-size:14px}
+ .gameCard small{font-size:11px;text-transform:none}
+}
+@media(max-width:370px){
+ .library header h2{font-size:16px}
+ .classicsLink,.feedLink{font-size:13px;padding:0 7px}
+ .gameCard canvas{width:58px}
+ .gameCard{gap:9px;padding:11px}
+ .gameCard h3{font-size:17px}
+ .gameCard small{font-size:10px}
+ #classicTitle{padding:7px}
+ #classicTitle small{font-size:10px}
+ #classicTitle b{font-size:13px}
+ .classic #moments{width:94px;font-size:15px}
+ .classic #drive{font-size:15px}
+ .classic .time b{font-size:18px}
+ .classic #restart{min-width:28px}
+}
+@media(orientation:landscape) and (min-width:630px) and (max-height:540px){
+ body.classic.archive .screen{
+  grid-template-areas:"title watch" "score watch" "score controls" "situation controls" "field controls" "field story" "field feed";
+  grid-template-rows:26px 32px 14px 26px 108px 1fr auto;
+  grid-template-columns:minmax(0,min(65%,calc((100svh - 110px) * 1.7777))) minmax(280px,1fr);
+ }
+ body.classic.archive .stage{height:100%;display:grid;align-items:start;background:#0a1421}
+ body.classic.archive .score{min-height:0}
+ body.classic.archive #transport{align-self:start}
+ body.classic.archive #progress{bottom:auto;top:calc(100% - 3px)}
+ body.classic.archive #watch{min-height:0}
+ body.classic.archive .situation{padding:2px 10px}
+ body.classic.archive #story{padding:4px 8px}
+ body.classic.archive #call{margin-top:4px}
+ body.classic.archive .feedline{padding:4px 8px}
+ .classic #classicTitle{grid-area:title;padding:4px 9px}
+ .classic #classicTitle b{font-size:14px}
+ .classic #classicTitle small{font-size:11px}
+ .classic .chooseDrive label{position:absolute;clip-path:inset(50%)}
+ body.classic.archive .chooseDrive{display:flex;gap:3px}
+ body.classic.archive #restart{min-width:24px;padding:0;font-size:0}
+ body.classic.archive #restart:after{content:'↺';font-size:20px}
+ body.classic.archive #moments{width:89px;padding:0;font-size:14px}
+ body.classic.archive #drive{padding:0;font-size:14px}
+ body.classic.archive .time b{font-size:16px}
+ body.classic.archive .score .team{padding:4px 8% 7px}
+ body.classic.archive #chapterList{position:static}
+}
+
+/* Geometric controls stay monochrome when an OS maps arrows to emoji. */
+.playIcon,.rewindIcon{display:inline-block;width:0;height:0;border:6px solid transparent;border-left:10px solid currentColor;border-right:none}
+.rewindIcon{position:relative;transform:rotate(180deg);border-width:5px 0 5px 8px;margin-right:7px}
+.rewindIcon:before{content:"";position:absolute;top:-5px;left:-1px;border:5px solid transparent;border-left:8px solid currentColor;border-right:none}
+.feedLink span{font-family:Arial,sans-serif;font-size:18px}
+footer a{white-space:nowrap}
+@media(orientation:landscape) and (max-height:540px) and (min-width:630px){
+ body.classic.archive .time b{letter-spacing:-.6px}
+ body.classic.archive .score .team strong{font-size:27px}
+ body.classic.archive #classicTitle small{letter-spacing:-.2px}
+}
+@media(max-width:360px){
+ .library header h2,.brand h1{font-size:15px}
+ .feedLink,.classicsLink{font-size:12px;padding-inline:7px}
+ .library header{gap:4px}
+ .feedLink span{display:none}
+}

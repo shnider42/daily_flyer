@@ -1,0 +1,114 @@
+[
+  {
+    "id": "sb36",
+    "title": "Super Bowl XXXVI",
+    "date": "2002-02-03",
+    "city": "New Orleans",
+    "venue": "Louisiana Superdome",
+    "season": 2001,
+    "opponent": {
+      "city": "St. Louis",
+      "abbr": "STL",
+      "name": "Rams",
+      "color": "#203757",
+      "alt": "#dec07c"
+    },
+    "count": 161
+  },
+  {
+    "id": "tuck",
+    "title": "Tuck Rule Game",
+    "date": "2002-01-19",
+    "city": "Foxborough",
+    "venue": "Foxboro Stadium",
+    "season": 2001,
+    "opponent": {
+      "city": "Oakland",
+      "abbr": "OAK",
+      "name": "Raiders",
+      "color": "#141a21",
+      "alt": "#c3cfdb"
+    },
+    "count": 182
+  },
+  {
+    "id": "sb38",
+    "title": "Super Bowl XXXVIII",
+    "date": "2004-02-01",
+    "city": "Houston",
+    "venue": "Reliant Stadium",
+    "season": 2003,
+    "opponent": {
+      "city": "Carolina",
+      "abbr": "CAR",
+      "name": "Panthers",
+      "color": "#005880",
+      "alt": "#48c6fa"
+    },
+    "count": 186
+  },
+  {
+    "id": "sb39",
+    "title": "Super Bowl XXXIX",
+    "date": "2005-02-06",
+    "city": "Jacksonville",
+    "venue": "Alltel Stadium",
+    "season": 2004,
+    "opponent": {
+      "city": "Philadelphia",
+      "abbr": "PHI",
+      "name": "Eagles",
+      "color": "#004952",
+      "alt": "#bcced2"
+    },
+    "count": 167
+  },
+  {
+    "id": "sb49",
+    "title": "Super Bowl XLIX",
+    "date": "2015-02-01",
+    "city": "Glendale",
+    "venue": "University of Phoenix Stadium",
+    "season": 2014,
+    "opponent": {
+      "city": "Seattle",
+      "abbr": "SEA",
+      "name": "Seahawks",
+      "color": "#173149",
+      "alt": "#91d34a"
+    },
+    "count": 158
+  },
+  {
+    "id": "sb51",
+    "title": "Super Bowl LI",
+    "date": "2017-02-05",
+    "city": "Houston",
+    "venue": "NRG Stadium",
+    "season": 2016,
+    "opponent": {
+      "city": "Atlanta",
+      "abbr": "ATL",
+      "name": "Falcons",
+      "color": "#991936",
+      "alt": "#ff596f"
+    },
+    "count": 179
+  },
+  {
+    "id": "sb53",
+    "title": "Super Bowl LIII",
+    "date": "2019-02-03",
+    "city": "Atlanta",
+    "venue": "Mercedes-Benz Stadium",
+    "season": 2018,
+    "opponent": {
+      "city": "Los Angeles",
+      "abbr": "LAR",
+      "name": "Rams",
+      "color": "#2146a3",
+      "alt": "#ffc515"
+    },
+    "count": 164
+  }
+]

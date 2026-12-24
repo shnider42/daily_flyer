@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1019">
+<title>Patriots Classics · Pocket Broadcast</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./classics.css">
+</head>
+<body class="library">
+<header>
+ <a href="./" class="brand"><i>DFE</i><h2>Pocket Broadcast</h2></a>
+ <a class="feedLink" href="./">Patriots feed <span aria-hidden="true">→</span></a>
+</header>
+<main>
+ <h1>Patriots Classics</h1>
+ <a class="feature" href="./?game=sb36">
+  <div class="art" aria-hidden="true"><canvas id="duel" width="384" height="200"></canvas></div>
+  <div class="cover">
+   <div class="eyebrow">New Orleans &nbsp; / &nbsp; Feb 3, 2002</div>
+   <h2>Super Bowl <em>XXXVI</em></h2>
+   <p>New England Patriots <span>vs</span> St. Louis Rams</p>
+   <div class="coverActions"><b><span class="playIcon" aria-hidden="true"></span> Watch replay</b><small id="featureInfo">Full game</small></div>
+  </div>
+ </a>
+ <div class="shelf"><h2>More games</h2><small>Scores hidden</small></div>
+ <div id="games"><p>Loading replays…</p></div>
+ <template id="gameCard">
+  <a class="gameCard">
+   <canvas width="96" height="80" aria-hidden="true"></canvas>
+   <div><small></small><h3></h3><p></p></div>
+   <span class="playIcon" aria-hidden="true"></span>
+  </a>
+ </template>
+</main>
+<footer><span>Unofficial 2D replays · Play data adapted from <a href="https://github.com/nflverse/nflverse-data/releases/tag/pbp">nflverse</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span></footer>
+<script type="module" src="./classics.js"></script>
+</body>
+</html>

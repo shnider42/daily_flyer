@@ -8,14 +8,17 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./archive.css">
+<link rel="stylesheet" href="./classics.css">
 </head>
 <body>
 <header>
- <div class="brand"><i>DFE</i><h1>Pocket Broadcast</h1></div>
+ <a href="./" class="brand" aria-label="Pocket Broadcast · Patriots feed"><i>DFE</i><h1>Pocket Broadcast</h1></a>
  <span id="gameDate"></span>
+ <a class="classicsLink" href="./classics.html"><span class="rewindIcon" aria-hidden="true"></span> Classics</a>
 </header>
 <main>
  <section class="screen" aria-label="Patriots broadcast">
+ <div id="classicTitle" hidden><b id="eventTitle"></b><small id="eventPlace"></small></div>
  <div class="score">
   <div class="team" id="away"><div><b>NE</b><small>Patriots</small></div><strong>–</strong></div>
   <div class="time"><small id="period">NFL</small><b id="clock">–:–</b></div>
@@ -47,7 +50,8 @@
   <div class="chooseDrive">
    <label for="drive">Jump to drive</label>
    <select id="drive"></select>
-   <button id="restart" hidden>↺ Kickoff</button>
+   <select id="moments" aria-label="Jump to a key play" hidden></select>
+   <button id="restart" title="Restart at kickoff" aria-label="Restart at kickoff" hidden>↺ Kickoff</button>
   </div>
   <button id="resume" hidden></button>
  </div>
@@ -73,6 +77,7 @@
   <div id="list"></div>
  </aside>
 </main>
-<footer>DFE &nbsp;/&nbsp; Pocket Gridiron &nbsp;·&nbsp; Unofficial 2D reconstruction. Routes and player positions are estimates. Game data may be delayed.</footer>
+<footer><span id="credits">DFE &nbsp;/&nbsp; Pocket Gridiron &nbsp;·&nbsp; Unofficial 2D reconstruction. Routes and player positions are estimates. Game data may be delayed.</span>
+<nav><a href="./classics.html">Classics</a><a href="./">Patriots feed</a></nav></footer>
 <script type="module" src="./app.js"></script>
 </body></html>
