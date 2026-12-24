@@ -1,3 +1,5 @@
+import {navigatorFor} from './routes.js';
+import {resumeTrip} from './trips.js';
 import * as T from 'three';
 import {makeValley} from './valley.js';
 import {makeKeeper,makeBud,makeEgg} from './buds.js';
@@ -19,14 +21,15 @@ function model(p){return p.born?makeBud(p):makeEgg(p)}
 export function createWorld(s,canvas,onReach){
  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
  renderer.setClearColor(0x000000,0);
- const camera=new T.PerspectiveCamera(46,1,.06,130);
+ const camera=new T.PerspectiveCamera(46,1,.06,210);
  const home=new T.Scene();light(home);
  const base={scene:home,...makeValley(home)},trips=[];
+ let nav,trip,cut=true,lookUntil=0;
  let adaptive=1,lowFrames=0,highFrames=0;
  let map=base,area=-1,meet,arena,clock=0,zoom=1,heading=0,tilt=0,target=null,held=false,jump=0,focus=new T.Vector3(),engaged=false,spotlight=0;
  const avatar={x:1.54,z:.63,rot:-.45,model:makeKeeper(),shadow:shadow(home,.72)};
  home.add(avatar.model.root);
- const crew=new Map(),location=new T.Vector3(),ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0);
+ const crew=new Map(),location=new T.Vector3(),ray=new T.Raycaster();
  const positions=[[0,1.96],[-1.52,.96],[.65,-.84],[-2.9,1],[2.94,1.5]];
  const active=()=>crew.get(s.current);
  function resize(){
@@ -76,7 +79,7 @@ export function createWorld(s,canvas,onReach){
  let game=null,friend=null,friendSide=1;
  function sparks(o=active()){
   for(let i=0;i<19;i++){
-   let m=new T.Mesh(sparkGeo,paint[i%5]);m.position.set(o.x,.82,o.z);fx.add(m);
+   let m=new T.Mesh(sparkGeo,paint[i%5]);m.position.set(o.x,map.ground(o.x,o.z)+.82,o.z);fx.add(m);
    particles.push({m,life:1,dx:sin(i*2.39)*(.4+.64*Math.random()),dz:cos(i*2.39),vy:1.45+Math.random()*2.6})
   }
  }
@@ -84,30 +87,44 @@ export function createWorld(s,canvas,onReach){
   target=null;game=null;friend?.dispose();friend=null;spotlight=0;
  }
  function travel(id){
-  cancel();held=false;area=id;heading=tilt=jump=0;zoom=1;
-  map=id<0?base:(trips[id]??=outing(id));for(const o of map.things||[])o.found=false;
+  cancel();held=false;area=id;heading=tilt=jump=lookUntil=0;zoom=1;cut=true;
+  map=id<0?base:(trips[id]??=outing(id));
+  nav=map.nav??=navigatorFor(map,id);
+  trip=id<0?null:resumeTrip(s,id,map.things);
   map.scene.add(avatar.model.root,avatar.shadow,fx);
   for(const obj of particles)obj.m.removeFromParent();particles.length=0;
   updateTeam();
+  Object.assign(avatar,id<0?{x:1.54,z:.63,rot:-.45}:{x:trip.x,z:trip.z,rot:PI});
+  restrict(avatar);
   let k=0;for(const c of crew.values()){
-   [c.x,c.z]=id<0?positions[c.p.uid===s.current?0:++k]:[-.74,6.13];
-   c.rot=id<0?0:PI;c.dest=null;c.until=0;c.wait=4+Math.random()*5;
+   [c.x,c.z]=id<0?positions[c.p.uid===s.current?0:++k]:[avatar.x-1.4,avatar.z+.33];
+   restrict(c);
+   c.rot=id<0?0:PI;c.dest=null;c.follow=null;c.until=0;c.wait=4+Math.random()*5;
   }
-  Object.assign(avatar,id<0?{x:1.54,z:.63,rot:-.45}:{x:.66,z:5.8,rot:PI});
-  engaged=id!==-1;focus.set(0,1.3,id===-1?.48:4.85)
+  engaged=id!==-1;focus.set(avatar.x,map.ground(avatar.x,avatar.z)+1.3,avatar.z)
  }
  travel(-1);
- function restrict(o){
-  for(const b of map.obstacles){
-   let rad=b.r+.26,d=dist(b,o);if(d<rad){const a=atan2(o.x-b.x,o.z-b.z);o.x=b.x+rad*sin(a);o.z=b.z+rad*cos(a)}
-  }
-  const r=hypot(o.x,o.z),limit=area<0?10.56:10.12;
-  if(r>limit){o.x*=limit/r;o.z*=limit/r}
+ function restrict(o){return nav.restrict(o)}
+ function poolAt(o){
+  const pools=map.pools||[{x:-2.95,z:-4.45}];
+  return pools.reduce((p,q)=>dist(q,o)<dist(p,o)?q:p)
+ }
+ function plan(type,item,r,guide=false){
+  const points=nav.route(avatar,item);
+  if(!points.length){if(dist(avatar,item)<=r){if(type!=='walk')onReach(type,item)}else onReach('blocked');return}
+  target={type,item,r,points,guide,stall:0};
+  if(guide){engaged=true;lookUntil=0;spotlight=0}
+ }
+ function hike(item){
+   target=null;
+   if(item.root&&!item.found)plan('find',item,1.07,true);
+   else plan('walk',restrict({x:item.x,z:item.z,name:item.name}),.13,true);
  }
  function near(){
   if(area>=0){
-   const choices=map.things.filter(o=>!o.found).sort((a,b)=>dist(avatar,a)-dist(avatar,b));
-   return choices[0]?{type:'find',item:choices[0]}:{type:'home'}
+   let item=null,d=Infinity;
+   for(const o of map.things)if(!o.found){const n=dist(avatar,o);if(n<d){item=o;d=n}}
+   return item?{type:'find',item}:{type:'home'}
   }
   if(held)return {type:'drop'};
   if(!pet(s).born)return {type:'hatch'};
@@ -119,11 +136,11 @@ export function createWorld(s,canvas,onReach){
  }
  function command(type,item){
   cancel();let c=active();
-  if(type==='swim'&&!map.pond(avatar.x,avatar.z)){item={x:-2.4,z:-3.6}}
+  if(type==='swim'){item=map.pond(avatar.x,avatar.z)?{x:avatar.x,z:avatar.z}:poolAt(avatar)}
   else if(!item)item=c;
   if(type==='find'&&!item.root)return;
   if(held||type==='drop'){onReach(type,item);return}
-  target={type,item,r:type==='find'?1.13:type==='swim'?.36:1.25};c.dest=null;
+  c.dest=null;plan(type,item,type==='find'?1.08:type==='swim'?.36:1.25,type==='find'||type==='swim')
  }
  function perform(type,id){
   cancel();updateTeam();const c=active();
@@ -131,7 +148,7 @@ export function createWorld(s,canvas,onReach){
   if(type==='lift'){held=true;engaged=true;avatar.rot=heading+.99;return}
   if(type==='drop')return;
   if(type==='swim'){
-   const a=atan2(-2.95-avatar.x,-4.45-avatar.z);
+   const pool=poolAt(avatar),a=atan2(pool.x-avatar.x,pool.z-avatar.z);
    c.x=avatar.x+sin(a)*1.26;c.z=avatar.z+cos(a)*1.26;restrict(c)
   }
   if(type==='fetch'){
@@ -161,7 +178,7 @@ export function createWorld(s,canvas,onReach){
  function switchPet(){
   putDown();cancel();updateTeam();const c=active();
   if(dist(avatar,c)>3.5){avatar.x=c.x+1.35;avatar.z=c.z-.44;restrict(avatar)}
-  c.dest=null;c.wait=5;c.rot=heading;engaged=false;spotlight=clock+1.8
+  c.dest=null;c.follow=null;c.wait=5;c.rot=heading;engaged=false;spotlight=clock+1.8;cut=true
  }
  function meetStart(id){
   cancel();putDown();arena=new T.Scene();meet=makeMeet(arena,camera,pet(s),id);
@@ -174,23 +191,55 @@ export function createWorld(s,canvas,onReach){
    avatar.x+=sin(dir)*4.77*speed*dt;avatar.z+=cos(dir)*4.77*speed*dt;yaw(avatar,dir,dt);restrict(avatar);return speed
   }
   if(!target)return 0;
-  let {item,type,r}=target;
-  if(dist(avatar,item)>r){
-   if(dist(avatar,item)>2.6)engaged=true;
-   const old={x:avatar.x,z:avatar.z};step(avatar,item,4.9,dt);restrict(avatar);
-   if(dist(old,avatar)<dt*1.1){
-    const a=atan2(item.x-avatar.x,item.z-avatar.z)+1.41;avatar.x+=sin(a)*dt*3.4;avatar.z+=cos(a)*dt*3.4;restrict(avatar)
-   }
-   target.tt=(target.tt||0)+dt;
-   if(target.tt>7){target=null;if(type!=='walk')onReach('blocked')}
-   return .9;
+  const {item,type,r,points,guide}=target;
+  if(type==='find'&&item.found){target=null;return 0}
+  if(dist(avatar,item)<=r||!points.length){
+   target=null;
+   if(type!=='walk'&&dist(avatar,item)<=r+.25)onReach(type,item);
+   return 0
   }
-  target=null;if(type!=='walk')onReach(type,item);return 0
+  if(dist(avatar,item)>2.6)engaged=true;
+  const prev={x:avatar.x,z:avatar.z};
+  let move=dt*4.9;
+  while(move>1e-5&&points.length){
+   const point=points[0],d=dist(avatar,point);
+   const n=Math.min(move,d);
+   if(d>.00001){
+    const angle=atan2(point.x-avatar.x,point.z-avatar.z);
+    avatar.x+=n/d*(point.x-avatar.x);avatar.z+=n/d*(point.z-avatar.z);yaw(avatar,angle,dt);
+    if(guide&&lookUntil<clock&&dist(avatar,item)>2.3){
+     // Ease around corners while preserving a manual camera drag.
+     const delta=angle+PI-heading;heading+=atan2(sin(delta),cos(delta))*ease(dt,3.8)
+    }
+   }
+   move-=n;
+   if(n>=d)points.shift();else break;
+  }
+  restrict(avatar);
+  if(target){
+   target.stall=dist(prev,avatar)<.08*dt?target.stall+dt:0;
+   if(target.stall>1.1){target=null;onReach('blocked')}
+  }
+  return 1;
  }
+ function follow(c,pace,dt){
+  if(nav.clear(c,avatar)){c.follow=null;step(c,avatar,pace,dt);return}
+  if(!c.follow?.length||clock>c.replan){
+   c.follow=nav.route(c,avatar);c.replan=clock+.7;
+  }
+  if(c.follow.length&&step(c,c.follow[0],pace,dt)<=pace*dt+.0001)c.follow.shift();
+ }
+ const normal=new T.Vector3(),flat=new T.Vector3(0,0,1);
  function pose(c,action,speed,dt,y=0){
   const water=map.pond(c.x,c.z),keeper=c===avatar;
-  c.model.root.position.set(c.x,y-(water?(keeper?.46:.24):0),c.z);c.model.root.rotation.y=c.rot;
-  c.shadow.position.set(c.x,.035,c.z);c.shadow.visible=!water;c.shadow.material.opacity=.76-y*.4;
+  const floor=map.ground(c.x,c.z);
+  c.model.root.position.set(c.x,floor+y-(water?(keeper?.46:.24):0),c.z);c.model.root.rotation.y=c.rot;
+  c.shadow.position.set(c.x,floor+.035,c.z);c.shadow.visible=!water;c.shadow.material.opacity=.76-y*.4;
+  if(!water){
+   const {x,z}=c;
+   normal.set(map.ground(x-.5,z)-map.ground(x+.5,z),1,map.ground(x,z-.5)-map.ground(x,z+.5)).normalize();
+   c.shadow.quaternion.setFromUnitVectors(flat,normal)
+  }
   c.model.update(clock,dt,water&&['idle','walk','run'].includes(action)?'swim':action,speed)
  }
  function behave(c,dt){
@@ -206,15 +255,15 @@ export function createWorld(s,canvas,onReach){
    let where=game.got?avatar:game.to;
    if(age>9){game=null;toy.visible=false;onReach('return');return}
    if(!game.got&&age<.65){
-    let f=age/.65;toy.position.set(game.start.x+(where.x-game.start.x)*f,.31+(1-f)*.78+4*f*(1-f),game.start.z+(where.z-game.start.z)*f);
-   }else if(!game.got)toy.position.set(where.x,.28,where.z);
+    let f=age/.65;toy.position.set(game.start.x+(where.x-game.start.x)*f,.31+(1-f)*.78+4*f*(1-f),game.start.z+(where.z-game.start.z)*f);toy.position.y+=map.ground(toy.position.x,toy.position.z);
+   }else if(!game.got)toy.position.set(where.x,map.ground(where.x,where.z)+.28,where.z);
    if(age>.18){
     if(step(c,where,3.5,dt)<(game.got?1.42:.25)){
      if(!game.got)game.got=true;else{game=null;onReach('return');return}
     }
     action='run';speed=1;
    }
-   if(game.got)toy.position.set(c.x+.39*sin(c.rot),.6,c.z+.39*cos(c.rot));
+   if(game.got)toy.position.set(c.x+.39*sin(c.rot),map.ground(c.x,c.z)+.6,c.z+.39*cos(c.rot));
    toy.rotation.y=clock*6;
   }else if(c.until>clock){action=c.act;yaw(c,heading,dt)}
   else if(target?.item===c)yaw(c,atan2(avatar.x-c.x,avatar.z-c.z),dt);
@@ -223,12 +272,12 @@ export function createWorld(s,canvas,onReach){
    let d=dist(avatar,c);
    if(lead&&d>(area>=0?1.85:2.85)){
     const pace=4.45+p.stats.run*.016+(p.alignment==='moon'?.55:0);
-    step(c,avatar,pace,dt);action='run';speed=.95;c.dest=null;c.wait=2.8
+    follow(c,pace+clamp((d-3.1)*1.55,0,5),dt);action='run';speed=.95;c.dest=null;c.wait=2.8
    }else{
     if(c.wait<0&&!c.dest&&(!lead||engaged)){
      const a=Math.random()*2*PI,r=lead?1.65:2.5+Math.random()*3.5;
-     c.dest={x:avatar.x+r*sin(a),z:avatar.z+r*cos(a)};
-     if(!lead&&p.talent==='swim'&&Math.random()<.6)c.dest={x:-2.95+1.45*sin(a),z:-4.45+1.15*cos(a)};
+     const around=lead||dist(c,avatar)<9?avatar:c;c.dest={x:around.x+r*sin(a),z:around.z+r*cos(a)};
+     if(!lead&&p.talent==='swim'&&Math.random()<.6){const pool=poolAt(c);c.dest={x:pool.x+1.45*sin(a),z:pool.z+1.15*cos(a)}}
      else if(!lead&&p.alignment==='sun')c.dest={x:active().x+1.22*cos(a),z:active().z+1.22*sin(a)};
      restrict(c.dest);c.wait=lead?3.3:7.4;
     }
@@ -268,9 +317,10 @@ export function createWorld(s,canvas,onReach){
    clock+=dt;
    const speed=walk(dt,x,z);
    if(held&&speed<.1){yaw(avatar,heading+.99,dt*.28)}
-   if(area>=0&&target?.type!=='find'){
+   if(trip){trip.x=avatar.x;trip.z=avatar.z}
+   if(area>=0){
     const at=map.things.find(o=>!o.found&&dist(avatar,o)<1.02);
-    if(at)onReach('find',at)
+    if(at){if(target?.item===at)target=null;onReach('find',at)}
    }
    jump=Math.max(0,jump-dt);
    let age=game?clock-game.at:99;
@@ -278,10 +328,10 @@ export function createWorld(s,canvas,onReach){
    pose(avatar,held?'carry':jump?'jump':speed>.67?'run':speed>.1?'walk':touch?'pet':'idle',speed,dt,jump?.86*sin(jump*PI/.65):0);
    toy.visible=false;apple.visible=game?.type==='feed'&&age<1.56;
    for(let c of crew.values())behave(c,dt);
-   if(apple.visible){const c=game.owner;apple.position.set(c.x+sin(heading)*.34,.69+.12*cos(clock*12),c.z+cos(heading)*.34);apple.scale.setScalar(1-age*.5)}
+   if(apple.visible){const c=game.owner;apple.position.set(c.x+sin(heading)*.34,map.ground(c.x,c.z)+.69+.12*cos(clock*12),c.z+cos(heading)*.34);apple.scale.setScalar(1-age*.5)}
    if(friend){
     let c=game.owner;
-    friend.root.position.set(c.x-1.1*friendSide*cos(heading),.04,c.z+1.1*friendSide*sin(heading));friend.root.rotation.y=heading+.37*friendSide;friend.update(clock,dt);
+    friend.root.position.set(c.x-1.1*friendSide*cos(heading),map.ground(c.x-1.1*friendSide*cos(heading),c.z+1.1*friendSide*sin(heading))+.04,c.z+1.1*friendSide*sin(heading));friend.root.rotation.y=heading+.37*friendSide;friend.update(clock,dt);
     if(age>2.6){friend.dispose();friend=null}
    }
    if(game&&age>2.65&&game.type!=='fetch')game=null;
@@ -290,22 +340,30 @@ export function createWorld(s,canvas,onReach){
     if(b.life<=0){b.m.removeFromParent();particles.splice(i,1)}
    }
   }
-  circle.visible=target?.type==='walk';if(circle.visible)circle.position.set(target.item.x,.05,target.item.z);
+  circle.visible=target?.type==='walk';if(circle.visible)circle.position.set(target.item.x,map.ground(target.item.x,target.item.z)+.05,target.item.z);
   const c=active(),portrait=camera.aspect<.86,close=spotlight>clock&&!held;
-  const weight=held?0:close?.84:engaged?.24:.65;
+  const weight=held?0:close?.84:engaged?Math.min(.24,1.02/Math.max(.01,dist(c,avatar))):.65;
   let fx0=avatar.x+(c.x-avatar.x)*weight,fz=avatar.z+(c.z-avatar.z)*weight;
   if(engaged&&!close&&!held&&!c.p.born){fx0=avatar.x;fz=avatar.z}
   if(held){fx0+=sin(avatar.rot)*.38;fz+=cos(avatar.rot)*.38}
   if(!engaged&&!close&&area<0&&clock<5&&dist(avatar,{x:1.54,z:.63})<.1){fx0=0;fz=.53}
   const short=canvas.clientHeight<550,up=portrait?-.12:short?-.28:0;
   location.set(fx0,close?(short?.88:1.01):engaged?.87+up*.48:1.3+up,fz);
-  focus.lerp(location,ease(dt,6));
+  location.y+=map.ground(fx0,fz);
+  focus.lerp(location,cut?1:ease(dt,6));
   const reach=(close?4.05:engaged?6.2:6.55)*(portrait?1.37:short?1.13:1.03)*zoom;
   const height=(close?1.05:engaged?2.92:1.96)+tilt;
   location.set(focus.x+sin(heading)*reach,focus.y+height*zoom,focus.z+cos(heading)*reach);
-  camera.position.lerp(location,clock<.09||camera.position.lengthSq()>700?1:ease(dt,8));
+  // Lift above an uphill sightline instead of sending the camera under a ridge.
+  for(let t=.25;t<1.01;t+=.25){
+   const floor=map.ground(focus.x+(location.x-focus.x)*t,focus.z+(location.z-focus.z)*t);
+   location.y=Math.max(location.y,focus.y+(floor+.46-focus.y)/t)
+  }
+  camera.position.lerp(location,cut||clock<.09||camera.position.lengthSq()>700?1:ease(dt,8));
+  cut=false;
+  camera.position.y=Math.max(camera.position.y,map.ground(camera.position.x,camera.position.z)+.47);
   camera.fov=portrait?55:46;camera.updateProjectionMatrix();camera.lookAt(focus);
-  map.update(clock,dt,camera);renderer.render(map.scene,camera);
+  map.update(clock,dt,camera,avatar);renderer.render(map.scene,camera);
  }
  function marker(){
   const c=active();location.copy(c.model.root.position);location.y+=(c.p.born?1.72:1.49)+sin(clock*3)*.064;location.project(camera);
@@ -316,13 +374,20 @@ export function createWorld(s,canvas,onReach){
   for(const c of crew.values()){
    if(ray.intersectObject(c.model.root,true).length)return {id:c.p.uid}
   }
-  if(area>=0)for(let o of map.things)if(!o.found&&ray.intersectObject(o.root,true).length)return {item:o};
-  if(ray.ray.intersectPlane(plane,location)){
-   const t={x:location.x,z:location.z};restrict(t);engaged=true;target={item:t,type:'walk',r:.12}
+  if(area>=0)for(let o of map.things)if(!o.found&&o.root.visible&&ray.intersectObject(o.root,true).length)return {item:o};
+  // Cast against the actual height field. A horizontal plane misses hilltops.
+  const origin=ray.ray.origin,dir=ray.ray.direction;
+  const gap=t=>origin.y+dir.y*t-map.ground(origin.x+dir.x*t,origin.z+dir.z*t);
+  for(let t=.4;t<=75;t+=.4){
+   if(gap(t)>0)continue;
+   let lo=t-.4,hi=t;
+   for(let i=0;i<8;i++){const mid=(lo+hi)/2;if(gap(mid)>0)lo=mid;else hi=mid}
+   const point=restrict({x:origin.x+dir.x*hi,z:origin.z+dir.z*hi});
+   engaged=true;plan('walk',point,.13);return
   }
  }
- return {tick,resize,marker,near,tap,command,perform,travel,portrait,updateTeam,sparks,switchPet,putDown,meetStart,meetEnd,
-  center:()=>{heading=0;tilt=0;zoom=1},turn:(dx,dy)=>{heading-=dx;tilt=clamp(tilt+dy,-1,3.5)},zoom:dz=>zoom=clamp(zoom*dz,.72,1.45),
+ return {tick,resize,marker,hike,get chart(){return map},get avatar(){return avatar},get heading(){return heading},get path(){return target},stop:()=>{target=null},near,tap,command,perform,travel,portrait,updateTeam,sparks,switchPet,putDown,meetStart,meetEnd,
+  center:()=>{heading=0;tilt=0;zoom=1},turn:(dx,dy)=>{if(dx||dy)lookUntil=clock+3;heading-=dx;tilt=clamp(tilt+dy,-1,3.5)},zoom:dz=>zoom=clamp(zoom*dz,.72,1.45),
   jump:()=>{if(!jump)jump=.65},get held(){return held},get area(){return area},get things(){return map.things},
   cheer:()=>meet?.cheer(),get racing(){return !!meet},get canAct(){return !target}
  }

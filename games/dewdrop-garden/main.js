@@ -1,3 +1,5 @@
+import {makeAtlas} from './atlas.js';
+import {collect} from './trips.js';
 import {createWorld} from './play.js';
 import {icon} from './art.js';
 import {animals,habitats,courses,ranks,prizes,traits,skills,clamp,upper,read,fresh,tick,day,pet,care,discover,teach,award,ready,relatives,breed,invite,adopt} from './life.js';
@@ -8,6 +10,7 @@ let s,world,problem=false,menu='',timer,wasMusic=false,oldHud='',oldPrompt='',ac
 try{s=read(localStorage.getItem(saveKey))}catch{s=fresh();problem=true}
 try{world=createWorld(s,$('land'),arrived)}
 catch(e){$('boot').textContent='Dewdrop Garden needs a browser with WebGL 2 enabled.';throw e}
+const atlas=makeAtlas(world);
 const curr=()=>pet(s);
 const esc=t=>String(t).replace(/[<>&"']/g,v=>'&#'+v.charCodeAt(0)+';');
 function note(text,ms=2600){clearTimeout(timer);$('note').textContent=text;$('note').hidden=false;timer=setTimeout(()=>$('note').hidden=true,ms)}
@@ -48,9 +51,9 @@ function hud(force=false){
   $('hearts').innerHTML=p.born?[0,1,2,3,4].map(i=>icon('heart',p.bond>20*i?'':'dim')).join(''):'Tap to hatch';
   $('fruit').innerHTML=icon('fruit')+s.fruit;$('stars').innerHTML=icon('star')+s.stars;
   $('placeName').textContent=habitats[area]||'Dewdrop Garden';
-  $('day').innerHTML=area<0?icon('sun')+'Day '+day(s):icon('leaf')+found+' / 5 found';
+  $('day').innerHTML=area<0?icon('sun')+'Day '+day(s):icon('leaf')+found+' / '+world.things.length+' found';
   $('dock').innerHTML=area<0?shortcut('explore','explore','Explore',skyColor)+shortcut('train','train','Train',blue,pending())+shortcut('style','style','Style',pink)+shortcut('race','race','Races',cream)+shortcut('nest','nest','Nursery',purple):
-    shortcut('home','home','Garden',skyColor)+shortcut('train','train','Train',blue,pending())+shortcut('style','style','Style',pink)+shortcut('explore','explore','Map',cream);
+    shortcut('home','home','Garden',skyColor)+shortcut('train','train','Train',blue,pending())+shortcut('style','style','Style',pink)+shortcut('explore','explore','Islands',cream);
  }
  const {type}=world.near(),prompt=[type,area,p.born,p.food<28,world.held,wish].join();
  if(force||prompt!==oldPrompt){
@@ -63,6 +66,7 @@ let focusIndex=-1;
 function panel(key,title,html,preserve=false){
  const el=$('sheet'),scroll=preserve?el.scrollTop:0;reset();focusIndex=-1;
  $('note').hidden=true;menu=key;$('hud').inert=true;$('meet').inert=true;
+ el.classList.toggle('atlas',key==='atlas');
  el.innerHTML='<header><h1 id="heading">'+title+'</h1><button data-a="back" aria-label="Close" class="cream">'+icon('close')+'</button></header><div id="content">'+html+'</div>';
  $('shade').hidden=false;el.scrollTop=scroll;
 }
@@ -90,12 +94,26 @@ function journal(){
  (p.parents.length?'<p>Parents · '+p.parents.map(i=>esc(pet(s,i).name)).join(' &amp; ')+'</p>':'')+
  group(btn('name','Rename')+btn('style','Style','alt')+btn('train','Train','action')))
 }
+function walkTo(item){
+ close();world.hike(item)
+}
+function showAtlas(){
+ const a=world.avatar;
+ const routes=world.chart.landmarks.map((p,i)=>'<button class="point" data-a="walk:'+i+'"><b>'+(i+1)+'</b>'+esc(p.name)+'<small>'+Math.round(Math.hypot(p.x-a.x,p.z-a.z))+' m</small></button>').join('');
+ panel('atlas',(habitats[world.area]||'Dewdrop Garden')+' map',
+  '<div class="mapPane"><span class="north">N</span><canvas id="trailChart" width="800" height="800" aria-label="Tap a point on the map to walk there"></canvas>'+
+  '<p><i class="self"></i>You'+(isTrip()?'<i></i>Animal<i class="gem"></i>Chest':'')+'</p></div><div class="routes">'+
+  '<p>Tap the map or choose a trail stop. Steer to take over.</p>'+
+  (world.path?btn('stop','Stop walking','alt'):'')+routes+'</div>');
+ atlas.open($('trailChart'),walkTo)
+}
 function explore(){
  if(!curr().born)return journal();
- panel('explore','Explore with '+esc(curr().name),'<p>Walk up to an animal or tap Find. Each friend gives a lesson and a part. There’s a treasure chest on every island.</p>'+
+ panel('explore','Explore with '+esc(curr().name),'<p>Each island has 24 animals and 6 chests. Use Find to walk to the nearest one, or tap the map to choose a route.</p>'+
  habitats.map((name,i)=>{
   const list=animals.filter(a=>a.area===i),known=list.filter(a=>a.id in s.friends).length;
-  return tile('go:'+i,animalPic(list[0]),name,list.map(a=>upper(a.id)).join(' · ')+'<br>'+known+' / 4 friends'+(s.seen.includes(i)?' · Chest found':''),['on','','alt'][i])
+  const found=s.trips?.[i]?.found.length||0;
+  return tile('go:'+i,animalPic(list[0]),name,list.map(a=>upper(a.id)).join(' · ')+'<br>'+known+' / 4 species · '+(found===30?'Complete · Start again':found?'Resume · '+found+' / 30 found':'New trail'),['on','','alt'][i])
  }).join(''))
 }
 function school(){
@@ -179,9 +197,9 @@ function settings(){
 function help(){
  panel('help','How to play','<h2>In the garden</h2><p>Drag the stick or tap the ground to walk. Drag the view to turn and pinch to zoom. Tap a friend to switch, then pet, feed or lift them. Pick fruit by the trees. Carry a friend into the pond and set them down for a swim.</p>'+
  '<h2>Growing up</h2><p>Tap a request above your friend for extra bond. Petting and feeding encourage Sun alignment, which builds trust. Training and races encourage Moon alignment, which helps your friend keep up on walks. Small changes appear at 24 and 55 in the strongest skill. Tap the portrait to see progress.</p>'+
- '<h2>Adventure</h2><p>Explore with your selected friend. Find all four animals and the chest, then use Train to learn a skill. Finish a race for stars and prizes. Visit the nursery to hatch eggs and pair friends.</p>'+
- '<h2>Keyboard</h2><p>WASD or arrows move. Space acts, Shift jumps, Q switches, F feeds and L lifts. J opens the journal. E explores, T trains, R races, N opens the nursery. Esc pauses or goes back.</p>'+
- '<h2>Controller</h2><p>Use both sticks to move and look. A acts or confirms, B jumps or goes back, X feeds, Y lifts. Bumpers switch pets. Press the left stick to answer a request. D-pad opens activities or navigates menus. Left trigger opens the journal, right trigger opens the nursery. Menu pauses.</p>')
+ '<h2>Adventure</h2><p>Follow the trails or open the round map and pick a destination. Use Find to reach the nearest animal or chest. Your progress on each island is saved. Collect all 30 and revisit for another trip. Use Train to learn a skill. Finish a race for stars and prizes. Visit the nursery to hatch eggs and pair friends.</p>'+
+ '<h2>Keyboard</h2><p>WASD or arrows move. Space acts, Shift jumps, Q switches, F feeds and L lifts. J opens the journal. M opens the map. E explores, T trains, R races, N opens the nursery. Esc pauses or goes back.</p>'+
+ '<h2>Controller</h2><p>Use both sticks to move and look. A acts or confirms, B jumps or goes back, X feeds, Y lifts. Bumpers switch pets. Press the left stick to answer a request and the right stick to open the map. D-pad opens activities or navigates menus. Left trigger opens the journal, right trigger opens the nursery. Menu pauses.</p>')
 }
 function switchTo(p){
  world.putDown();invite(s,p);world.switchPet();save();hud(true)
@@ -198,7 +216,7 @@ function change(type,fn,id){
 }
 function arrived(type,item){
  const p=curr();
- if(type==='blocked'){note('Try walking around the tree.');return}
+ if(type==='blocked'){note('No clear path. Try a spot nearby.');return}
  if(type==='lift'||type==='drop'){world.perform(type);hud();return}
  if(type==='fetch'){world.perform(type);return}
  if(type==='return')type='fetch';
@@ -207,7 +225,7 @@ function arrived(type,item){
  }
  if(type==='teach'){const a=animals[item.i];change(type,()=>teach(s,p,a.i),a.id);return}
  if(type==='find'&&item&&!item.found){
-  item.found=true;world.sparks(item);
+  collect(s,world.area,item);world.sparks(item);
   const area=world.area;
   if(item.i===4){
    s.fruit=Math.min(99,s.fruit+5);if(!s.seen.includes(area))s.seen.push(area);
@@ -216,12 +234,15 @@ function arrived(type,item){
    let a=animals[area*4+item.i],first=discover(s,a.i);
    note((first?'New friend!  ':'')+upper(a.id)+' · '+upper(a.skill)+' lesson ready',2900)
   }
+  if(s.trips[area].found.length===world.things.length){
+   s.stars+=3;note(habitats[area]+' complete!  +3 stars',3900)
+  }
   save();hud(true)
  }
 }
 function go(id){
- world.travel(id);close();
- if(id>=0)note('Tap an animal or use Find.',2000)
+ world.travel(id);close();save();atlas.update(performance.now());
+ if(id>=0)note(s.trips[id].found.length?'Back on the trail!':'Tap the map or use Find.',2000)
 }
 let meeting=-1;
 function start(id){
@@ -278,6 +299,9 @@ function act(command){
  if(a==='style')return style();
  if(a==='race')return races();
  if(a==='nest')return nursery();
+ if(a==='atlas')return showAtlas();
+ if(a==='walk')return walkTo(world.chart.landmarks[n]);
+ if(a==='stop'){world.stop();return close()}
  if(a==='explore')return explore();
  if(a==='go')return go(n);
  if(a==='home')return go(-1);
@@ -339,12 +363,12 @@ function selectButton(delta,go=false){
  bs.forEach((b,i)=>b.classList.toggle('focus',i===focusIndex));
  bs[focusIndex].scrollIntoView({block:'nearest'});if(go)bs[focusIndex].click()
 }
-const keymap={Space:'primary',KeyF:'feed',KeyQ:'cycle',KeyL:'lift',KeyJ:'profile',KeyR:'race',KeyN:'nest',KeyT:'train',KeyE:'explore',KeyC:'style',Escape:'menu',ShiftLeft:'jump',ShiftRight:'jump'};
+const keymap={KeyM:'atlas',Space:'primary',KeyF:'feed',KeyQ:'cycle',KeyL:'lift',KeyJ:'profile',KeyR:'race',KeyN:'nest',KeyT:'train',KeyE:'explore',KeyC:'style',Escape:'menu',ShiftLeft:'jump',ShiftRight:'jump'};
 addEventListener('keydown',e=>{
  if(e.ctrlKey||e.altKey||e.metaKey)return;
  const k=e.code;
  if(menu){
-  if(k==='Escape'){e.preventDefault();back();return}
+  if(k==='Escape'||(k==='KeyM'&&menu==='atlas')){e.preventDefault();back();return}
   if(e.target.id==='edit'){if(k==='Enter')act('rename');return}
   if(k.startsWith('Arrow')){e.preventDefault();selectButton(['ArrowLeft','ArrowUp'].includes(k)?-1:1)}
   if(k==='Enter'&&!e.target.closest('button')){e.preventDefault();selectButton(0,true)}
@@ -413,7 +437,7 @@ function controller(dt){
   }else if(world.racing){if(!i)world.cheer();if(i===9)act('leave')}
   else{
    let a=['primary','jump','feed',isTrip()?'home':'lift','cycle','cycle','profile',isTrip()?'explore':'nest','','menu' ,'','','explore',isTrip()?'home':'race','train','style'][i];
-   if(i===10&&!$('request').hidden)act(wish);else if(a)act(a)
+   if(i===10&&!$('request').hidden)act(wish);else if(i===11)act('atlas');else if(a)act(a)
   }
  }
  prevButtons=buttons
@@ -443,7 +467,7 @@ function frame(now){
    if(now>nextSave){save();nextSave=now+9000}
    let x=stick.x+pad.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
    let z=stick.z+pad.z+Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'));
-   world.tick(dt,x,z);hud();
+   world.tick(dt,x,z);hud();atlas.update(now);
    const m=world.marker();wants(curr());
    const request=$('request');
    if(!request.hidden){
@@ -457,6 +481,6 @@ function frame(now){
  }
  requestAnimationFrame(frame)
 }
-world.tick(.016,0,0);hud(true);$('boot').hidden=true;$('game').hidden=false;
+world.tick(.016,0,0);hud(true);atlas.update(performance.now()+100);$('boot').hidden=true;$('game').hidden=false;
 if(problem)note('Couldn’t read storage. Progress won’t be saved.',6000);
 requestAnimationFrame(frame);

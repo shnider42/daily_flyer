@@ -176,3 +176,36 @@ progress::-webkit-progress-bar{background:#eaefeb}progress::-webkit-progress-val
 }
 #request{position:absolute;top:0;left:0;translate:-50% -100%;white-space:nowrap;gap:6px;font-size:16px;min-height:43px;padding:6px 12px 9px;border-width:2px}
 #request .pic{width:24px;height:24px}
+#minimap{position:absolute;top:calc(var(--top) + 92px);left:var(--gap);width:clamp(104px,9vw,143px);border-radius:50%}
+#radar{display:block;width:100%;border:3px solid var(--ink);background:#76d8ee;box-shadow:var(--outline);border-radius:50%}
+#trailName{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);border-radius:22px;min-width:60%;border:2px solid var(--ink);background:var(--paper);font-size:16px;line-height:1.2;padding:2px 9px 4px;white-space:nowrap;box-shadow:0 2px var(--ink)}
+
+#sheet.atlas{width:min(840px,100%);background:#fff9df}
+.atlas #content{grid-template-columns:minmax(0,1.14fr) minmax(0,1fr);align-items:center;gap:21px}
+.mapPane{width:100%;text-align:center;position:relative}
+#trailChart{display:block;aspect-ratio:1;width:100%;border:3px solid var(--ink);border-radius:50%;box-shadow:0 3px 0 var(--ink);cursor:crosshair}
+.mapPane .north{position:absolute;right:2%;top:0;font-size:17px}
+.mapPane .north:before{display:block;margin:auto;content:'';width:15px;height:22px;background:#f1483f;clip-path:polygon(50% 0,100% 100%,50% 80%,0 100%)}
+.mapPane p{display:flex;align-items:center;justify-content:center;gap:5px 8px;margin:12px 0 1px;flex-wrap:wrap}
+.mapPane i{display:inline-block;border:2px solid var(--ink);width:13px;height:13px;background:var(--paper);border-radius:50%}
+.mapPane i.gem{transform:rotate(45deg);background:#ffbf30;border-radius:1px}
+.mapPane i.self{background:#ff4e51;clip-path:polygon(50% 0,100% 100%,50% 79%,0 100%);width:16px;height:18px;border:none;border-radius:0}
+.routes{display:grid;gap:8px;align-content:start}
+.routes .point{display:flex;align-items:center;gap:9px;border-radius:18px;min-height:42px;padding:6px 10px;font-size:18px;background:#fff2cb;border:2px solid var(--ink);text-align:left}
+.routes .point b{border-radius:50%;display:grid;place-items:center;background:var(--ink);color:#fff9df;width:25px;height:25px;font-size:16px}
+.routes .point small{margin-left:auto;white-space:nowrap;font-size:14px}
+@media(max-width:740px) and (orientation:portrait){
+ #minimap{top:calc(var(--top) + 79px);width:clamp(62px,18vw,90px)}
+ #trailName{font-size:13px;bottom:-13px;padding:2px 5px}
+ #place{font-size:clamp(20px,5.6vw,24px)}
+ .atlas #content{grid-template-columns:1fr;gap:12px}
+ .mapPane{width:min(38dvh,100%);margin:auto}
+}
+@media(max-height:550px) and (orientation:landscape){
+ #minimap{top:calc(var(--top) + 67px);width:clamp(60px,18.6vh,85px)}
+ #trailName{font-size:13px;padding:2px 5px;bottom:-12px}
+ .atlas #content{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:start;gap:14px;padding:12px}
+ .atlas .mapPane{width:min(100%,61vh);position:sticky;top:68px;margin:auto;align-self:start;margin-top:0}
+ .routes .point{min-height:37px;font-size:16px}
+ #sheet.atlas header{padding:6px 12px}
+}

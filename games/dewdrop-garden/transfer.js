@@ -1,3 +1,4 @@
+import {validTrips} from './trips.js';
 import {animals,createPet,evolve,fresh,prizes,skills} from './life.js';
 
 export const maxBytes=128*1024;
@@ -14,6 +15,7 @@ const shape=(o,ref)=>map(o)&&Object.keys(o).length===Object.keys(ref).length&&Ob
 export function parseSave(text){
  check(typeof text==='string'&&text.length<=maxBytes);
  const s=JSON.parse(text),base=fresh();
+ if(map(s)&&Object.hasOwn(s,'trips')){check(validTrips(s.trips));base.trips=null}
  check(shape(s,base)&&s.v===1&&number(s.seconds)&&count(s.stars)&&count(s.fruit,99));
  check(typeof s.music==='boolean'&&[1,.75].includes(s.quality)&&list(s.receipts,0,()=>true));
  check(list(s.picked,256,t=>t===null||number(t,s.seconds)));

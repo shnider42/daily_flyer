@@ -98,7 +98,12 @@ function floorMap(parent,rand,select,trees){
  path.moveTo(3.06,-6.35);path.bezierCurveTo(1.18,-2.44,4.6,-1.98,4.46,1.12);
  path.bezierCurveTo(4.28,5.36,-2.92,4.62,-1.5,12.35);
  path.moveTo(4.33,1.99);path.bezierCurveTo(5.1,.74,7.16,2.64,12.2,1.12);
- path.moveTo(2.62,-3.21);path.bezierCurveTo(1.74,-4.31,1.44,-6.12,-.55,-9.42);
+ path.moveTo(2.62,-3.21);path.bezierCurveTo(1.15,-4.31,1.59,-6.12,1.55,-10.3);
+ path.moveTo(-1.45,6.85);path.bezierCurveTo(-4,3.92,-4.61,2.35,-12.5,1.93);
+ path.moveTo(12.2,1.12);path.lineTo(16,-.1);
+ path.moveTo(-12.5,1.93);path.lineTo(-16,1.5);
+ path.moveTo(1.55,-10.3);path.lineTo(2,-16);
+ path.moveTo(-1.5,12.35);path.lineTo(-1.1,16);
  g.lineCap=g.lineJoin='round';
  for(const [width,c] of [[2.23,'#38824228'],[2.08,'#4b99354d'],[1.88,'#d6d863'],[1.76,'#ffef9a'],[1.62,'#edc576'],[1.49,'#f8d683']]){
   g.strokeStyle=c;g.lineWidth=width;g.stroke(path)
@@ -122,15 +127,20 @@ function floorMap(parent,rand,select,trees){
  }
  wash(3.28,-6.45,3.1,2.74,'#6e594879');wash(3.15,-6.6,2.51,2.4,'#5238369b',.76);
  wash(-2.8,-8.81,4.91,2.66,'#336149b5');
+ // Feather the detailed flower garden into the surrounding fields.
+ g.globalCompositeOperation='destination-in';
+ const feather=g.createRadialGradient(0,0,12,0,0,14.8);
+ feather.addColorStop(0,'white');feather.addColorStop(1,'transparent');
+ g.fillStyle=feather;g.fillRect(-16,-16,32,32);
  const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
- const floor=new T.Mesh(new T.PlaneGeometry(32,32),new T.MeshLambertMaterial({map}));
+ const floor=new T.Mesh(new T.PlaneGeometry(32,32),new T.MeshLambertMaterial({map,transparent:true,depthWrite:false}));
  floor.rotation.x=-PI/2;floor.receiveShadow=true;parent.add(floor);
  g.lineWidth=1.96;
  return (x,z)=>g.isPointInStroke(path,x*48+768,z*48+768)
 }
 
 function atmosphere(scene,parent,rand,select){
- scene.background=new T.Color(0x7bdaff);scene.fog=new T.Fog(0xaff8ff,14,45);
+ scene.background=new T.Color(0x7bdaff);scene.fog=new T.Fog(0xc6f7ff,17,56);
  const sky=new T.Mesh(new T.SphereGeometry(60,24,12),new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,
   vertexShader:`varying float h;
@@ -142,8 +152,8 @@ function atmosphere(scene,parent,rand,select){
       gl_FragColor=vec4(sky,1.);
     }`
  }));
- sky.renderOrder=-10;parent.add(sky);
- const clouds=new Paint(),ridges=new Paint();
+ sky.frustumCulled=false;sky.renderOrder=-10;parent.add(sky);
+ const clouds=new Paint();
  for(let j=0;j<23;j++){
   const a=tau*(j+.15)/23,x=31*sin(a),z=-31*cos(a),h=4.85+rand()*6,s=.57+rand()*.71;
   for(let k=-2;k<=2;k++){
@@ -154,14 +164,6 @@ function atmosphere(scene,parent,rand,select){
  }
  const cloud=clouds.finish(parent,0,0,0,0,1,true);
  cloud.material.fog=false;
- for(let band=0;band<2;band++)for(let i=0;i<27;i++){
-  const a=(i+.22*band)*tau/27,r=band?24:31;
-  const w=band?3.45+rand()*2.36:4+rand()*3.6;
-  const h=(band?2.65+rand()*3:3.3+rand()*4.5)*(cos(a)>.85?.56:1);
-  const c=band?select([0x2eaa73,0x48be67,0x40b989,0x65c963]):select([0x379bba,0x588fca,0x239ebd]);
-  ridges.add(berry,c,sin(a)*r,-3,-cos(a)*r,w,h+3,w*.84,0,a,(rand()-.5)*.32,.45);
- }
- ridges.finish(parent);
  return cloud
 }
 
@@ -440,41 +442,6 @@ function brook(parent,rand,select){
  }
 }
 
-function edgeOfGrove(parent,rand,select){
- const chunks=Array.from({length:8},()=>new Paint());
- for(let j=0;j<92;j++){
-  const a=tau*j/92,r=12.827+rand()*.81;
-  const h=(.62+rand()*1.174)*(.74+.25*cos(a*11.));
-  const x=sin(a)*r,z=-cos(a)*r;
-  const m=chunks[Math.floor(j*8/92)];
-  foliage(m,x,h*.399,z,1.07,h*.859,1.057,select([0x0c8158,0x31a950,0x389d42,0x399d50]),bean);
-  if(j%5===0&&cos(a)<.78){
-   const s=2.192+rand()*2.432;
-   foliage(m,x*1.168,s*.17,z*1.168,s*.571,s*.812,s*.556,select([0x126e54,0x359e49,0x2e9d5e]),berry)
-  }
- }
- for(let j=0;j<44;j++){
-  const a=tau*j/44,b=tau*(j+1)/44,r=11.566;
-  const x=sin(a)*r,z=-cos(a)*r;
-  if(cos(a)>.779)continue;
-  const h=.715+.126*sin(j*6.66),fence=chunks[Math.floor(j*8/44)];
-  fence.block(0xd18a44,x,h*.5,z,.194,h,.194,0,-a);
-  fence.block(0xffc56b,x,h,z,.206,.069,.213,0,-a);
-  if(cos(b)>.779)continue;
-  for(let y of [.214,.542]){
-   const mid=(a+b)*.5,r2=r*cos((a-b)*.5)+.066;
-   fence.block(y<.4?0xbf753d:0xd9904c,sin(mid)*r2,y,-cos(mid)*r2,1.669,.152,.091,0,-mid,j%2?.021:-.018)
-  }
- }
- const sectors=chunks.map((chunk,i)=>({
-  mesh:chunk.finish(parent),a:tau*(i+.5)/8
- }));
- return (x,z)=>{
-  const r=hypot(x,z);
-  for(const {mesh,a} of sectors)mesh.visible=r<12||sin(a)*x-cos(a)*z<.819*r
- }
-}
-
 function meadow(parent,onPath,rand,select){
  const grass=new Paint(),petals=new Paint();
  function clump(x,z,r){
@@ -567,30 +534,319 @@ export function makeValley(scene){
   {x:-4.664,z:-7.255,r:.881},
   {x:-.937,z:-7.25,r:.82}];
  const root=new T.Group();root.name='Valley';scene.add(root);
- const cloud=atmosphere(scene,root,rand,select);
+ const cloud=atmosphere(scene,scene,rand,select);
  const onPath=floorMap(root,rand,select,trees);
- const edge=edgeOfGrove(root,rand,select);
+ 
  const water=brook(root,rand,select);
  const home=new T.Group();root.add(home);
  const smoke=cottage(home);
  const orchard=trees.map((p,i)=>fruitTree(root,p,i,rand));
  meadow(root,onPath,rand,select);
  const flutter=butterflies(root);
+ const outer=hillside(scene,trees,obstacles);
  const view=new T.Vector3();
- function update(t,dt,camera){
+ function update(t,dt,camera,avatar){
   cloud.rotation.y=t*.00187;
-  smoke(t);water(t);flutter(t);
+  root.visible=!avatar||hypot(avatar.x,avatar.z)<44;
+  if(root.visible){smoke(t);water(t);flutter(t)}
   // Cull near-camera trees only when a canopy covers the line of sight.
   if(!camera?.isCamera)return;
-  edge(camera.position.x,camera.position.z);
+  cloud.position.copy(camera.position);
   camera.getWorldDirection(view);
   const mag=Math.max(.001,hypot(view.x,view.z)),f=view.x/mag,g=view.z/mag;
   const blocks=(x,z,r,h)=>{
    const dx=x-camera.position.x,dz=z-camera.position.z,d=dx*f+dz*g;
-   return d>-r*.669&&d<4.25&&abs(dx*g-dz*f)<r&&camera.position.y+Math.max(0,d)*view.y/mag<h
+   return d>-r*.669&&d<Math.max(4.25,avatar?hypot(avatar.x-camera.position.x,avatar.z-camera.position.z)-.52:0)&&abs(dx*g-dz*f)<r&&camera.position.y+Math.max(0,d)*view.y/mag<h
   };
   orchard.forEach((m,i)=>m.visible=!blocks(trees[i].x,trees[i].z,1.736,4.72));
-  home.visible=!blocks(3.15,-6.6,2.08,4.27)
+  home.visible=!blocks(3.15,-6.6,2.08,4.27);
+  outer.update(t,camera.position,blocks)
  }
- return {update,pond,obstacles,trees,door}
+ return {...outer,update,obstacles,trees,door}
+}
+
+// Beyond the nursery, eight destinations share one walkable landscape.
+// The paths drawn on the grass are the same coordinates used on the map.
+function hillside(scene,trees,obstacles){
+ let seed=237519;
+ const rand=()=>(seed=seed*48271%2147483647)/2147483647,choose=a=>a[Math.floor(rand()*a.length)];
+ const landmarks=[
+  [0,0,'Nursery'],[-45,5,'Apple Rows'],[-36,-31,'Bluebell Pond'],[-7,-48,'Windmill Hill'],
+  [39,-28,'Blossom Gate'],[38,17,'Sunfish Lake'],[11,48,'Balloon Field'],[-34,37,'Toadstool Ring']
+ ].map(([x,z,name])=>({x,z,name}));
+ const lakes=[
+  {x:-36,z:-31,rx:6.6,rz:5.4,y:1.4},
+  {x:38,z:17,rx:8.9,rz:6.4,y:1.1}
+ ];
+ const pools=[{x:cx,z:cz},...lakes];
+ const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
+ function ground(x,z){
+  const r=Math.sqrt(x*x+z*z);
+  if(r<=15.15)return 0;
+  const h=2.08+1.49*sin(.089*x-.061*z)+1.13*cos(.115*z+.028*x)+.45*sin(.15*x+.091*z);
+  let y=h*smooth((r-15.15)/14);
+  for(const w of lakes){
+   const dx=(x-w.x)/w.rx,dz=(z-w.z)/w.rz;
+   y=w.y+(y-w.y)*smooth((Math.sqrt(dx*dx+dz*dz)-1.31)/2.07)
+  }
+  return y+8*smooth((r-64)/13)
+ }
+ const lagoon=(x,z,w)=>{
+  const a=(x-w.x)/w.rx,b=(z-w.z)/w.rz;
+  return hypot(a,b)/shore(Math.atan2(b,a))
+ };
+ const wet=(x,z)=>pond(x,z)||lakes.some(w=>lagoon(x,z,w)<.982);
+ const paths=[
+  [[4.4,1.2],[9,1.58],[12.2,1.12],[16,-.1],[24,-5],[29,-13],[39,-28],[45,-36],[43,-40]],
+  [[-1.45,6.85],[-1.5,12.35],[-1.1,16],[6,25],[4,34],[11,48],[16,56]],
+  [[-1.45,6.85],[-5,3.43],[-12.5,1.93],[-16,1.5],[-29,-1],[-38,4],[-45,5],[-57,4]],
+  [[2.62,-3.21],[1.55,-10.3],[2,-16],[4,-24],[-3,-34],[-7,-48],[-12,-54]],
+  [[-45,5],[-48,-11],[-44,-20],[-37,-23.7],[-26,-27],[-23,-39],[-7,-48],[8,-45],[19,-37],[32,-35],[39,-28]],
+  [[39,-28],[48,-19],[53,-5],[49,8],[38,8.5],[27,12],[27,23],[36,26],[48,22],[49,8]],
+  [[27,23],[33,34],[22,42],[11,48],[-2,46],[-13,50],[-29,44],[-34,37],[-41,28],[-43,20],[-45,5]],
+  [[-34,37],[-27,29],[-25,18],[-13,16],[-1.1,16]],
+  [[-29,-1],[-24,-12],[-26,-27]],
+  [[4,-24],[15,-18],[29,-13]],
+  [[24,-5],[21,3],[27,12]],
+  [[6,25],[16,22],[27,23]]
+ ].map(line=>new T.CatmullRomCurve3(line.map(([x,z])=>new T.Vector3(x,0,z))).getSpacedPoints(line.length*9).map(v=>[v.x,v.z]));
+ const field=document.createElement('canvas');field.width=field.height=1536;
+ const g=field.getContext('2d');g.translate(768,768);g.scale(9,9);
+ const mark=(x,z,w,d,c,a=0)=>{
+  g.beginPath();g.ellipse(x,z,w,d,a,0,tau);g.fillStyle=c;g.fill()
+ };
+ g.fillStyle='#8bd751';g.fillRect(-86,-86,172,172);
+ const patches=[[-45,5,'#60bb39'],[-36,-31,'#48b88a'],[-7,-48,'#cee645'],[39,-28,'#e7d887'],[38,17,'#8dde93'],[11,48,'#d3d65c'],[-34,37,'#48b572']];
+ for(const [x,z,c] of patches){
+  const wash=g.createRadialGradient(x,z,5,x,z,25);wash.addColorStop(0,c);wash.addColorStop(1,c+'00');
+  mark(x,z,25,25,wash)
+ }
+ for(let i=0;i<9400;i++){
+  const x=144*rand()-72,z=144*rand()-72;
+  mark(x,z,.49+rand()*2.1,.21+rand()*1.01,choose(['#ffd56c24','#f3ff7521','#31a73523','#2a966b22','#377c5f14']),rand()*PI)
+ }
+ for(let i=0;i<28000;i++)mark(142*rand()-71,142*rand()-71,.04+.24*rand(),.03+.1*rand(),i%2?'#ffffb847':'#49742e28',rand()*PI);
+ const course=new Path2D();
+ for(const line of paths){
+  course.moveTo(...line[0]);for(const p of line.slice(1))course.lineTo(...p)
+ }
+ g.lineJoin=g.lineCap='round';
+ for(const [width,c] of [[2.28,'#4d963930'],[2.09,'#94b745'],[1.93,'#ffe47a'],[1.73,'#e7bd65'],[1.47,'#fbd788']]){
+  g.lineWidth=width;g.strokeStyle=c;g.stroke(course)
+ }
+ g.lineWidth=3.65;
+ // Keep fruit indices identical across engines even if their stroke tests differ.
+ const trailBins=new Map(),bin=(x,z)=>Math.floor(x/4)+Math.floor(z/4)*100;
+ for(const line of paths)for(const [x,z] of line){
+  const here=bin(x,z);
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+   const key=here+i+100*j;
+   if(!trailBins.has(key))trailBins.set(key,[]);
+   trailBins.get(key).push([x,z])
+  }
+ }
+ const onTrail=(x,z)=>trailBins.get(bin(x,z))?.some(([a,b])=>(a-x)**2+(b-z)**2<3.61);
+ const shade=(x,z,r)=>{
+  mark(x+.4*r,z+.1*r,r*1.15,r*.74,'#07534232');mark(x,z,.78*r,.58*r,'#184e3f41')
+ };
+ const time={value:0},waters=[];
+ for(const w of lakes){
+  let pos=[w.x,.034+w.y,w.z],uv=[0,0],idx=[];g.beginPath();
+  for(let i=0;i<=80;i++){
+   const a=i*tau/80,x=w.x+cos(a)*w.rx*shore(a),z=w.z+sin(a)*w.rz*shore(a);
+   pos.push(x,.034+w.y,z);uv.push(1,i/80);g.lineTo(x,z);
+   if(i)idx.push(0,i,i+1)
+  }
+  for(const [size,c] of [[1.4,'#64b485'],[1,'#e8bd6b'],[.73,'#ffeba7']]){
+   g.lineWidth=size;g.strokeStyle=c;g.stroke()
+  }
+  waters.push(surface(scene,pos,uv,idx,time,`void main(){
+   float f=sin(4.*p.x+time*1.7+sin(p.z*7.))+cos(7.*p.z-time+sin(p.x*3.));
+   float r=v.x+f*.008;
+   vec3 c=mix(vec3(.04,.54,.84),vec3(.09,.86,.84),smoothstep(0.,.97,r));
+   c+=.018*f+.17*smoothstep(1.52,1.98,f);
+   gl_FragColor=vec4(mix(c,vec3(.88,1.,.91),smoothstep(.95,.99,r)),1.);
+  }`));
+ }
+ g.lineWidth=3.65;
+ const fixed=[],spinner=[];
+ function landmark(m,x,z,r,h,rotation=0,solid=r){
+  const y=ground(x,z),mesh=m.finish(scene,x,y,z,rotation);
+  fixed.push({x,z,r,h:y+h,mesh});shade(x,z,r);
+  if(solid)obstacles.push({x,z,r:solid});
+  return mesh
+ }
+ // The four sails turn high above the north road.
+ {
+  const m=new Paint(),wood=0x8d3d25,cream=0xffedbf;
+  m.post(cream,0,2.72,0,1.42,6.8,2.17,16);
+  m.post(wood,0,.45,0,2.13,.3,2.15,16);
+  m.post(0xe9502e,0,6.97,0,.1,2.18,2.05,16);
+  m.post(wood,0,5.92,0,2.05,.26,1.9,16);
+  m.ball(0xffd440,0,8,0,.27);
+  for(let k=0;k<8;k++){
+   const a=k*PI/4;
+   m.block(wood,0+sin(a)*1.89,1.71,cos(a)*1.89,1.12,1.72,.34,0,a);
+   m.block(k?0x4cabb6:0x2f9e87,sin(a)*2.061,1.71,cos(a)*2.061,.9,1.54,.13,0,a);
+   m.block(cream,sin(a)*2.14,1.71,cos(a)*2.14,.1,1.51,.1,0,a)
+  }
+  const tower=landmark(m,-10.7,-49.1,2.14,8,.16,2.12);
+  const sail=new Paint();
+  for(let k=0;k<4;k++){
+   const a=k*PI/2;
+   sail.block(wood,2.34*cos(a),2.34*sin(a),0,4.7,.17,.15,0,0,a);
+   sail.block(0xffd655,3*cos(a)-.46*sin(a),3*sin(a)+.46*cos(a),0,3.3,.93,.13,0,0,a);
+   for(let j=0;j<4;j++)sail.block(cream,(1.7+j*.78)*cos(a)-.48*sin(a),(1.7+j*.78)*sin(a)+.48*cos(a),.079,.69,.8,.08,0,0,a)
+  }
+  sail.ball(wood,0,0,0,.49);sail.ball(0xffca27,0,0,.33,.31);
+  spinner.push(sail.finish(tower,0,5.66,2.12));
+ }
+ // An open red timber arch among flowering cherries.
+ {
+  const m=new Paint();
+  for(const s of [-1,1]){
+   m.post(0xe34231,s*2,2,0,.24,5.1,.29);
+   m.post(0x6e443a,s*2,.08,0,.36,1.1,.42);
+   m.post(0xffbb25,s*2,3.2,0,.33,.27,.33);
+   m.ball(0xff8140,s*2.87,3.32,0,.31,.43,.31);
+   m.post(0x813427,s*2.87,3.76,0,.12,.52);
+   obstacles.push({x:39+s*2,z:-28,r:.37})
+  }
+  m.block(0xc6392c,0,3.63,0,5.4,.32,.35);
+  m.block(0x92342d,0,4.47,0,6.8,.5,.54);
+  m.block(0x273d59,0,4.8,0,7.2,.23,.94);
+  m.ball(0xffc83e,0,4.15,.34,.48,.48,.12);
+  landmark(m,39,-28,3,5,0,0)
+ }
+ // Picnic balloon tethered beside the south trail.
+ {
+  const m=new Paint();
+  m.post(0xa56a3b,0,.48,0,1.08,1.48,.78,9);
+  m.post(0x633623,0,1.18,0,1.13,.18,1.13,9);
+  for(let i=0;i<6;i++){
+   const a=i*tau/6;
+   m.beam(0x784d37,[cos(a),1,sin(a)],[1.55*cos(a),4.97,1.55*sin(a)],.043);
+  }
+  for(let i=0;i<12;i++){
+   const a=i*tau/12;
+   m.add(globe,[0xfe5961,0xffe195,0x33c0cf,0xffe195][i%4],sin(a)*1.52,6.23,cos(a)*1.52,1,3.34,1.44,0,a);
+  }
+  m.post(0xffad21,0,3.16,0,1.73,.41,1.43,16);
+  m.ball(0xfb6843,0,9.07,0,1.85,.55,1.85);
+  landmark(m,14.8,46.5,2.83,9.7,0,1.08)
+ }
+ for(let j=0;j<11;j++){
+  if([0,3,6,9].includes(j))continue;
+  const a=j*tau/11,x=-34+5*cos(a),z=37+5*sin(a),size=.53+rand()*.8;
+  const m=new Paint();
+  m.post(0xffe6b9,0,.68*size,0,.46*size,2.1*size,.72*size);
+  m.ball(0xfff5d2,0,1.74*size,0,1.56*size,.38*size,1.56*size);
+  m.ball(j%3?0xf94e42:0xfba234,0,2.11*size,0,1.65*size,.81*size,1.65*size);
+  for(let k=0;k<7;k++)m.ball(0xfffadd,1.32*cos(k*.9)*size,size*2.54,1.32*sin(k*.9)*size,.23*size,.19*size,.22*size);
+  landmark(m,x,z,1.49*size,3*size,0,.69*size)
+ }
+ // Use one instance buffer per tree variety and pack only nearby visible trees.
+ const grove=[];
+ function plant(x,z,k){
+  if(hypot(x,z)<16||hypot(x,z)>62.2||onTrail(x,z)||lakes.some(w=>lagoon(x,z,w)<1.17)||
+   obstacles.some(o=>hypot(x-o.x,z-o.z)<o.r+2.86)||landmarks.some(o=>hypot(x-o.x,z-o.z)<2.2))return;
+  const y=ground(x,z),size=.81+rand()*.47;
+  trees.push({x,z});obstacles.push({x,z,r:.5*size});
+  shade(x,z,size*1.78);
+  grove.push({x,z,y,k,size,m:new T.Matrix4().makeRotationY(rand()*tau).scale(new T.Vector3(size,size,size)).setPosition(x,y,z)})
+ }
+ for(let ix=0;ix<6;ix++)for(let iz=0;iz<6;iz++)plant(-55+ix*4.15,-7+4.37*iz,ix%2);
+ for(let j=0;j<36;j++){
+  let a=j*2.4,r=4.3+j*.31;plant(39+r*cos(a),-28+r*sin(a),2)
+ }
+ for(let i=0;i<47;i++){
+  let a=tau*rand(),r=22+rand()*39,x=r*cos(a),z=r*sin(a);
+  for(let j=0;j<5&&trees.length<175;j++)plant(x+rand()*10-5,z+rand()*10-5,i%2)
+ }
+ const varieties=[0xff332d,0xff9914,0xee3683].map((c,k)=>{
+  const m=new Paint(),pink=k===2;
+  m.post(0x975929,0,.79,0,.23,2.63,.43,8);
+  for(let i=0;i<6;i++){
+   const a=i*tau/6,x=cos(a),z=sin(a);
+   m.beam(0x975929,[0,1.12,0],[x,2.38,z],.145,.1,5);
+   foliage(m,x*.84,2.56+.14*cos(3*a),z*.84,1.12,.95,1.1,pink?i%2?0xf99db8:0xffcae3:i%2?0x55bb38:0x379450,bean);
+   m.add(bean,c,x*1.77,2.15+.28*sin(i*7),z*1.77,.236,.236,.236);
+   m.add(bean,c,x*1.4,3.28,z*1.4,.23,.23,.23);
+  }
+  foliage(m,0,3.38,0,1.63,1.32,1.62,pink?0xffc9e1:k===1?0x9ed639:0x78d632);
+  const src=m.finish(scene);scene.remove(src);
+  const mesh=new T.InstancedMesh(src.geometry,src.material,grove.length);
+  mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);return mesh
+ });
+ // Chunk distant hedges separately from the fine blades and petals.
+ const chunks=[];
+ for(let i=-5;i<5;i++)for(let j=-5;j<5;j++){
+  const x=i*15+7.5,z=j*15+7.5;
+  if(hypot(x,z)>78)continue;
+  const m=new Paint(),hedge=new Paint();
+  for(let k=0;k<85;k++){
+   const u=x+rand()*15-7.5,v=z+rand()*15-7.5,r=hypot(u,v);
+   if(r<13)continue;
+   const y=ground(u,v);
+   if(r>64.75){
+    if(k%3===0)hedge.add(stone,choose([0x27875b,0x32a56a,0x74bc46]),u,y-.28,v,1.6+rand(),1.8+rand()*4,2.17);
+    continue
+   }
+   if(onTrail(u,v))continue;
+   if(wet(u,v)){
+    if(k%4===0)m.post(0x47b84e,u,y+.074,v,.27,.022,.27,8);
+    continue
+   }
+   const field=sin(u*.38)+cos(v*.57)+sin((u+v)*.33);
+   if(k%13===0&&field>.16){
+    hedge.add(stone,field>1?0x359554:0x988871,u,y+.07,v,.84,.55,.74);
+    hedge.add(stone,0x72c136,u+.41,y+.044,v+.44,.54,.42,.63);
+    shade(u,v,.81)
+   }
+   const c=v<-18&&u<0?0xa58afa:u>18&&v<0?0xff91b9:v>22?0xffb92d:choose([0xffffff,0xff6267,0xffaf2e,0xfff5a3]);
+   for(let q=0;q<5;q++){
+    const a=q*2.42,dx=u+.38*cos(a),dz=v+.38*sin(a),h=ground(dx,dz),high=h+.085+rand()*.22;
+    m.tri(q%2?0x3f9f43:0x68bc20,[dx-.054,h-.03,dz],[dx+.054,h-.03,dz],[dx+.13*cos(a),high,dz+.15*sin(a)]);
+    if(field>.42&&q%2===0){
+     m.add(tiny,c,dx+.13*cos(a),high,dz+.15*sin(a),.105,.069,.105);
+     m.tri(0xffea51,[dx+.13*cos(a)-.05,high+.043,dz+.15*sin(a)],[dx+.13*cos(a)+.05,high+.043,dz+.15*sin(a)],[dx+.13*cos(a),high+.105,dz+.15*sin(a)])
+    }
+   }
+  }
+  if(m.idx.length)chunks.push({x,z,mesh:m.finish(scene),distance:24});
+  if(hedge.idx.length)chunks.push({x,z,mesh:hedge.finish(scene),distance:59})
+ }
+ // Mottled grass and sunken shadows lie on the same surface as the players.
+ const map=new T.CanvasTexture(field);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+ const geo=new T.PlaneGeometry(1536/9,1536/9,216,216);geo.rotateX(-PI/2);
+ const pos=geo.attributes.position;
+ for(let i=0;i<pos.count;i++)pos.setY(i,ground(pos.getX(i),pos.getZ(i))-.009);
+ geo.computeVertexNormals();
+ // Split only the index buffer, keeping the same normal and UV data across seams.
+ const fieldMaterial=new T.MeshLambertMaterial({map});
+ for(let column=0;column<6;column++)for(let row=0;row<6;row++){
+  const part=new T.BufferGeometry(),idx=[];
+  for(const [name,attr] of Object.entries(geo.attributes))part.setAttribute(name,attr);
+  for(let k=0;k<36;k++){
+   const start=((row*36+k)*216+column*36)*6;
+   idx.push(...geo.index.array.subarray(start,start+216))
+  }
+  const x=(column-2.5)*1536/54,z=(row-2.5)*1536/54;
+  part.setIndex(idx);
+  part.boundingSphere=new T.Sphere(new T.Vector3(x,5,z),22.5);
+  const mesh=new T.Mesh(part,fieldMaterial);
+  scene.add(mesh);chunks.push({x,z,mesh,distance:78});
+ }
+ function update(t,eye,blocks){
+  time.value=t;spinner[0].rotation.z=-t*.64;
+  for(const {x,z,mesh,distance} of chunks)mesh.visible=(eye.x-x)**2+(eye.z-z)**2<distance*distance;
+  for(const {x,z,r,h,mesh} of fixed)mesh.visible=!blocks(x,z,r,h)&&hypot(eye.x-x,eye.z-z)<54;
+  for(let i=0;i<waters.length;i++)waters[i].visible=hypot(lakes[i].x-eye.x,lakes[i].z-eye.z)<43;
+  for(const m of varieties)m.count=0;
+  for(const {x,z,y,k,size,m} of grove)if((x-eye.x)**2+(z-eye.z)**2<45*45&&!blocks(x,z,1.92*size,y+4.78*size)){
+   const group=varieties[k];group.setMatrixAt(group.count++,m)
+  }
+  for(const m of varieties)m.instanceMatrix.needsUpdate=true
+ }
+ return {landmarks,paths,ground,pond:wet,pools,update}
 }

@@ -6,7 +6,19 @@ A single-player 3D creature garden made for DailyFlyer. This project owns its mo
 
 Tap the egg, then Hatch. Pick up a friend or walk to the pond, shake fruit from trees, and pet or feed your creature. Each friend has a favorite skill. Answer their requests to earn extra bond.
 
-Explore Bramble Wood, Shell Beach and Cloud Peaks. Walk up to a wild animal or use Find. Each new friend unlocks a body part and a free lesson. Revisit to earn more lessons or spend one fruit for an extra session. Use Style to swap parts and turn around to inspect tails and wings. The strongest skill produces a small visual upgrade at 24 points and a second at 55. Sun alignment makes petting more effective. Moon alignment helps friends follow you faster.
+## Exploring the larger maps
+
+The garden and each of the three islands cover 36 times their original footprint. The garden radius grew from 10.56 to 63.36 world units and island radii grew from 10.12 to 60.72. Keeper speed, creature sizes and interaction distances are unchanged.
+
+Tap the round map, press **M** or click the right stick to see trails and destinations. Choose a landmark or tap the map to walk there. The map shows the path and remaining distance. Take over with the stick or movement keys, or open the map again and choose **Stop walking**. Use the numbered list for keyboard or controller navigation.
+
+The garden has three swimming spots and 139 fruit trees. Visit the windmill, mushroom ring or blossom gate, then choose Nursery on the trail map to walk back to the starting clearing.
+
+Explore Bramble Wood, Shell Beach and Cloud Peaks. There are 24 animal encounters across four species and six chests on each island. Walk up to a wild animal or use Find. Each new friend unlocks a body part and a free lesson. Find another animal of that species to earn more lessons or spend one fruit for an extra session. Each island remembers the last position and collected items independently. Finding all 30 awards three bonus stars. Revisit a completed island to start a fresh round.
+
+## Training and family
+
+Use Style to swap parts and turn around to inspect tails and wings. The strongest skill produces a small visual upgrade at 24 points and a second at 55. Sun alignment makes petting more effective. Moon alignment helps friends follow you faster.
 
 Enter any of three races. The running, swimming, flying, endurance and power sections use your creature's training. Use your three cheers wisely. Each race awards a cosmetic for finishing. Placing in the top three unlocks the bow and winning unlocks the crown.
 
@@ -18,7 +30,7 @@ Use the on-screen buttons, tap the ground to walk, drag to look around and pinch
 
 ## Build and test
 
-Use Node 22 or newer. Run `npm ci`, `npm test` and `npm run build`. Serve `dist/` as static files. WebGL 2 is required. Local saves use `dfe.dewdrop.v1` on the current browser and origin. Reloading returns to the garden. The game pauses when the browser tab is hidden.
+Use Node 22 or newer. Run `npm ci`, `npm test` and `npm run build`. Serve `dist/` as static files. WebGL 2 is required. Local saves use `dfe.dewdrop.v1` on the current browser and origin. Reloading returns to the garden. Choose the island again to resume an unfinished trip. Saves made before the map expansion load with unexplored islands. The game pauses when the browser tab is hidden.
 
 Three.js, Fredoka and Nunito license texts ship with the bundle. The original instrumental loop was created with Sound for this game.
 
