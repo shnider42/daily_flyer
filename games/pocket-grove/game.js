@@ -1,5 +1,7 @@
+import {course} from './arena.js';
+import {makeStadium} from './stadium.js';
 import * as T from 'three';
-import {makeGrove,sky,bake,put,shadow,course,inPond} from './world.js';
+import {makeGrove,sky,bake,put,shadow,inPond} from './world.js';
 import {makePet,makeEgg} from './pets.js';
 import * as props from './props.js';
 const $=id=>document.getElementById(id);
@@ -11,31 +13,36 @@ try{gl=new T.WebGLRenderer({canvas:$('view'),antialias:true,alpha:false,powerPre
  $('error').hidden=false;$('error').textContent='Pocket Grove needs WebGL 2. Try Safari or Chrome with hardware acceleration enabled.';throw new Error('WebGL unavailable');
 }
 gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFSoftShadowMap;gl.shadowMap.autoUpdate=false;gl.shadowMap.needsUpdate=true;
-const sunshine=new T.DirectionalLight(0xfff0cc,2.25),hemi=new T.HemisphereLight(0xfffbff,0xffe2c7,2.03);
-sunshine.position.set(-8,14,7);sunshine.castShadow=true;
+const sunshine=new T.DirectionalLight(0xfff6e2,2.1),hemi=new T.HemisphereLight(0xf4faff,0x9985a8,1.85);
+sunshine.position.set(-7,12,9);sunshine.castShadow=true;
 Object.assign(sunshine.shadow.camera,{left:-14,right:14,top:14,bottom:-14,near:.3,far:46});
-sunshine.shadow.mapSize.set(1536,1536);sunshine.shadow.normalBias=.024;sunshine.shadow.bias=-.00033;
-scene.add(hemi,sunshine);scene.fog=new T.FogExp2(0xd5f3e3,.033);
+sunshine.shadow.mapSize.set(1024,1024);sunshine.shadow.normalBias=.024;sunshine.shadow.bias=-.00033;
+scene.add(hemi,sunshine);scene.fog=new T.FogExp2(0x9ed2ff,.033);
 const land=put(scene,new T.Group()),track=put(scene,new T.Group());track.visible=false;
+const exhibition=put(scene,new T.Group());
+const stadiumTick=makeStadium(exhibition);
+let arenaTick;
 const skyTick=sky(scene),landTick=makeGrove(land);
 const models=[0,1,2,3].map(i=>{let m=makePet(i);scene.add(m.root);m.shade=shadow(scene,1);m.root.visible=m.shade.visible=i<2;return m});
 const eggs=[0,1].map(i=>{let e=put(land,makeEgg(i),i*2-1,.09,3.2);e.visible=false;return e});
 let mode='title',clock=0,prev=performance.now(),position=new T.Vector3(),look=new T.Vector3();
 function resize(){
- gl.setPixelRatio(min(devicePixelRatio,1.8,Math.sqrt(2250000/(W()*H()))));gl.setSize(W(),H(),false);
+ gl.setPixelRatio(min(devicePixelRatio,1.22,Math.sqrt(510000/(W()*H()))));gl.setSize(W(),H(),false);
  cam.aspect=W()/H();cam.updateProjectionMatrix()
 }
 addEventListener('resize',resize);resize();
 function titleScreen(t,dt){
- let narrow=clamp((1-cam.aspect)*2),dist=max(5.18,2.97/cam.aspect/.79);
- cam.position.set(.12*sin(t*.42),1.56+.11*narrow,3.2+dist);
- cam.lookAt(0,1.11+narrow*.16,3.2);
- models.slice(0,2).forEach(({root,shade,update},i)=>{
-  let dir=i*2-1,x=dir*(.96-.23*narrow),z=i===0?3.38:3.16;let s=(i?1.19:1.26)-narrow*.22;
-  root.position.set(x,0,z);shade.position.set(x,.018,z);shade.scale.setScalar(s);
-  root.scale.setScalar(s);root.rotation.y=-dir*.24+.098*sin(t*.89+i*4);
-  update(t,dt,(t+i*3)%8>7.35?'happy':'idle',0,1)
- });
+ const narrow=clamp((1.13-cam.aspect)/.68),dist=max(5.34,4.22/cam.aspect);
+ cam.position.set(.17*sin(t*.38),1.45+narrow*.61,dist);
+ cam.lookAt(0,1.18+narrow*.16,0);
+ stadiumTick(t,cam.aspect);
+ for(let i=0;i<2;i++){
+  const {root,shade,update}=models[i],sign=i*2-1;
+  const x=sign*(1.04-.315*narrow),z=i?-.05:.08,scale=(i?1.055:1.17)-.12*narrow;
+  root.position.set(x,0,z);shade.position.set(x,.024,z);shade.material.opacity=.72;shade.scale.setScalar(scale*1.08);
+  root.scale.setScalar(scale);root.rotation.set(0,-sign*(.5-.15*narrow)+.075*sin(t*1.35+i*4),0);
+  update(t,dt,(t+i*3.63)%9>8.25?'happy':'idle',0,.69);
+ }
 }
 import {icon} from './icons.js';
 import {fresh,loadGarden,traits,cap,growth,dayOf,tend,care,raceFor,cheer,raceStep,results,award,jumps} from './logic.js';
@@ -62,7 +69,7 @@ function toggleMusic(){state.music=!state.music;startedAudio=true;music();save()
 $('music').onclick=toggleMusic;music();
 $('settings').innerHTML=icon('gear');$('settings').onclick=options;
 $('exitRace').innerHTML=icon('pause');$('exitRace').onclick=options;
-$('start').innerHTML=icon('play')+(state.pets.some(p=>p.born)?'Continue':'Play');$('start').disabled=false;
+$('start').innerHTML=icon('play')+(state.pets.some(p=>p.born)?'Continue':'Press Start');$('start').disabled=false;
 const nests=[0,1].map(i=>put(land,bake(props.nest(i),false),i*2-1,0,3.2));
 const ball=put(land,bake(props.ball(),false),2.31,.33,1.57),board=put(land,bake(props.board(),false),-2.52,0,1.7,1,1.13);
 const ballShade=shadow(land,.42),boardShade=shadow(land,.77),morsel=bake(props.berry(),false);
@@ -82,7 +89,7 @@ function particles(dt){
   if(e.life<=0){scene.remove(b);effects.splice(j,1)}
  }
 }
-let yaw=0,pitch=.47,focus=new T.Vector3(0,.61,3.2),night=0,follow=false,modal='',canClose=true,race=null,prepared=false,lastSave=0,fruitCD=0;
+let yaw=0,pitch=.295,focus=new T.Vector3(0,.61,3.2),night=0,follow=false,modal='',canClose=true,race=null,prepared=false,lastSave=0,fruitCD=0;
 const data=state.pets.map((p,i)=>({pose:'idle',angle:0,time:0,dur:0,action:'',wait:6+3*i,dest:null,tag:document.createElement('button'),speed:0,step:0,air:0,free:0}));
 const slot=()=>data[state.selected];
 data.forEach((a,i)=>{a.tag.className='tag';a.tag.onclick=()=>{if(!state.pets[i].born)hatch(i);else if(state.selected!==i)select(i);else profile()};$('float').append(a.tag)});
@@ -119,10 +126,11 @@ function select(i){
 function start(){
  if(mode!=='title')return;
  for(let i=0;i<2;i++)stop(i);
- startedAudio=true;music();mode='garden';$('title').hidden=true;$('garden').hidden=false;land.visible=true;
+ startedAudio=true;music();mode='garden';gl.shadowMap.needsUpdate=true;$('title').hidden=true;$('garden').hidden=false;land.visible=true;
  follow=state.pets.some(p=>p.born);
- focus.set(follow?pet().x:0,.6,follow?pet().z:3.2);
- yaw=0;pitch=.47;hud();
+ focus.set(follow?pet().x:0,.84,follow?pet().z:3.2);
+ cam.position.set(focus.x,focus.y+1.25,focus.z+5.3);
+ yaw=0;pitch=.295;hud();
  if(!writable)note('Can’t save here. Your garden will last for this visit.',6);
  else if(!follow)note('Tap an egg to meet your first friend.',6);
  else note('Welcome back to the grove!');
@@ -310,10 +318,10 @@ function gardenTick(dt){
  }
  const p=pet(),a=slot(),z=state.zoom;
  const f=follow?p:{x:0,z:3.2},moving=a.action==='ride'||a.action==='fetch';
- focus.lerp(look.set(f.x,.66,f.z),1-Math.exp(-dt*(moving?5.5:3.7)));
- let dist=max(6.2,cam.aspect<.9?min(11,(follow?3.4:4)/cam.aspect/.79):0)*z+(moving?1.5:0);
+ focus.lerp(look.set(f.x,.84,f.z),1-Math.exp(-dt*(moving?5.5:3.7)));
+ let dist=max(5.94,cam.aspect<.9?min(11,(follow?3.4:4)/cam.aspect/.79):0)*z+(moving?1.5:0);
  if(!follow)dist=max(6.44,dist);
- let elev=pitch+.06*(cam.aspect<1);
+ let elev=pitch+.047*(cam.aspect<1);
  position.set(sin(yaw)*cos(elev),sin(elev),cos(yaw)*cos(elev)).multiplyScalar(dist).add(focus);
  // Pull the camera forward at trees and the cottage to keep the selected animal visible.
  for(const [x0,z0,r] of [...spheres,[-5,9,1],[4.9,9,1]]){
@@ -336,15 +344,26 @@ function gardenTick(dt){
   let pond=inPond(q.x,q.z),height=pond?-.195:0;
   m.root.position.set(q.x,b.air+height,q.z);m.root.scale.setScalar(scale*(b.action==='hatching'?clamp((b.time-.35)/.3,.01,1):1));
   m.root.rotation.set(0,b.angle,b.fall&&b.action==='ride'?min(1,(b.time-2.77)*2.4):0);
-  m.shade.position.set(q.x,pond?.092:.023,q.z);m.shade.scale.setScalar(egg?1.2:scale*.85);
+  m.shade.material.opacity=pond?.35:.72;m.shade.position.set(q.x,pond?.092:.023,q.z);m.shade.scale.setScalar(egg?1.2:scale*.85);
   m.update(clock,dt,b.pose,b.speed,growth(q));
   snack[i].visible=b.pose==='eat';
   if(snack[i].visible)snack[i].position.set(q.x+.51*sin(b.angle),.38+.09*sin(b.time*11)+height,q.z+.51*cos(b.angle));
-  project(b.tag,q.x,(egg?1.65:1.65*scale)+b.air+height,q.z);
+  project(b.tag,q.x,(egg?1.72:1.78*scale)+b.air+height,q.z);
  }
  const a0=data[0].tag,a1=data[1].tag;
  if(!a0.hidden&&!a1.hidden&&abs(parseFloat(a0.style.left)-parseFloat(a1.style.left))<.5*(a0.offsetWidth+a1.offsetWidth)+4&&abs(parseFloat(a0.style.top)-parseFloat(a1.style.top))<42){
   const el=parseFloat(a0.style.top)<parseFloat(a1.style.top)?a0:a1;el.style.top=(parseFloat(el.style.top)-39)+'px'
+ }
+ // Keep the fixed controls usable when the camera sweeps a label behind them.
+ for(const tag of [a0,a1]){
+  if(tag.hidden)continue;
+  const nearTop=parseFloat(tag.style.top)<250;
+  const box=nearTop&&tag.getBoundingClientRect();
+  const covered=nearTop&&['top','petList','tools'].some(id=>{
+   const r=$(id).getBoundingClientRect();
+   return box.left<r.right+5&&box.right>r.left-5&&box.top<r.bottom+5&&box.bottom+10>r.top;
+  });
+  tag.style.visibility=covered?'hidden':'';
  }
  ballShade.position.set(ball.position.x,.017,ball.position.z);boardShade.position.set(board.position.x,.02,board.position.z);updateHud()
 }
@@ -411,7 +430,7 @@ $('panel').onclick=e=>{
 }
 const place=n=>['1st','2nd','3rd','4th'][n];
 function startRace(){
- if(!prepared){course(track);prepared=true}
+ if(!prepared){arenaTick=course(track);prepared=true}
  for(let i=0;i<2;i++){stop(i);snack[i].visible=false}
  race=raceFor(state,state.selected);mode='race';land.visible=false;track.visible=true;
  $('garden').hidden=$('tools').hidden=true;$('track').hidden=false;$('runner').textContent=pet().name;
@@ -420,7 +439,7 @@ function startRace(){
 }
 function returnHome(){
  mode='garden';track.visible=false;land.visible=true;race=null;follow=true;
- $('tools').hidden=$('garden').hidden=false;$('track').hidden=true;hud();focus.set(pet().x,.66,pet().z);cam.position.set(focus.x,focus.y+4,focus.z+6);save()
+ $('tools').hidden=$('garden').hidden=false;$('track').hidden=true;hud();focus.set(pet().x,.66,pet().z);cam.position.set(focus.x,focus.y+2,focus.z+6);save()
 }
 $('cheer').onclick=()=>cheer(race);
 function raceTick(dt,instant=false){
@@ -430,7 +449,7 @@ function raceTick(dt,instant=false){
  let a=race.rows[1],x=-1,z=20-a.dist,order=results(race);
  const rank=order.indexOf(a);
  $('count').textContent=race.time<0?Math.ceil(-race.time):race.time<.64?'Go!':'';
- $('place').textContent=place(rank)+' · '+max(0,a.finish||race.time).toFixed(1)+'s';
+ $('place').textContent=race.time<0?'Brook Dash':place(rank)+' · '+max(0,a.finish||race.time).toFixed(1)+'s';
  $('progress').firstChild.style.width=a.dist*2.5+'%';
  $('cheer').disabled=!!(a.boost||a.finish||race.time<0||!race.charges);
  $('cheer').textContent=a.finish?'Finished!':a.boost?'Go, go, go!':race.charges?'Cheer × '+race.charges:'Keep going!';
@@ -438,16 +457,23 @@ function raceTick(dt,instant=false){
   let m=models[r.id],h=0;
   for(let d of jumps)h=max(h,1.09*(1-((r.dist-d)/1.29)**2));
   const wet=r.dist>=13.5&&r.dist<22.5,xx=r.lane*2-3,zz=20-r.dist;
-  m.root.position.set(xx,.04+h-(wet?.21:0),zz);m.shade.position.set(xx,wet?.069:.028,zz);
+  m.root.position.set(xx,.04+h-(wet?.21:0),zz);m.shade.position.set(xx,wet?.069:.028,zz);m.shade.material.opacity=h>0?.42:wet?.34:.72;
   m.root.rotation.set(0,r.finish?0:PI,0);
   m.update(clock,dt,r.finish?'happy':race.time<0?'idle':wet?'swim':h?'jump':'run',r.boost?1:.7,.4);
   if(r.boost&&dt&&Math.random()<.36)burst(xx,.16,zz+.26,1)
  }
- let slim=cam.aspect<1.16,groupZ=20-race.rows.reduce((s,b)=>s+b.dist,0)/4;
- const mid=race.time<0?20:clamp(groupZ,z-2,z+2),dist=slim?min(28,max(9.2,10.82/cam.aspect)):9.2;
- position.set(slim?0:4.3,dist*.61,mid+dist*.77);
- cam.position.lerp(position,instant?1:1-Math.exp(-dt*8));
- cam.lookAt(0,.22,mid-1.4);cam.updateMatrixWorld();project($('runner'),x,models[a.id].root.position.y+1.78,z);
+ let slim=cam.aspect<1.24,groupZ=20-race.rows.reduce((s,b)=>s+b.dist,0)/4;
+ const mid=race.time<0?20:clamp(groupZ,z-2,z+2),dist=slim?min(28,max(9.2,10.92/cam.aspect)):9.2;
+ const pan=.5+.5*sin(.43*race.time);
+ // Cut from the front-facing lineup to a tracking view before the start.
+ const lineup=race.time< -1.01;
+ const cross=clamp((a.dist-10)/6)*clamp((26-a.dist)/6);
+ if(lineup)position.set(slim?0:-1.7+race.time*.4,dist*.168,mid-dist*.97);
+ else position.set(slim?0:3.12+1.06*pan+2.3*cross,dist*(slim?.315:.3+.08*pan),mid+dist*(slim?.955:.91-.22*cross));
+ const cut=race.lineup!==lineup;
+ race.lineup=lineup;
+ cam.position.lerp(position,instant||cut?1:1-Math.exp(-dt*8));
+ cam.lookAt(0,lineup?.97:slim?.91:.63,mid+(lineup?0:-1.4));cam.updateMatrixWorld();project($('runner'),x,models[a.id].root.position.y+1.78,z);
  if(race.done){
   award(state,race);save();
   panel(place(rank)+' place!',order.map((r,j)=>'<div class="row"><b>'+place(j)+'</b><span>'+esc(r.name)+(r===a?' · You':'')+'</span><b>'+r.finish.toFixed(2)+'s</b></div>').join('')+
@@ -563,7 +589,8 @@ function gamepad(){
  if(!pad){axis=[0,0];padLook=[0,0];padWas=[];return}
  const pressed=pad.buttons.map(b=>b.pressed),edge=n=>pressed[n]&&!padWas[n];
  axis=[dead(pad.axes[0]),dead(pad.axes[1])];padLook=[dead(pad.axes[2]),dead(pad.axes[3])];
- if(edge(9)||edge(1))pause();
+ if(edge(9)&&mode==='title'&&!modal)start();
+ else if(edge(9)||edge(1))pause();
  else if(edge(0))primaryAction();
  else if(modal){
   if(edge(12)||edge(14))padFocus(-1);if(edge(13)||edge(15))padFocus(1);
@@ -575,13 +602,14 @@ function gamepad(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden){save();resetInput()}prev=performance.now();music()});
 addEventListener('pagehide',save);addEventListener('blur',resetInput);
-const fogDay=new T.Color(0xd5f3e3),fogNight=new T.Color(0x8c88ba),lightDay=new T.Color(0xfff0cc),lightNight=new T.Color(0xc3c9ff);
+const fogDay=new T.Color(0x9ed2ff),fogNight=new T.Color(0x8c88ba),lightDay=new T.Color(0xfff6e2),lightNight=new T.Color(0xc3c9ff);
 for(const m of [...models.map(m=>m.root),...eggs])m.traverse(n=>n.castShadow=false);
 
 function frame(now){
  let dt=clamp((now-prev)*.001,0,.12);prev=now;
  if(!document.hidden){
   clock+=dt;gamepad();if(modal)dt=0;
+  exhibition.visible=mode==='title';land.visible=mode==='garden';
   if(mode==='title'){
    for(let i=0;i<2;i++){nests[i].visible=eggs[i].visible=snack[i].visible=false;models[i].root.visible=true}
    ball.visible=board.visible=hoop.visible=ballShade.visible=boardShade.visible=false;
@@ -589,13 +617,13 @@ function frame(now){
   }else if(mode==='garden'){
    ball.visible=board.visible=ballShade.visible=boardShade.visible=true;
    gardenTick(dt);
-  }else raceTick(dt);
-  if(land.visible)landTick(clock,mode==='title');
+  }else {raceTick(dt);arenaTick(clock,race.lineup)}
+  if(land.visible)landTick(clock,cam,focus);
   let n=mode==='garden'&&state.cycle?clamp((state.elapsed%480-300)/48)*clamp((480-state.elapsed%480)/60):0;
   night+=(n-night)*(1-Math.exp(-dt*4));
-  scene.fog.density=mode==='race'?.017:.033;
-  sunshine.color.copy(lightDay).lerp(lightNight,night);sunshine.intensity=2.25-1.34*night;hemi.intensity=2.03-.85*night;
-  scene.fog.color.copy(fogDay).lerp(fogNight,night);skyTick(clock,night,cam,mode==='race');particles(dt);
+  scene.fog.density=mode==='race'?.013:mode==='title'?.013:.026;
+  sunshine.color.copy(lightDay).lerp(lightNight,night);sunshine.intensity=2.1-1.41*night;hemi.intensity=1.85-.77*night;
+  scene.fog.color.copy(fogDay).lerp(fogNight,night);skyTick(clock,night,cam,mode);particles(dt);
   if(toastTimer>0&&(toastTimer-=dt)<=0)$('toast').hidden=true;
   gl.render(scene,cam);
  }

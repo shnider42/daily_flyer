@@ -2,7 +2,7 @@ import {build} from 'esbuild';
 import {mkdirSync,copyFileSync,existsSync} from 'node:fs';
 mkdirSync('dist',{recursive:true});
 for (const file of ['index.html','style.css','favicon.svg','garden.mp3']) if(existsSync(file))copyFileSync(file,'dist/'+file);
-for (const [name,w] of [['fredoka',700],['nunito',800]]){
+for (const [name,w] of [['russo-one',400],['barlow',700]]){
  const src='node_modules/@fontsource/'+name+'/';
  copyFileSync(src+'files/'+name+'-latin-'+w+'-normal.woff2','dist/'+name+'.woff2');
  copyFileSync(src+'LICENSE','dist/'+name+'-license.txt');
