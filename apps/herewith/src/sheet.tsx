@@ -2,7 +2,7 @@
 import {Login} from "./login";
 import {logout} from "./session";
 import React,{useEffect,useRef,useState} from "react";
-import {X, Bell, Check, Copy, Clock3, LockKeyhole, UsersRound, Heart, RotateCcw, LogOut} from "lucide-react";
+import {X, Moon, Type, Bell, Check, Copy, Clock3, LockKeyhole, UsersRound, Heart, RotateCcw, LogOut} from "lucide-react";
 import {unread, titles, notes, wall, when, type Action, type View} from "./family";
 import {Entry,type Panel,type Controls} from "./sections";
 const labels:Record<Panel,string>={
@@ -11,8 +11,8 @@ const labels:Record<Panel,string>={
   remove:"Remove this reminder?",cancel:"Cancel this request?"
 };
 const asInput=(v:number)=>[Math.floor(v/60)%24,v%60].map(i=>String(i).padStart(2,"0")).join(":");
-export function Sheet({c,view,panel,close,onLogin,big,toggle,error,busy,alerts,desktop,setDesktop}:{
-  c:Controls;view:View;panel:{name:Panel;id?:string};close:()=>void;onLogin:()=>void;big:boolean;toggle:()=>void;error:string;busy:boolean;alerts:string[];desktop:boolean;setDesktop:(v:boolean)=>void
+export function Sheet({c,view,panel,close,onLogin,big,toggle,night,switchTheme,error,busy,alerts,desktop,setDesktop}:{
+  c:Controls;view:View;panel:{name:Panel;id?:string};close:()=>void;onLogin:()=>void;big:boolean;toggle:()=>void;night:boolean;switchTheme:()=>void;error:string;busy:boolean;alerts:string[];desktop:boolean;setDesktop:(v:boolean)=>void
 }){
   const modal=useRef<HTMLDialogElement>(null);
   const {s,role,now,act,open}=c;
@@ -60,7 +60,7 @@ export function Sheet({c,view,panel,close,onLogin,big,toggle,error,busy,alerts,d
       {name==="settings"&&<>
         <div className="notice"><h3>{view.mode==="demo"?"Browser demo":"Paired test"}</h3>
           <p>{view.mode==="demo"?"Try both roles. Rose uses My day and Anna uses Caregiver. Your practice activity stays in this browser. It never sends a request to another person.":"You’re signed in as the "+(role==="client"?"person checking in.":"caregiver.")+" Your partner sees shared updates."}</p></div>
-        <div><h3>Display</h3><button className="setting" onClick={toggle} aria-pressed={big}>Larger text<span>{big?"On":"Off"}</span></button></div>
+        <div><h3>Display</h3><button className="setting" onClick={switchTheme} aria-pressed={night}><Moon/>Night mode<span>{night?"On":"Off"}</span></button><button className="setting" onClick={toggle} aria-pressed={big}><Type/>Larger text<span>{big?"On":"Off"}</span></button></div>
         <div><h3>Reminders & alerts</h3><p>Times use Eastern time. Alerts appear here while the app is open. Missed items stay visible when you return.</p>
           {typeof Notification!=="undefined"&&<><button className="setting" aria-pressed={desktop} onClick={desktopAlerts}><Bell/>{desktop?"Turn off browser alerts":"Enable & test browser alerts"}</button>
           <p className="hint">Optional for this tab until reload. If the browser keeps it running in the background, alerts show no family details.</p>

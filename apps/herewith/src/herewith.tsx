@@ -1,12 +1,39 @@
 "use client";
 import {familyRequest,logout} from "./session";
 import React,{useState,useEffect,useCallback,useRef} from "react";
-import {Bell,CalendarDays,Check,CheckCheck,Clock3,HandHeart,House,LockKeyhole,MessageCircleHeart,Phone,Settings,UsersRound,WifiOff,Heart,Sunrise} from "lucide-react";
+import {Bell,Sun,Moon,CalendarDays,Check,CheckCheck,Clock3,HandHeart,House,LockKeyhole,MessageCircleHeart,Phone,Settings,UsersRound,X,WifiOff,Heart,Sunrise} from "lucide-react";
 import {daily,minuteLabel,when,wall,unread,type View,type Role,type Action} from "./family";
-import {RequestRow,Reminders,Connection,CheckStatus,Catchup,dateText,type Panel,type Controls} from "./sections";
+import {RequestRow,TaskRow,Reminders,Connection,CheckStatus,Catchup,dateText,type Panel,type Controls} from "./sections";
 import {Sheet} from "./sheet";
 
 function Client({c}:{c:Controls}){
+  const [tab,setTab]=useState<"home"|"reminders"|"anna">("home");
+  const [recentTask,setRecentTask]=useState("");
+  useEffect(()=>{
+    if(!recentTask)return;
+    const timeout=setTimeout(()=>setRecentTask(""),10000);
+    return ()=>clearTimeout(timeout);
+  },[recentTask]);
+  const [phone,setPhone]=useState(()=>matchMedia("(max-width:740px)").matches);
+  useEffect(()=>{
+    const q=matchMedia("(max-width:740px)");
+    const update=()=>{setPhone(q.matches);setTab("home")};
+    q.addEventListener("change",update);
+    return ()=>q.removeEventListener("change",update);
+  },[]);
+  const go=(to:typeof tab)=>{
+    setRecentTask("");
+    setTab(to);
+    requestAnimationFrame(()=>{
+      window.scrollTo({top:0,behavior:"instant"});
+      document.getElementById("client-main")?.focus({preventScroll:true});
+    });
+  };
+  const showRequest=(id:string)=>{
+    const item=document.getElementById("request-"+id);
+    item?.focus({preventScroll:true});
+    item?.scrollIntoView({block:"center"});
+  };
   const {now,s,act}=c;
   const hour=Math.floor((wall(now)%1440)/60);
   const greeting=hour<12?"morning":hour<18?"afternoon":"evening";
@@ -16,15 +43,23 @@ function Client({c}:{c:Controls}){
   const status=(kind:"call"|"help")=>{
     const item=kind==="call"?call:help;
     if(!item)return kind==="call"?"Ask Anna to call":"For everyday tasks";
-    return item.stage==="confirm"?"Please confirm":item.stage==="promised"?"By "+when(item.due,now):item.stage==="retry"?"Anna tried to call":item.seenAt?"Seen by Anna":"Waiting for a reply";
+    return item.stage==="confirm"?"Tap to confirm":item.due<=now?"Still waiting · View":item.stage==="promised"?"By "+when(item.due,now):item.stage==="retry"?"Anna tried to call":item.seenAt?"Seen by Anna":"Waiting for a reply";
   };
-  return <main className="wrap client">
+  const due=s.tasks.filter(t=>!t.done&&t.due<=wall(now));
+  // Hold the completed row briefly so the next task doesn't move under a second tap.
+  const next=s.tasks.find(t=>t.id===recentTask)??s.tasks.find(t=>!t.done && t.due<Math.floor(wall(now)/1440)*1440+1440);
+  const news=unread(s,"client");
+  const showHome=!phone||tab==="home";
+  const hasReply=s.requests.some(r=>r.stage==="confirm"||r.due<=now);
+  return <>
+    <main id="client-main" className={"wrap client page-"+tab} tabIndex={-1}>
+    {showHome&&<>
     <section className="greeting">
       <div className="art" aria-hidden="true"/>
       <div className="greeting-text">
         <p className="date"><CalendarDays/>{dateText(now)}</p>
-        <h1>Good {greeting}, Rose!</h1>
-        <p className="prompt" aria-live="polite">{s.asked?"Anna asked you to check in.":checked?(s.acknowledged?"Anna saw your check-in at "+when(s.acknowledged,now)+".":"You checked in at "+when(s.checked,now)+". Waiting for Anna."):"How are you doing today?"}</p>
+        <h1><span className="full-hello">Good {greeting},</span><span className="short-hello">Hi,</span> Rose!</h1>
+        <p className={"prompt"+(s.asked||checked?"":" welcome")} aria-live="polite">{s.asked?"Anna asked you to check in.":checked?(s.acknowledged?"Anna saw your check-in at "+when(s.acknowledged,now)+".":"You checked in at "+when(s.checked,now)+". Waiting for Anna."):"How are you doing today?"}</p>
       </div>
     </section>
     <div className="actions">
@@ -32,20 +67,39 @@ function Client({c}:{c:Controls}){
         <span className="symbol">{checked?<CheckCheck/>:<Check strokeWidth={3}/>}</span>
         <span><b>{checked?"Checked in":"I’m okay"}</b><small>{checked?when(s.checked,now):"Let Anna know"}</small></span>
       </button>
-      <button className="action blue" onClick={()=>act({type:"call"})} disabled={!!call}>
+      <button className="action blue" onClick={()=>call?showRequest(call.id):act({type:"call"})} aria-controls={call?"request-"+call.id:undefined}>
         <span className="symbol"><Phone/></span><span><b>{call?"Call requested":"Call me"}</b><small>{status("call")}</small></span>
       </button>
-      <button className="action orange" onClick={()=>act({type:"help"})} disabled={!!help}>
+      <button className="action orange" onClick={()=>help?showRequest(help.id):act({type:"help"})} aria-controls={help?"request-"+help.id:undefined}>
         <span className="symbol"><HandHeart/></span><span><b>{help?"Help requested":"I need a hand"}</b><small>{status("help")}</small></span>
       </button>
     </div>
-    <div aria-live="polite" className="active">{s.requests.map(r=><RequestRow key={r.id} c={c} r={r}/>)}</div>
-    <div className="columns client-cols">
-      <Reminders c={c}/><Connection c={c}/>
-    </div>
-    <section className="daily-strip"><Sunrise/><div><b>Daily check-in · {minuteLabel(s.checkTime)}</b>
-      <p>{checked?(s.acknowledged?"Anna saw your check-in.":"Your check-in is waiting for Anna."):(ready?"It’s time to check in. ":"")+"Tap “I’m okay” or ask Anna for a call."}</p></div></section>
-  </main>
+    </>}
+    {(showHome||tab==="anna")&&<div aria-live="polite" className="active">{s.requests.map(r=><RequestRow key={r.id} c={c} r={r}/>)}</div>}
+    {phone&&tab==="home"&&next&&<section className="box next-task">
+      <h2 aria-live="polite">{next.done?<><CheckCheck/>Completed</>:<><Clock3/>{due.length?"Due now":"Up next"}</>}</h2>
+      <TaskRow key={next.id} c={c} t={next} holdTask={setRecentTask}/>
+    </section>}
+    {(!phone||tab!=="home")&&<div className="columns client-cols">
+      {(!phone||tab==="reminders")&&<Reminders c={c}/>}
+      {(!phone||tab==="anna")&&<Connection c={c}/>}
+    </div>}
+    {(!phone||tab==="reminders")&&<section className="daily-strip"><Sunrise/><div><b>Daily check-in · {minuteLabel(s.checkTime)}</b>
+      <p>{checked?(s.acknowledged?"Anna saw your check-in.":"Your check-in is waiting for Anna."):(ready?"It’s time to check in. ":"")+"Tap “I’m okay” or ask Anna for a call."}</p>
+      {phone&&!checked&&<button className="solid wide" onClick={()=>act({type:"ok"})}><Check/>I’m okay</button>}</div></section>}
+    {phone&&tab==="anna"&&<div className="actions">
+      <button className="action blue" onClick={()=>call?showRequest(call.id):act({type:"call"})}>
+        <span className="symbol"><Phone/></span><span><b>{call?"Call requested":"Call me"}</b><small>{status("call")}</small></span>
+      </button>
+    </div>}
+    </main>
+    {phone&&<div className="dock" role="navigation" aria-label="My day navigation">
+      <button aria-label={hasReply||s.asked?"Home, response needed":"Home"} aria-current={tab==="home"?"page":undefined} onClick={()=>go("home")}><span><House/>{(hasReply||!!s.asked)&&<i/>}</span>Home</button>
+      <button aria-current={tab==="reminders"?"page":undefined} aria-label={due.length?"Reminders, "+due.length+" due":"Reminders"} onClick={()=>go("reminders")}><span><Clock3/>{!!due.length&&<i/>}</span>Reminders</button>
+      <button aria-current={tab==="anna"?"page":undefined} aria-label={news.some(n=>n.note)?"Anna, new note":"Anna"} onClick={()=>go("anna")}><span><MessageCircleHeart/>{news.some(n=>n.note)&&<i/>}</span>Anna</button>
+      <button aria-label={news.length?"Alerts, "+news.length+" unread":"Alerts"} onClick={()=>c.open("activity")}><span><Bell/>{news.length>0&&<i/>}</span>Alerts</button>
+    </div>}
+  </>
 }
 function Caregiver({c}:{c:Controls}){
   const {s,now,open}=c;
@@ -87,6 +141,14 @@ function notices(c:Pick<Controls,"s"|"role"|"now">){
 }
 export default function Herewith(){
   const [view,setView]=useState<View|null>(null), [demoRole,selectRole]=useState<Role>("client");
+  const [night,setNight]=useState(()=>document.documentElement.dataset.theme!=="light");
+  const switchTheme=()=>{
+    const next=night?"light":"night";
+    document.documentElement.dataset.theme=next;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content",night?"#f7f9fa":"#0c1525");
+    try{localStorage.setItem("herewith-theme",next)}catch{}
+    setNight(!night);
+  };
   const [desktop,setDesktop]=useState(false);
   const [big,setBig]=useState(false),[busy,setBusy]=useState(false), [error,setError]=useState(""),[offline,setOffline]=useState(false),[signIn,setSignIn]=useState(false);
   const [panel,setPanel]=useState<{name:Panel;id?:string}|null>(null);
@@ -158,7 +220,7 @@ export default function Herewith(){
   },[load]);
   const toggle=()=>{setBig(v=>!v);try{localStorage.setItem("herewith-size",big?"normal":"large")}catch{}};
   const change=(r:Role)=>{
-    setToast("");setError("");selectRole(r);
+    setToast("");setError("");selectRole(r);window.scrollTo(0,0);
     try{sessionStorage.setItem("herewith-view",r)}catch{}
   };
   const open=(name:Panel,id?:string)=>{setError("");setPanel({name,id})};
@@ -171,7 +233,7 @@ export default function Herewith(){
   const act=async(a:Action)=>{
     const ok=await load(a,role,view);
     if(ok){
-      const msgs:Record<string,string>={ok:"You checked in. Anna can see it now.",heart:"Heart sent to Anna",call:"Call requested. Waiting for Anna.",help:"Help requested. Waiting for Anna.",ack:"Rose can see you saw her check-in.",ask:"Check-in requested",done:"Marked done. Anna can see this.",note:"Note sent to Rose",add:"Reminder added",read:"You’re caught up",reset:"Demo reset",report:"Waiting for Rose to confirm",close:"Thanks for confirming.",again:"Anna can see you’re still waiting.",promise:"Rose can see your plan.",try:"Try again in 15 minutes.",set:"Check-in time updated"};
+      const msgs:Record<string,string>={ok:"You checked in. Anna can see it now.",heart:"Heart sent to Anna",call:"Call requested. Waiting for Anna.",help:"Help requested. Waiting for Anna.",ack:"Rose can see you saw her check-in.",ask:"Check-in requested",done:"Marked done. Anna can see this.",note:"Note sent to Rose",add:"Reminder added",read:"You’re caught up",reset:"Practice day reset",report:"Waiting for Rose to confirm",close:"Thanks for confirming.",again:"Anna can see you’re still waiting.",promise:"Rose can see your plan.",try:"Try again in 15 minutes.",set:"Check-in time updated"};
       if(msgs[a.type])toastMsg((view.mode==="demo"?"Demo · ":"")+msgs[a.type]);
     }else if(!inFlight.current)void load();
     return ok;
@@ -179,7 +241,7 @@ export default function Herewith(){
   const c:Controls={s,now,role,act,open};
   const alerts=notices(c);
   const count=unread(s,role).length;
-  return <div className={'app '+(big?'big':'')} aria-busy={busy}>
+  return <div className={"app "+role+"-view "+(big?"big":"")} aria-busy={busy}>
     <header><div className="wrap top">
       <div className="brand"><img src="/favicon.svg" alt=""/>Herewith<span className="badge">{view.mode==="demo"?"Demo":"Test"}</span></div>
       {view.mode==="demo"?<nav aria-label="Demo views">
@@ -188,16 +250,19 @@ export default function Herewith(){
       </nav>:<div className="paired"><LockKeyhole/>{role==="client"?"Rose · My day":"Anna · Caregiver"}</div>}
       <div className="tools">
         <button className="icon font" aria-label="Larger text" title="Larger text" aria-pressed={big} onClick={toggle}>A<span>a</span></button>
-        <button className="icon" aria-label={'Notifications, '+count+(count===1?' unread update, ':' unread updates, ')+alerts.length+(alerts.length===1?' reminder':' reminders')} title="Notifications" onClick={()=>open("activity")}><Bell/>{!!(alerts.length||count)&&<span className="dot"/>}</button>
+        <button className="icon theme-toggle" aria-label={night?"Switch to day mode":"Switch to night mode"} title={night?"Day mode":"Night mode"} onClick={switchTheme}>{night?<Sun/>:<Moon/>}</button>
+        <button className="icon header-alert" aria-label={'Notifications, '+count+(count===1?' unread update, ':' unread updates, ')+alerts.length+(alerts.length===1?' reminder':' reminders')} title="Notifications" onClick={()=>open("activity")}><Bell/>{!!(alerts.length||count)&&<span className="dot"/>}</button>
         <button className="icon" aria-label="Settings" title="Settings" onClick={()=>open("settings")}><Settings/></button>
       </div>
     </div></header>
-    {view.mode==="demo"&&<div className="wrap demo-line"><span>Practice mode · No one is contacted</span><button className="textBtn" onClick={()=>open("pair")}><LockKeyhole/>{view.invite?"Pairing code":"Pair accounts"}</button></div>}
+    {view.mode==="demo"&&<div className="wrap demo-line"><span className="demo-caption">Practice mode · No one is contacted</span><span className="mini-caption">Demo · No one contacted</span>
+      <button className="textBtn mobile-swap" onClick={()=>change("caregiver")}><UsersRound/>Caregiver</button>
+      <button className="textBtn pair-btn" onClick={()=>open("pair")}><LockKeyhole/>{view.invite?"Pairing code":"Pair accounts"}</button></div>}
     {offline&&<div className="wrap warning" role="alert"><WifiOff/> Disconnected. Updates may be out of date. <button className="quiet" onClick={()=>load()}>Retry</button>{view.signed&&<button className="quiet" onClick={logout}>Sign out</button>}</div>}
     {!!error&&!panel&&<div className="wrap warning" role="alert">{error}<button className="quiet" onClick={()=>setError("")}>Dismiss</button></div>}
-    <div inert={busy||offline}>{role==="client"?<Client c={c}/>:<Caregiver c={c}/>}</div>
+    <div inert={busy||offline}>{role==="client"?<Client key={view.id} c={c}/>:<Caregiver c={c}/>}</div>
     <footer className="wrap"><span><LockKeyhole/>{view.mode==="demo"?"Browser demo · Fictional family":"Paired prototype · Sample names"}</span><span>Eastern time · Alerts only while open · For everyday help, not emergencies</span></footer>
-    <div className={'toast '+(toast&&!panel?'show':'')} role="status">{toast&&!panel?<><Check/>{toast}</>:null}</div>
-    {panel&&<Sheet key={panel.name} c={c} view={view} panel={panel} onLogin={()=>{polling.current=false;void load()}} close={close} big={big} toggle={toggle} error={error} busy={busy||offline} alerts={alerts} desktop={desktop} setDesktop={v=>{enabled.current=v;setDesktop(v)}}/>}
+    <div className={'toast '+(toast&&!panel?'show':'')} role="status">{toast&&!panel?<><Check/>{toast}<button className="dismiss-toast" aria-label="Dismiss message" onClick={()=>setToast("")}><X/></button></>:null}</div>
+    {panel&&<Sheet key={panel.name} c={c} view={view} panel={panel} onLogin={()=>{polling.current=false;void load()}} close={close} big={big} toggle={toggle} night={night} switchTheme={switchTheme} error={error} busy={busy||offline} alerts={alerts} desktop={desktop} setDesktop={v=>{enabled.current=v;setDesktop(v)}}/>}
   </div>
 }

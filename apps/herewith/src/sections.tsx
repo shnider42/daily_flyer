@@ -2,7 +2,7 @@
 import React, {useState} from "react";
 import {
   Check, CircleCheck, Phone, Heart, HandHeart, Clock3, Plus, Flower2, Footprints, CupSoda, Bell, MessageCircleHeart, Coffee,
-  Sunrise, AlarmClock, Trash2, Undo2, Mail, Utensils, HeartHandshake, BookOpen, Cat, Timer, Hand, CheckCheck
+  Sunrise, AlarmClock, Trash2, Undo2, Mail, Utensils, HeartHandshake, BookOpen, Cat, Timer, Hand, CheckCheck, X, Hourglass
 } from 'lucide-react';
 import {daily, dueLabel, minuteLabel, wall, when, dayAt, unread, type RequestItem, type Action, type Role, type Family, type Task, type Log} from "./family";
 
@@ -21,7 +21,7 @@ export function RequestRow({c,r}:{c:Controls;r:RequestItem}){
   }[r.stage];
   const send=(type:string)=>act({type,id:r.id,minutes});
   const past=r.stage==="confirm"?"Confirmation overdue":r.stage==="waiting" || r.stage==="again"?"Reply overdue":"Follow-up overdue";
-  return <article className={'request '+(late?'late':'')}>
+  return <article id={"request-"+r.id} tabIndex={-1} className={'request '+(late?'late':'')}>
     <div className="request-top">
       <span className={'symbol '+(call?'blue':'orange')}>{call?<Phone/>:<HandHeart/>}</span>
       <div className="grow"><h3>{client?(call?"Your call request":"Your request for help"):(call?"Rose asked for a call":"Rose asked for a hand")}</h3>
@@ -31,8 +31,8 @@ export function RequestRow({c,r}:{c:Controls;r:RequestItem}){
     <p className="detail">{detail} {late&&client&&r.stage!=="confirm"?"If you can’t wait, call someone directly.":""}</p>
     {client?<div className="row">
       {r.stage==="confirm"&&<button className="solid" onClick={()=>send("close")}><Check/>{call?"Yes, we spoke":"Yes, I got help"}</button>}
-      {((r.stage!=="waiting"&&r.stage!=="again")||late)&&<button className="outline" onClick={()=>send("again")}>Still waiting</button>}
-      <button className="quiet" onClick={()=>open("cancel",r.id)}>Cancel request</button>
+      {((r.stage!=="waiting"&&r.stage!=="again")||late)&&<button className="outline" onClick={()=>send("again")}><Hourglass/>Still waiting</button>}
+      <button className="quiet" onClick={()=>open("cancel",r.id)}><X/>Cancel request</button>
     </div>:<>
       {r.stage!=="confirm"&&<div className="row">
         <select aria-label="Response time" value={minutes} onChange={e=>setMinutes(+e.target.value)}>{[5,15,30,60].map(t=><option key={t} value={t}>In {t} min</option>)}</select>
@@ -48,14 +48,21 @@ function TaskSymbol({title}:{title:string}){
   const Icon=title==="Water the plants"?Flower2:title==="Take a walk"?Footprints:title==="Time for tea"?Coffee:title==="Drink water"?CupSoda:title==="Call a friend"?Phone:title==="Feed the cat"?Cat:title==="Stretch"?Hand:title==="Read for a while"?BookOpen:title==="Get the mail"?Mail:Utensils;
   return <span className="symbol task-icon"><Icon/></span>
 }
-function TaskRow({t,c}:{t:Task;c:Controls}){
+export function TaskRow({t,c,holdTask}:{t:Task;c:Controls;holdTask?:(id:string)=>void}){
   const {now,role,act,open}=c;
+  const tappedAt=React.useRef(-Infinity);
+  const toggleDone=async()=>{
+    if(performance.now()-tappedAt.current<750)return;
+    tappedAt.current=performance.now();
+    holdTask?.(t.id);
+    if(!await act({type:t.done?"undo":"done",id:t.id}))holdTask?.("");
+  };
   const due=!t.done && t.due<=wall(now);
   return <div className={"task "+(t.done?"finished":"")}>
     <TaskSymbol title={t.title}/>
     <div className="grow"><h3>{t.title}</h3>
       <p className={'meta '+(due?'due':'')}>{t.done?"Done at "+when(t.done,now):dueLabel(t.due,now)+(due?(t.due+30<=wall(now)?" · Overdue":" · Due now"):"")}</p></div>
-    {role==="client"?<button className={t.done?"quiet":"outline done"} aria-label={(t.done?"Undo ":"Done with ")+t.title} onClick={()=>act({type:t.done?"undo":"done",id:t.id})}>{t.done?<><Undo2/>Undo</>:<><Check/>Done</>}</button>
+    {role==="client"?<button className={t.done?"quiet":"outline done"} aria-label={(t.done?"Undo ":"Done with ")+t.title} onClick={toggleDone}>{t.done?<><Undo2/>Undo</>:<><Check/>Done</>}</button>
     :!t.done?<button className="icon" aria-label={"Remove "+t.title} onClick={()=>open("remove",t.id)}><Trash2 size={19}/></button>:<CircleCheck className="green-text"/>}
   </div>
 }
