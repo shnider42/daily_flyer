@@ -93,3 +93,70 @@ label{display:block}#panel input[type=range]{accent-color:#1954b6}
  #petList{flex-direction:row}.touch #stick{width:78px;height:78px}#count{top:17%}
 }
 @media(max-width:355px){#bar button{min-width:16vw;padding-inline:2px;font-size:13px}#panel{padding:14px}#panel .row{gap:6px}#panel .primary{min-width:0;font-size:.92rem}#panel .face{width:38px;height:38px}#panel h2{font-size:1.22rem;margin:-14px -14px 12px}}
+
+/* Trail controls share the garden's safe areas. */
+#extras{position:absolute;right:var(--r);top:calc(var(--t) + 63px);gap:10px;flex-direction:column;align-items:flex-end}
+#extras button{padding:6px 12px;font-size:16px;min-width:130px;justify-content:flex-start}
+#extras button svg{width:27px;height:27px}
+#where{position:absolute;left:var(--l);top:calc(var(--t) + 58px);font-size:1rem;min-height:39px}
+#direction{position:absolute;right:var(--r);top:calc(var(--t) + 58px);padding:5px 11px;gap:9px;min-width:88px}
+#direction span{color:#ffdf31;line-height:1;font-size:24px}
+#direction b{font-size:.9rem}
+#direction:disabled{opacity:1;filter:none}
+#bar #boost{min-width:110px}
+.tag.wild{background:#146c65;border-color:#fff7ba}
+.tag.wild:before{border-top-color:#fff7ba}
+#panel{scrollbar-width:thin;scrollbar-color:#6597d2 transparent}
+#panel .pair,#panel .tabs,#panel .gear,#panel .awards{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:13px 0}
+#panel .pair button,#panel .tabs button,#panel .gear button,#panel .awards button{flex:1;min-height:44px;margin:0;padding:7px 9px;font-size:.95rem}
+#panel .tabs button{font-size:1rem}
+#panel .full{width:100%}
+#panel .zone,#panel .lesson{display:flex;justify-content:space-between;text-align:left;width:100%;padding:11px 16px;min-height:62px;margin:11px 0}
+#panel .zone{min-height:88px;border-color:#fff;padding-left:21px;text-shadow:0 2px 1px #001442;font-size:1.35rem}
+#panel .zone b{font-size:.99rem;background:#081843b8;padding:7px;border-radius:6px}
+#panel .zone small{color:white;text-shadow:1px 1px 1px #0c1844;margin-top:6px}
+#panel .biome0{background:linear-gradient(90deg,#10543b 5%,#145c46d6 51%,#3e784211 95%),url(honeywood.webp) 62% 52%/cover,#598d41}
+#panel .biome1{background:linear-gradient(90deg,#143e85 5%,#0c5696d6 51%,#0098dd11 95%),url(ripple.webp) 62% 52%/cover,#168ec6}
+#panel .biome2{background:linear-gradient(90deg,#281c6b 5%,#432877d6 51%,#46287711 95%),url(moonfen.webp) 62% 52%/cover,#694098}
+#panel .bio,#panel .reveal{display:flex;align-items:center;text-align:left;gap:13px;padding:12px 0;border-bottom:2px solid #b8cfe9;margin-bottom:11px;overflow-wrap:anywhere}
+#panel .bio svg,#panel .reveal svg{width:46px;height:46px}
+#panel .reveal{font:400 1.34rem var(--display)}
+#panel .reward,#panel .hint{padding:12px 15px;border-radius:6px;background:#d5ecff;border-left:5px solid #296acc;margin:10px 0}
+#panel .reward{background:#ffea90;border-color:#fb990c}
+#panel .swatch{display:inline-block;width:15px;height:15px;vertical-align:-1px;margin-right:5px;border-radius:50%;border:1.5px solid #0d225b}
+#panel .studio{display:flex;align-items:center;gap:10px;border:2px solid #6394c3;border-radius:7px;overflow:hidden;background:#bce7ff;padding-right:7px;margin-bottom:12px;overflow-wrap:anywhere}
+#portrait{width:51%;height:auto;position:static;touch-action:pan-y}
+#panel .studio button{padding:7px;font-size:.87rem;margin:11px 0;min-height:40px}
+#panel .studio h3{margin:6px 0}
+#panel .gear strong{font-size:.9rem;min-width:40px}
+#panel .gear button,#panel .awards button{font-size:.88rem;padding:6px;line-height:1.2}
+#panel button.worn{background:linear-gradient(#0b998b,#096143);border-color:#c3ffd4}
+#panel .lesson{font-size:1.04rem;background:linear-gradient(#fff,#cee4ff);border-color:white;box-shadow:0 0 0 2px #6e91c5,0 3px 0 #335584;color:var(--ink);text-shadow:none;padding:8px 12px}
+#panel .lesson b{display:flex;gap:4px;align-items:center}
+#panel .lesson.locked{background:#d9e4f0;color:#4a6484}
+#panel .lesson small{font-size:.9rem}
+#panel button{touch-action:pan-y}
+@media(max-width:650px),(max-height:510px){
+ #extras{top:calc(var(--t) + 54px);gap:9px}
+ #extras button{font-size:.8rem;min-width:0;min-height:41px;padding:5px 8px;gap:5px}
+ #extras button svg{width:22px;height:22px}
+ #where,#direction{top:calc(var(--t) + 54px);font-size:.88rem;min-height:39px}
+ #panel .pair button,#panel .tabs button{font-size:.88rem;padding-inline:5px}
+ #panel .tabs{gap:7px}
+ #panel .zone{min-height:79px;padding:9px 12px;font-size:1.2rem}
+}
+@media(max-height:510px){
+ #extras{flex-direction:row}
+ #bar button{min-width:66px}
+}
+@media(max-height:510px) and (max-width:610px){
+ .touch #bar{left:auto;right:var(--r);transform:none}
+ .touch #bar button{min-width:58px;font-size:13px}
+ .touch #toast{bottom:calc(var(--b) + 83px)}
+}
+@media(max-width:355px){
+ #panel .bio{gap:8px}#panel .studio button{font-size:.75rem}
+ #panel .tabs button{font-size:.83rem}
+ #panel .gear strong{min-width:30px;font-size:.84rem}
+ #panel .gear button{font-size:.76rem}
+}

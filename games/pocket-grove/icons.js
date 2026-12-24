@@ -1,4 +1,9 @@
 const glyph={
+ map:'<path d="M2 7L11 3 21 7 30 4V25L21 29 11 25 2 29Z" fill="#fff1a6"/><path d="M11 3L11 25L21 29V7Z" fill="#96df8f"/><path d="M4 22Q13 13 18 19L24 13" stroke-dasharray="2 3"/><path d="M24 17Q13 6 24 2Q35 6 24 17Z" fill="#ff5150"/><circle fill="#fff" cx="24" cy="8" r="2"/>',
+ cup:'<path d="M8 7L2 7Q1 17 10 17M24 7L30 7Q31 17 22 17M14 18V24L7 26V29H25V26L18 24V18" fill="#ffb526"/><path d="M6 4H26Q25 20 16 21Q7 20 6 4Z" fill="#ffdc37"/><path d="M10 7Q10 14 14 16" stroke="#fffdd2" stroke-width="3"/>',
+ egg:'<path d="M4 20C4 12 10 2 16 2S28 12 28 20Q28 30 16 30Q4 30 4 20Z" fill="#fffbdc"/><path d="M6 14L13 20 19 15 26 19M6 22L12 26" stroke-width="3" stroke="#ff9173"/><circle cx="15" cy="9" r="3" stroke="none" fill="#52cde6"/>',
+ shine:'<path d="M15 2L19 12 30 16 19 20 15 30 11 20 2 16 11 12Z" fill="#ffdf2d"/><path d="M24 2V10M20 6H28" stroke="#e77f32" stroke-width="3"/>',
+
  play:'<path fill="#172653" stroke="none" d="M7 4 Q7 1 11 3 L28 14 Q30 16 28 18 L11 29 Q7 31 7 27Z"/>',
  music:'<path d="M12 23V8L26 4V20M12 13L26 9" fill="none" stroke-width="3"/><ellipse cx="7" cy="24" rx="5" ry="4" fill="currentColor"/><ellipse cx="21" cy="21" rx="5" ry="4" fill="currentColor"/>',
  mute:'<path d="M6 12H3V21H7L14 27V5L6 12" fill="currentColor"/><path d="M21 12L29 20M21 20L29 12" stroke-width="3"/>',
@@ -25,4 +30,14 @@ function portrait(fox){
 }
 export function icon(n,cl=''){
  return '<svg class="'+cl+'" viewBox="0 0 32 32" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true">'+(glyph[n]||portrait(n==='fox'))+'</svg>'
+}
+
+// Keep family members of the same species distinguishable in compact controls.
+export function petIcon(p,cl=''){
+ const sprite=icon(p.species?'bun':'fox',cl);
+ const palette=[['#ff791d','#ffbc23','#3b1d31'],['#08c6f3','#6dfbff','#1544ba'],
+  ['#bd79fa','#e3aaff','#6b3a99'],['#8fd345','#dfff77','#34793a'],
+  ['#fc7194','#ff9cb7','#ad2362'],['#52d5ac','#94efc2','#18807e'],
+  ['#ff6639','#ffdb64','#a42562'],['#faf5f9','#fffef2','#6e8ab5']][p.color];
+ return sprite.replace(/#ff791d|#08c6f3/g,palette[0]).replace(/#ffbc23/g,palette[1]).replace(/#3b1d31|#1544ba/g,palette[2]);
 }
