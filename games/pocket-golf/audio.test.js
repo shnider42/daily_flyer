@@ -10,7 +10,7 @@ async function setup(t){
     currentTime=0
     state='running'
     createGain(){
-      const node={gain:param(),connect(){},disconnect(){}}
+      const node={gain:param(),connect(dest){this.dest=dest},disconnect(){}}
       bus.push(node)
       return node
     }
@@ -98,4 +98,52 @@ test('roll fades into the cup once and gallery reaction follows the score',async
     a.finish(g,hole,strokes)
   }
   assert.deepEqual(started,['roll','cup','gallery','roll','cup','clap','roll','cup'])
+})
+
+function rollAt(audio,lie,speed){
+  const path=[{x:0,d:0,t:0},{x:speed,d:0,t:1}]
+  const shot={rollStart:0,impacts:[],duration:1,path}
+  audio.travel({s:state,shot,time:.5},{x:speed/2,d:0},{lie:()=>lie})
+}
+test('roll is 16.5 dB quieter by default, fades toward rest and can restore the prior level',async t=>{
+  const {audio:a,sources,prefs,bus}=await setup(t)
+  assert.equal(prefs.rollVolume,15)
+  for(const [lie,full] of [['green',.245],['fringe',.135],['fairway',.135],['rough',.135],['sand',.025]]){
+    rollAt(a,lie,3)
+    const src=sources.at(-1),trim=src.node.dest
+    assert.equal(trim.dest,bus[1])
+    assert.equal(trim.dest.dest,bus[0])
+    const volume=()=>src.node.gain.value*trim.gain.value
+    assert.ok(Math.abs(volume()/full-.15)<1e-6)
+    rollAt(a,lie,.3)
+    assert.ok(volume()<full*.15*.05)
+    prefs.rollVolume=100;a.sync()
+    rollAt(a,lie,.3)
+    assert.ok(Math.abs(volume()-full*.1)<1e-6)
+    rollAt(a,lie,3)
+    assert.ok(Math.abs(volume()-full)<1e-6)
+    prefs.rollVolume=15;a.sync()
+  }
+  assert.equal(sources.length,1)
+})
+test('roll preview matches a putt and roll mute leaves strike, bounce and cup audible',async t=>{
+  const {audio:a,sources,prefs,started,bus}=await setup(t)
+  await a.preview('roll')
+  const demo=sources[0]
+  a.menu(false);rollAt(a,'green',2)
+  const live=sources[1]
+  assert.equal(demo.node.dest,live.node.dest)
+  assert.ok(Math.abs(demo.initial-live.node.gain.value)<1e-6)
+  assert.ok(Math.abs(demo.playbackRate.value-live.playbackRate.value)<1e-6)
+  prefs.rollVolume=0;a.sync()
+  assert.equal(live.stopped,true)
+  assert.equal(live.node.dest.gain.value,0)
+  await a.preview('roll')
+  a.begin();a.strike({...state,club:13})
+  rollAt(a,'green',2)
+  const shot={impacts:[{lie:'green',t:1,speed:10}],duration:1,cup:true}
+  a.travel({s:state,shot,time:1},null,hole)
+  assert.deepEqual(started,['roll','roll','putt','grass','cup'])
+  for(const src of sources.slice(2))assert.equal(src.node.dest,bus[1])
+  assert.equal(bus[1].gain.value,.9)
 })

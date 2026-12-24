@@ -3,6 +3,8 @@ import {pros} from './golfer.js'
 import {dist,heading,clamp,clubs,maxDistance,modes,sample,slope} from './physics.js'
 import {powerSweep,contactSweep,contactWindow,strikeReport,stockDistance,migrateSettings} from './swing.js'
 import {plan,initialPower,putterScale,puttFeet,startRound,nextTurn,weather,isCup,standings,defaults,score,result,diff} from './round.js'
+import {SwingStick,stickDefaults} from './stick.js'
+import {controller,monitor,deadFill,beginStick,moveStick,stickResult} from './stick-ui.js'
 import {createMix,mixDefaults} from './audio.js'
 import bank from './samples.js'
 import * as view from './view.js'
@@ -11,10 +13,11 @@ import {$,panel,btn,icon,row,stats,length,lieTitle,number} from './ui.js'
 
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('pg.1.'+key))??fallback}catch{return fallback}}
 const write=(key,val)=>{try{localStorage.setItem('pg.1.'+key,JSON.stringify(val))}catch{}}
-const prefs=migrateSettings({...defaults,...mixDefaults,follow:0},read('prefs',{}))
+const prefs=migrateSettings({...defaults,...mixDefaults,...stickDefaults,follow:0,tracker:0},read('prefs',{}))
 write('prefs',prefs)
 let career=read('career',{rounds:0,holes:0,birdies:0,aces:0,eagles:0,longest:0,history:[]})
 let saved=read('round',null),r,h,g,sel=0,range=[],target=300,modal='',busy=false,toastTimer,changing=false
+const motion=new SwingStick()
 const audio=createMix(bank,prefs)
 const unlock=audio.unlock
 document.addEventListener('visibilitychange',()=>audio.visibility(document.hidden))
@@ -49,7 +52,8 @@ function stage(ci,hi){
 }
 function initGame(s,mode='address'){
   audio.course(mode==='home'?null:h.style)
-  g={s,mode,follow:prefs.follow,phase:'ready',pose:0,shot:null,time:0}
+  motion.reset()
+  g={s,mode,follow:prefs.follow,tracker:prefs.tracker,phase:'ready',pose:0,shot:null,time:0}
   g.preview=view.resetView(s)
 }
 function home(){
@@ -77,7 +81,7 @@ function loadTurn(){
 }
 function address(preserve){
   const pin=inRange()?h.targets.find(a=>a.d===target):h.pin
-  const s=preserve?{...preserve,miss:0}:plan(r,h,prefs,pin)
+  const s=preserve?{...preserve,miss:0,pathError:0}:plan(r,h,prefs,pin)
   s.target=pin
   initGame(s);hud()
 }
@@ -136,6 +140,7 @@ function hud(){
     <input type="range" min="15" max="1000" step="1" id="power" aria-label="${prefs.swing===1?'Power reference':'Power'}" ></div></div>
     ${btn('hit',(prefs.swing===1?'<small>1 / 3</small>':'')+(s.club===13?'Putt':'Swing')+(prefs.swing===1?'':icon('arrow')),'primary hit')}`
   updateAim()
+  padHint()
 }
 function aim(step){
   g.s.aim+=step;refresh()
@@ -152,7 +157,9 @@ function cycleCam(){
 }
 const timing=()=>g.phase==='power'||g.phase==='contact'
 function resetSwing(message){
-  if(!timing())return
+  if(!timing()&&g.phase!=='stick')return
+  motion.reset()
+  g.pose=0;g.s.pathError=0
   g.s.power=g.mark
   g.s.miss=0
   g.phase='ready'
@@ -210,12 +217,17 @@ function hit(now=performance.now()){
     if(contact.expired){resetSwing('Swing reset · No stroke');return}
     g.contact=contact
   }else return
+  g.s.pathError=0
   g.s.miss=g.contact?.miss??0
   g.shot=view.compute(g.s);launch(false)
 }
+function swingPeriod(){return (g.s.club===13?.82:1.36)*g.s.pro.tempo}
 function launch(replay){
-  g.phase='swing';g.pose=0;g.elapsed=0;g.time=0;g.replay=replay;g.mode='address'
+  const analogue=!replay&&g.phase==='stick'
+  g.phase='swing';g.pose=analogue?g.pose:0;g.elapsed=g.pose*swingPeriod()
+  g.fromStick=analogue;g.time=0;g.replay=replay;g.mode='address'
   audio.begin(g.s);g.swish=false
+  motion.reset()
   $('hud').className='flying';$('mapbox').classList.remove('big')
   $('flight').innerHTML='<div class="live">'+(replay?'Replay':g.contact?.quality||'Clean contact')+'</div>'
 }
@@ -275,6 +287,7 @@ function showResult(){
   const note='<p class="feedback">'+Math.round(s.power*100)+'% · '+delta+extra+'</p>'
   $('hud').className='result'
   $('flight').innerHTML='<div class="report"><h3>'+title+'</h3>'+note+detail+'<div class="duo">'+btn('replay',icon('replay')+'Replay')+btn('next',action+icon('arrow'),'primary')+'</div></div>'
+  stickResult(g.contact,prefs.deadZone)
 }
 function proceed(){
   if(g.completed){
@@ -286,6 +299,8 @@ function proceed(){
   }else address(inRange()?{...g.s,power:g.mark}:null)
 }
 function openMenu(which){
+  const focused=modal===which&&document.activeElement===padFocus?padFocus?.dataset.do:null
+  motion.reset()
   modal=which;audio.menu(which)
   if(which==='pause'){
     const s=g.s
@@ -303,16 +318,25 @@ function openMenu(which){
   else if(which==='stats')ui.career(career)
   else if(which==='bag')ui.bag(g.s)
   else if(which==='target')panel('Driving range',ui.options('Landing surface','lane',['Target greens','Fairway'],h.hi)+ui.options('Ground','turf',['Soft','Normal','Firm'],prefs.turf)+'<h4>Target distance</h4><div class="bag">'+h.targets.map(a=>btn('distance:'+a.d,a.d+' yd',target===a.d?'on':'')).join('')+'</div>')
+  else if(which==='controller')controller(prefs)
   else if(which==='mixer')ui.mixer(prefs)
   else if(which==='settings')ui.settings(prefs,g.mode!=='home')
   else if(which==='help')ui.guide()
   else if(which==='card')panel(inRange()?'Launch monitor':'Scorecard',inRange()?ui.rangeStats(range):ui.scorecard(r))
   else if(which==='weather')panel('Conditions',ui.conditions(prefs)+btn('close','Done','primary'))
+  if(focused){
+    padFocus=document.querySelector('#modal [data-do="'+focused+'"]')
+    if(padFocus){padFocus.classList.add('pad');padFocus.focus()}
+  }
 }
 function action(id,now=performance.now()){
   if(!id||busy)return
   unlock()
   const [a,key]=id.split(':'),v=+key,s=g.s
+  if(g.phase==='stick'){
+    if(a==='pause')resetSwing()
+    return
+  }
   if(timing()&&!modal){
     if(a==='hit')hit(now)
     else if(a==='pause')resetSwing()
@@ -326,8 +350,8 @@ function action(id,now=performance.now()){
     else hide()
     return
   }
-  if(['round','players','courses','tour','help','stats','settings','mixer','weather','pause','card','shape','bag','target'].includes(a)){if(a==='players')sel=0;openMenu(a);return}
-  if(['hand','add','remove','pro','tab','start','count','course','wind','turf','sound','guide','rate','follow','swing','quality','apply'].includes(a)){
+  if(['round','players','courses','tour','help','stats','settings','controller','mixer','weather','pause','card','shape','bag','target'].includes(a)){if(a==='players')sel=0;openMenu(a);return}
+  if(['hand','add','remove','pro','tab','start','count','course','wind','turf','sound','guide','rate','follow','swing','quality','tracker','stick','tolerance','apply'].includes(a)){
     const list=prefs.roster
     if(a==='hand')list[sel].left=!!v
     if(a==='pro')list[sel]={idx:v,left:pros[v].left}
@@ -337,8 +361,9 @@ function action(id,now=performance.now()){
     if(a==='start')prefs.start=v
     if(a==='count')prefs.count=[1,3,6,9,18][v]
     if(a==='course'){prefs.course=v;prefs.start=0}
-    if(['wind','turf','rate','quality','swing','follow','guide'].includes(a))prefs[a]=v
-    if(a==='sound')prefs[a]=!!v
+    if(['wind','turf','rate','quality','swing','follow','guide','tracker','tolerance'].includes(a))prefs[a]=v
+    if(a==='sound'||a==='stick')prefs[a]=!!v
+    if(a==='tracker')g.tracker=v
     if(a==='follow')g.follow=v
     if(a==='sound'){if(v)unlock();audio.sync()}
     if(a==='quality')view.resize(v)
@@ -400,6 +425,13 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('input',e=>{
   const id=e.target.id,n=+e.target.value
+  if(id==='deadZone'){
+    prefs.deadZone=n;write('prefs',prefs);motion.reset()
+    $('deadValue').textContent=n+'%'
+    e.target.style.setProperty('--val',deadFill(n)+'%')
+    $('padMonitor').querySelector('.dead').setAttribute('r',44*n/100)
+    return
+  }
   if(Object.prototype.hasOwnProperty.call(mixDefaults,id)){
     prefs[id]=n;write('prefs',prefs)
     $(id+'Value').textContent=n+'%'
@@ -451,9 +483,9 @@ function activate(now=performance.now()){
   else action('hit',now)
 }
 function escape(){
-  if(modal)action(modal==='mixer'?'settings':'close')
+  if(modal)action(['mixer','controller'].includes(modal)?'settings':'close')
   else if(g.mode!=='home'&&g.phase==='ready')action('pause')
-  else if(timing())resetSwing()
+  else if(timing()||g.phase==='stick')resetSwing()
 }
 let keys=new Set()
 document.addEventListener('keydown',e=>{
@@ -476,17 +508,82 @@ document.addEventListener('keydown',e=>{
 })
 document.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()))
 function interrupt(){
-  keys.clear()
-  if(g&&timing())resetSwing('Swing reset · No stroke')
+  keys.clear();motion.reset()
+  if(g&&(timing()||g.phase==='stick'))resetSwing('Swing reset · No stroke')
 }
 window.addEventListener('blur',interrupt)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt()})
-let previous=[],padFocus=null
-function inputs(dt){
-  const pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean)
+let previous=[],padFocus=null,padID='',hasRight=false,unfocused=false
+function padHint(){
+  let el=$('rsHint')
+  const show=hasRight&&prefs.stick&&g.mode!=='home'&&g.phase==='ready'
+  if(!show){el?.remove();return}
+  if(!el){
+    el=document.createElement('button');el.id='rsHint'
+    el.dataset.do='controller'
+    el.setAttribute('aria-label','Right stick controls')
+    $('tools').append(el)
+  }
+  el.innerHTML='<b>RS</b><span>↓ Pull<br>↑ Hit</span>'
+}
+function disarm(){
+  motion.reset()
+  if(g?.phase==='stick')resetSwing('Swing reset · No stroke')
+}
+window.addEventListener('blur',()=>{unfocused=true})
+window.addEventListener('focus',()=>{unfocused=false;motion.reset()})
+window.addEventListener('gamepaddisconnected',e=>{
+  if(padID===e.gamepad.index+':'+e.gamepad.id)disarm()
+})
+function readPad(){
+  // Some embedded browsers expose getGamepads but block access to it.
+  try{return Array.from(navigator.getGamepads?.()||[]).find(p=>p&&p.connected!==false)}
+  catch{return null}
+}
+function stickMotion(pad,now){
+  const state=motion.read(pad.axes[2],pad.axes[3],now,g.s,prefs,pad.buttons[7]?.value||0)
+  if(!state)return false
+  if(state.kind==='cancel'){resetSwing();return true}
+  if(g.phase!=='stick'){
+    unlock()
+    g.mark=g.s.power;g.contact=null;g.mode='address';g.phase='stick'
+    $('mapbox').classList.remove('big');$('toast').hidden=true
+    keys.clear();held=drag=null
+    padFocus?.classList.remove('pad');padFocus=null
+    beginStick(prefs,g.mark)
+  }
+  g.s.power=state.power;g.pose=state.pose
+  if(state.kind==='hit'){
+    g.contact=state.contact
+    g.s.miss=g.contact.miss;g.s.pathError=g.contact.pathError
+    g.shot=view.compute(g.s);launch(false)
+  }else moveStick(state,g.s)
+  return true
+}
+function inputs(dt,now){
+  const pad=readPad()
+  const id=pad?pad.index+':'+pad.id:''
+  const right=!!pad&&pad.axes.length>=4
+  if(padID!==id||right!==hasRight){
+    disarm();previous=[];padID=id;hasRight=right
+    padHint()
+  }
+  if(modal==='controller')monitor(pad)
+  if(document.hidden||unfocused){motion.reset();return}
   const down=i=>pad?.buttons[i]?.pressed,pressed=i=>down(i)&&!previous[i]
   const inMenu=modal||g.mode==='home'
   if(pad){
+    if(!inMenu&&prefs.stick&&right&&(g.phase==='stick'||g.phase==='ready')){
+      if(g.phase==='stick'&&(pressed(1)||pressed(9))){
+        resetSwing()
+        previous=pad.buttons.map(x=>x.pressed)
+        return
+      }
+      if((g.phase==='stick'||!(pressed(0)||pressed(1)||pressed(9)))&&stickMotion(pad,now)){
+        previous=pad.buttons.map(x=>x.pressed)
+        return
+      }
+    }else motion.reset()
     if(pressed(1)||pressed(9))escape()
     else if(pressed(0)){
       if(!inMenu&&g.phase==='ready'&&document.activeElement.tagName==='BUTTON'&&document.activeElement===padFocus&&padFocus.offsetWidth){action(document.activeElement.dataset.do);document.activeElement.blur()}
@@ -519,7 +616,7 @@ function inputs(dt){
 let prev=performance.now(),clock=0
 function frame(now){
   const dt=clamp((now-prev)/1000,0,.095);prev=now;clock+=dt
-  inputs(dt)
+  inputs(dt,now)
   if(!modal&&!document.hidden){
     if(timing()){
       drawMeter(now)
@@ -529,8 +626,9 @@ function frame(now){
     }
     g.meterDrawn=false
     if(g.phase==='swing'){
-      const cycle=(g.s.club===13?.82:1.36)*g.s.pro.tempo
-      g.elapsed+=dt;g.pose=g.elapsed/cycle
+      const cycle=swingPeriod()
+      if(!g.fromStick)g.elapsed+=dt
+      g.fromStick=false;g.pose=g.elapsed/cycle
       const timeToHit=cycle*.65-g.elapsed
       if(!g.swish&&timeToHit<=.30){g.swish=true;audio.swing(g.s,timeToHit)}
       if(g.pose>=.65)takeOff()

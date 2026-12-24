@@ -77,7 +77,7 @@ function fairwayImpact(g,vx,vd,vy,revs,spin,firm,skip){
 export function simulate(h,s,trees=[]){
   const {club,pro,mode,lie,from,aim,power,spin,shape,left,wind,miss=0,firm=1}=s
   const putt=club===13, max=maxDistance(s)
-  const fraction=clamp(power,.012,1.06), bad=Math.abs(miss)
+  const fraction=clamp(power,.012,1.06), bad=Math.max(Math.abs(miss),s.pathError||0)
   const stroke=max*fraction*(1-bad*bad*(putt?.055:.16))
   const [loft,r]=dynamics(club,mode)
   const potential=pro.spin/90*(lie==='rough'?.61:1)

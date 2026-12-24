@@ -11,18 +11,23 @@ An original browser golf game in Three.js. Play 1, 3, 6, 9 or 18 holes from any 
 | Club | Tap the club | Q / E or B | LB / RB |
 | Shot shape | Tap Shape | X | X |
 | Camera | Tap the camera | C | Y |
-| Play a shot | Swing, lock power, strike at center | Space | A |
+| Stick swing | — | — | Pull the right stick down, then push up |
+| Button swing | Swing, lock power, strike at center | Space | A |
 | Map | Tap to enlarge and tap again to set aim and the distance mark | M | D-pad to map, A |
 | Menu | Tap a control | Arrows, Enter | D-pad, A |
 | Pause or back | Pause or close | Esc | Start or B |
 
 ## Playing a shot
 
-The caddie suggests a club and starts on a line toward the fairway or middle of the green. Tap the angle between the arrows to face the flag. Club carry assumes level ground in still air. Allow for elevation, wind and bounce. Hold LT while using the stick for fine control.
+The caddie suggests a club and starts on a line toward the fairway or middle of the green. Tap the angle between the arrows to face the flag. Club carry assumes level ground in still air. Allow for elevation, wind and bounce. Hold LT while using the left stick for fine control.
 
-**Three-click** is the default. Use the slider to put your own mark on the power meter. Start the swing, lock power on the way up, then strike as the returning needle crosses the center. The last 6% of the power bar offers extra distance with less margin for error. An unused swing resets without a penalty. Cancel with ×, Esc or B.
+**Right stick** works alongside the button swing on standard dual-stick gamepads. Press a controller button to connect, center the stick, then pull down to set power. Hold at the top to check the carry or putting pace. Push up through center and past the green line to strike. Move straight for square contact. Straying sideways can cost distance or bend the ball. Stick misses follow screen direction in either stance. The shot card shows the backswing in gold and the forward path in lime.
 
-An early right-handed strike pulls left. A late strike pushes right. Left-handed swings reverse both directions. The game measures the time of each press. Larger misses curve more and lose carry. Check the result card for the mistiming, direction and yards traveled after the first bounce.
+Let the stick rest at center or press B to cancel. Hold RT on a full backswing for up to 106% power with a smaller margin for error. Putts stop at 100%. Open **Preferences → Controller** to test the stick, adjust the resting dead zone or path tolerance, or turn off stick swings.
+
+**Three-click** is the default button swing. Use the slider to put your own mark on the power meter. Start the swing, lock power on the way up, then strike as the returning needle crosses the center. The last 6% of the power bar offers extra distance with less margin for error. An unused swing resets without a penalty. Cancel with ×, Esc or B.
+
+On a timed swing, an early right-handed strike pulls left. A late strike pushes right. Left-handed swings reverse both directions. The game measures the time of each press. Larger misses curve more and lose carry. Check the result card for the mistiming, direction and yards traveled after the first bounce.
 
 Choose **2-click** to fix power with the slider and time contact. **One tap** gives centered contact at your chosen power. Under Shot guide, **Aim line** gives direction and stock distance. **Preview** shows the simulation for a centered strike at the marked power. The cup behaves the same with all guides.
 
@@ -30,9 +35,9 @@ On the range, open **Target** to switch between a fairway lane and target greens
 
 ## Cameras and sound
 
-The Wide shot view opens up behind a drive and holds the landing area in frame. Use the camera button during flight, C on the keyboard or Y on a controller to cycle through Wide, Chase and Greenside. The choice carries over to replays. A fine white marker and a tapered tracer help track a distant ball. At address the driver rests behind a ball on a tee.
+The Wide shot view opens up behind a drive and holds the landing area in frame. Use the camera button during flight, C on the keyboard or Y on a controller to cycle through Wide, Chase and Greenside. The choice carries over to replays. The ball is a rotating, shaded sphere with dimples visible up close and a shadow that fades as the ball climbs. A small minimum screen size keeps the ball visible at a distance. **Preferences → Ball tracker** starts off. Choose Trail or Trail + dot for extra help in flight.
 
-In Preferences, open Sound to test and balance clubs and ball, gallery reactions and occasional bird calls. Birds start muted. Levels and mute persist on this device. Club family, lie and power affect impact. Bounces, rolling, tree contact, splashes and cup drops follow the simulated shot.
+In Preferences, open Sound to test and balance clubs and ball, gallery reactions and occasional bird calls. The Ball roll slider starts at 15% of the previous mix. Move it to zero to silence rolling while keeping the strike and bounce. Birds start muted. Levels and mute persist on this device. Club family, lie and power affect impact. Bounces, rolling, tree contact, splashes and cup drops follow the simulated shot.
 
 ## Play model
 
@@ -56,4 +61,4 @@ python -m http.server 8119 --directory dist
 
 The Render static site uses this folder as its root, runs `npm ci && npm test && npm run build` and serves `dist`. All runtime assets ship with the site. The browser needs WebGL 2. Three.js and Nunito license notices are included in the built assets. The sound effects were generated for this game. No reference video is bundled.
 
-The tests exercise every course and putt surface, the two swing directions, launch and roll characteristics, water drops, tree contact, the cup, scoring, player rotation and the shot planner. The all-hole test uses a test player who selects power and aim for each stroke on all three turf settings in calm weather without tree collisions.
+The tests exercise every course and putt surface, the two swing directions, launch and roll characteristics, water drops, tree contact, the cup, scoring, player rotation and the shot planner. Controller tests cover drift and cancellation, power and path, frame sampling, trigger boost and putting. The all-hole test uses a test player who selects power and aim for each stroke on all three turf settings in calm weather without tree collisions.

@@ -13,10 +13,65 @@ const hud=$('draw').getContext('2d'),mini=$('map').getContext('2d')
 const world=new T.WebGLRenderer({canvas:$('field'),antialias:true,powerPreference:'high-performance',alpha:false})
 const camera=new T.PerspectiveCamera(40,1,.04,1950)
 const R=.02333
-const ball=new T.Mesh(new T.SphereGeometry(R,20,16),new T.MeshStandardMaterial({color:0xffffff,roughness:.73,emissive:0x474747}))
+// Work in the ball's rotating frame. The sun has the same direction as
+// the scene light. Staggered rows keep dimples even near the poles.
+const cover=new T.ShaderMaterial({
+  uniforms:{diameter:{value:1},ink:{value:1}},
+  vertexShader:`
+    varying vec3 localN,light,sky,eye;
+    void main(){
+      vec4 p=modelMatrix*vec4(position,1.);
+      mat3 basis=mat3(modelMatrix);
+      localN=normal;
+      light=normalize(vec3(-120.,170.,80.)*basis);
+      sky=normalize(vec3(0.,1.,0.)*basis);
+      eye=normalize((cameraPosition-p.xyz)*basis);
+      gl_Position=projectionMatrix*viewMatrix*p;
+    }`,
+  fragmentShader:`
+    varying vec3 localN,light,sky,eye;
+    uniform float diameter,ink;
+    void main(){
+      vec3 n=normalize(localN),v=normalize(eye);
+      float detail=smoothstep(10.,27.,diameter);
+      vec3 m=n;
+      if(detail>0.){
+        float lat=asin(clamp(n.y,-1.,1.))*5.092958;
+        float row=floor(lat);
+        float count=max(3.,floor(.5+32.*cos((row+.5)*.19635)));
+        vec2 pit=fract(vec2(atan(n.z,n.x)*count*.159155+row*.5,lat))-.5;
+        vec3 east=vec3(-n.z,0.,n.x)/max(length(n.xz),.001);
+        float depth=detail*(1.-smoothstep(.32,.46,length(pit)));
+        m=normalize(n-(east*pit.x+cross(east,n)*pit.y)*.42*depth);
+      }
+      // Cool skylight, warm specular cap and reflected grass on the underside.
+      float key=smoothstep(-.16,.87,dot(m,light));
+      float up=smoothstep(-.62,.78,dot(m,sky));
+      float face=clamp(dot(v,n),0.,1.);
+      vec3 c=mix(vec3(.047,.091,.086),vec3(.55,.69,.86),up);
+      c+=vec3(.61,.55,.48)*key;
+      c*=mix(.43,1.,smoothstep(.02,.7,face));
+      float edge=1.4/diameter;
+      float stamp=1.-smoothstep(.045,.045+edge,abs(n.y-.22));
+      stamp*=1.-smoothstep(.34,.34+edge,abs(n.x));
+      c*=mix(vec3(1.),vec3(.08,.26,.35),stamp*step(.5,n.z)*ink);
+      c+=.52*pow(max(0.,dot(m,normalize(light+v))),23.);
+      // Roll off highlights in close-ups so sunlit dimples stay legible.
+      vec3 bright=max(c-.78,vec3(0.));
+      c-=detail*bright*bright/(bright+.27);
+      gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+    }`
+})
+const ball=new T.Mesh(new T.SphereGeometry(R,32,24),cover)
 const tee=new T.Mesh(new T.CylinderGeometry(.011,.004,1,10),new T.MeshStandardMaterial({color:0xf1e9c9}))
-const shadow=new T.Mesh(new T.CircleGeometry(.026,12),new T.MeshBasicMaterial({color:0x192813,transparent:true,opacity:.48,depthWrite:false,side:T.DoubleSide}))
-shadow.rotation.x=-pi/2
+const shadow=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+  uniforms:{strength:{value:0}},transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,
+  vertexShader:`varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec2 p;uniform float strength;
+    void main(){gl_FragColor=vec4(.03,.08,.06,strength*(1.-smoothstep(.15,1.,length(p))));}`
+}))
+const outward=V(0,0,1),surfaceNormal=V(0,1,0)
 let scene,h,env,avatar,look,characterKey='',turf,layout,preview,quality=1
 const v3=V(0,0,0)
 export function resize(q=quality){
@@ -263,9 +318,59 @@ function track(g,pos,t){
   const fov=mix(s.club===13?40:portrait?41:39,angle,swing)
   move(eye,focus,fov,0,initialV*(1-swing))
 }
+// Use simulated RPM while airborne. On the ground integrate no-slip rotation
+// along the path once, so skipping, replay and camera changes give the same pose.
+const rolls=new WeakMap()
+function orientBall(s,shot,t){
+  const bank=(s.left?-1:1)*s.shape*.23+(s.miss||0)*.12
+  const omega=(shot?.spin||0)*pi/30
+  let speed=omega
+  ball.rotation.set(omega*Math.min(t,shot?.rollStart??t),-s.aim,bank,'YZX')
+  if(shot&&shot.rollStart!=null&&t>=shot.rollStart){
+    const path=shot.path
+    let poses=rolls.get(shot)
+    if(!poses){
+      poses=[];rolls.set(shot,poses)
+      const axis=V(),q=new T.Quaternion(),a=ball.quaternion.clone()
+      for(let i=1;i<path.length;i++){
+        const p=path[i-1],b=path[i]
+        if(p.t<shot.rollStart)continue
+        const run=dist(p,b)
+        if(run>0){
+          axis.set(p.d-b.d,0,p.x-b.x).normalize()
+          a.premultiply(q.setFromAxisAngle(axis,run/R))
+        }
+        poses.push({t:b.t,rotation:a.clone(),speed:run/(R*(b.t-p.t))})
+      }
+    }
+    if(poses.length){
+      let i=0,j=poses.length-1
+      while(i<j){const m=(i+j)>>1;if(poses[m].t<t)i=m+1;else j=m}
+      const prev=poses[i-1],next=poses[i],t0=prev?.t??shot.rollStart
+      if(prev)ball.quaternion.copy(prev.rotation)
+      ball.quaternion.slerp(next.rotation,clamp((t-t0)/(next.t-t0),0,1))
+      speed=t>=shot.duration?0:next.speed
+    }
+  }
+  // Average the tiny painted marking away during fast rotations.
+  cover.uniforms.ink.value=.7*ease(5,16,cover.uniforms.diameter.value)*(1-ease(12,80,speed))
+}
+function ballShadow(p,clearance,radius){
+  shadow.visible=ball.visible&&clearance<3
+  if(!shadow.visible)return
+  const x=p.x+clearance*.706,d=p.d+clearance*.47
+  const r=radius*1.65+clearance*.04
+  const y=env.surface(x,d)
+  surfaceNormal.set(env.surface(x-r,d)-env.surface(x+r,d),2*r,env.surface(x,d+r)-env.surface(x,d-r)).normalize()
+  shadow.position.set(x,y+.0015,-d)
+  shadow.quaternion.setFromUnitVectors(outward,surfaceNormal)
+  shadow.scale.setScalar(r)
+  shadow.material.uniforms.strength.value=.65*(1-ease(.02,3,clearance))/(1+clearance*2.5)
+}
 function flightOverlay(g,p,zoom){
+  if(!g.tracker)return
   const {shot,s}=g,c=hud
-  const v=project({x:p.x,d:p.d,y:p.y+R})
+  const v=project({x:p.x,d:p.d,y:ball.position.y})
   c.save()
   if(s.club!==13&&g.phase==='flight'&&shot.total>4&&g.time<shot.duration){
     // Tapered amber tracer, measured in CSS pixels at every resolution.
@@ -289,9 +394,17 @@ function flightOverlay(g,p,zoom){
       last=next
     }
     c.globalAlpha=1
+    // The trail is on a separate canvas above the 3D scene. Leave the
+    // ball clear, including the highlight, when only the trail is enabled.
+    if(v&&ball.visible&&g.tracker===1){
+      c.globalCompositeOperation='destination-out'
+      c.fillStyle='#fff';c.beginPath()
+      c.arc(v[0],v[1],cover.uniforms.diameter.value/(2*world.getPixelRatio()),0,2*pi)
+      c.fill()
+    }
   }
   const projectedRadius=R*ht()/(2*zoom*Math.tan(camera.fov*pi/360))
-  if(v&&ball.visible&&projectedRadius<2.1){
+  if(g.tracker===2&&v&&ball.visible&&projectedRadius<2.1){
     c.beginPath();c.arc(v[0],v[1],2.1,0,pi*2)
     c.strokeStyle='rgba(12,37,37,.68)';c.lineWidth=1.55;c.stroke()
     c.fillStyle='#fff';c.fill()
@@ -360,16 +473,23 @@ export function draw(g,t,dt){
   const dy=env.surface(ballPos.x,ballPos.d)-h.height(ballPos.x,ballPos.d)
   if(!active||ballPos.y<=h.height(ballPos.x,ballPos.d)+.04)ballPos={...ballPos,y:ballPos.y+dy}
   const zoom=camera.position.distanceTo(point(ballPos))
-  // Prop the ball above the club face at address without enlarging the mesh.
-  const lift=!active&&s.lie==='tee'&&s.club!==13?(s.club===0?.042:s.club<3?.025:.009):0
-  ball.position.copy(point(ballPos,R+lift))
-  tee.visible=lift>0
-  if(tee.visible){tee.position.copy(point(ballPos,lift*.5));tee.scale.y=lift}
+  const teeHeight=s.lie==='tee'&&s.club!==13?(s.club===0?.042:s.club<3?.025:.009):0
+  const lift=active?teeHeight*(1-ease(0,.07,g.time)):teeHeight
   const turfY=env.surface(ballPos.x,ballPos.d)
-  shadow.position.set(ballPos.x,turfY+.003,-ballPos.d)
-  shadow.material.opacity=.45*(1-ease(.02,2,ballPos.y-turfY))
+  const clearance=Math.max(0,ballPos.y-turfY)+lift
+  const unitsPerPx=2*zoom*Math.tan(camera.fov*pi/360)/ht()
+  // Retain the true radius at address. A minimum sampling footprint in
+  // flight keeps the actual depth-tested sphere readable in the wide view.
+  const minRadius=active?clamp(ht()*.0032,2.65,3.1)*unitsPerPx:0
+  const radius=Math.max(R,minRadius)
+  ball.scale.setScalar(radius/R)
+  ball.position.copy(point(ballPos,lift+Math.max(R,radius-clearance)))
+  cover.uniforms.diameter.value=2*radius/unitsPerPx*world.getPixelRatio()
+  orientBall(s,active?shot:null,active?g.time:0)
   ball.visible=!(active&&shot.cup&&g.time>=shot.duration)
-  shadow.visible=ball.visible&&shadow.material.opacity>0
+  tee.visible=!active&&lift>0
+  if(tee.visible){tee.position.copy(point(ballPos,lift*.5));tee.scale.y=lift}
+  ballShadow(ballPos,clearance,radius)
   if(env.flag)env.flag.visible=!(s.club===13&&h.ci!==-1)
   avatar.group.visible=!(active&&(s.club===13||g.time>.45))&&mode!=='pin'
   if(avatar.group.visible)avatar.pose(active?Math.min(1,.65+g.time*.81):g.pose||0,s.power,t)
@@ -383,7 +503,7 @@ export function draw(g,t,dt){
   }
   const close=s.club===13,aimMode=mode==='address'
   if(close)grid(s,t)
-  if(s.guide&&phase!=='swing'){
+  if(s.guide&&phase!=='swing'&&phase!=='stick'){
     const line=preview.path
     if(!aimMode||close)trace(line,Infinity,'#edff8c',2.3,true)
     else{

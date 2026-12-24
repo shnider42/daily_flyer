@@ -33,6 +33,11 @@ export function contactSweep(s,elapsed){
 
 export function strikeReport(contact){
   if(!contact)return 'Clean contact'
+  if(contact.kind==='stick'){
+    if(!contact.miss)return contact.pathError?'Uneven path':'Straight path'
+    const side=contact.miss<0?'left':'right'
+    return 'Path '+(contact.angle?contact.angle+'° ':'')+side
+  }
   if(!contact.miss)return 'Pure strike'
   const time=Math.round(Math.abs(contact.delta))
   const side=contact.miss<0?'left':'right'

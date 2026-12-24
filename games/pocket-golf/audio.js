@@ -1,6 +1,6 @@
 import {sample,dist,clamp} from './physics.js'
 
-export const mixDefaults={clubVolume:90,crowdVolume:55,airVolume:0}
+export const mixDefaults={clubVolume:90,crowdVolume:55,airVolume:0,rollVolume:15}
 // The sound bank keeps the original key for the new isolated bird calls.
 const birdGain=.135
 
@@ -13,11 +13,19 @@ export function createMix(bank,prefs){
   const audible=()=>ctx&&prefs.sound&&!hidden
   const smooth=(param,v,t=.02)=>param.setTargetAtTime(v,ctx.currentTime,t)
   function level(id){
-    const v=prefs[id]/100
+    const v=(prefs[id]??mixDefaults[id])/100
     // Give the quiet end of the ambience slider extra resolution.
     return id==='airVolume'?v*Math.sqrt(v):v
   }
   const birdRate=()=>style==='links'?.91:style==='parkland'?.96:1
+  // Keep the roll below the impact sounds. Taper it further as the ball
+  // slows below one yard per second. At 100% the original mix is restored.
+  function rollingSound(lie,speed){
+    const pace=clamp(speed/3,0,1)
+    const taper=1-clamp(1-speed,0,1)*(1-level('rollVolume'))
+    const surface=lie==='green'?.245:lie==='sand'?.025:.135
+    return {gain:pace*taper*surface,rate:.58+.59*pace}
+  }
   function fade(v,t=.028){
     if(!v||v.done)return
     v.done=true
@@ -64,6 +72,7 @@ export function createMix(bank,prefs){
     }
     smooth(master.gain,audible()?.94:0,.01)
     for(const id in buses)smooth(buses[id].gain,level(id))
+    if(!level('rollVolume')){fade(roll);roll=null}
     bed()
   }
   function unlock(){
@@ -75,8 +84,10 @@ export function createMix(bank,prefs){
       master=ctx.createGain();master.connect(ctx.destination)
       for(const id in mixDefaults){
         const bus=buses[id]=ctx.createGain()
-        bus.gain.value=level(id);bus.connect(master)
+        bus.gain.value=level(id)
       }
+      // Muting clubs and ball still silences every ball sound, including roll.
+      for(const id in buses)buses[id].connect(id==='rollVolume'?buses.clubVolume:master)
       decoded=Promise.all(Object.entries(bank).map(async ([name,bytes])=>{
         try{clips[name]=await ctx.decodeAudioData(bytes.slice().buffer)}catch{/* Allow partial codec support. */}
       })).then(bed)
@@ -109,6 +120,10 @@ export function createMix(bank,prefs){
     if(key==='strike'){
       voice('whoosh',.48,1,opts)
       voice('drive',.94,1,{...opts,delay:.264})
+    }else if(key==='roll'&&level('rollVolume')){
+      const {gain,rate}=rollingSound('green',2)
+      const v=voice('roll',gain,rate,{...opts,bus:'rollVolume'})
+      if(v)v.gain.gain.setTargetAtTime(0,ctx.currentTime+1.3,.16)
     }else if(key==='gallery')voice('gallery',.8,1,{...opts,bus:'crowdVolume'})
     else if(key==='brook'&&prefs.airVolume){
       const v=voice('brook',birdGain,birdRate(),{...opts,bus:'airVolume'})
@@ -172,13 +187,13 @@ export function createMix(bank,prefs){
     const {shot,time}=g
     while(cursor<shot.impacts.length&&shot.impacts[cursor].t<=time)impact(shot.impacts[cursor++],g)
     if(time>=shot.duration){endRoll(shot);return}
-    if(shot.rollStart==null||time<shot.rollStart||!audible())return
+    if(shot.rollStart==null||time<shot.rollStart||!audible()||!level('rollVolume'))return
     const speed=dist(p,sample(shot.path,Math.max(0,time-.06)))/.06
-    const lie=h.lie(p.x,p.d),level=clamp(speed/3,0,1)
-    if(!roll&&speed>.13)roll=voice('roll',0,1,{loop:true})
+    const {gain,rate}=rollingSound(h.lie(p.x,p.d),speed)
+    if(!roll&&speed>.13)roll=voice('roll',0,rate,{loop:true,bus:'rollVolume'})
     if(roll){
-      smooth(roll.gain.gain,level*(lie==='green'?.245:lie==='sand'?.025:.135),.045)
-      smooth(roll.src.playbackRate,.58+.59*level,.06)
+      smooth(roll.gain.gain,gain,.045)
+      smooth(roll.src.playbackRate,rate,.06)
     }
   }
   function skip(g){
