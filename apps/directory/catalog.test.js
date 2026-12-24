@@ -272,10 +272,10 @@ test('Pocket ATV keeps its own 3D entry when the circuit ATVs are available',()=
 
 test('all Pocket titles appear once in their own group, including Total Chaos, Corner Pocket and Riftburn',()=>{
   const pocket=selectProjects(catalog,{type:'pocket'});
-  assert.deepEqual(sortedFeatureIds(pocket),sortedFeatureIds(catalog.filter(p=>/pocket/i.test(p.title)||['c4-cup','total-chaos','riftburn'].includes(p.id))));
+  assert.deepEqual(sortedFeatureIds(pocket),sortedFeatureIds(catalog.filter(p=>/pocket/i.test(p.title)||['c4-cup','total-chaos','riftburn','dewdrop-garden'].includes(p.id))));
   assert.deepEqual(featureIds(pocket.filter(p=>p.type!=='games')),['pocket-broadcast']);
   const shelves=pocketSections(pocket);
-  assert.deepEqual(shelves.map(s=>[s.group,s.count]),[['racing',2],['3d',11],['2d',7]]);
+  assert.deepEqual(shelves.map(s=>[s.group,s.count]),[['racing',2],['3d',12],['2d',7]]);
   assert.deepEqual(sortedFeatureIds(shelves.flatMap(s=>s.sections.flatMap(part=>part.games))),sortedFeatureIds(pocket));
   assert.deepEqual(sortedFeatureIds(shelves[0].sections[0].games),['pocket-racing','total-chaos']);
   for(const group of ['3d','2d']){
@@ -283,7 +283,7 @@ test('all Pocket titles appear once in their own group, including Total Chaos, C
     assert.deepEqual(sortedFeatureIds(games),sortedFeatureIds(selectProjects(catalog,{query:'Pocket '+group})));
   }
   assert.deepEqual(sortedFeatureIds(selectProjects(catalog,{type:'pocket',group:'3d'})),
-    ['c4-cup','corner-pocket','pocket-atv','pocket-baseball','pocket-downhill','pocket-grove','pocket-peloton','pocket-pow','pocket-skate','pocket-wingsuit','riftburn']);
+    ['c4-cup','corner-pocket','dewdrop-garden','pocket-atv','pocket-baseball','pocket-downhill','pocket-grove','pocket-peloton','pocket-pow','pocket-skate','pocket-wingsuit','riftburn']);
   const favs=new Set(['pocket-atv','pocket-rally','pocket-baseball','northline']);
   assert.deepEqual(featureIds(selectProjects(catalog,{type:'pocket',group:'racing',favoritesOnly:true},migrateFavorites(catalog,favs))),['pocket-racing']);
 });
@@ -445,8 +445,8 @@ test('Pocket Grove shares one mobile-first favorite across Simulation and Pocket
   const saved=new Set(['pocket-grove']);
   for(const device of ['mobile','all']){
     const games=selectProjects(catalog,{type:'pocket',group:'3d',query:'virtual pet',device});
-    assert.deepEqual(featureIds(games),['pocket-grove']);
-    const [grove]=games;
+    assert.deepEqual(sortedFeatureIds(games),['dewdrop-garden','pocket-grove']);
+    const grove=games.find(g=>g.id==='pocket-grove');
     assert.equal(projectLink(grove),'https://dfe-pocket-grove.onrender.com/');
     assert.equal(catalog.filter(p=>p.url===grove.url).length,1);
     assert.equal(grove.art,grove.id);
@@ -493,4 +493,14 @@ test('Duelist Lab is searchable as a tracker on phone and desktop',()=>{
     assert.deepEqual(lab.starts.map(s=>new URL(s.url).hash),['#history','#cards','#sources']);
     assert.match(renderArtwork(lab),/ROGUE DUELIST/);
   }
+});
+
+test('Dewdrop Garden has its own public link, 3D cover, search results and favorite',()=>{
+  const [game]=selectProjects(catalog,{type:'pocket',group:'3d',query:'Dewdrop Garden'});
+  assert.equal(game.id,'dewdrop-garden');
+  assert.equal(projectLink(game),'https://dewdrop-garden-dfe.holtsnider-c.chatgpt.site/');
+  assert.equal(game.art,game.id);
+  assert.match(renderArtwork(game),/DEWDROP/);
+  assert.deepEqual(selectProjects(catalog,{query:'Dew Drop Garden'}),[game]);
+  assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Simulation',favoritesOnly:true},new Set([game.id])),[game]);
 });

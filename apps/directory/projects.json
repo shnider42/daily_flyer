@@ -432,6 +432,52 @@
     "updatedTime": "20:38:57"
   },
   {
+    "id": "dewdrop-garden",
+    "featureEligible": false,
+    "title": "Dewdrop Garden",
+    "subtitle": "A garden full of little sprouts.",
+    "description": "Carry a hatchling to the pond, explore three islands and meet twelve animals. Train for races, try on fox ears and breed new coats and markings.",
+    "type": "games",
+    "subtype": "Simulation",
+    "pocket": "3d",
+    "tags": [
+      "Virtual pet",
+      "Creature care",
+      "Breeding",
+      "Exploration",
+      "Touch",
+      "Keyboard",
+      "Gamepad"
+    ],
+    "art": "dewdrop-garden",
+    "url": "https://dewdrop-garden-dfe.holtsnider-c.chatgpt.site/",
+    "linkKind": "app",
+    "createdAt": "2026-12-23",
+    "datePrecision": "day",
+    "dateSource": "Public release on December 23, 2026, New York time.",
+    "updatedTime": "22:49:19",
+    "aliases": [
+      "Dewdrop",
+      "Dew Drop Garden",
+      "Pip and Momo",
+      "Animal training",
+      "Hatchlings",
+      "Cloud Peaks",
+      "Bramble Wood",
+      "Shell Beach",
+      "Controller",
+      "Pocket 3D"
+    ],
+    "updatedAt": "2026-12-23",
+    "updateSummary": "Raise your first pair, cheer them through three races and hatch a new generation in the nursery.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/938f9282ac40ca445ca0d6dcb4a040b830eb077d",
+    "device": {
+      "best": "mobile",
+      "note": "Play with touch, a keyboard and mouse or a controller. Progress saves in this browser."
+    },
+    "featureWeight": 2
+  },
+  {
     "id": "pocket-grove",
     "featureEligible": false,
     "title": "Pocket Grove",

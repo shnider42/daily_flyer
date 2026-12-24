@@ -2,6 +2,7 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  'dewdrop-garden':{background:'#32bbff',foreground:'#fffbd5',accent:'#ffd132'},
   'pocket-grove':{background:'#147cdd',foreground:'#fffaff',accent:'#ffcc1d'},
   'c4-cup':{background:'#16243a',foreground:'#fff5db',accent:'#fd5935'},
   'iron-cathedral':{background:'#181723',foreground:'#ffe3b3',accent:'#ca502d'},
@@ -117,6 +118,70 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  'dewdrop-garden':u=>({body:`<defs>
+<linearGradient id="${u}-ddSky" x2="0" y2="1"><stop stop-color="#32bbff"/><stop offset="1" stop-color="#c4ffed"/></linearGradient>
+<linearGradient id="${u}-ddBody" x2=".21" y2="1"><stop stop-color="#bffff1"/><stop offset=".48" stop-color="#43ece2"/><stop offset="1" stop-color="#11b4c7"/></linearGradient>
+<linearGradient id="${u}-ddEgg" x2=".33" y2="1"><stop stop-color="#fff39f"/><stop offset=".6" stop-color="#ffbb31"/><stop offset="1" stop-color="#ff812c"/></linearGradient>
+<g id="${u}-ddFlower" stroke="#f2e39d" stroke-width="1.5" fill="#fffef3"><path d="M0-6C-14-28-24-6-9 0C-27 5-18 23-3 10C4 30 22 14 10 4C32-6 13-23 4-7Q2-26 0-6"/><circle r="6" fill="#ffbd26"/></g>
+</defs>
+<rect width="640" height="420" fill="url(#${u}-ddSky)"/>
+<path fill="#f6fff8" d="M-15 84Q-8 48 29 57C27 17 98 3 110 55Q156 39 162 78ZM395 64Q400 32 431 40C458-7 501 21 508 43Q566 27 563 68Z"/>
+<path fill="#52be8e" d="M0 125Q85 32 152 126Q237 5 319 135Q406 8 508 146Q591 30 670 93V274H0Z"/>
+<path fill="#91db50" d="M0 216Q260 134 640 203V420H0Z"/>
+<path fill="#62c844" d="M0 298Q143 230 341 288Q497 244 640 266V420H0Z"/>
+<path fill="#ffe394" d="M530 188Q535 242 640 246V286Q490 274 509 181Z"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path fill="#987968" stroke="#665e56" stroke-width="6" d="M-18 111L22 82L191 88L224 205L-18 214Z"/>
+<path fill="#bb9676" d="M-15 107L66 114L52 156L-4 164ZM145 104L199 112L211 151L156 165Z"/>
+<path fill="#67d641" stroke="#38944a" stroke-width="5" d="M-22 124Q-2 53 46 79Q81 40 117 73Q179 39 194 90Q223 76 223 121Q185 133 158 110Q110 129 74 108Q16 141-22 124Z"/>
+<path fill="#40ddff" stroke="#d2ffff" stroke-width="5" d="M54 92Q64 73 135 89L163 216H24Z"/>
+<path fill="none" stroke="#c4ffff" stroke-width="8" d="M72 101L60 174M113 104L126 190M94 122L94 153"/>
+<ellipse cx="80" cy="239" rx="175" ry="51" fill="#30d4e4" stroke="#efffbf" stroke-width="8"/>
+<path fill="#f2ffff" d="M-5 222Q0 187 28 192Q46 158 68 191Q107 169 117 196Q138 161 157 194Q187 179 196 217Z"/>
+<path fill="none" stroke="#dcffff" stroke-width="5" d="M20 248H79M100 228H147M95 271H120"/>
+<g stroke="#894526" stroke-width="6">
+<path fill="#ffe39b" d="M447 121H600V195Q528 221 447 195Z"/>
+<path fill="#7adbc7" d="M498 204V167A24 24 0 0 1 546 167V204Z"/>
+<circle cx="534" cy="178" r="4" fill="#ffe45b" stroke="none"/>
+<circle cx="573" cy="162" r="14" fill="#64dcf6"/>
+<path fill="#dc7040" d="M562 80V43H582V106Z"/>
+<path fill="#f74d30" d="M426 125Q437 96 516 42Q526 33 536 43Q606 90 620 125Q538 146 426 125Z"/>
+<path fill="none" stroke="#ff9965" d="M459 109L511 64M493 104L515 76"/>
+<circle cx="528" cy="107" r="18" fill="#ffe7a7"/>
+<circle cx="528" cy="107" r="10" stroke="none" fill="#258b96"/>
+</g>
+<ellipse cx="322" cy="368" rx="210" ry="30" fill="#297f4b" opacity=".45"/>
+<g stroke="#114e57" stroke-width="8" fill="url(#${u}-ddBody)">
+<path d="M217 273Q163 191 126 229Q103 268 198 306Z"/>
+<path d="M365 263Q418 184 447 209Q475 238 392 295Z"/>
+<ellipse cx="218" cy="345" rx="49" ry="33" transform="rotate(-13 218 345)"/>
+<ellipse cx="353" cy="345" rx="49" ry="33" transform="rotate(13 353 345)"/>
+<path d="M181 200C185 113 239 96 294 102C375 106 409 157 407 233C428 320 363 356 287 356C185 356 139 314 181 200Z"/>
+</g>
+<path fill="#e8fff1" d="M222 325Q216 277 288 278Q364 275 364 327Q289 372 222 325Z"/>
+<g fill="#02a6b4"><ellipse cx="218" cy="168" rx="14" ry="10" transform="rotate(-35 218 168)"/><circle cx="243" cy="145" r="8"/><circle cx="373" cy="166" r="9"/><circle cx="385" cy="183" r="5"/><circle cx="193" cy="286" r="10"/><circle cx="205" cy="307" r="6"/></g>
+<g fill="#103f51">
+<ellipse cx="244" cy="212" rx="18" ry="26"/><ellipse cx="344" cy="209" rx="18" ry="26"/>
+<path stroke="#103f51" stroke-width="6" d="M267 240Q295 247 320 237Q300 295 267 240Z"/>
+</g>
+<path fill="#ff8592" d="M278 251Q294 241 310 249Q296 271 278 251Z"/>
+<g fill="#fff"><circle cx="239" cy="202" r="7"/><circle cx="339" cy="199" r="7"/><circle cx="250" cy="221" r="3"/><circle cx="350" cy="218" r="3"/></g>
+<g fill="#ff918f"><ellipse cx="214" cy="240" rx="17" ry="9"/><ellipse cx="373" cy="235" rx="17" ry="9"/></g>
+<g stroke="#175c47" stroke-width="7">
+<path fill="#8ade31" d="M293 109C222 117 194 75 186 39Q268 27 293 109Z"/>
+<path fill="#c1f643" d="M292 108C298 50 343 21 401 33Q382 107 292 108Z"/>
+<path fill="none" stroke-width="5" d="M230 68L293 108L358 59"/>
+</g>
+<g stroke="#9c4a23" stroke-width="7">
+<path fill="url(#${u}-ddEgg)" d="M407 307C412 262 438 209 470 211C514 211 547 289 543 322C539 394 395 391 407 307Z"/>
+<path fill="#ff5b53" stroke="#d24f2a" stroke-width="4" d="M476 331C375 261 467 253 476 286C497 249 563 273 476 331Z"/>
+</g>
+<ellipse cx="449" cy="248" rx="8" ry="17" transform="rotate(34 449 248)" fill="#fff7c8"/>
+<path fill="#fff9ae" d="M140 120L147 143L168 150L147 157L140 180L133 157L112 150L133 143ZM433 143L439 159L454 164L439 170L433 187L427 170L410 164L427 159ZM565 275L574 300L599 309L574 318L565 342L556 318L532 309L556 300Z"/>
+<path fill="#369e48" d="M0 420V368Q39 365 57 393Q63 333 86 326Q104 358 93 390Q117 348 157 352L116 420ZM536 420Q524 376 552 367L570 390Q573 350 605 337L597 394Q614 358 640 353V420Z"/>
+<use href="#${u}-ddFlower" transform="translate(43 350) scale(1.5)"/><use href="#${u}-ddFlower" transform="translate(106 383) scale(1.2)"/><use href="#${u}-ddFlower" transform="translate(136 332) scale(.7)"/><use href="#${u}-ddFlower" transform="translate(599 363) scale(1.45)"/><use href="#${u}-ddFlower" transform="translate(541 398) scale(.9)"/>
+</g>
+<text x="320" y="397" text-anchor="middle" stroke="#123b54" stroke-width="12" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="48" textLength="508" lengthAdjust="spacingAndGlyphs" fill="#fffbd5">DEWDROP GARDEN</text>`}),
   'pocket-grove':u=>{
     const ink='#091747',ice='#b8f8ff',cream='#fff3d5',purple='#42243e';
     const gradient=(name,...colors)=>`<linearGradient id="${u}-${name}" x2="0" y2="1">${colors.map(([offset,c])=>`<stop offset="${offset}" stop-color="${c}"/>`).join('')}</linearGradient>`;
