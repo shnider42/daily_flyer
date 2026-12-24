@@ -1,5 +1,50 @@
 [
   {
+    "id": "pocket-golf",
+    "featureEligible": false,
+    "title": "Pocket Golf",
+    "subtitle": "Read the wind. Shape your shot.",
+    "description": "Tee off on 36 courses with 32 golfers. Play four major venues, pass the device with friends, or work on your draw at the range.",
+    "type": "games",
+    "subtype": "Sports",
+    "pocket": "3d",
+    "tags": [
+      "Golf",
+      "3D",
+      "Solo",
+      "Local multiplayer",
+      "4 players",
+      "Touch",
+      "Controller"
+    ],
+    "art": "pocket-golf",
+    "url": "https://dfe-pocket-golf.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-golf/games/pocket-golf",
+    "createdAt": "2026-12-24",
+    "datePrecision": "day",
+    "dateSource": "Published on Render on December 24, 2026, New York time.",
+    "aliases": [
+      "Pocket Sports",
+      "World Tour",
+      "Augusta National",
+      "Aronimink",
+      "Royal Birkdale",
+      "Shinnecock Hills",
+      "Driving range",
+      "Majors"
+    ],
+    "updatedAt": "2026-12-24",
+    "updatedTime": "00:55:02",
+    "updateSummary": "Play 648 holes with ball spin, left- or right-handed swings, a 14-club bag, and a launch monitor on the practice range.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/a71a3d493e35c0f5f96f63098bc516449294ed4f",
+    "device": {
+      "best": "mobile",
+      "note": "Use touch, keyboard and mouse or a controller. Up to four players can share the device."
+    },
+    "featureWeight": 3
+  },
+  {
     "id": "pocket-racing",
     "featureEligible": false,
     "title": "Pocket Racing",
@@ -504,7 +549,7 @@
     "createdAt": "2026-12-23",
     "datePrecision": "day",
     "dateSource": "First Pocket Grove release on December 23, 2026, New York time.",
-    "updatedTime": "21:27:26",
+    "updatedTime": "21:46:01",
     "aliases": [
       "PocketGrove",
       "Pet garden",
@@ -515,8 +560,8 @@
       "Controller"
     ],
     "updatedAt": "2026-12-23",
-    "updateSummary": "Meet Pip and Dew up close in a low-poly garden, then cheer them on in the new Brook Dash stadium. Your garden carries over in this browser.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/30f0a9a9cb7216ba5c6760508e5688dcfdbcb440",
+    "updateSummary": "Explore three animal trails, train your pets for Ring Rush and breed new generations in the garden.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/203774e23f0d83ce4e537c3bcc8323f764820910",
     "device": {
       "best": "mobile",
       "note": "Use touch on your phone, a keyboard and mouse on desktop or a gamepad."
@@ -858,9 +903,9 @@
       "Rogue Duelist tracker"
     ],
     "updatedAt": "2026-12-23",
-    "updatedTime": "17:58:31",
-    "updateSummary": "Explore 36 duelists, save your picks and compare first-loop forecasts with actual clears. Your journal stays in this browser.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/c6d636acb54cf1663211f28625a386fb53f58e95",
+    "updatedTime": "18:02:19",
+    "updateSummary": "Chart first-loop survival, compare projected pick counts and see which cards appear most often for each character.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/ce8ddb05ee2ea38fc5d3110b3d53658600f66115",
     "device": {
       "best": "both",
       "note": "Log a pick on your phone or compare runs and cards on a larger screen."
@@ -915,9 +960,9 @@
       "Return visits"
     ],
     "updatedAt": "2026-12-23",
-    "updatedTime": "15:49:05",
-    "updateSummary": "See how recent rain and the local forecast affect the suggested return date. Your visit notes stay in this browser.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/59939de622318e7e68fe49c74db643c04f31b1c7",
+    "updatedTime": "15:53:48",
+    "updateSummary": "Address searches work better on slow connections. Select a pin to see why a plot is due for another visit.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/1404170ed20dc4387023e621c38ad7ab35825ddb",
     "device": {
       "best": "both",
       "note": "Log a visit on your phone or review the map and schedule on a bigger screen."
@@ -960,9 +1005,9 @@
       "Boston"
     ],
     "updatedAt": "2026-12-23",
-    "updatedTime": "11:08:07",
-    "updateSummary": "The seven-day chart shows how far apart the forecasts are. Scores update when station readings arrive.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/11dbfe432d1f74144ef36a45c52491b7b734e15e",
+    "updatedTime": "12:28:57",
+    "updateSummary": "Track Kansas City, replay radar, check snowfall maps and compare local forecast scores.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/35148bb1327dbc8e8ce0847adb8fc1df32bcb1ef",
     "device": {
       "best": "both",
       "note": "Pick a city and a day on your phone or compare model forecasts on a larger screen."
@@ -1017,10 +1062,10 @@
       "Trading simulator",
       "Practice portfolio"
     ],
-    "updatedAt": "2026-12-21",
-    "updatedTime": "17:59:23",
-    "updateSummary": "Compare trend and flat forecasts across 19 tickers or import your own price history. Practice trades and imported data stay in this browser.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/105f2a9456876f7129e9be8da9b307f468547aa6",
+    "updatedAt": "2026-12-23",
+    "updatedTime": "09:34:44",
+    "updateSummary": "Follow daily price updates and check when each forecast was made and how it scored against the closing price.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/28739f5df8df4523e5407197e59a5b6862e5a388",
     "device": {
       "best": "both",
       "note": "Drag across the chart to inspect daily prices. Use a wider screen to compare forecasts and review positions."
@@ -2432,7 +2477,7 @@
     "id": "hockey",
     "title": "Pocket Hockey",
     "subtitle": "Own the ice",
-    "description": "Play 6-on-6 hockey solo or in private rooms for up to four people, with checks, goalie saves and cup play.",
+    "description": "Play 6-on-6 hockey solo or in private rooms for up to 12 people. Take a shift, manage tired lines or play goalie.",
     "type": "games",
     "subtype": "Sports",
     "pocket": "2d",
@@ -2441,7 +2486,9 @@
       "Solo",
       "Co-op",
       "Multiplayer",
-      "4 players"
+      "12 players",
+      "Gamepad",
+      "6v6"
     ],
     "art": "hockey",
     "url": "https://dfe-pocket-soccer.onrender.com/sports/?sport=hockey",
@@ -2454,14 +2501,15 @@
       "Pocket Sports",
       "NHL"
     ],
-    "updatedAt": "2026-11-09",
-    "updateSummary": "Role-based execution ratings and directional placement improve passing and shooting, with aiming guides showing intended targets and uncertainty.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/3624f74bdde056f4dbc0998c7f1a2f01291609cc",
+    "updatedAt": "2026-12-23",
+    "updateSummary": "Skate behind either net for a wraparound. The Dynamic ice camera keeps more of the rink clear of your thumbs, with shaded skaters and rounded boards.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/8cbecf5ea53dbcbcacc753822d86845814dd4f03",
     "device": {
       "best": "mobile",
       "note": "Touch movement and action buttons support phone play; keyboard and gamepad controls suit desktop."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "updatedTime": "23:45:30"
   },
   {
     "id": "soccer",

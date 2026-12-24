@@ -46,7 +46,7 @@ test('recent updates surface older projects without changing their creation orde
 test('game subtype filter distinguishes sports from the other games',()=>{
   assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Sports',sort:'name'}).map(p=>p.id),[
     'corner-pocket','pocket-atv','pocket-baseball','pocket-boxing','total-chaos','pocket-basketball',
-    'pocket-downhill','gridiron','hockey','pocket-peloton','pocket-pow','pocket-racing','pocket-skate','soccer',
+    'pocket-downhill','pocket-golf','gridiron','hockey','pocket-peloton','pocket-pow','pocket-racing','pocket-skate','soccer',
     'volleyball','shenanigans-golf','sunday-broadcast'
   ]);
 });
@@ -275,7 +275,7 @@ test('all Pocket titles appear once in their own group, including Total Chaos, C
   assert.deepEqual(sortedFeatureIds(pocket),sortedFeatureIds(catalog.filter(p=>/pocket/i.test(p.title)||['c4-cup','total-chaos','riftburn','dewdrop-garden'].includes(p.id))));
   assert.deepEqual(featureIds(pocket.filter(p=>p.type!=='games')),['pocket-broadcast']);
   const shelves=pocketSections(pocket);
-  assert.deepEqual(shelves.map(s=>[s.group,s.count]),[['racing',2],['3d',12],['2d',7]]);
+  assert.deepEqual(shelves.map(s=>[s.group,s.count]),[['racing',2],['3d',13],['2d',7]]);
   assert.deepEqual(sortedFeatureIds(shelves.flatMap(s=>s.sections.flatMap(part=>part.games))),sortedFeatureIds(pocket));
   assert.deepEqual(sortedFeatureIds(shelves[0].sections[0].games),['pocket-racing','total-chaos']);
   for(const group of ['3d','2d']){
@@ -283,7 +283,7 @@ test('all Pocket titles appear once in their own group, including Total Chaos, C
     assert.deepEqual(sortedFeatureIds(games),sortedFeatureIds(selectProjects(catalog,{query:'Pocket '+group})));
   }
   assert.deepEqual(sortedFeatureIds(selectProjects(catalog,{type:'pocket',group:'3d'})),
-    ['c4-cup','corner-pocket','dewdrop-garden','pocket-atv','pocket-baseball','pocket-downhill','pocket-grove','pocket-peloton','pocket-pow','pocket-skate','pocket-wingsuit','riftburn']);
+    ['c4-cup','corner-pocket','dewdrop-garden','pocket-atv','pocket-baseball','pocket-downhill','pocket-golf','pocket-grove','pocket-peloton','pocket-pow','pocket-skate','pocket-wingsuit','riftburn']);
   const favs=new Set(['pocket-atv','pocket-rally','pocket-baseball','northline']);
   assert.deepEqual(featureIds(selectProjects(catalog,{type:'pocket',group:'racing',favoritesOnly:true},migrateFavorites(catalog,favs))),['pocket-racing']);
 });
@@ -422,7 +422,7 @@ test('new releases and revised routes are searchable by name',()=>{
     ['https://dfe-pocket-downhill.onrender.com/?series=beyond','pocket-downhill'],
     ['https://dfe-pocket-atv.onrender.com/?map=breaker-dunes&mode=mayhem','pocket-atv']
   ])assert.deepEqual(featureIds(selectProjects(catalog,{query})),[id],query);
-  const ids=['pocket-peloton','c4-cup','iron-cathedral','pocket-broadcast','kirby-no','stock-lab','pocket-downhill','total-chaos','pocket-atv'];
+  const ids=['stock-lab','pocket-peloton','c4-cup','iron-cathedral','pocket-broadcast','kirby-no','pocket-downhill','total-chaos','pocket-atv'];
   const recent=selectProjects(catalog.filter(p=>ids.includes(p.id)));
   assert.deepEqual(featureIds(recent),ids);
   assert.ok(recent.every(p=>p.updatedTime));
@@ -503,4 +503,18 @@ test('Dewdrop Garden has its own Render link, 3D cover, search results and favor
   assert.match(renderArtwork(game),/DEWDROP/);
   assert.deepEqual(selectProjects(catalog,{query:'Dew Drop Garden'}),[game]);
   assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Simulation',favoritesOnly:true},new Set([game.id])),[game]);
+});
+
+test('Pocket Golf has one public 3D card and remains distinct from Shenanigans Golf',()=>{
+  const [g]=selectProjects(catalog,{type:'pocket',group:'3d',query:'Pocket Golf',device:'mobile'});
+  assert.equal(g.id,'pocket-golf');
+  assert.equal(projectLink(g),'https://dfe-pocket-golf.onrender.com/');
+  assert.equal(catalog.filter(p=>p.url===g.url).length,1);
+  assert.equal(selectProjects(catalog,{type:'pocket',group:'2d',query:'Pocket Golf'}).length,0);
+  assert.match(renderArtwork(g),/Golf/);
+  for(const query of ['Driving range','Royal Birkdale','Augusta National']){
+    assert.deepEqual(featureIds(selectProjects(catalog,{type:'games',query})),[g.id]);
+  }
+  assert.deepEqual(featureIds(selectProjects(catalog,{query:'Minigolf'})),['shenanigans-golf']);
+  assert.deepEqual(featureIds(selectProjects(catalog,{favoritesOnly:true},new Set([g.id]))),[g.id]);
 });

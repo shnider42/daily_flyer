@@ -2,6 +2,7 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  'pocket-golf':{background:'#092e26',foreground:'#fffdf1',accent:'#dcfc75'},
   'dewdrop-garden':{background:'#32bbff',foreground:'#fffbd5',accent:'#ffd132'},
   'pocket-grove':{background:'#147cdd',foreground:'#fffaff',accent:'#ffcc1d'},
   'c4-cup':{background:'#16243a',foreground:'#fff5db',accent:'#fd5935'},
@@ -118,6 +119,7 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  'pocket-golf':u=>({body:`<rect width="640" height="420" fill="#082f26"/><circle cx="554" cy="81" r="42" fill="#dcfc75"/><path d="M0 275Q159 134 307 214T640 151V420H0" fill="#22704a"/><path d="M0 316Q152 198 325 257T640 193V420H0" fill="#59a24a"/><path d="M0 343Q119 249 366 299T640 262V420H0" fill="#b2dd64"/><ellipse cx="470" cy="335" rx="39" ry="8" fill="#214a33"/><path d="M470 334V102" stroke="#fffdf1" stroke-width="6"/><path d="M473 105l119 27-119 36z" fill="#ff6540"/><path d="M66 374Q212 151 381 325" stroke="#fcfff1" stroke-width="3" stroke-dasharray="7 8" fill="none"/><ellipse cx="395" cy="363" rx="32" ry="6" fill="#678f41"/><circle cx="388" cy="345" r="18" fill="#fffdf1"/><text x="37" y="62" fill="#dcfc75" font-family="Arial,sans-serif" letter-spacing="4" font-weight="bold" font-size="16">DFE SPORTS</text><text x="32" y="150" fill="#fffdf1" font-family="Georgia,serif" font-size="101" letter-spacing="-6">Pocket</text><text x="132" y="237" fill="#dcfc75" font-family="Georgia,serif" font-style="italic" font-size="118" letter-spacing="-7">Golf</text>`}),
   'dewdrop-garden':u=>({body:`<defs>
 <linearGradient id="${u}-ddSky" x2="0" y2="1"><stop stop-color="#32bbff"/><stop offset="1" stop-color="#c4ffed"/></linearGradient>
 <linearGradient id="${u}-ddBody" x2=".21" y2="1"><stop stop-color="#bffff1"/><stop offset=".48" stop-color="#43ece2"/><stop offset="1" stop-color="#11b4c7"/></linearGradient>
