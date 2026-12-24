@@ -495,10 +495,10 @@ test('Duelist Lab is searchable as a tracker on phone and desktop',()=>{
   }
 });
 
-test('Dewdrop Garden has its own public link, 3D cover, search results and favorite',()=>{
+test('Dewdrop Garden has its own Render link, 3D cover, search results and favorite',()=>{
   const [game]=selectProjects(catalog,{type:'pocket',group:'3d',query:'Dewdrop Garden'});
   assert.equal(game.id,'dewdrop-garden');
-  assert.equal(projectLink(game),'https://dewdrop-garden-dfe.holtsnider-c.chatgpt.site/');
+  assert.equal(projectLink(game),'https://dfe-dewdrop-garden.onrender.com/');
   assert.equal(game.art,game.id);
   assert.match(renderArtwork(game),/DEWDROP/);
   assert.deepEqual(selectProjects(catalog,{query:'Dew Drop Garden'}),[game]);

@@ -19,6 +19,10 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.17.1 · December 23, 2026
+
+[Dewdrop Garden on Render](https://dfe-dewdrop-garden.onrender.com/) keeps its existing favorite. To move a garden, open the [original site](https://dewdrop-garden-dfe.holtsnider-c.chatgpt.site/) in the browser used to play. In the Garden menu, select **Export save**. On Render select **Import save**, choose the file, check the preview and confirm **Replace garden**. The two sites save independently.
+
 ### Version 2.17.0 · December 23, 2026
 
 [Dewdrop Garden](https://dewdrop-garden-dfe.holtsnider-c.chatgpt.site/) joins [Pocket 3D](https://dfe-directory.onrender.com/?type=pocket&group=3d) and [Simulation](https://dfe-directory.onrender.com/?type=games&kind=Simulation) as its own game. Meet twelve animals and raise a family of creatures. The catalog now includes 93 themes.

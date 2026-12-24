@@ -450,12 +450,12 @@
       "Gamepad"
     ],
     "art": "dewdrop-garden",
-    "url": "https://dewdrop-garden-dfe.holtsnider-c.chatgpt.site/",
+    "url": "https://dfe-dewdrop-garden.onrender.com/",
     "linkKind": "app",
     "createdAt": "2026-12-23",
     "datePrecision": "day",
     "dateSource": "Public release on December 23, 2026, New York time.",
-    "updatedTime": "22:49:19",
+    "updatedTime": "23:45:24",
     "aliases": [
       "Dewdrop",
       "Dew Drop Garden",
@@ -469,8 +469,8 @@
       "Pocket 3D"
     ],
     "updatedAt": "2026-12-23",
-    "updateSummary": "Raise your first pair, cheer them through three races and hatch a new generation in the nursery.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/938f9282ac40ca445ca0d6dcb4a040b830eb077d",
+    "updateSummary": "Bring your garden to Render. Use Export save on the original site and Import save here, both in the Garden menu.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6d56496c4d196db1ef419912e455e8bf8e07b629",
     "device": {
       "best": "mobile",
       "note": "Play with touch, a keyboard and mouse or a controller. Progress saves in this browser."
