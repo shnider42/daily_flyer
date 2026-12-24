@@ -35,9 +35,9 @@
       "Majors"
     ],
     "updatedAt": "2026-12-24",
-    "updatedTime": "09:17:12",
-    "updateSummary": "Set your own power with the new three-click swing. Compare longer drives on soft, normal and firm fairways at the range. Course ambience starts muted.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/af40e3f4fe29c5b5601e04c9cb71e8b62ced3297",
+    "updatedTime": "09:32:38",
+    "updateSummary": "Swing with the right stick or play three-click. Follow a spinning 3D ball, turn on an optional trail and adjust the rolling sound.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/5372fd45a4a1670a0c766561ed71dbf1a8ef38d5",
     "device": {
       "best": "mobile",
       "note": "Use touch, keyboard and mouse or a controller. Up to four players can share the device."
