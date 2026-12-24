@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {apply, daily, fresh, wall, dayAt, unread} from '../src/family.ts';
+
+const at = Date.parse('2026-12-24T09:59:00-05:00');
+const min = 60000;
+test('client confirmation and catch-up are separate, even with two outstanding requests',()=>{
+  let s = fresh(at,false);
+  const event=(role,type,id,minutes=15)=>s=apply(s,role,{type,id,minutes},at+s.seq*min);
+  event('client','call');
+  event('client','help');
+  const [call,help]=s.requests.map(x=>x.id);
+  assert.equal(unread(s,'caregiver').length,2);
+  event('caregiver','read');
+  assert.equal(unread(s,'caregiver').length,0);
+  assert(s.requests.every(x=>x.stage==='waiting' && !!x.seenAt));
+  event('caregiver','promise',call);
+  event('client','ok');
+  event('caregiver','ack');
+  assert.equal(s.requests.length,2);
+  event('caregiver','try',call);
+  assert.equal(s.requests[0].due-s.requests[0].updated,15*min);
+  assert.throws(()=>event('client','close',call));
+  event('caregiver','report',call);
+  assert.throws(()=>event('caregiver','close',call));
+  event('client','again',call);
+  assert(!s.requests[0].seenAt);
+  event('caregiver','report',call);
+  event('client','close',call);
+  assert.equal(s.requests[0].id,help);
+  event('client','cancel',help);
+  assert.equal(s.requests.length,0);
+});
+test('daily schedule starts after pairing and preserves overdue check-ins',()=>{
+  const s=fresh(at,false);
+  assert(!daily(s,at).ready);
+  assert(daily(s,at+min).ready);
+  assert(!daily(s,at+30*min).late);
+  assert(daily(s,at+31*min).late);
+  assert(daily(s,at+1440*min).late);
+  const later=fresh(at+60*min,false);
+  assert(!daily(later,at+60*min).late);
+  assert.equal(daily(later,at+60*min).due,dayAt(at)+1440+600);
+  const checked=apply(s,'client',{type:'ok'},at+35*min);
+  assert(!daily(checked,at+60*min).late);
+  assert(!daily(checked,at+1440*min).ready);
+});
+test('real elapsed time for response and Eastern time for reminders',()=>{
+  const before=Date.parse('2026-03-08T01:55:00-05:00');
+  const s=apply(fresh(before,false),'client',{type:'call'},before);
+  assert.equal(wall(s.requests[0].due)%1440,3*60+10);
+  assert.equal(s.requests[0].due-before,15*min);
+});
+test('reminders can be completed, undone and removed only by the right person',()=>{
+  const add={type:'add',value:'Feed the cat',minutes:600,day:0};
+  const s=apply(fresh(at,false),'caregiver',add,at);
+  assert.throws(()=>apply(s,'caregiver',add,at));
+  assert.throws(()=>apply(s,'client',add,at));
+  assert.throws(()=>apply(s,'caregiver',{...add,value:'not a preset'},at));
+  const id=s.tasks[0].id;
+  assert.throws(()=>apply(s,'caregiver',{type:'done',id},at));
+  const done=apply(s,'client',{type:'done',id},at+2*min);
+  assert.equal(done.tasks[0].done,at+2*min);
+  const undone=apply(done,'client',{type:'undo',id},at+4*min);
+  assert.equal(undone.tasks[0].done,0);
+  assert.equal(apply(undone,'caregiver',{type:'remove',id},at+5*min).tasks.length,0);
+});
