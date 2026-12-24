@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Dewdrop Garden</title><meta name="theme-color" content="#70c8ee">
+<link rel="stylesheet" href="garden.css"><link rel="icon" href="data:,">
+</head><body>
+<canvas id="land" aria-label="Dewdrop Garden. Move with the joystick, WASD or tap the ground. Drag to look around."></canvas>
+<div id="boot">Dewdrop Garden</div>
+<div id="game" hidden>
+ <div id="hud">
+  <button class="cream" id="profile" data-a="profile" aria-label="Open pet journal"><img id="portrait" alt=""><div><strong id="name"></strong><div id="hearts"></div></div></button>
+  <div id="place"><span id="placeName"></span><small id="day"></small></div>
+  <div id="purse"><span id="fruit" class="cream"></span><span id="stars" class="cream"></span><button id="menu" data-a="menu" class="cream" aria-label="Settings and help"></button></div>
+  <button class="cream" id="request" hidden></button><div id="pointer"></div><div id="thought"></div>
+  <div id="joystick" aria-label="Walk"><div id="nub"></div></div>
+  <nav id="dock"></nav>
+  <div id="buttons"></div>
+  <div id="extra"></div>
+ </div>
+ <div id="meet" hidden><div id="status" class="cream"></div><div id="count"></div><button data-a="leave" id="exit" class="cream">Exit</button><button id="cheer" data-a="cheer"></button></div>
+ <div id="shade" hidden><section id="sheet" role="dialog" aria-modal="true" aria-labelledby="heading"></section></div>
+ <div id="note" role="status" hidden></div>
+</div>
+<audio id="song" preload="none" loop src="bright.mp3"></audio>
+<script src="garden.js"></script></body></html>

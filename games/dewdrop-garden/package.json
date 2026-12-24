@@ -1,0 +1,6 @@
+{
+  "name":"dfe-dewdrop-garden","private":true,"version":"0.1.1","type":"module",
+  "scripts":{"build":"node bundle.mjs","test":"node --test *.test.js"},
+  "dependencies":{"three":"0.174.0","@fontsource/fredoka":"5.3.1","@fontsource/nunito":"5.3.1"},
+  "devDependencies":{"esbuild":"0.28.2"}
+}
