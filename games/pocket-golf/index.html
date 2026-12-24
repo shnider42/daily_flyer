@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#103e32"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>Pocket Golf · DFE Sports</title><link rel="icon" href="crest.svg"><link rel="stylesheet" href="main.css">
+</head>
+<body>
+<canvas id="field"></canvas><canvas id="draw"></canvas>
+<div id="home"></div>
+<div id="hud" hidden>
+ <div id="score"></div><button id="wind" data-do="weather"></button><button id="pause" data-do="pause" aria-label="Pause game"></button>
+ <div id="tools"><button data-do="cam" aria-label="Camera" id="cam"></button><button data-do="card" id="card" aria-label="Scorecard"></button></div>
+ <button data-do="map" id="mapbox" aria-label="Open hole map"><canvas id="map" width="260" height="620"></canvas></button>
+ <div id="aim"></div><div id="shot"></div><div id="flight"></div>
+</div>
+<section id="modal" hidden><article role="dialog" aria-modal="true"></article></section>
+<div id="toast" hidden></div>
+<section id="loading"><img src="crest.svg" width="56" alt=""><i>Pocket Golf</i><small>Preparing the course…</small></section>
+<script>window.addEventListener('error',function(e){let l=document.querySelector('#loading');if(!l.hidden)l.querySelector('small').textContent=e.message?.includes('WebGL')?'Enable WebGL 2 or try a different browser.':'The course could not load. Refresh to try again.'})</script>
+<script src="main.js"></script>
+</body></html>
