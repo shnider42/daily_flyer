@@ -19,6 +19,10 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.16.0 · December 23, 2026
+
+[Pocket Grove](https://dfe-pocket-grove.onrender.com/) joins [Pocket 3D](https://dfe-directory.onrender.com/?type=pocket&group=3d) and [Simulation](https://dfe-directory.onrender.com/?type=games&kind=Simulation). Hatch two pets, play fetch and train for an obstacle race. Your garden stays in the browser where you raised them. The directory now has 92 themes across 56 games, 24 tools, 8 catch-ups and 4 stories.
+
 ### Version 2.15.0 · December 23, 2026
 
 [Duelist Lab](https://dfe-duelist-lab.onrender.com/) joins [DFE Visual](https://dfe-directory.onrender.com/?type=tools&q=DFE+Visual) in Tools. Track Yu-Gi-Oh! Rogue Duelist character picks and card choices. Import a game backup to review runs and first-loop clear projections. There are 91 themes across 55 games, 24 tools, 8 catch-ups and 4 stories.

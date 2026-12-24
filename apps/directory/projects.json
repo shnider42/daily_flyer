@@ -432,6 +432,50 @@
     "updatedTime": "20:38:57"
   },
   {
+    "id": "pocket-grove",
+    "featureEligible": false,
+    "title": "Pocket Grove",
+    "subtitle": "Two eggs in a sunny garden.",
+    "description": "Hatch two pets, feed them berries and give them a cuddle. Play fetch, take a swim or try a skateboard before the obstacle race.",
+    "type": "games",
+    "subtype": "Simulation",
+    "pocket": "3d",
+    "tags": [
+      "Virtual pet",
+      "Garden",
+      "Creature care",
+      "Solo",
+      "Touch",
+      "Keyboard",
+      "Gamepad"
+    ],
+    "art": "pocket-grove",
+    "url": "https://dfe-pocket-grove.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-grove/games/pocket-grove",
+    "createdAt": "2026-12-23",
+    "datePrecision": "day",
+    "dateSource": "First Pocket Grove release on December 23, 2026, New York time.",
+    "updatedTime": "20:57:07",
+    "aliases": [
+      "PocketGrove",
+      "Pet garden",
+      "Creature raising",
+      "Hatchlings",
+      "Swimming",
+      "Obstacle course",
+      "Controller"
+    ],
+    "updatedAt": "2026-12-23",
+    "updateSummary": "Train your pets and cheer them on at the race. This browser saves your garden on this device.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/8ea8e1a055a1deae42c4685058274141b390d885",
+    "device": {
+      "best": "mobile",
+      "note": "Use touch on your phone, a keyboard and mouse on desktop or a gamepad."
+    },
+    "featureWeight": 2
+  },
+  {
     "id": "c4-cup",
     "title": "C4 Cup",
     "subtitle": "Take a Corvette through the Corkscrew.",

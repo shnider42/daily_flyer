@@ -275,7 +275,7 @@ test('all Pocket titles appear once in their own group, including Total Chaos, C
   assert.deepEqual(sortedFeatureIds(pocket),sortedFeatureIds(catalog.filter(p=>/pocket/i.test(p.title)||['c4-cup','total-chaos','riftburn'].includes(p.id))));
   assert.deepEqual(featureIds(pocket.filter(p=>p.type!=='games')),['pocket-broadcast']);
   const shelves=pocketSections(pocket);
-  assert.deepEqual(shelves.map(s=>[s.group,s.count]),[['racing',2],['3d',10],['2d',7]]);
+  assert.deepEqual(shelves.map(s=>[s.group,s.count]),[['racing',2],['3d',11],['2d',7]]);
   assert.deepEqual(sortedFeatureIds(shelves.flatMap(s=>s.sections.flatMap(part=>part.games))),sortedFeatureIds(pocket));
   assert.deepEqual(sortedFeatureIds(shelves[0].sections[0].games),['pocket-racing','total-chaos']);
   for(const group of ['3d','2d']){
@@ -283,7 +283,7 @@ test('all Pocket titles appear once in their own group, including Total Chaos, C
     assert.deepEqual(sortedFeatureIds(games),sortedFeatureIds(selectProjects(catalog,{query:'Pocket '+group})));
   }
   assert.deepEqual(sortedFeatureIds(selectProjects(catalog,{type:'pocket',group:'3d'})),
-    ['c4-cup','corner-pocket','pocket-atv','pocket-baseball','pocket-downhill','pocket-peloton','pocket-pow','pocket-skate','pocket-wingsuit','riftburn']);
+    ['c4-cup','corner-pocket','pocket-atv','pocket-baseball','pocket-downhill','pocket-grove','pocket-peloton','pocket-pow','pocket-skate','pocket-wingsuit','riftburn']);
   const favs=new Set(['pocket-atv','pocket-rally','pocket-baseball','northline']);
   assert.deepEqual(featureIds(selectProjects(catalog,{type:'pocket',group:'racing',favoritesOnly:true},migrateFavorites(catalog,favs))),['pocket-racing']);
 });
@@ -438,6 +438,22 @@ test('Riftburn launches from 3D games and Flight with the same saved card',()=>{
     assert.deepEqual(selectProjects(catalog,{type:'games',query:'Glass Narrows',device}),[game]);
     assert.deepEqual(selectProjects(catalog,{type:'pocket',group:'2d',query:'Riftburn',device}),[]);
     assert.equal(catalog.filter(p=>p.url===game.url).length,1);
+  }
+});
+
+test('Pocket Grove shares one mobile-first favorite across Simulation and Pocket 3D',()=>{
+  const saved=new Set(['pocket-grove']);
+  for(const device of ['mobile','all']){
+    const games=selectProjects(catalog,{type:'pocket',group:'3d',query:'virtual pet',device});
+    assert.deepEqual(featureIds(games),['pocket-grove']);
+    const [grove]=games;
+    assert.equal(projectLink(grove),'https://dfe-pocket-grove.onrender.com/');
+    assert.equal(catalog.filter(p=>p.url===grove.url).length,1);
+    assert.equal(grove.art,grove.id);
+    assert.match(renderArtwork(grove),/GROVE/);
+    assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Simulation',device,favoritesOnly:true},saved),[grove]);
+    assert.deepEqual(selectProjects(catalog,{type:'pocket',group:'2d',query:'Pocket Grove',device}),[]);
+    assert.deepEqual(selectProjects(catalog,{query:'PocketGrove',device}),[grove]);
   }
 });
 
