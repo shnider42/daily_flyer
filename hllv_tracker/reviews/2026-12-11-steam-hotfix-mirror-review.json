@@ -1,0 +1,15 @@
+{
+  "reviewed_at": "2026-12-11T14:12:09Z",
+  "scope": "Final announcement-only refresh of the latest three Steam publisher posts and six official website articles; existing link, staff reply and discovery checks retain their timestamps.",
+  "website_feed_id": "publisher:536585131244",
+  "website_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+  "steam_announcement_id": "1851729137119522",
+  "steam_url": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137119522",
+  "steam_published_at": "2026-12-11T14:01:10Z",
+  "collection_note": "The broad Steam API response still omitted this announcement while the recent official-only response returned it. Both were verified; the latest-post endpoint supplements retained history for this pass.",
+  "comparison": "Normalized full title and body are identical, 455 words. No new claim or editorial status change. The existing publisher identity and review remain valid.",
+  "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1",
+  "body_sha256": "6f6056823225107988a93cb0ddaf6e15e26a3aa5c84233c9f517d217661d3cf6",
+  "reviewed_ledgers_unchanged": true,
+  "official_posts_retained": 56
+}

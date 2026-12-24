@@ -1,0 +1,93 @@
+name: HLLV reviewed patch archive validation
+
+# Validate the committed publication. Editorial data, snapshots and HTML are
+# published together by the maintainer; this job never migrates or auto-commits.
+on:
+  push:
+    branches: [feature/hllv-bug-evidence-tracker]
+    paths:
+      - .github/hllv-patches/**
+      - .github/workflows/hllv-patch-archive.yml
+      - hllv_tracker/data/issues.json
+      - hllv_tracker/index.html
+      - hllv_tracker/deployment-manifest.json
+  workflow_dispatch:
+    inputs:
+      browser_checks:
+        description: Run optional local Chromium archive interaction checks
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hllv-patch-archive-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-reviewed-publication:
+    if: github.repository == 'shnider42/daily_flyer'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Validate current archive and publication boundaries without writing
+        run: |
+          python3 -B .github/hllv-patches/test_archive.py --unit --check-published
+          python3 -B .github/hllv-patches/build.py --dry-run
+          python3 -B - <<'PY'
+          import hashlib, json, re
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          root = Path('hllv_tracker')
+          raw = (root / 'data/issues.json').read_bytes()
+          manifest = json.loads((root / 'deployment-manifest.json').read_text())
+          path = manifest['data_url']
+          assert re.fullmatch(r'data/issues\.[0-9a-f]{16}\.json', path), path
+          digest = hashlib.sha256(raw).hexdigest()
+          assert path == 'data/issues.' + digest[:16] + '.json'
+          assert manifest['data_sha256'] == digest
+          assert (root / path).read_bytes() == raw, 'Published issue snapshot differs from the editable ledger'
+          markup = (root / 'index.html').read_text()
+          assert 'const TRACKER_DATA_URL = "./' + path + '";' in markup
+          for asset in manifest['files']:
+              parsed = urlsplit(asset)
+              assert not parsed.scheme and not parsed.netloc and not parsed.path.startswith('/')
+              assert '..' not in Path(parsed.path).parts
+              assert (root / parsed.path).is_file(), asset
+          print('ARCHIVE_PUBLICATION_PASS: current ledger, immutable snapshot, homepage and manifest agree')
+          PY
+          git diff --exit-code
+
+      - name: Install optional browser runtime
+        if: github.event_name == 'workflow_dispatch' && inputs.browser_checks
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check playwright==1.55.0
+          python3 -m playwright install --with-deps chromium
+
+      - name: Check native archive interactions locally
+        if: github.event_name == 'workflow_dispatch' && inputs.browser_checks
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory hllv_tracker >/tmp/hllv-archive-local.log 2>&1 &
+          archive_server_pid=$!
+          trap 'kill "$archive_server_pid" || true' EXIT
+          python3 -B .github/hllv-patches/test_archive.py --check-published
+          git diff --exit-code
+
+      - name: Record verified scope
+        run: |
+          python3 -B - <<'PY'
+          import json, os
+          from pathlib import Path
+          data = json.loads(Path('hllv_tracker/data/issues.json').read_text())
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('## Reviewed patch archive validation\n\n')
+              summary.write(str(len(data['patch_notes'])) + ' released-update summaries and ' + str(len(data.get('developer_updates', []))) + ' historical developer updates checked.\n\n')
+              summary.write('Validated source destinations, HTML escaping, release chronology, related-issue references, preserved review dates, renderer idempotence and the committed immutable snapshot.\n\n')
+              summary.write('No evidence, dates, reports, HTML or Git refs were changed. This validates publication integrity; it does not perform a new source review or gameplay verification.\n')
+          PY

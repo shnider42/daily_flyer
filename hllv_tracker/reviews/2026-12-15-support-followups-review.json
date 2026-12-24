@@ -1,0 +1,109 @@
+{
+  "reviewed_at": "2026-12-15",
+  "updated_issues": [
+    "HLLV-003",
+    "HLLV-047",
+    "HLLV-057",
+    "HLLV-076",
+    "HLLV-109",
+    "HLLV-146",
+    "HLLV-158"
+  ],
+  "new_issues": [
+    "HLLV-159",
+    "HLLV-160"
+  ],
+  "sources": [
+    {
+      "issue_id": "HLLV-047",
+      "source_reply_id": "570431182094774738",
+      "date": "2026-12-09",
+      "content_sha256": "e968630a201e06d8a84d2a4de358f7e4d061da9604e9f58f8bcb86797edc614f",
+      "url": "https://steamcommunity.com/app/3079210/discussions/1/631219091886315179/?ctp=1#c570431182094774738"
+    },
+    {
+      "issue_id": "HLLV-047",
+      "source_reply_id": "570431182094910100",
+      "date": "2026-12-10",
+      "content_sha256": "c079a8fbcc1683c3fac75781b02be6ec5081da72ca45cc24e1ffb41dc26c6a9a",
+      "url": "https://steamcommunity.com/app/3079210/discussions/1/631219091886315179/?ctp=1#c570431182094910100"
+    },
+    {
+      "issue_id": "HLLV-109",
+      "source_reply_id": "570431182094775037",
+      "date": "2026-12-09",
+      "content_sha256": "08543ea90545b546e07294fc42763ea9e3e3cfb02fb5366a51e862963949d697",
+      "url": "https://steamcommunity.com/app/3079210/discussions/1/570431182094740870/?ctp=1#c570431182094775037"
+    },
+    {
+      "issue_id": "HLLV-158",
+      "source_reply_id": "570431182094898258",
+      "date": "2026-12-10",
+      "content_sha256": "dc97c3da19c3861ebbaa0c498205566f39f5a4f5746c5d5895eb5bf31fb54ad6",
+      "url": "https://steamcommunity.com/app/3079210/discussions/1/570431182094848293/?ctp=1#c570431182094898258"
+    },
+    {
+      "issue_id": "HLLV-146",
+      "source_reply_id": "570431182094983518",
+      "date": "2026-12-11",
+      "content_sha256": "222e31a38679f0aad24754d85cc59d4ebcf4c9410e986c6d66403a7b22c4ba6b",
+      "url": "https://steamcommunity.com/app/3079210/discussions/1/570431182094975618/?ctp=1#c570431182094983518"
+    },
+    {
+      "issue_id": "HLLV-057",
+      "source_reply_id": "570431182094990047",
+      "date": "2026-12-11",
+      "content_sha256": "d52a35275c56e2898f945aed3a29a9933850dbde46156deb23eb63a2ddf44294",
+      "url": "https://steamcommunity.com/app/3079210/discussions/1/572682671197805684/?ctp=1#c570431182094990047"
+    },
+    {
+      "issue_id": "HLLV-076",
+      "source_reply_id": "570431182095058784",
+      "date": "2026-12-12",
+      "content_sha256": "ecce19bdead02c1cdf8d098eb68316b3a59b138a876f871dea5b973d0e6c9b4b",
+      "url": "https://steamcommunity.com/app/3079210/discussions/1/572679173080153044/?ctp=1#c570431182095058784"
+    },
+    {
+      "issue_id": "HLLV-003",
+      "source_reply_id": "570431510902044369",
+      "date": "2026-12-13",
+      "content_sha256": "e779b006552a5a99d67854947c2a4f7d1c1365ce9a887763512e94883a60ad51",
+      "url": "https://steamcommunity.com/app/3079210/discussions/1/570431510901985668/?ctp=1#c570431510902044369"
+    },
+    {
+      "issue_id": "HLLV-159",
+      "source_reply_id": "570431725537138235",
+      "date": "2026-12-15",
+      "content_sha256": "9e0df58344379e77f62a89e93d075fb013bf23a178e9e5912415797a3b922491",
+      "url": "https://steamcommunity.com/app/3079210/discussions/1/570431725537132306/?ctp=1#c570431725537138235"
+    },
+    {
+      "issue_id": "HLLV-160",
+      "source_reply_id": "570431510902051718",
+      "date": "2026-12-13",
+      "content_sha256": "c4e289fbb8d58b915957ee41b1b87d28de2f397dc9628232b601e0fd6345fd33",
+      "url": "https://steamcommunity.com/app/3079210/discussions/1/570431510901976168/?ctp=1#c570431510902051718"
+    },
+    {
+      "issue_id": "HLLV-160",
+      "source_reply_id": "570431725537138543",
+      "date": "2026-12-15",
+      "content_sha256": "170273708c8e4e591fd3f9b612dd79b0dda3c6c8e76b3ba7712322cbb11db7bf",
+      "url": "https://steamcommunity.com/app/3079210/discussions/1/570431510901976168/?ctp=1#c570431725537138543"
+    },
+    {
+      "issue_id": "HLLV-146",
+      "source_reply_id": "570431725537118834",
+      "date": "2026-12-15",
+      "content_sha256": "be6b0ad784c38240bb1ff1b2eb25e1e5f1a22b11221f775083dab831a29c59d5",
+      "url": "https://steamcommunity.com/app/3079210/discussions/1/570431725537110970/?ctp=1#c570431725537118834"
+    }
+  ],
+  "scope": "Twelve original public replies and their thread context, including newly discovered older reports. Author IDs, developer badges and normalized text hashes checked. Evidence dates retain the original reply dates.",
+  "status_changes": {
+    "HLLV-146": "Reported to investigating based on explicit Support confirmation of active work. No verified fix."
+  },
+  "withheld_reply_id": "570431510901984881",
+  "withheld_reason": "The reply names WARDOGS in a Vietnam discussion. Support corrected the title on December 13 and escalated the Vietnam report on December 15. See HLLV-160 for the follow-up.",
+  "independent_gameplay_testing": false
+}

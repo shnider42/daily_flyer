@@ -1,0 +1,45 @@
+name: HLLV source collection validation
+on:
+  push:
+    branches: [feature/hllv-bug-evidence-tracker]
+    paths:
+      - .github/hllv-ux-20261012/**
+      - .github/workflows/hllv-ux-20261012.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check collector and source interface syntax
+        run: |
+          python3 - <<'PYTHON'
+          import ast
+          from pathlib import Path
+          for folder in ('hllv-ux-20261012', 'hllv-source-responses', 'hllv-source-discovery'):
+              for path in sorted((Path('.github') / folder).glob('*.py')):
+                  ast.parse(path.read_text(), filename=str(path))
+          PYTHON
+          node --check .github/hllv-ux-20261012/feed.js
+          node --check .github/hllv-ux-20261012/preferences.js
+          node --check .github/hllv-ux-20261012/form-types.js
+          node --check .github/hllv-community/app.js
+      - name: Verify collection boundaries with isolated fixtures
+        run: |
+          python3 -B .github/hllv-ux-20261012/test_feed.py
+          python3 -B .github/hllv-source-responses/test_collector.py
+          python3 -B .github/hllv-source-responses/test_content_review.py
+          python3 -B .github/hllv-source-discovery/test_discovery.py
+          python3 -B .github/hllv-source-discovery/test_affiliates.py
+          git diff --exit-code
+      - name: Record verification scope
+        run: |
+          echo "Verified code: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Read-only syntax and fixture tests cover official-source normalization, URL and thread identity, evidence preservation, response coverage, discovery backlog and affiliate limits. This workflow does not collect live sources, run historical installers, renew review dates or publish changes. Browser journeys run in the homepage and feature validation workflows.' >> "$GITHUB_STEP_SUMMARY"

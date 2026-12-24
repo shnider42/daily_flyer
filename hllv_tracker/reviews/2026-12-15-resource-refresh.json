@@ -1,0 +1,55 @@
+{
+  "reviewed_at": "2026-12-15",
+  "page_updated_at": "2026-12-15T19:11:06Z",
+  "counts": {
+    "issues": 160,
+    "features": 85,
+    "catch_up_briefings": 38,
+    "release_summaries": 13,
+    "reviewed_feature_sources": 23
+  },
+  "announcements_checked_at": "2026-12-15T19:03:01Z",
+  "publisher_posts_retained": 58,
+  "full_website_articles_checked": 6,
+  "source_comparison": "Steam and the publisher use different titles, introductions and references to 2.0.1. Their four substantive changes agree. Both texts are recorded with separate hashes for one release.",
+  "link_coverage": {
+    "checked_at": "2026-12-15T19:10:08Z",
+    "scope": "December 15 scheduled pass plus all new citations and retries of all unavailable URLs. Each link retains its exact timestamp. Accessibility only.",
+    "referenced_urls": 168,
+    "checked_urls": 168,
+    "failed_urls": 2,
+    "resource_groups": [
+      "bug_evidence",
+      "developer_updates",
+      "feature_evidence",
+      "latest_change",
+      "patch_notes"
+    ],
+    "excluded_urls": [],
+    "historical_checks_retained": 0,
+    "pass_started_at": "2026-12-15T05:22:17Z"
+  },
+  "staff_reply_coverage": {
+    "threads_total": 79,
+    "threads_complete": 78,
+    "verified_responses_retained": 184,
+    "pass_started_at": "2026-12-15T05:22:17Z",
+    "last_attempt_at": "2026-12-15T19:10:03Z",
+    "state": "partial",
+    "content_reviews_pending": 2
+  },
+  "discussion_discovery": {
+    "threads_attempted_this_run": 23,
+    "threads_complete_this_run": 23,
+    "not_fully_scanned_this_run": 71,
+    "identities_pending": 1,
+    "state": "partial"
+  },
+  "method": "The overnight link and thread pass is supplemented by same-day checks of new sources, failed links and additional discussions. All retain their actual check times. Of 24 rotating discussions checked, two moved into monitored evidence and one additional discussion was checked during staff verification.",
+  "limits": [
+    "Two citations lead away from the same Steam discussion.",
+    "Discovery is bounded. One unreviewed account remains outside the staff registry.",
+    "The two configured affiliate links were checked in the publisher directory. Channel content is not connected.",
+    "No independent test of game behavior."
+  ]
+}

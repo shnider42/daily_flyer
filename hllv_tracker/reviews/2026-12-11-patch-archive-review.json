@@ -1,0 +1,33 @@
+{
+  "reviewed_at": "2026-12-11",
+  "release_count": 12,
+  "latest_verified_release": {
+    "title": "Hotfix 2.0.1",
+    "date": "2026-12-11",
+    "source_url": "https://hellletloose.com/blog/hllv-hotfix-2-0-1",
+    "content_sha256": "201e9a6f70eb714251cc2d382318da26b656eccb92de8f302af282141fad73c1"
+  },
+  "developer_update": {
+    "id": "roadmap-u2-20261210",
+    "title": "The Road Ahead: Update 3.0 roadmap and post-2.0 hotfix plans",
+    "date": "2026-12-10",
+    "reviewed_at": "2026-12-11",
+    "type": "Roadmap and development targets",
+    "source_url": "https://hellletloose.com/blog/hllv-roadmap-u2",
+    "source_reviewed_via": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137115339",
+    "source_title": "The Road Ahead | Hell Let Loose: Vietnam Roadmap + U2.0 Hotfix Update",
+    "announcement_id": "1851729137115339",
+    "content_sha256": "c4611466edaa6384df9365dbe72a08ce87aa4c5b9ff92c5fd2f90a2147e98a49",
+    "source_published_at": "2026-12-10T16:46:37Z",
+    "headline": "Update 3.0 is planned for early 2027; a fixed release date has not been announced.",
+    "highlights": [
+      "Rung Sat is the planned next map, alongside M113A1 and BTR-60 armoured personnel carriers and vehicle skins.",
+      "The planned weapons are the M3A1 Grease Gun and PPSh-41. Commendations, Service Tags, Discord Social SDK integration and further achievements are also on the roadmap.",
+      "Xbox FSR 4.1 is now explicitly part of the Update 3.0 plans. Continued stability, memory, visuals, communication and gameplay work runs alongside new content.",
+      "The December 10 post targeted 2.0.1 for December 11. Its release is now confirmed by the separate 2.0.1 announcement; the subsequent 2.0.2 work remains planned."
+    ],
+    "caution": "Roadmap content and timing may change. The publisher has not confirmed an exact 3.0 launch date. Service Tags are not a confirmed release of the separately discussed Clan Tags or Battalions concepts. Images and linked videos were not treated as evidence for unmentioned gameplay details."
+  },
+  "preserved_historical_releases": true,
+  "pending_hotfix": "2.0.2: target early week of December 14; no confirmed release date"
+}
