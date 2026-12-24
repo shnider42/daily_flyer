@@ -156,9 +156,9 @@ function cycleCam(){
   toast(['Address','Landing area','Hole view','From the pin'][cams.indexOf(g.mode)],1000)
 }
 const timing=()=>g.phase==='power'||g.phase==='contact'
-function resetSwing(message){
+function resetSwing(message,centered=false){
   if(!timing()&&g.phase!=='stick')return
-  motion.reset()
+  motion.reset(centered)
   g.pose=0;g.s.pathError=0
   g.s.power=g.mark
   g.s.miss=0
@@ -543,7 +543,7 @@ function readPad(){
 function stickMotion(pad,now){
   const state=motion.read(pad.axes[2],pad.axes[3],now,g.s,prefs,pad.buttons[7]?.value||0)
   if(!state)return false
-  if(state.kind==='cancel'){resetSwing();return true}
+  if(state.kind==='cancel'){resetSwing(null,motion.armed);return true}
   if(g.phase!=='stick'){
     unlock()
     g.mark=g.s.power;g.contact=null;g.mode='address';g.phase='stick'

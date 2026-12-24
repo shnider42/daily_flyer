@@ -48,6 +48,17 @@ test('custom dead zone, a released stick and invalid samples do not trigger a sh
   assert.equal(read(NaN,.4).kind,'cancel')
   assert.equal(read(0,-.7),null)
 })
+test('a canceled pull can restart on the next frame without inheriting peak power',()=>{
+  const {read}=fixture()
+  read(0,0)
+  read(0,1)
+  read(0,0)
+  assert.equal(read(0,0,280).kind,'cancel')
+  const fresh=read(0,.4)
+  assert.equal(fresh.kind,'move')
+  near(fresh.power,pullPower(.4,.13))
+  assert.equal(read(0,-.8).kind,'hit')
+})
 test('depth controls power, with time to hold at the top and a separate trigger boost',()=>{
   const partial=stroke([[0,.63],[0,.63,5000],[0,.15],[0,-.7]])
   near(partial.power,pullPower(.63,.13))

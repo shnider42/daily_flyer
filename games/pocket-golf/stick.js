@@ -52,8 +52,8 @@ export function pullPower(depth,zone,boost=0){
 
 export class SwingStick{
   constructor(){this.reset()}
-  reset(){
-    this.armed=false
+  reset(centered=false){
+    this.armed=centered
     this.active=false
     this.neutralAt=null
     this.back=[];this.down=[]
@@ -75,7 +75,9 @@ export class SwingStick{
     if(centered){
       if(this.neutralAt===null)this.neutralAt=now
       if(now-this.neutralAt>=280){
-        this.reset();return {kind:'cancel'}
+        // This sample already establishes neutral. A fresh pull can come
+        // on the very next frame, especially on a slower device.
+        this.reset(true);return {kind:'cancel'}
       }
     }else this.neutralAt=null
     const point={x,y}
