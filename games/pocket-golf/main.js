@@ -1,7 +1,8 @@
 import {courses,makeHole} from './courses.js'
 import {pros} from './golfer.js'
-import {origin,dist,heading,clamp,clubs,names,maxDistance,modes,slope,sample,puttPace} from './physics.js'
-import {plan,startRound,nextTurn,weather,isCup,standings,defaults,score,result,diff} from './round.js'
+import {dist,heading,clamp,clubs,maxDistance,modes,sample,slope} from './physics.js'
+import {powerSweep,contactSweep,contactWindow,strikeReport,stockDistance,migrateSettings} from './swing.js'
+import {plan,initialPower,putterScale,puttFeet,startRound,nextTurn,weather,isCup,standings,defaults,score,result,diff} from './round.js'
 import {createMix,mixDefaults} from './audio.js'
 import bank from './samples.js'
 import * as view from './view.js'
@@ -10,7 +11,8 @@ import {$,panel,btn,icon,row,stats,length,lieTitle,number} from './ui.js'
 
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('pg.1.'+key))??fallback}catch{return fallback}}
 const write=(key,val)=>{try{localStorage.setItem('pg.1.'+key,JSON.stringify(val))}catch{}}
-const prefs={...defaults,...mixDefaults,follow:0,...read('prefs',{})}
+const prefs=migrateSettings({...defaults,...mixDefaults,follow:0},read('prefs',{}))
+write('prefs',prefs)
 let career=read('career',{rounds:0,holes:0,birdies:0,aces:0,eagles:0,longest:0,history:[]})
 let saved=read('round',null),r,h,g,sel=0,range=[],target=300,modal='',busy=false,toastTimer,changing=false
 const audio=createMix(bank,prefs)
@@ -23,7 +25,7 @@ function changeView(){
   $('cameraLabel').textContent=ui.views[g.follow]
 }
 function targetPower(s,point){
-  const n=s.club===13?puttPace(h,s.from,point,s.firm):dist(s.from,point)
+  const n=dist(s.from,point)
   return clamp(n/maxDistance(s),.015,1)
 }
 function toast(t,d=2200){
@@ -82,7 +84,7 @@ function address(preserve){
 function refresh(redraw=false){
   g.preview=view.resetView(g.s)
   if(redraw)hud();else updateAim()
-  if(modal==='shape')ui.estimate(g.preview)
+  if(modal==='shape')ui.estimate(g.s,g.preview)
 }
 function updateAim(){
   const {s,preview}=g,pin=s.target
@@ -90,15 +92,33 @@ function updateAim(){
   const angle=Math.atan2(wind.x,wind.d)-s.aim
   const n=dist(s.from,pin),dh=(h.height(pin.x,pin.d)-h.height(s.from.x,s.from.d))*3
   const short=s.club===13&&Math.abs(dh)<1
-  const direction=Math.abs(dh)<(short?1/24:.5)?'Level':(dh>0?'↑ ':'↓ ')+(short?Math.round(Math.abs(dh)*12)+' in':Math.abs(dh).toFixed(n<20?1:0)+' ft')
-  $('wind').innerHTML='<span style="transform:rotate('+angle+'rad)">'+icon('wind')+'</span><b>'+Math.round(mph)+'<small>mph</small></b>'
+  const direction=Math.abs(dh)<(short?1/240:.5)?'Level':(dh>0?'↑ ':'↓ ')+(short?(Math.abs(dh)*12).toFixed(1)+' in':Math.abs(dh).toFixed(n<20?1:0)+' ft')
+  if(s.club===13&&!inRange()){
+    // Report cross-slope, never a solved aiming offset. Sample the line to
+    // the cup so that rotating the camera doesn't change the read.
+    const a=heading(s.from,pin)
+    let cross=0
+    for(const u of [.25,.5,.75]){
+      const g=slope(h,s.from.x+(pin.x-s.from.x)*u,s.from.d+(pin.d-s.from.d)*u)
+      cross+=g.x*Math.cos(a)-g.d*Math.sin(a)
+    }
+    cross*=100/3
+    const level=Math.abs(cross)<.05
+    const grade=(level?'–':cross>0?'←':'→')+' '+Math.abs(cross).toFixed(1)+'%'
+    const turf=['Soft','Normal','Firm'][prefs.turf]
+    $('wind').innerHTML='<b class="grade">'+grade+'<small>'+turf+'</small></b>'
+    $('wind').setAttribute('aria-label','Cross slope '+grade+' · '+turf+' green')
+  }else{
+    $('wind').innerHTML='<span style="transform:rotate('+angle+'rad)">'+icon('wind')+'</span><b>'+Math.round(mph)+'<small>mph</small></b>'
+    $('wind').setAttribute('aria-label','Wind and conditions')
+  }
   $('distance').innerHTML=length(n)+' &nbsp;·&nbsp; '+direction+' &nbsp;·&nbsp; '+lieTitle(s.lie)
   const a=Math.atan2(Math.sin(s.aim-heading(s.from,pin)),Math.cos(s.aim-heading(s.from,pin)))*180/Math.PI
   $('angle').textContent=Math.abs(a)<.05?'Pin':(a<0?'L ':'R ')+Math.abs(a).toFixed(1)+'°'
   $('power').value=Math.round(s.power*1000)
   $('power').style.setProperty('--val',s.power*100+'%')
-  $('pow').textContent=Math.round(s.power*100)+'%'
-  $('carry').textContent=(s.club===13?'Pace ':'Carry ')+length(s.club===13?maxDistance(s)*s.power:preview.carry)
+  $('pow').textContent=(prefs.swing===1?'Mark ':'')+Math.round(s.power*100)+'%'
+  $('carry').textContent=(s.club===13?'Pace ':'Carry ')+ui.yardage(s,stockDistance(s))
   $('shapelabel').textContent=s.club===13?'Putt':s.shape?ui.curve(s):s.spin?ui.spinText(s):s.mode
 }
 const cams=['address','scout','over','pin']
@@ -106,15 +126,15 @@ function hud(){
   const {s}=g,p=player(),isRange=inRange()
   $('hud').className='';$('flight').innerHTML='';$('mapbox').classList.remove('big')
   $('score').innerHTML=btn('card','<strong>'+(isRange?icon('range'):number(h.hi+1))+'</strong><div><b>'+(isRange?'Range · '+range.length+(range.length===1?' ball':' balls'):'Par '+h.par+'  ·  Shot '+(r.strokes+1)+'  ·  '+diff(score(p,r)))+'</b><small id="distance"></small></div>','scorebtn')
-  $('pause').innerHTML=icon('pause');$('cam').innerHTML=icon('cam');$('card').innerHTML=icon(isRange?'stat':'card')
+  $('pause').innerHTML=icon('pause');$('pause').setAttribute('aria-label','Pause game');$('cam').innerHTML=icon('cam');$('card').innerHTML=icon(isRange?'stat':'card')
   $('aim').innerHTML=btn('minus',icon('prev'),'','Aim left')+btn('center','<b id="angle"></b>','','Aim at pin')+btn('plus',icon('next'),'','Aim right')
   $('shot').innerHTML=`<div class="box">
     <div class="selectors">${btn('bag','<strong>'+clubs[s.club]+'</strong><span>'+Math.round(maxDistance(s)*(s.club===13?3:1))+(s.club===13?' ft':' yd')+'</span>'+icon('down'))}
     ${btn('shape',icon('tune')+'<div><small>Shape</small><b id="shapelabel"></b></div>')}
     ${isRange?btn('target','<div><small>Target</small><b>'+target+' yd</b></div>'+icon('down')):''}</div>
     <div class="powerbar"><div><b id="pow"></b><small id="carry"></small></div>
-    <input type="range" min="15" max="1000" step="1" id="power" aria-label="Power"></div></div>
-    ${btn('hit',(s.club===13?'Putt':'Swing')+icon('arrow'),'primary hit')}`
+    <input type="range" min="15" max="1000" step="1" id="power" aria-label="${prefs.swing===1?'Power reference':'Power'}" ></div></div>
+    ${btn('hit',(prefs.swing===1?'<small>1 / 3</small>':'')+(s.club===13?'Putt':'Swing')+(prefs.swing===1?'':icon('arrow')),'primary hit')}`
   updateAim()
 }
 function aim(step){
@@ -123,39 +143,81 @@ function aim(step){
 function chooseClub(i){
   const s=g.s
   s.club=clamp(i,0,13);s.mode=s.club===13?'Putt':'Full'
-  if(s.club===13){s.puttMax=s.puttMax||20;s.spin=0;s.shape=0}
-  s.power=targetPower(s,s.target);refresh(true)
+  if(s.club===13){s.puttMax=s.puttMax||putterScale(dist(s.from,s.target));s.spin=0;s.shape=0}
+  s.power=initialPower(s);refresh(true)
 }
 function cycleCam(){
   g.mode=cams[(cams.indexOf(g.mode)+1)%cams.length]
   toast(['Address','Landing area','Hole view','From the pin'][cams.indexOf(g.mode)],1000)
 }
-function meter(power){
-  const s=g.s
-  g.phase=power?'power':'contact';g.elapsed=0;g.needle=0
-  g.period=(power?1.45:1.37)*s.pro.tempo
-  g.zone=(s.club===13?s.pro.putting:s.pro.accuracy)*.0011
-  $('hud').className='timing'
-  $('shot').innerHTML='<div class="meter"><div><small>'+(power?'Stop at the marker':'Strike in the center')+'</small><b id="reading"></b></div><div class="track '+(power?'charge':'')+'"><span style="left:'+(power?clamp(s.power/1.06-.015,0,.97):.5-g.zone)*100+'%;width:'+(power?3:g.zone*200)+'%"></span><i id="needle"></i></div></div>'+btn('hit',power?'Lock':'Strike','primary hit')
+const timing=()=>g.phase==='power'||g.phase==='contact'
+function resetSwing(message){
+  if(!timing())return
+  g.s.power=g.mark
+  g.s.miss=0
+  g.phase='ready'
+  g.contact=null
+  refresh(true)
+  if(message)toast(message)
 }
-function hit(){
+function meter(power,now){
+  const s=g.s
+  g.phase=power?'power':'contact';g.started=Math.max(now,performance.now())
+  const max=s.club===13?1:1.06
+  const {pure,center,solid}=contactWindow(s)
+  const gate=t=>'<span style="left:'+((1-t/center)*50)+'%;width:'+t/center*100+'%"></span>'
+  const ticks=[.25,.5,.75,1].map(n=>'<em style="left:'+n/max*100+'%"></em>').join('')
+  const marks=power?'<div id="fill"></div>'+ticks+'<span class="mark" style="left:'+s.power/max*100+'%"></span>':gate(solid)+gate(pure)
+  const legend=power?'<span>0</span><span class="ref">Mark '+ui.yardage(s,stockDistance(s))+'</span><span>'+(max>1?'106%':'100%')+'</span>':'<span>Late</span><span class="ref">Center</span><span>Early</span>'
+  const body='<div class="meter"><div><small>'+(power?(s.club===13?'Pace':'Power'):'Contact')+'</small><b id="reading"></b></div>'+
+    '<div class="track '+(power?'charge'+(max===1?' putting':''):'return')+'">'+marks+'<i id="needle"></i></div>'+
+    '<div class="ticks">'+legend+'</div></div>'
+  $('hud').className='timing'
+  $('shot').innerHTML=body+btn('hit','<small>'+(power?'2 / 3':prefs.swing===1?'3 / 3':'2 / 2')+'</small>'+(power?'Lock':'Strike'),'primary hit')
+  $('pause').innerHTML=icon('close')
+  $('pause').setAttribute('aria-label','Cancel swing')
+  drawMeter(now)
+}
+function drawMeter(now){
+  const charging=g.phase==='power',s=g.s
+  const step=(charging?powerSweep:contactSweep)(s,now-g.started)
+  if(step.expired){resetSwing('Swing reset · No stroke');return}
+  const x=step.progress*100+'%'
+  $('needle').style.left=x
+  if(charging){
+    $('fill').style.width=x
+    $('reading').className=step.power>1?'hot':''
+    $('reading').textContent=Math.round(step.power*100)+'% · '+ui.yardage(s,maxDistance(s)*step.power)
+  }else{
+    $('reading').textContent=Math.round(s.power*100)+'% · '+ui.yardage(s,stockDistance(s))
+    $('needle').classList.toggle('flush',!step.miss)
+  }
+}
+function hit(now=performance.now()){
   if(g.phase==='flight'){g.time=g.shot.duration;audio.skip(g);return}
   if(g.phase==='ready'){
-    g.mode='address'
-    if(prefs.swing!==2){meter(prefs.swing===1);return}
+    g.mark=g.s.power;g.contact=null;g.meterDrawn=g.mode==='address';g.mode='address'
+    $('toast').hidden=true
+    held=drag=null;keys.clear();$('mapbox').classList.remove('big')
+    if(prefs.swing!==2){meter(prefs.swing===1,now);return}
   }else if(g.phase==='power'){
-    g.s.power=clamp(g.needle*1.06,.015,1.06)
-    meter(false);return
-  }else if(g.phase!=='contact')return
-  const err=g.phase==='contact'?g.needle-.5:0
-  g.s.miss=prefs.swing===2?0:Math.sign(err)*Math.max(0,Math.abs(err)-g.zone)/(.5-g.zone)
+    const step=powerSweep(g.s,now-g.started)
+    if(step.expired||step.power<.015){resetSwing('Swing reset · No stroke');return}
+    g.s.power=step.power
+    meter(false,now);return
+  }else if(g.phase==='contact'){
+    const contact=contactSweep(g.s,now-g.started)
+    if(contact.expired){resetSwing('Swing reset · No stroke');return}
+    g.contact=contact
+  }else return
+  g.s.miss=g.contact?.miss??0
   g.shot=view.compute(g.s);launch(false)
 }
 function launch(replay){
   g.phase='swing';g.pose=0;g.elapsed=0;g.time=0;g.replay=replay;g.mode='address'
   audio.begin(g.s);g.swish=false
   $('hud').className='flying';$('mapbox').classList.remove('big')
-  $('flight').innerHTML='<div class="live">'+(replay?'Replay':Math.abs(g.s.miss)<.01?'Pure strike':g.s.miss<0?'Pulled left':'Pushed right')+'</div>'
+  $('flight').innerHTML='<div class="live">'+(replay?'Replay':g.contact?.quality||'Clean contact')+'</div>'
 }
 function takeOff(){
   g.phase='flight'
@@ -167,7 +229,8 @@ function finish(){
   g.phase='finish';g.time=shot.duration
   audio.finish(g,h,r.strokes+1)
   if(!g.replay){
-    if(inRange())range.push({club:clubs[s.club],carry:shot.carry,total:shot.total,spin:shot.spin,off:dist(shot.end,s.target)})
+    if(inRange())range.push({club:clubs[s.club],carry:shot.carry,total:shot.total,spin:shot.spin,off:dist(shot.end,s.target),
+      surface:h.hi?'Fairway':'Targets',turf:['Soft','Normal','Firm'][prefs.turf],run:runout(shot),power:Math.round(s.power*100)})
     else{
       const p=player()
       r.strokes+=shot.hazard?2:1
@@ -197,14 +260,21 @@ function finish(){
   }
   showResult()
 }
+function runout(shot){
+  return shot.land&&!shot.hazard?dist(sample(shot.path,shot.land),shot.end):0
+}
 function showResult(){
   if(inRange())$('score').querySelector('b').textContent='Range · '+range.length+(range.length===1?' ball':' balls')
   const {s,shot}=g,off=dist(shot.end,s.target)
   const title=inRange()?(off<=12?'Target hit!':length(off)+' off target'):g.completed?(shot.cup?result(g.strokes,h.par):'Stroke limit'):shot.hazard?lieTitle(shot.hazard)+' · +1 penalty':(shot.hitTree?'Tree · ':'')+lieTitle(shot.lie)
   const action=inRange()?'Next ball':g.completed?(r.index===r.order.length?'Results':r.who?'Next player':'Next hole'):'Continue'
-  const detail=inRange()?stats(['Carry',length(shot.carry)],['Total',length(shot.total)],['Speed',Math.round(shot.speed)+' mph'],['Apex',length(shot.apex)],['Spin',shot.spin+' rpm']):g.completed?stats(['Strokes',g.strokes],['Hole '+number(h.hi+1),'Par '+h.par],['Score',diff(g.strokes-h.par)]):stats(['Carry',length(shot.carry)],['Total',length(shot.total)],['To pin',length(dist(r.from,h.pin))])
+  const detail=inRange()?stats(['Carry',length(shot.carry)],['Total',length(shot.total)],['Speed',Math.round(shot.speed)+' mph'],['Apex',length(shot.apex)],['Spin',shot.spin+' rpm']):g.completed?stats(['Strokes',g.strokes],['Hole '+number(h.hi+1),'Par '+h.par],['Score',diff(g.strokes-h.par)]):stats(s.club===13?['Pace',ui.yardage(s,stockDistance(s))]:['Carry',length(shot.carry)],['Total',length(shot.total)],['To pin',length(dist(r.from,h.pin))])
+  const run=runout(shot)
+  const delta=g.contact?strikeReport(g.contact):'One tap'
+  const extra=run>.3?' · '+(run<10?run.toFixed(1):Math.round(run))+' yd '+(shot.total<shot.carry?'back':'run'):''
+  const note='<p class="feedback">'+Math.round(s.power*100)+'% · '+delta+extra+'</p>'
   $('hud').className='result'
-  $('flight').innerHTML='<div class="report"><h3>'+title+'</h3>'+detail+'<div class="duo">'+btn('replay',icon('replay')+'Replay')+btn('next',action+icon('arrow'),'primary')+'</div></div>'
+  $('flight').innerHTML='<div class="report"><h3>'+title+'</h3>'+note+detail+'<div class="duo">'+btn('replay',icon('replay')+'Replay')+btn('next',action+icon('arrow'),'primary')+'</div></div>'
 }
 function proceed(){
   if(g.completed){
@@ -213,7 +283,7 @@ function proceed(){
       const name=isCup(r)?(place===1?'Circuit champion':'Finished #'+place):r.players.length>1?(board[0].score===board[1].score?'Match tied':board[0].name+' wins'):'Round complete · '+diff(board[0].score)
       modal='end';panel(name,btn('home','Back to clubhouse','primary')+ui.scorecard(r,true),false,null)
     }else loadTurn()
-  }else address(inRange()?g.s:null)
+  }else address(inRange()?{...g.s,power:g.mark}:null)
 }
 function openMenu(which){
   modal=which;audio.menu(which)
@@ -225,24 +295,29 @@ function openMenu(which){
       row('settings','gear','Game','Preferences')+row('help','help','Controls','How to play')+
       (!inRange()&&r.previous&&r.strokes<h.par+4?btn('relief','Replay from previous lie · +1 penalty','line'):'')+
       btn('home',inRange()?'Leave range':'Save & return to clubhouse','line'))
-  }else if(which==='shape'){ui.shape(g.s);ui.estimate(g.preview)}
+  }else if(which==='shape'){ui.shape(g.s);ui.estimate(g.s,g.preview)}
   else if(which==='players')ui.roster(prefs,sel)
   else if(which==='courses')ui.catalog(prefs)
   else if(which==='round')ui.setup(prefs)
   else if(which==='tour')ui.tour(prefs)
   else if(which==='stats')ui.career(career)
   else if(which==='bag')ui.bag(g.s)
-  else if(which==='target')panel('Select a target','<p>Choose a distance to set your aim, club and power.</p><div class="bag">'+h.targets.map(a=>btn('distance:'+a.d,a.d+' yd',target===a.d?'on':'')).join('')+'</div>')
+  else if(which==='target')panel('Driving range',ui.options('Landing surface','lane',['Target greens','Fairway'],h.hi)+ui.options('Ground','turf',['Soft','Normal','Firm'],prefs.turf)+'<h4>Target distance</h4><div class="bag">'+h.targets.map(a=>btn('distance:'+a.d,a.d+' yd',target===a.d?'on':'')).join('')+'</div>')
   else if(which==='mixer')ui.mixer(prefs)
   else if(which==='settings')ui.settings(prefs,g.mode!=='home')
   else if(which==='help')ui.guide()
   else if(which==='card')panel(inRange()?'Launch monitor':'Scorecard',inRange()?ui.rangeStats(range):ui.scorecard(r))
   else if(which==='weather')panel('Conditions',ui.conditions(prefs)+btn('close','Done','primary'))
 }
-function action(id){
+function action(id,now=performance.now()){
   if(!id||busy)return
   unlock()
   const [a,key]=id.split(':'),v=+key,s=g.s
+  if(timing()&&!modal){
+    if(a==='hit')hit(now)
+    else if(a==='pause')resetSwing()
+    return
+  }
   if(a==='view'&&g.phase==='flight'){changeView();return}
   if(a==='listen'){audio.preview(key);return}
   if(a==='close'){
@@ -252,7 +327,7 @@ function action(id){
     return
   }
   if(['round','players','courses','tour','help','stats','settings','mixer','weather','pause','card','shape','bag','target'].includes(a)){if(a==='players')sel=0;openMenu(a);return}
-  if(['hand','add','remove','pro','tab','start','count','course','wind','turf','sound','assist','rate','follow','swing','quality','apply'].includes(a)){
+  if(['hand','add','remove','pro','tab','start','count','course','wind','turf','sound','guide','rate','follow','swing','quality','apply'].includes(a)){
     const list=prefs.roster
     if(a==='hand')list[sel].left=!!v
     if(a==='pro')list[sel]={idx:v,left:pros[v].left}
@@ -262,16 +337,15 @@ function action(id){
     if(a==='start')prefs.start=v
     if(a==='count')prefs.count=[1,3,6,9,18][v]
     if(a==='course'){prefs.course=v;prefs.start=0}
-    if(['wind','turf','rate','quality','swing','follow'].includes(a))prefs[a]=v
-    if(['sound','assist'].includes(a))prefs[a]=!!v
+    if(['wind','turf','rate','quality','swing','follow','guide'].includes(a))prefs[a]=v
+    if(a==='sound')prefs[a]=!!v
     if(a==='follow')g.follow=v
     if(a==='sound'){if(v)unlock();audio.sync()}
     if(a==='quality')view.resize(v)
     write('prefs',prefs)
     if(a==='apply'||a==='course'){home();return}
     if(g.mode!=='home'){
-      s.wind=weather(r,h,prefs);s.firm=[1.24,1,.79][prefs.turf];s.assist=prefs.assist
-      if(a==='turf'&&s.club===13)s.power=targetPower(s,s.target)
+      s.wind=weather(r,h,prefs);s.firm=[1.24,1,.79][prefs.turf];s.guide=prefs.guide
       if(g.phase==='ready')refresh(true)
     }
     openMenu(modal);return
@@ -284,31 +358,45 @@ function action(id){
   if(a==='home'){home();return}
   if(a==='next'){proceed();return}
   if(a==='replay'){launch(true);return}
-  if(a==='skip'||a==='hit'){hit();return}
+  if(a==='skip'||a==='hit'){hit(now);return}
   if(g.phase!=='ready')return
   if(a==='club'){chooseClub(v);hide()}
-  if(a==='mode'){s.mode=modes(s.club)[v];refresh(true);openMenu('shape')}
-  if(a==='puttMax'){s.puttMax=[10/3,10,20,40][v];refresh(true);openMenu('shape')}
+  if(a==='mode'&&s.mode!==modes(s.club)[v]){s.mode=modes(s.club)[v];s.power=initialPower(s);refresh(true);openMenu('shape')}
+  if(a==='puttMax'){const pace=stockDistance(s);s.puttMax=puttFeet[v]/3;s.power=clamp(pace/s.puttMax,.015,1);refresh(true);openMenu('shape')}
   if(a==='reset'){hide();address()}
+  if(a==='lane'&&inRange()){
+    if(v!==h.hi){
+      prefs.lane=v;write('prefs',prefs)
+      r.order[r.index][1]=v
+      stage(-1,v);address(s)
+    }
+    openMenu('target');return
+  }
   if(a==='distance'){target=v;hide();address()}
   if(a==='cam')cycleCam()
-  if(a==='minus'||a==='plus')aim((a==='minus'?-1:1)*(s.club===13?.005:.008))
+  if(a==='minus'||a==='plus')aim((a==='minus'?-1:1)*(s.club===13?.0025:.0035))
   if(a==='center'){s.aim=heading(s.from,s.target);refresh()}
   if(a==='map'){
     $('mapbox').classList.toggle('big')
     if($('mapbox').classList.contains('big'))toast('Tap the map to aim',1500)
   }
 }
+// Read the physical press, never a delayed synthetic tap or the previous frame.
+function pressTime(e){
+  const now=performance.now()
+  return e.timeStamp>0&&Math.abs(now-e.timeStamp)<1000?e.timeStamp:now
+}
 document.addEventListener('click',e=>{
   const b=e.target.closest('button')
   if(!b)return
+  if(b.dataset.do==='hit'&&e.detail>0)return
   if(b.id==='mapbox'&&b.classList.contains('big')&&e.detail){
     const rect=$('map').getBoundingClientRect()
     const point=view.mapAim(e.clientX-rect.left,e.clientY-rect.top)
     g.s.aim=heading(g.s.from,point)
     g.s.power=targetPower(g.s,point);refresh()
   }
-  action(b.dataset.do)
+  action(b.dataset.do,pressTime(e))
 })
 document.addEventListener('input',e=>{
   const id=e.target.id,n=+e.target.value
@@ -327,8 +415,13 @@ document.addEventListener('input',e=>{
 let drag=null,held=null
 document.addEventListener('pointerdown',e=>{
   padFocus?.classList.remove('pad');padFocus=null
-  unlock();if(modal||g.mode==='home'||g.phase!=='ready')return
+  unlock()
+  if(modal||g.mode==='home'||!e.isPrimary||e.button!==0)return
   const act=e.target.closest('button')?.dataset.do
+  if(act==='hit'){
+    e.preventDefault();hit(pressTime(e));return
+  }
+  if(g.phase!=='ready')return
   if(act==='minus'||act==='plus')held={value:act==='minus'?-1:1,start:performance.now()}
   if(e.target.id==='field')drag={x:e.clientX,a:g.s.aim,id:e.pointerId}
 })
@@ -348,19 +441,19 @@ function focusMove(n){
   padFocus=controls[(i<0?(n<0?controls.length-1:0):(i+n+controls.length)%controls.length)]
   padFocus.classList.add('pad');padFocus.focus()
 }
-function activate(){
+function activate(now=performance.now()){
   if(modal||g.mode==='home'){
     const ctrl=document.activeElement
     if(ctrl.tagName==='BUTTON'&&ctrl.offsetWidth)action(ctrl.dataset.do)
     else if(!modal)action('play')
     else focusMove(1)
   }else if(g.phase==='finish')action(document.activeElement?.dataset?.do==='replay'?'replay':'next')
-  else action('hit')
+  else action('hit',now)
 }
 function escape(){
   if(modal)action(modal==='mixer'?'settings':'close')
   else if(g.mode!=='home'&&g.phase==='ready')action('pause')
-  else if(['contact','power'].includes(g.phase))address(g.s)
+  else if(timing())resetSwing()
 }
 let keys=new Set()
 document.addEventListener('keydown',e=>{
@@ -369,7 +462,7 @@ document.addEventListener('keydown',e=>{
   if(k==='escape'){escape();return}
   if(k==='enter'||k===' '){
     if(k==='enter'&&document.activeElement.tagName==='BUTTON')return
-    e.preventDefault();if(!e.repeat)activate();return
+    e.preventDefault();if(!e.repeat)activate(pressTime(e));return
   }
   if(modal||g.mode==='home'){
     if(k.startsWith('arrow')&&document.activeElement.tagName!=='INPUT'){e.preventDefault();focusMove(k==='arrowright'||k==='arrowdown'?1:-1)}
@@ -382,7 +475,12 @@ document.addEventListener('keydown',e=>{
   if(!e.repeat&&['c','m','x','b'].includes(k))action({c:'cam',m:'map',x:'shape',b:'bag'}[k])
 })
 document.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()))
-window.addEventListener('blur',()=>keys.clear())
+function interrupt(){
+  keys.clear()
+  if(g&&timing())resetSwing('Swing reset · No stroke')
+}
+window.addEventListener('blur',interrupt)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt()})
 let previous=[],padFocus=null
 function inputs(dt){
   const pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean)
@@ -393,7 +491,8 @@ function inputs(dt){
     else if(pressed(0)){
       if(!inMenu&&g.phase==='ready'&&document.activeElement.tagName==='BUTTON'&&document.activeElement===padFocus&&padFocus.offsetWidth){action(document.activeElement.dataset.do);document.activeElement.blur()}
       else activate()
-    }else if(pressed(12)||pressed(13))focusMove(pressed(12)?-1:1)
+    }else if(!inMenu&&timing()){ /* Only A or cancel during a swing. */ }
+    else if(pressed(12)||pressed(13))focusMove(pressed(12)?-1:1)
     else if(pressed(14)||pressed(15)){
       const elem=document.activeElement,n=pressed(14)?-1:1
       if(elem.tagName==='INPUT'){elem.valueAsNumber+=n*Number(elem.step)*(elem.id==='power'?10:1);elem.dispatchEvent(new Event('input',{bubbles:true}))}
@@ -409,8 +508,9 @@ function inputs(dt){
   }
   if(modal||g.mode==='home'||g.phase!=='ready')return
   const analog=x=>Math.abs(x)>.15?Math.sign(x)*x*x:0
-  const x=analog(pad?.axes[0]||0)+keys.has('arrowright')-keys.has('arrowleft')+(held&&performance.now()-held.start>260?held.value:0)
-  const y=-analog(pad?.axes[1]||0)+keys.has('arrowup')-keys.has('arrowdown')
+  const fine=(pad?.buttons[6]?.value||0)>.15?.22:1
+  const x=fine*analog(pad?.axes[0]||0)+keys.has('arrowright')-keys.has('arrowleft')+(held&&performance.now()-held.start>260?held.value:0)
+  const y=-fine*analog(pad?.axes[1]||0)+keys.has('arrowup')-keys.has('arrowdown')
   if(x||y){
     g.s.power=clamp(g.s.power+y*dt*.42,.015,1)
     aim(x*dt*(g.s.club===13?.28:.43))
@@ -421,13 +521,13 @@ function frame(now){
   const dt=clamp((now-prev)/1000,0,.095);prev=now;clock+=dt
   inputs(dt)
   if(!modal&&!document.hidden){
-    if(g.phase==='contact'||g.phase==='power'){
-      g.elapsed+=dt
-      const f=(g.elapsed/g.period)%2
-      g.needle=1-Math.abs(f-1)
-      $('needle').style.left=g.needle*100+'%'
-      $('reading').textContent=g.phase==='power'?Math.round(g.needle*106)+'%':Math.abs(g.needle-.5)<g.zone?'Center':g.needle<.5?'Left':'Right'
+    if(timing()){
+      drawMeter(now)
+      // Keep input and meter animation smooth even on a slow GPU.
+      if(timing()&&!g.meterDrawn){view.draw(g,clock,dt);g.meterDrawn=true}
+      requestAnimationFrame(frame);return
     }
+    g.meterDrawn=false
     if(g.phase==='swing'){
       const cycle=(g.s.club===13?.82:1.36)*g.s.pro.tempo
       g.elapsed+=dt;g.pose=g.elapsed/cycle
@@ -451,7 +551,7 @@ function frame(now){
   }
   requestAnimationFrame(frame)
 }
-window.addEventListener('resize',()=>view.resize(prefs.quality))
+window.addEventListener('resize',()=>{view.resize(prefs.quality);if(g)g.meterDrawn=false})
 view.resize(prefs.quality)
 home()
 requestAnimationFrame(frame)

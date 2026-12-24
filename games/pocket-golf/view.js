@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {buildScene} from './scene.js'
 import {createGolfer,pros} from './golfer.js'
-import {simulate,origin,clamp,dist,sample,slope,heading} from './physics.js'
+import {simulate,origin,clamp,dist,sample,slope,heading,maxDistance} from './physics.js'
 
 const w=()=>innerWidth, ht=()=>innerHeight, pi=Math.PI
 const V=(x,y,z)=>new T.Vector3(x,y,z)
@@ -71,7 +71,19 @@ export function resetView(s){
   avatar.group.position.set(f.x,y,-f.d)
   avatar.group.rotation.y=-s.aim
   avatar.setGround?.((x,z)=>env.surface(f.x+x*Math.cos(s.aim)-z*Math.sin(s.aim),f.d-z*Math.cos(s.aim)-x*Math.sin(s.aim))-y)
+  // The normal marker is a ruler. Only the optional practice preview
+  // traces wind, side spin, bounces and break all the way to rest.
   preview=compute({...s,miss:0})
+  if(s.guide!==2){
+    const n=maxDistance(s)*s.power,path=[]
+    const count=clamp(Math.ceil(n/.8),12,400)
+    for(let i=0;i<=count;i++){
+      const p=along(s.from,s.aim,n*i/count)
+      p.y=h.height(p.x,p.d)
+      path.push(p)
+    }
+    preview={path,total:n,end:path.at(-1),spin:preview.spin,carry:n}
+  }
   miniMap(s,s.from)
   return preview
 }
@@ -81,7 +93,7 @@ function miniMap(s,pos,shot=preview){
   function dot(p,color,r){
     c.beginPath();c.arc(mx(p.x),my(p.d),r,0,pi*2);c.fillStyle=color;c.strokeStyle='#143228';c.lineWidth=4;c.fill();c.stroke()
   }
-  if(shot&&s.assist){
+  if(shot&&s.guide&&shot===preview){
     c.beginPath();for(let p of shot.path)c.lineTo(mx(p.x),my(p.d))
     c.strokeStyle='#e9fc98';c.lineWidth=4;c.stroke();dot(shot.end,'#dfff64',9)
   }
@@ -301,7 +313,7 @@ function trace(path,until,color,width,dashed=false,above=.046){
 }
 function grid(s,t){
   const c=hud
-  const y=h.height(s.from.x,s.from.d),m=dist(s.from,h.pin),step=m>9?1:.5
+  const y=h.height(s.from.x,s.from.d),m=Math.min(55,dist(s.from,h.pin)),step=m>9?1:.5
   const width=step*6
   for(let i=-6;i<=6;i++){
     let x=i*step,row=[]
@@ -371,7 +383,7 @@ export function draw(g,t,dt){
   }
   const close=s.club===13,aimMode=mode==='address'
   if(close)grid(s,t)
-  if(s.assist&&phase!=='swing'){
+  if(s.guide&&phase!=='swing'){
     const line=preview.path
     if(!aimMode||close)trace(line,Infinity,'#edff8c',2.3,true)
     else{
@@ -380,7 +392,7 @@ export function draw(g,t,dt){
       for(let l=.37;l<=m;l+=.28){const p=along(f,s.aim,l);p.y=h.height(p.x,p.d);guide.push(p)}
       trace(guide,Infinity,'#ffffffe0',1.8,true)
     }
-    if(!aimMode&&mode!=='pin')marker(preview.end,Math.round(preview.total)+' yd','#e5fd76',22)
+    if(!aimMode&&mode!=='pin'&&dist(preview.end,s.target||h.pin)>1)marker(preview.end,close?(preview.total*3).toFixed(1)+' ft':Math.round(preview.total)+' yd','#e5fd76',22)
   }
   const target=s.target||h.pin,n=dist(s.from,target)
   marker(target,n<20?(n*3).toFixed(1)+' ft':Math.round(n)+' yd',close?'#fff':'#fffaec',close?32:(!aimMode?78:ht()<480?30:55))

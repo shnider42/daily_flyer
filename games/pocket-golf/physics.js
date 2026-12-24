@@ -6,8 +6,8 @@ const launch = [11,13.5,15,16,18,20,22,24.5,27,30,33,36,41,0]
 const rpm = [2450,3100,3800,4200,4900,5550,6450,7350,8300,9000,9800,10050,10100,0]
 const rad = Math.PI/180, dt = 1/90, gravity = 10.72
 // A yard of putter pace is the work to roll one yard on a level normal green.
-// The same rolling resistance and slope acceleration drive the caddie and ball.
-const resistance={green:.375,fringe:1.4,fairway:1.95,tee:1.85,sand:14,rough:5.3}
+// The pace reference stays fixed across turf and slope settings.
+const resistance={green:.375,fringe:1.4,fairway:1.60,tee:1.85,sand:14,rough:5.3}
 const rollGravity=8.3
 export const clamp=(n,min,max)=>Math.min(max,Math.max(min,n))
 export const dist=(a,b)=>Math.hypot(b.x-a.x,b.d-a.d)
@@ -17,21 +17,10 @@ export function slope(h,x,d) {
   return {x:(h.height(x+.12,d)-h.height(x-.12,d))/.24,d:(h.height(x,d+.12)-h.height(x,d-.12))/.24}
 }
 function slopeScale(lie,drag,g){
-  // Reserve stopping force on steep downhill putts even on the firm preset.
-  return lie==='green'?Math.min(rollGravity,.72*drag/(Math.hypot(g.x,g.d)||1e-9)):rollGravity
-}
-export function puttPace(h,from,target,firm=1){
-  // Sample the intended line so even a short strip of collar affects pace.
-  // Players still have to read lateral break and aim above the hole.
-  const n=dist(from,target),steps=clamp(Math.ceil(n*12),1,480)
-  const dx=(target.x-from.x)/steps,dd=(target.d-from.d)/steps
-  let work=0
-  for(let i=0;i<steps;i++){
-    const x=from.x+(i+.5)*dx,d=from.d+(i+.5)*dd
-    const l=h.lie(x,d),drag=(resistance[l]??resistance.green)*firm,g=slope(h,x,d)
-    work+=n/steps*drag+slopeScale(l,drag,g)*(g.x*dx+g.d*dd)
-  }
-  return Math.max(.03,work/resistance.green+.18)
+  // Keep some stopping force on steep, fast downhill stretches.
+  if(lie!=='green'&&lie!=='fairway')return rollGravity
+  const maxPull=drag*(lie==='green'?.72:.60)
+  return Math.min(rollGravity,maxPull/(Math.hypot(g.x,g.d)||1e-9))
 }
 export function modes(club) {
   return club===13?['Putt']:club>=9?['Full','Pitch','Chip','Flop','Punch']:club>2?['Full','Punch','Chip']:['Full','Punch']
@@ -66,12 +55,30 @@ function speedFor(carry,angle,spin){
   }
   return (low+high)/2
 }
+// Resolve the strike against the actual slope. A downhill landing is more
+// glancing and leaves more speed along the turf than an uphill one.
+function fairwayImpact(g,vx,vd,vy,revs,spin,firm,skip){
+  const normal=Math.hypot(1,g.x,g.d)
+  const into=Math.max(0,(vx*g.x+vd*g.d-vy)/normal)
+  const incoming=Math.hypot(vx,vd,vy)
+  const incidence=into/(incoming||1)
+  const check=clamp((revs-2000)/9000,0,1.25)
+  // The pitch mark takes most of the energy. As the skip settles into
+  // roll the turf scrubs more speed off fast skids than soft chips.
+  let retain=skip?1:(.5-.22*incidence-.14*check)*(1-.055*spin)/Math.pow(firm,.43)
+  const rebound=skip?0:into*(.16-.055*check)/firm
+  const lift=rebound>.22?rebound:0
+  if(!lift)retain*=1-.45*clamp(incoming*retain/6,0,1)
+  const impulse=(into*retain+lift)/normal
+  return {vx:vx*retain-g.x*impulse,vd:vd*retain-g.d*impulse,
+    vy:vy*retain+impulse,rolling:lift===0}
+}
 // shape -1 draw to +1 fade. spin positive for check, negative for run.
 export function simulate(h,s,trees=[]){
   const {club,pro,mode,lie,from,aim,power,spin,shape,left,wind,miss=0,firm=1}=s
   const putt=club===13, max=maxDistance(s)
   const fraction=clamp(power,.012,1.06), bad=Math.abs(miss)
-  const stroke=max*fraction*(1-bad*(putt?.07:.14))
+  const stroke=max*fraction*(1-bad*bad*(putt?.055:.16))
   const [loft,r]=dynamics(club,mode)
   const potential=pro.spin/90*(lie==='rough'?.61:1)
   const baseRpm=r*Math.sqrt(fraction)
@@ -79,7 +86,7 @@ export function simulate(h,s,trees=[]){
   const theta=putt?0:(loft+spin*2.6+(lie==='sand'?4:0))*rad
   const speed=putt?Math.sqrt(2*resistance.green*stroke):speedFor(stroke,rad*(loft+spin*(club<3?2:1.35)),baseRpm*(1+spin*.215*potential)*(lie==='rough'?.72:1))
   const bend=putt?0:shape*(left?-1:1)*potential+miss*.65
-  const error=miss*rad*(putt?1.7*(125-pro.putting)/30:4.6*(135-pro.accuracy)/44)
+  const error=miss*rad*(putt?2.8:5.2)
   const angle=aim+error-bend*Math.min(.029,stroke*.00043)
   const cos=Math.cos(angle),sin=Math.sin(angle),v=speed*Math.cos(theta)
   let x=from.x,d=from.d,y=h.height(x,d),vx=v*sin,vd=v*cos,vy=speed*Math.sin(theta)
@@ -101,8 +108,12 @@ export function simulate(h,s,trees=[]){
     }else{
       const speed0=Math.hypot(vx,vd)
       if(speed0<.03)break
-      const g=slope(h,x,d), drag=(resistance[lieNow]??3)*firm
-      const accel=slopeScale(lieNow,drag,g)
+      const g=slope(h,x,d), resistanceNow=(resistance[lieNow]??3)*firm
+      // Above normal rolling speeds the ball is still skidding through
+      // grass. Shed that extra energy before it can become runaway roll.
+      const skid=lieNow==='fairway'?.12*Math.max(0,speed0-7)**2:0
+      const drag=resistanceNow+skid*firm
+      const accel=slopeScale(lieNow,resistanceNow,g)
       const ux=vx-accel*g.x*dt, ud=vd-accel*g.d*dt
       const k=Math.max(0,1-drag*dt/(Math.hypot(ux,ud)||1e-9))
       // Midpoint integration preserves the power meter distance even at low speed.
@@ -132,12 +143,17 @@ export function simulate(h,s,trees=[]){
         const dx=x-oldX,dd=d-oldD,u=clamp(((h.pin.x-oldX)*dx+(h.pin.d-oldD)*dd)/(dx*dx+dd*dd||1),0,1)
         const offset=Math.hypot(oldX+dx*u-h.pin.x,oldD+dd*u-h.pin.d)
         const mag=Math.hypot(vx,vd)
-        // A putt with more than about six yards of energy left can skip the cup.
-        if(offset<(.09+(s.assist?.045:0))&&mag<2.05-offset*7&&(rolling||oldY-ground<.05)){
+        // A grazing ball crosses a shorter chord of the cup and must be
+        // moving more slowly to fall. The guide has no effect on capture.
+        if(offset<.059&&mag*mag<1.04*(1-(offset/.059)**2)&&(rolling||oldY-ground<.05)){
           x=h.pin.x;d=h.pin.d;y=h.height(x,d);cup=true;save(t);break
         }
       }
-      if(!rolling){
+      if(!rolling&&surface==='fairway'){
+        const contact=fairwayImpact(slope(h,x,d),vx,vd,vy,revs,spin,firm,bounces>0)
+        vx=contact.vx;vd=contact.vd;vy=contact.vy;bounces++
+        if(contact.rolling){rolling=true;rollStart=t;vy=0}
+      }else if(!rolling){
         const green=surface==='green'||surface==='fringe',sand=surface==='sand'
         const check=clamp((revs-2000)/9000,0,1.25)
         const coeff=sand?.11:surface==='rough'?.21:green?.34:.37

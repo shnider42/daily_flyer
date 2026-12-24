@@ -1,14 +1,14 @@
-import {courses,makeHole} from './courses.js'
-import {clamp,dist,heading,origin,maxDistance,slope,puttPace} from './physics.js'
+import {courses} from './courses.js'
+import {dist,heading,origin,maxDistance,slope} from './physics.js'
 import {pros} from './golfer.js'
-export const defaults={course:0,start:0,count:3,roster:[{idx:0,left:pros[0].left}],wind:1,turf:1,assist:true,swing:0,sound:true,rate:1,quality:1}
+export const defaults={course:0,start:0,count:3,roster:[{idx:0,left:pros[0].left}],wind:1,turf:1,lane:1,guide:1,swing:1,sound:true,rate:1,quality:1}
 export const diff=n=>n===0?'E':n>0?'+'+n:String(n)
 export const result=(n,par)=>n===1?'Hole in one':({'-3':'Albatross','-2':'Eagle','-1':'Birdie',0:'Par',1:'Bogey',2:'Double bogey',3:'Triple bogey'}[n-par]||diff(n-par))
 export const sum=a=>a.reduce((v,b)=>v+b,0)
 export function startRound(prefs,type){
   const {count,course,start,roster}=prefs
   const order=[]
-  if(type==='range')order.push([-1,0])
+  if(type==='range')order.push([-1,prefs.lane??1])
   else if(type==='cup'||type==='sprint'){
     const signature=[[11,12,14],[5,16,17],[6,10,17],[6,14,17]]
     for(let c=0;c<4;c++)for(const i of type==='cup'?Array.from({length:18},(_,i)=>i):signature[c])order.push([c,i])
@@ -47,48 +47,47 @@ export function weather(r,h,prefs){
   if(['links','heath'].includes(h.style))k*=1.25
   return {x:k*Math.sin(angle),d:k*Math.cos(angle)}
 }
+
+// The caddie selects a club and a safe initial line. Power marks are stock
+// references. They never use the predicted result, green speed or break.
+export const puttFeet=[5,10,20,40,80,120,180]
+export function putterScale(distance){
+  return (puttFeet.find(n=>n>=distance*3*1.3)??180)/3
+}
+export function initialPower(s){
+  if(s.club===13)return .5
+  if(s.mode==='Chip'||s.mode==='Pitch'||s.mode==='Flop')return .75
+  return 1
+}
 export function plan(r,h,prefs,target=h.pin){
   const from={...r.from},person=r.players[r.who],pro=pros[person.idx],lie=h.lie(from.x,from.d)
-  const distance=dist(from,target),elev=h.height(target.x,target.d)-h.height(from.x,from.d)
-  const s={from,lie,pro,left:person.left,aim:heading(from,target),wind:weather(r,h,prefs),firm:[1.24,1,.79][prefs.turf],shape:0,spin:0,power:1,mode:'Full',club:0,assist:prefs.assist}
-  if(lie==='green'||(lie==='fringe'&&distance<8)){
-    s.club=13;s.mode='Putt'
-    const adjusted=puttPace(h,from,target,s.firm)
-    s.puttMax=Math.max(2,Math.ceil(Math.max(adjusted,distance)*1.25))
-    s.power=clamp(adjusted/s.puttMax,.015,1)
+  const n=dist(from,target)
+  const s={from,lie,pro,left:person.left,aim:heading(from,target),wind:weather(r,h,prefs),firm:[1.24,1,.79][prefs.turf],shape:0,spin:0,power:1,mode:'Full',club:0,guide:prefs.guide}
+  if(lie==='green'||(lie==='fringe'&&n<8)){
+    s.club=13;s.mode='Putt';s.puttMax=putterScale(n)
   }else{
-    const want=distance+elev*.95
-    const nearSlope=slope(h,from.x,from.d)
-    const uphill=nearSlope.x*Math.sin(s.aim)+nearSlope.d*Math.cos(s.aim)
-    if(uphill>.45){s.club=12;s.mode='Flop'}
-    else if(want<18&&lie!=='sand'){s.club=11;s.mode='Chip'}
-    else if(want<49){s.club=10;s.mode='Pitch'}
-    else{
-      const first=lie==='sand'?11:lie==='tee'?0:1
-      for(let i=first;i<=12;i++){
-        if(maxDistance({...s,club:i})>=want*.998||i===first)s.club=i
-      }
+    const uphill=slope(h,from.x,from.d)
+    if(uphill.x*Math.sin(s.aim)+uphill.d*Math.cos(s.aim)>.45){
+      s.club=12;s.mode='Flop'
+    }else if(n<17&&lie!=='sand'){
+      s.club=11
+      const collar=h.lie(from.x+(target.x-from.x)*.4,from.d+(target.d-from.d)*.4)
+      s.mode=collar==='green'?'Chip':'Pitch'
+    }else if(n<49){
+      s.club=10;s.mode='Pitch'
+    }else{
+      const first=lie==='sand'?8:lie==='tee'?0:1
+      s.club=first
+      for(let i=first;i<=12;i++)if(maxDistance({...s,club:i})>=n)s.club=i
     }
-    const cap=maxDistance(s)
-    if(h.ci!==-1&&want>cap+22&&target.d>from.d+cap*.85){
-      const d=from.d+cap*.95
-      s.aim=heading(from,{x:h.center(d),d})
+    if(h.ci!==-1){
+      const cap=maxDistance(s)
+      if(n>cap+22&&target.d>from.d+cap*.85){
+        const d=from.d+cap*.97
+        s.aim=heading(from,{x:h.center(d),d})
+      }else if(h.green&&n>=35)s.aim=heading(from,h.green)
     }
-    // Short chips need room to run. When the green starts too far away, favor
-    // a higher pitch to clear the intervening collar or bunker.
-    if(s.mode==='Chip'){
-      const fraction=clamp(.37*s.firm*s.firm,.24,.6)
-      const landing=h.lie(from.x+(target.x-from.x)*fraction,from.d+(target.d-from.d)*fraction)
-      if(landing==='green'){
-        s.power=clamp((distance*fraction+elev*1.45)/cap,.025,1)
-        return s
-      }
-      s.mode='Pitch';s.club=11
-    }
-    const expected=s.mode==='Flop'?.9:s.mode==='Pitch'?2.1:
-      [18,15,14,11,9,7,5.5,4.5,3.5,2.5,2,1.7,1.3][s.club]
-    const rollout=expected/Math.pow(s.firm,1.7)*clamp(want/40,.34,1)
-    s.power=clamp((want-rollout)/maxDistance(s),.025,1)
   }
+  s.power=initialPower(s)
   return s
 }

@@ -1,6 +1,8 @@
 import {sample,dist,clamp} from './physics.js'
 
-export const mixDefaults={clubVolume:90,crowdVolume:55,airVolume:25}
+export const mixDefaults={clubVolume:90,crowdVolume:55,airVolume:0}
+// The sound bank keeps the original key for the new isolated bird calls.
+const birdGain=.135
 
 // The mix follows simulation events so skips, replays and accelerated play
 // do not leave a queue of stale hits behind.
@@ -10,6 +12,12 @@ export function createMix(bank,prefs){
   const clips={},voices=new Set()
   const audible=()=>ctx&&prefs.sound&&!hidden
   const smooth=(param,v,t=.02)=>param.setTargetAtTime(v,ctx.currentTime,t)
+  function level(id){
+    const v=prefs[id]/100
+    // Give the quiet end of the ambience slider extra resolution.
+    return id==='airVolume'?v*Math.sqrt(v):v
+  }
+  const birdRate=()=>style==='links'?.91:style==='parkland'?.96:1
   function fade(v,t=.028){
     if(!v||v.done)return
     v.done=true
@@ -42,10 +50,11 @@ export function createMix(bank,prefs){
     if(!audible()||!style||!prefs.airVolume){
       fade(ambience,.1);ambience=null;return
     }
-    if(!ambience)ambience=voice('brook',0,1,{loop:true,bus:'airVolume',group:'course'})
+    if(!ambience&&inside!=='mixer')ambience=voice('brook',0,birdRate(),{loop:true,bus:'airVolume',group:'course'})
     if(ambience){
-      smooth(ambience.src.playbackRate,style==='links'?.88:style==='parkland'?1:1.065,.3)
-      smooth(ambience.gain.gain,inside?.04:.21,.25)
+      smooth(ambience.src.playbackRate,birdRate(),.3)
+      // The mixer previews the actual course volume in isolation.
+      smooth(ambience.gain.gain,inside==='mixer'?0:inside?birdGain*.2:birdGain,.06)
     }
   }
   function sync(){
@@ -54,7 +63,7 @@ export function createMix(bank,prefs){
       clear();roll=null;ambience=null;previewID++
     }
     smooth(master.gain,audible()?.94:0,.01)
-    for(const id in buses)smooth(buses[id].gain,prefs[id]/100)
+    for(const id in buses)smooth(buses[id].gain,level(id))
     bed()
   }
   function unlock(){
@@ -66,7 +75,7 @@ export function createMix(bank,prefs){
       master=ctx.createGain();master.connect(ctx.destination)
       for(const id in mixDefaults){
         const bus=buses[id]=ctx.createGain()
-        bus.gain.value=prefs[id]/100;bus.connect(master)
+        bus.gain.value=level(id);bus.connect(master)
       }
       decoded=Promise.all(Object.entries(bank).map(async ([name,bytes])=>{
         try{clips[name]=await ctx.decodeAudioData(bytes.slice().buffer)}catch{/* Allow partial codec support. */}
@@ -88,7 +97,7 @@ export function createMix(bank,prefs){
   }
   function menu(open){
     previewID++;clear('preview')
-    inside=!!open;bed()
+    inside=open;bed()
   }
   async function preview(key){
     unlock()
@@ -101,8 +110,8 @@ export function createMix(bank,prefs){
       voice('whoosh',.48,1,opts)
       voice('drive',.94,1,{...opts,delay:.264})
     }else if(key==='gallery')voice('gallery',.8,1,{...opts,bus:'crowdVolume'})
-    else if(key==='brook'){
-      const v=voice('brook',.32,1,{...opts,bus:'airVolume'})
+    else if(key==='brook'&&prefs.airVolume){
+      const v=voice('brook',birdGain,birdRate(),{...opts,bus:'airVolume'})
       if(v){
         v.gain.gain.setTargetAtTime(0,ctx.currentTime+2.1,.14)
         v.src.stop(ctx.currentTime+3)

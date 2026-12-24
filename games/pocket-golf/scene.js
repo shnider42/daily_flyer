@@ -770,9 +770,9 @@ function markers(world,hole,g,shadow) {
         g.box(X,board.position.y-1.38,-d-.3,.23,1.1,.22,0x154333);
       }
     } else {
-      const cup=add(world,new T.Mesh(new T.CircleGeometry(.075,32),new T.MeshBasicMaterial({color:0x0d1814})));
+      const cup=add(world,new T.Mesh(new T.CircleGeometry(.059,32),new T.MeshBasicMaterial({color:0x0d1814})));
       cup.position.set(x,y+.011,-d);cup.rotation.x=-Math.PI*.5;
-      const rim=add(world,new T.Mesh(new T.RingGeometry(.074,.086,32),new T.MeshBasicMaterial({color:0xfaf7e8})));
+      const rim=add(world,new T.Mesh(new T.RingGeometry(.058,.066,32),new T.MeshBasicMaterial({color:0xfaf7e8})));
       rim.position.copy(cup.position);rim.rotation.copy(cup.rotation);
     }
     shadow(x+H*.67,d+H*.41,.46,.17,.26);

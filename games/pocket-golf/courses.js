@@ -287,21 +287,21 @@ const clamp=(x,lo,hi)=>min(hi,max(lo,x))
 function smooth(t){const a=clamp(t,0,1);return a*a*(3-2*a)}
 function rng(seed){return ()=> (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0)/4294967296}
 
-function drivingRange(){
+function drivingRange(lane){
   const targets = [50,100,150,200,250,300,350].map(d=>({d,x:0,r:12}))
   function lie(x,d){
     if(d>455||d< -26||abs(x)>108)return 'ob'
     if(abs(x)<14&&abs(d)<6)return 'tee'
-    if(d>35&&d<365&&abs(x)<12&&x*x+(d-50*Math.round(d/50))**2<144)return 'green'
+    if(!lane&&d>35&&d<365&&abs(x)<12&&x*x+(d-50*Math.round(d/50))**2<144)return 'green'
     return abs(x)<73&&d<401?'fairway':'rough'
   }
-  return {ci:-1,hi:0,targets,pin:{x:0,d:200},style:'parkland',name:'Driving Range',
+  return {ci:-1,hi:lane,targets,pin:{x:0,d:200},style:'parkland',name:'Driving Range',
     bounds:{left:-118,right:118,near:-36,far:465},center:()=>0,
     height:()=>0,lie,yards:400,par:0}
 }
 
 export function makeHole(ci,hi=0){
-  if(ci===-1)return drivingRange()
+  if(ci===-1)return drivingRange(hi)
   const course=courses[ci], {style}=course, {yards,par,turn,name}=course.holes[hi]
   const id=ci*100+hi+1, random=rng((id+593)*1939)
   const links=style==='links', dunes=links||style==='heath'||ci===25, shore=style==='coast'
@@ -546,5 +546,5 @@ export function makeHole(ci,hi=0){
     }
     return y*smooth(apron/9)
   }
-  return {ci,hi,name,style,par,yards,pin,center,height,lie,bounds,targets:[],ocean}
+  return {ci,hi,name,style,par,yards,pin,green:{x:grX,d:grD},center,height,lie,bounds,targets:[],ocean}
 }

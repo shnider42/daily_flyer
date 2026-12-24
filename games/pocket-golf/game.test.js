@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {simulate,origin,dist,maxDistance,sample,clubs} from './physics.js'
-import {defaults,plan,startRound,score,nextTurn,standings} from './round.js'
+import {simulate,origin,dist,maxDistance,sample,clubs,clamp,heading,slope} from './physics.js'
+import {defaults,plan,startRound,score,nextTurn,standings,putterScale} from './round.js'
 import {pros,createGolfer} from './golfer.js'
 import {courses,makeHole} from './courses.js'
 const flat={height:()=>0,lie:()=> 'fairway',pin:{x:0,d:450}}
@@ -56,6 +56,18 @@ test('putts break, fall into the cup at a catchable speed and roll past if overh
   assert.ok(!shoot({...p,power:.99},h).cup)
   assert.ok(shoot(p,{...h,height:(x,d)=>x*.024}).end.x<-.3)
 })
+test('entry speed and line decide a 12 ft putt identically with every guide',()=>{
+  // A slow edge putt can fall. The same line at a firmer pace skips past.
+  for(const [offset,feet,cup] of [
+    [0,13,true],[0,19,false],[.05,12.4,true],[.05,14,false],[.08,13,false],[.11,13,false]
+  ]){
+    const h={...flat,pin:{x:offset,d:4},lie:()=> 'green'}
+    const s={club:13,mode:'Putt',lie:'green',puttMax:20/3,power:feet/20}
+    const off=shoot({...s,guide:0},h)
+    assert.equal(off.cup,cup,`offset ${offset} yd at ${feet} ft pace`)
+    for(const guide of [1,2])assert.deepEqual(shoot({...s,guide},h),off)
+  }
+})
 test('round order, hot-seat scoring, circuit and stable opponent scores',()=>{
   const prefs={...defaults,roster:[{idx:1,left:false},{idx:2,left:true}],start:17}
   const r=startRound(prefs,'round')
@@ -72,12 +84,59 @@ test('round order, hot-seat scoring, circuit and stable opponent scores',()=>{
     assert.deepEqual(standings(c),standings(JSON.parse(JSON.stringify(c))))
   }
 })
-test('every hole can be completed in calm conditions with the stock shot planner on all three turf settings',()=>{
+test('stock par 3 shots leave club distance and pin position for the player to judge',()=>{
+  let tees=0,aces=0
+  for(const [course,c] of courses.entries())for(const [i,hole] of c.holes.entries()){
+    if(hole.par!==3)continue
+    const h=makeHole(course,i)
+    for(const turf of [0,1,2]){
+      const prefs={...defaults,course,start:i,wind:0,turf}
+      const s=plan(startRound(prefs,'round'),h,prefs)
+      assert.equal(s.power,1)
+      assert.equal(s.aim,heading(s.from,h.green))
+      tees++
+      if(simulate(h,s).cup)aces++
+    }
+  }
+  // Leave room for a genuine coincidence, while catching a return to
+  // automatic pin targeting (28 aces in 146 normal-turf shots in 1.1).
+  assert.ok(tees>400&&aces/tees<.01,`${aces} stock aces in ${tees} tee shots`)
+})
+
+// Test-only player. Start with the public club suggestion, read the course
+// and commit to one shot with 1% power and 0.1 degree aim increments. No
+// preview, retry or change of lie outside the normal stroke and drop rules.
+function chooseShot(h,s){
+  const {pin}=h,{from,firm}=s
+  const n=dist(from,pin),elev=h.height(pin.x,pin.d)-h.height(from.x,from.d)
+  if(s.club===13){
+    const g=slope(h,(pin.x+from.x)/2,(pin.d+from.d)/2)
+    const across=g.x*Math.cos(s.aim)-g.d*Math.sin(s.aim)
+    // Read the break at halfway. Leave nine inches of pace, allowing
+    // for uphill or downhill work and the heavier grass on the collar.
+    let fringe=0
+    while(fringe<n&&h.lie(from.x+fringe*Math.sin(s.aim),from.d+fringe*Math.cos(s.aim))==='fringe')fringe+=.1
+    const pace=clamp(n*firm+22*elev,n*firm*.3,n*firm*1.7)+.25+2.7*firm*fringe
+    s.puttMax=putterScale(pace)
+    s.power=clamp(pace/s.puttMax,.02,1)
+    s.aim+=clamp(11*across/firm*Math.min(n,1),-.5,.5)
+  }else if(n<maxDistance(s)+22){
+    // Aim at the pin on approaches, landing short to leave room for run.
+    s.aim=heading(from,pin)
+    const run=s.mode==='Chip'?n*clamp(1-.4*firm*firm,.4,.78):
+      (s.club<3?16:s.club<6?9:s.club<9?4:2)/(firm*firm)
+    s.power=clamp((n+elev-run)/maxDistance(s),.025,1)
+  }
+  s.power=Math.round(s.power*100)/100
+  s.aim=Math.round(s.aim*1800/Math.PI)*Math.PI/1800
+  return s
+}
+test('manual aim and power can finish every hole in calm conditions on all three turfs',()=>{
   for(const [course,c] of courses.entries())for(let i=0;i<18;i++)for(const turf of [0,1,2]){
-    const h=makeHole(course,i),prefs={...defaults,course,wind:0,turf},r=startRound(prefs,'round')
+    const h=makeHole(course,i),prefs={...defaults,course,start:i,wind:0,turf},r=startRound(prefs,'round')
     let holed=false
     while(r.strokes<h.par+5){
-      const s=plan(r,h,prefs),sh=simulate(h,s)
+      const s=chooseShot(h,plan(r,h,prefs)),sh=simulate(h,s)
       assert.ok(sh.duration>0&&sh.duration<40&&Number.isFinite(sh.total)&&Number.isFinite(sh.apex))
       assert.ok(dist(sh.end,sample(sh.path,sh.duration))<.12)
       if(sh.cup){holed=true;break}
@@ -104,19 +163,25 @@ test('green speed adds 60–80% more roll for equal ball speed and preserves lev
   const check=shoot({club:11,mode:'Chip',power:.7,spin:1},h)
   assert.ok(check.rollDist<chip.rollDist*.25)
 })
-test('caddie adjusts putt power on all three surfaces, slopes and collar crossings',()=>{
+test('putter starts at a neutral reference and the player chooses the pace for slope and fringe',()=>{
   for(const turf of [0,1,2]){
     const prefs={...defaults,turf},r=startRound(prefs,'round')
     let prev=0
     for(const grade of [-.035,-.02,0,.02,.035]){
       const h={...flat,pin:{x:0,d:9},height:(_,d)=>d*grade,lie:()=> 'green'}
-      const s=plan(r,h,prefs),pace=s.power*s.puttMax,sh=simulate(h,s)
+      const s=plan(r,h,prefs)
+      assert.equal(s.power,.5)
+      assert.equal(s.puttMax,putterScale(9))
+      chooseShot(h,s)
+      const pace=s.power*s.puttMax,sh=simulate(h,s)
       assert.ok(pace>prev&&sh.cup&&sh.duration<16)
       prev=pace
-      if(!grade)assert.ok(Math.abs(pace-(9*s.firm+.18))<.01)
     }
     const h={...flat,pin:{x:0,d:7},lie:(_,d)=>d<.88?'fringe':'green'}
-    assert.ok(simulate(h,plan(r,h,prefs)).cup)
+    const s=plan(r,h,prefs)
+    assert.equal(s.power,.5)
+    assert.ok(!simulate(h,s).cup)
+    assert.ok(simulate(h,chooseShot(h,s)).cup)
   }
 })
 test('break is visible and even steep firm greens slow the ball to rest',()=>{
