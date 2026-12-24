@@ -19,6 +19,10 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.17.0 · December 23, 2026
+
+[Dewdrop Garden](https://dewdrop-garden-dfe.holtsnider-c.chatgpt.site/) joins [Pocket 3D](https://dfe-directory.onrender.com/?type=pocket&group=3d) and [Simulation](https://dfe-directory.onrender.com/?type=games&kind=Simulation) as its own game. Meet twelve animals and raise a family of creatures. The catalog now includes 93 themes.
+
 ### Version 2.16.1 · December 23, 2026
 
 [Pocket Grove](https://dfe-pocket-grove.onrender.com/) has a new cover featuring Pip and Dew in the Brook Dash stadium. The game now uses low-poly models and a closer garden camera. Existing saves carry over in the same browser.
