@@ -2,7 +2,7 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
-  'pocket-grove':{background:'#7adfdc',foreground:'#fff8d8',accent:'#f7b643'},
+  'pocket-grove':{background:'#147cdd',foreground:'#fffaff',accent:'#ffcc1d'},
   'c4-cup':{background:'#16243a',foreground:'#fff5db',accent:'#fd5935'},
   'iron-cathedral':{background:'#181723',foreground:'#ffe3b3',accent:'#ca502d'},
   'pocket-wingsuit':{background:'#08263f',foreground:'#f5ffff',accent:'#ff641e'},
@@ -118,45 +118,107 @@ const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z'
 
 const covers={
   'pocket-grove':u=>{
-    const flower=(x,y,size,color)=>`<g transform="translate(${x} ${y}) scale(${size})" fill="${color}">${[0,72,144,216,288].map(a=>`<ellipse cy="-11" rx="8" ry="11" transform="rotate(${a})"/>`).join('')}<circle r="8" fill="#ffbb26"/></g>`;
-    const pet=(x,y,tilt,bunny)=>{
-      const coat=bunny?'#75dbfa':'#ff9c43',rim=bunny?'#349eca':'#d76525',inner=bunny?'#ffbad8':'#ffab92';
-      const sides=draw=>[-1,1].map(side=>`<g transform="scale(${side} 1)">${draw(side)}</g>`).join('');
-      return `<g transform="translate(${x} ${y}) rotate(${tilt})">
-        <ellipse cy="94" rx="72" ry="66" fill="${rim}"/><ellipse cy="97" rx="55" ry="52" fill="#fff3d4"/>
-        ${sides(()=>bunny?`<path fill="${rim}" d="M20-46C26-119 77-181 96-143Q113-101 69-35Z"/><path fill="${coat}" d="M24-48C27-114 74-166 92-141Q105-100 63-35Z"/><ellipse cx="65" cy="-95" rx="17" ry="44" fill="${inner}" transform="rotate(25 65 -95)"/>`:
-          `<path d="M20-55Q54-135 84-129Q105-121 89-24Z" fill="${rim}"/><path d="M24-55Q55-125 82-123Q99-114 84-23Z" fill="${coat}"/><path d="M43-56Q65-105 79-105Q88-95 78-36Z" fill="${inner}"/>`)}
-        <path fill="#339460" d="M0-68Q-47-74-44-110Q-14-110 0-84Q5-129 43-128Q43-76 0-68Z"/>
-        <path fill="#a1d537" d="M-2-72Q-29-78-44-110Q-14-110-2-81M0-71Q9-115 43-128Q23-83 0-71"/>
-        ${sides(()=>bunny?`<path d="M87-6Q156-33 121 1Q156 7 116 21Q141 38 82 42Z" fill="#3db8e1"/><path d="M87-6Q156-33 121 1L90 13M89 23Q152 23 109 36L82 42Z" fill="#b9f7ff"/>`:
-          `<path d="M83 37Q115 33 125 13Q94 10 91-9Z" fill="${coat}"/><path d="M83 50Q107 51 115 32L94 24Z" fill="#fff3d4"/>`)}
-        <path d="M-106 4C-105-44-65-84 0-84S104-44 106 4Q111 80 0 80T-106 4Z" fill="url(#${u}-${bunny?'blue':'orange'})"/>
-        <path d="M-106 1C-66 30-43 4 0 5S74 30 106 1Q111 80 0 80T-106 1Z" fill="#fff3d4"/>
-        <ellipse cy="-58" rx="5" ry="10" fill="#fff3d4"/>
-        ${sides(side=>`<ellipse cx="16" cy="-54" rx="4" ry="8" transform="rotate(24 16 -54)" fill="#fff3d4"/>
-          <ellipse cx="68" cy="18" rx="17" ry="9" fill="#ff9185"/><ellipse cx="41" cy="-6" rx="15" ry="20" fill="#392338"/>
-          <ellipse cx="41" cy="2" rx="11" ry="9" fill="${bunny?'#286899':'#80412c'}"/>
-          <circle cx="${41-5*side}" cy="-13" r="5.7" fill="white"/><circle cx="${41+5*side}" cy="1" r="2.7" fill="#fff7cf"/>`)}
-        <path d="M-9 11Q-9 6 0 6T9 11Q7 16 0 19Q-7 16-9 11Z" fill="${bunny?'#b34e73':'#392338'}"/>
-        ${line('M-17 20Q-10 31 0 19Q10 31 17 20','#392338',4,'stroke-linecap="round"')}
-        ${flower(-69,-64,1.06,bunny?'#9560ea':'#ff6353')}
-      </g>`;
-    };
+    const ink='#091747',ice='#b8f8ff',cream='#fff3d5',purple='#42243e';
+    const gradient=(name,...colors)=>`<linearGradient id="${u}-${name}" x2="0" y2="1">${colors.map(([offset,c])=>`<stop offset="${offset}" stop-color="${c}"/>`).join('')}</linearGradient>`;
+    const fill=name=>`url(#${u}-${name})`;
+    const twin=f=>[-1,1].map(i=>`<g transform="scale(${i} 1)">${f(i)}</g>`).join('');
+    const eye=(x,y,side,bunny)=>`<g transform="translate(${x} ${y}) scale(${side} 1)">
+      <path fill="${ink}" d="${bunny?'M-22 8Q-20-39 29-15L22-10L18 17L4 26L-17 20Z':'M-22-17L-4-19L29-26L24-17L19 12L7 24L-15 20Z'}"/>
+      <path fill="#fff" d="${bunny?'M-18 8Q-14-27 15-13L14 13L5 20L-14 17Z':'M-17-11L16-16L13 9L4 18L-11 16Z'}"/>
+      <ellipse cx="-3" cy="1" rx="13" ry="17" fill="${bunny?'#8b42aa':'#169957'}"/>
+      <ellipse cx="-3" cy="-2" rx="11" ry="13" fill="${ink}"/>
+      <path d="M-12 11Q-4 16 5 10L0 17L-7 17Z" fill="${bunny?'#ffa0ef':'#8aff74'}"/>
+      <circle cx="${-6*side-2}" cy="-7" r="5.3" fill="#fff"/></g>`;
+    const paw=(x,y,fur,foot)=>`<g transform="translate(${x} ${y})"><path fill="${fur}" d="M-17-41H20L17-6L12 7H-16Z"/>
+      <path fill="${foot}" d="M-17-6L9-11L22-7L26 6L17 12H-13L-20 7Z"/><path d="M-6 12L-5 4M9 12L10 4" stroke="#a79ca4" stroke-width="2"/></g>`;
+    const pip=`<g transform="translate(195 276) scale(.995 .949)">
+      <path fill="#d64b0e" d="M-55 85L-118 57L-150 23L-152-7L-134-40L-85-62L-98-31L-83-12L-76 19L-34 49Z"/>
+      <path fill="${cream}" d="M-151 13L-159-7L-132-43L-83-68L-96-38L-80-21L-113-22L-96-3L-137-11Z"/>
+      <path fill="#ff9726" d="M-138-7L-103 8L-107 34L-74 19L-45 62L-84 59L-134 32Z"/>
+      ${paw(-64,92,purple,cream)}${paw(28,93,purple,cream)}
+      <path fill="#c5420d" d="M-69 24L-28 9L47 38L45 78L-15 77L-75 62L-85 44Z"/>
+      ${paw(-29,115,purple,cream)}${paw(49,111,purple,cream)}
+      <path fill="${fill('fur')}" d="M-56 50L64 38L63 96L34 97L24 73L-13 73L-13 102L-43 101Z"/>
+      <path fill="#c3af9f" d="M-88 18L-62 59L-72 72L-27 68L13 96L38 62L70 53L76 19Z"/>
+      <path fill="${cream}" d="M-76 20L-50 48L-64 61L-31 54L13 94L37 54L64 51L72 28Z"/>
+      <path fill="${purple}" d="M-73-27L-97-124L-10-73L68-110L76-27Z"/>
+      <path fill="#ffa51b" d="M-76-27L-90-97L-74-109L-15-77L43-96L65-102L73-40Z"/>
+      <path fill="${purple}" d="M-64-44L-79-93L-21-73L40-79L62-93L69-44Z"/>
+      <path fill="#ff8a6b" d="M-60-50L-70-81L-27-70L55-82L63-48Z"/>
+      <path fill="${cream}" d="M-60-49L-62-73L-41-61L57-74L57-51Z"/>
+      <path fill="${fill('fur')}" d="M-79-20L-57-58L-13-79L37-68L68-47L81-16L72 16L80 27L42 38L-33 38L-83 16L-68 12L-99-2L-77-4Z"/>
+      <path d="M-33-66L-63-85L-4-73L22-102L17-64L27-44L16-25L-32-44L-4-47Z" fill="#da540d"/>
+      <path d="M-24-67L-43-80L-8-72L22-101L16-57L17-30L-2-56Z" fill="#ffc131"/>
+      <path fill="#bf3f10" d="M-72 1L-35 8L-50 13L-29 24L-65 14ZM80-4L63 7L70 10L60 21L77 11Z"/>
+      <path fill="${cream}" d="M-58 18L-27 17L17 2L59 9L67 22L51 35L13 43L-17 35Z"/>
+      ${eye(-18,-12,-1,false)}<g transform="translate(54 -16) scale(.78 .94)">${eye(0,0,1,false)}</g>
+      <path d="M15 11L25 9L35 11L33 16L26 21L17 16Z" fill="${purple}"/>
+      ${line('M8 23Q19 29 26 20Q36 27 45 20',purple,3.5)}
+    </g>`;
+    const dew=`<g transform="translate(453 276) scale(.995 .949)">
+      <path fill="#1965c2" d="M28 47L75 25L119 27L145 8L131 51L100 61L124 68L87 85L44 80Z"/>
+      <path fill="#3be6ff" d="M57 52L139 12L126 37L105 51L70 62Z"/>
+      ${paw(-43,106,ink,ice)}${paw(24,112,ink,ice)}
+      <path fill="#1669bc" d="M-62 23H46L54 79L35 97H-45L-65 72Z"/>
+      <path fill="#e6fcff" d="M-47 25L10 21L32 77L14 94L-25 95L-54 80Z"/>
+      ${twin(()=>`<path fill="${fill('sea')}" d="M38 25L63 19L83 68L69 83L47 72Z"/><path fill="${ice}" d="M47 64L80 63L83 75L72 86L51 82Z"/>`)}
+      <path fill="#1f3279" d="M-60 28L63 17L40 46L-14 52L-50 45Z"/>
+      <path fill="${fill('gold')}" d="M-27 40L-15 34L-5 45L-9 61L-17 64L-26 56Z"/>
+      <g transform="rotate(5)">
+        ${twin(side=>`<g transform="rotate(${side===1?10:-17} 44 -40)">
+          <path fill="#182e80" d="M18-43L21-92L49-127L80-${side===1?140:129}L78-103L66-66L48-39Z"/>
+          <path fill="${fill('sea')}" d="M23-56L25-94L48-126L75-119L72-93L50-54Z"/>
+          <path fill="#131d72" d="M28-52L30-90L54-119L62-89L49-52Z"/>
+          <path fill="#34f4f9" d="M37-60L36-89L51-109L54-90L46-63Z"/>
+        </g>`)}
+        ${twin(()=>`<path fill="#1980d4" d="M50-37L97-55L77-17L112-22L81 4L103 11L53 32Z"/>
+          <path fill="#75ffff" d="M64-32L95-52L78-25ZM69-10L107-21L86-4ZM77 9H95L82 14Z"/>`)}
+        <path fill="${fill('sea')}" d="M-81-15L-63-52L-24-70L19-67L62-50L79-20L69 11L39 36L-22 42L-65 30L-83 10Z"/>
+        <path fill="#1968c1" d="M74-4L34 11L54 11L33 23L61 17ZM-79 1L-64 8L-70 15Z"/>
+        <path fill="#ebfeff" d="M-77 13L-53 7L-22 2L14 11L53 17L26 35L-20 42L-60 32Z"/>
+        <path fill="#ffeef4" d="M-19-67L-8-47L-19-30L-29-46Z"/><path fill="#36bddc" d="M-19-59L-14-47L-19-39L-24-47Z"/>
+        ${eye(17,-11,1,true)}<g transform="translate(-59 -15) scale(.76 .93)">${eye(0,0,-1,true)}</g>
+        <path fill="${ink}" d="M-45 10L-34 8L-23 11L-33 20L-43 16Z"/>
+        ${line('M-51 22Q-43 29-33 19Q-25 27-14 22',ink,3.5)}
+      </g>
+    </g>`;
+    const logo=`<g transform="translate(125 23) scale(.548) rotate(-4 350 130)" stroke-linejoin="round">
+      ${twin(side=>`<g transform="translate(${side===1?0:-700} 22)"><path fill="#69c4ff" stroke="${ink}" stroke-width="13" d="M7 0L187 28L165 109L45 82L22 52H48L20 39Z"/><path fill="white" d="M18 11L173 39L163 61L27 32ZM46 56L155 76L154 91L58 74Z"/></g>`)}
+      <path d="M134 90L182 16H566L575 104Z" fill="${fill('red')}" stroke="${ink}" stroke-width="17"/>
+      <g transform="translate(360 82) skewX(-12)">${type('POCKET',0,0,82,'#fff',{family:'sans',weight:1000,width:324,spacing:3,anchor:'middle',stroke:'#fff',strokeWidth:1.4})}</g>
+      <path fill="#7cdd1c" stroke="${ink}" stroke-width="11" d="M554 73Q534 53 540 17Q559 23 560 36Q585-7 637-8Q628 50 554 73Z"/>
+      <path d="M554 73Q579 33 630 2Q617 49 554 73" fill="#18ab46"/>
+      <g transform="translate(64 97) skewX(-11)" fill-rule="evenodd">
+        ${[[15,35,ink,ink],[0,30,ink,ink],[0,21,'#7cc6ff','#063cad'],[3,13,'#08194b','#083481'],[6,3,'#b84407','#bd4b03'],[0,3,'#fff897',fill('gold')]].map(([y,w,c,f])=>`<use href="#${u}-grove" y="${y}" stroke-width="${w}" stroke="${c}" fill="${f}"/>`).join('')}
+      </g>
+      <path fill="white" d="M80 51L86 77L113 81L85 85L80 112L76 85L48 81L76 77ZM615 157L619 179L641 183L619 187L615 211L610 187L589 183L610 179Z"/>
+    </g>`;
     return {
-      defs:`${[['sky','#64d7ee','#fffbd1'],['orange','#ffc760','#ff862a'],['blue','#b9f7ff','#56c7ff']].map(([name,a,b])=>`<linearGradient id="${u}-${name}" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`).join('')}`,
-      body:`${rect(0,0,640,420,`url(#${u}-sky)`)}
-        <circle cx="67" cy="171" r="49" fill="#ffdc6a"/>
-        <path fill="#fff9df" d="M0 167Q19 138 51 173Q80 166 94 195H0ZM640 154Q586 96 560 146Q524 134 511 165H640Z"/>
-        <path fill="#50be8e" d="M0 239Q69 159 207 238T473 222Q574 158 640 209V420H0Z"/>
-        <path fill="#b8df47" d="M0 266Q116 204 316 274T640 239V420H0Z"/>
-        <path fill="#33915c" d="M0 225Q52 209 58 253Q118 234 126 307L0 353ZM640 231Q600 204 580 255Q528 221 502 310L640 348Z"/>
-        <g stroke-linejoin="round">${[['POCKET',178,284,'#fff8d8'],['GROVE',469,264,'#ffda55']].map(([word,x,w,c])=>type(word,x,98,78,'#287652',{family:'sans',width:w,anchor:'middle',stroke:'#287652',strokeWidth:17})+type(word,x,90,78,c,{family:'sans',width:w,anchor:'middle',stroke:'#125743',strokeWidth:14})).join('')}</g>
-        ${pet(205,265,-6,false)}${pet(434,273,7,true)}
-        <path d="M0 304Q120 343 303 340T640 302V420H0Z" fill="#84bf31"/>
-        <path d="M0 320Q140 366 310 351T640 332V420H0Z" fill="#aedb42"/>
-        ${[151,250,393,492].map((x,i)=>`<ellipse cx="${x}" cy="350" rx="31" ry="10" fill="#6bac35"/><ellipse cx="${x}" cy="337" rx="29" ry="22" fill="${i<2?'#ffa341':'#76d8f6'}"/><ellipse cx="${x}" cy="344" rx="27" ry="15" fill="#fff3d4"/>`).join('')}
-        ${[[21,359,1.5],[78,315,.72],[111,395,.84],[211,378,.53],[320,362,.89],[443,403,.63],[548,378,1.17],[610,314,1.01],[633,404,1.54]].map(([x,y,s],i)=>flower(x,y,s,['#fffde6','#ff7467','#fff7c3'][i%3])).join('')}
-        ${paper(u,.2)}`
+      defs:`${gradient('sky',[0,'#1777eb'],[1,'#adf0ff'])}
+        ${gradient('gold',[0,'#ffffae'],[.35,'#fff535'],[.54,'#ffe700'],[.55,'#ffbd18'],[1,'#ff8c09'])}
+        ${gradient('red',[0,'#ff6258'],[1,'#ce1023'])}
+        ${gradient('fur',[0,'#ffba17'],[.45,'#fd7210'],[1,'#d63c08'])}
+        ${gradient('sea',[0,'#5effff'],[.52,'#0bc4ef'],[1,'#0f53c4'])}
+        <pattern id="${u}-seats" width="92" height="30" patternUnits="userSpaceOnUse">
+          <rect width="92" height="30" fill="#354384"/>
+          ${['#fa8c2b','#fffdd8','#ee432b','#66daff','#fab51c','#eefaff','#77cf68','#f6a37a','#a47fff','#ffe483'].map((c,i)=>rect(i%5*18+(i<5?1:6),i<5?1:16,13,10,c)).join('')}
+        </pattern>
+        <path id="${u}-grove" fill-rule="evenodd" d="M0 18L19 0H110V28H37L32 33V89L37 94H78V74H54V49H111V120H18L0 102Z M121 0H215L232 17V63L213 81L237 120H198L176 82H154V120H121ZM154 28V54H193L199 49V33L193 28Z M245 19L264 0H340L358 18V101L339 120H264L245 101ZM278 35V85L284 91H319L325 85V35L319 29H284Z M363 0H400L426 89L451 0H488L448 120H403Z M495 0H598V28H529V46H586V72H529V92H598V120H495Z"/>`,
+      body:`<title>POCKET GROVE</title>${rect(0,0,640,178,fill('sky'))}
+        <path fill="#edfbff" d="M0 98L30 62L78 88L104 83L187 120H0ZM640 23L607 60L569 53L513 98H640Z"/>
+        ${[[30,17,'#f43b2a'],[83,47,'#143da5'],[563,25,'#ff342a'],[607,58,'#ffe737']].map(([x,y,c])=>`<path stroke="#c6defa" stroke-width="5" d="M${x} 141V${y}"/><path fill="${c}" d="M${x} ${y}q18-4 34 0v21q-15-3-34 0Z"/>`).join('')}
+        <path fill="${ink}" d="M0 80Q320 169 640 80V282H0Z"/>
+        <path fill="${fill('seats')}" stroke="#dae4ff" stroke-width="7" d="M-10 101Q320 179 650 101V209Q320 178-10 209Z"/>
+        ${rect(0,208,640,44,'#1747a3')}${rect(0,208,117,44,'#fcd322')}${rect(523,208,117,44,'#fcd322')}
+        ${[8,52,278,322,552,596].map(x=>`<path fill="${x<120||x>400?ink:'#fff'}" d="M${x} 213h20l17 17-17 17h-20l17-17Z"/>`).join('')}
+        ${rect(0,264,640,160,'#318132')}
+        <ellipse cx="320" cy="435" rx="460" ry="152" fill="#76ca32" stroke="#c6ff65" stroke-width="5"/>
+        <ellipse cx="320" cy="393" rx="303" ry="86" fill="none" stroke="#eeffdc" stroke-width="5"/>
+        <ellipse cx="320" cy="369" rx="82" ry="26" fill="#207b50" stroke="#ecffbe" stroke-width="4"/>
+        <path fill="#b7e333" d="M287 381Q297 357 352 357Q336 379 287 381Z"/>
+        <path d="M320 305V341M320 395V420" stroke="#f3ffcf" stroke-width="7"/>
+        <g fill="#123747" opacity=".42"><ellipse cx="187" cy="377" rx="113" ry="26"/><ellipse cx="452" cy="377" rx="98" ry="25"/></g>
+        ${pip}${dew}${logo}`
     };
   },
   'c4-cup':u=>({

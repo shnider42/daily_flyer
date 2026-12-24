@@ -456,7 +456,7 @@
     "createdAt": "2026-12-23",
     "datePrecision": "day",
     "dateSource": "First Pocket Grove release on December 23, 2026, New York time.",
-    "updatedTime": "20:57:07",
+    "updatedTime": "21:27:26",
     "aliases": [
       "PocketGrove",
       "Pet garden",
@@ -467,8 +467,8 @@
       "Controller"
     ],
     "updatedAt": "2026-12-23",
-    "updateSummary": "Train your pets and cheer them on at the race. This browser saves your garden on this device.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/8ea8e1a055a1deae42c4685058274141b390d885",
+    "updateSummary": "Meet Pip and Dew up close in a low-poly garden, then cheer them on in the new Brook Dash stadium. Your garden carries over in this browser.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/30f0a9a9cb7216ba5c6760508e5688dcfdbcb440",
     "device": {
       "best": "mobile",
       "note": "Use touch on your phone, a keyboard and mouse on desktop or a gamepad."

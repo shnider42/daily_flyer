@@ -19,6 +19,10 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.16.1 · December 23, 2026
+
+[Pocket Grove](https://dfe-pocket-grove.onrender.com/) has a new cover featuring Pip and Dew in the Brook Dash stadium. The game now uses low-poly models and a closer garden camera. Existing saves carry over in the same browser.
+
 ### Version 2.16.0 · December 23, 2026
 
 [Pocket Grove](https://dfe-pocket-grove.onrender.com/) joins [Pocket 3D](https://dfe-directory.onrender.com/?type=pocket&group=3d) and [Simulation](https://dfe-directory.onrender.com/?type=games&kind=Simulation). Hatch two pets, play fetch and train for an obstacle race. Your garden stays in the browser where you raised them. The directory now has 92 themes across 56 games, 24 tools, 8 catch-ups and 4 stories.
