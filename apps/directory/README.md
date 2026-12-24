@@ -19,6 +19,10 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.17.2 · December 24, 2026
+
+[Dewdrop Garden](https://dfe-dewdrop-garden.onrender.com/) expands all four maps. Use the round map to walk to a landmark or tap a spot along a trail. Each island saves your position and discoveries.
+
 ### Version 2.17.1 · December 23, 2026
 
 [Dewdrop Garden on Render](https://dfe-dewdrop-garden.onrender.com/) keeps its existing favorite. To move a garden, open the [original site](https://dewdrop-garden-dfe.holtsnider-c.chatgpt.site/) in the browser used to play. In the Garden menu, select **Export save**. On Render select **Import save**, choose the file, check the preview and confirm **Replace garden**. The two sites save independently.

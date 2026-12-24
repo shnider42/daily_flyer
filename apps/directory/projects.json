@@ -455,22 +455,24 @@
     "createdAt": "2026-12-23",
     "datePrecision": "day",
     "dateSource": "Public release on December 23, 2026, New York time.",
-    "updatedTime": "23:45:24",
+    "updatedTime": "00:04:49",
     "aliases": [
       "Dewdrop",
       "Dew Drop Garden",
       "Pip and Momo",
       "Animal training",
       "Hatchlings",
+      "Windmill Hill",
+      "Trail map",
       "Cloud Peaks",
       "Bramble Wood",
       "Shell Beach",
       "Controller",
       "Pocket 3D"
     ],
-    "updatedAt": "2026-12-23",
-    "updateSummary": "Bring your garden to Render. Use Export save on the original site and Import save here, both in the Garden menu.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/6d56496c4d196db1ef419912e455e8bf8e07b629",
+    "updatedAt": "2026-12-24",
+    "updateSummary": "The garden and islands are 36× larger by area. Tap the round map to walk to a landmark. Each island remembers your progress across 30 finds.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/92843ae56eaf69eefc5552789d41f76f606e175d",
     "device": {
       "best": "mobile",
       "note": "Play with touch, a keyboard and mouse or a controller. Progress saves in this browser."
