@@ -1,5 +1,5 @@
 import {courses,makeHole} from './courses.js'
-import {clamp,dist,heading,origin,maxDistance,slope} from './physics.js'
+import {clamp,dist,heading,origin,maxDistance,slope,puttPace} from './physics.js'
 import {pros} from './golfer.js'
 export const defaults={course:0,start:0,count:3,roster:[{idx:0,left:pros[0].left}],wind:1,turf:1,assist:true,swing:0,sound:true,rate:1,quality:1}
 export const diff=n=>n===0?'E':n>0?'+'+n:String(n)
@@ -53,10 +53,9 @@ export function plan(r,h,prefs,target=h.pin){
   const s={from,lie,pro,left:person.left,aim:heading(from,target),wind:weather(r,h,prefs),firm:[1.24,1,.79][prefs.turf],shape:0,spin:0,power:1,mode:'Full',club:0,assist:prefs.assist}
   if(lie==='green'||(lie==='fringe'&&distance<8)){
     s.club=13;s.mode='Putt'
-    let adjusted=distance+elev*12.5/s.firm
-    if(lie==='fringe')adjusted+=1.5
+    const adjusted=puttPace(h,from,target,s.firm)
     s.puttMax=Math.max(2,Math.ceil(Math.max(adjusted,distance)*1.25))
-    s.power=clamp((adjusted+.18)/s.puttMax,.02,1)
+    s.power=clamp(adjusted/s.puttMax,.015,1)
   }else{
     const want=distance+elev*.95
     const nearSlope=slope(h,from.x,from.d)
@@ -75,8 +74,21 @@ export function plan(r,h,prefs,target=h.pin){
       const d=from.d+cap*.95
       s.aim=heading(from,{x:h.center(d),d})
     }
-    const rollout=s.mode==='Chip'?2.6:s.club<5?7:s.club<9?3.4:1.3
-    s.power=clamp((want-rollout)/cap,.025,1)
+    // Short chips need room to run. When the green starts too far away, favor
+    // a higher pitch to clear the intervening collar or bunker.
+    if(s.mode==='Chip'){
+      const fraction=clamp(.37*s.firm*s.firm,.24,.6)
+      const landing=h.lie(from.x+(target.x-from.x)*fraction,from.d+(target.d-from.d)*fraction)
+      if(landing==='green'){
+        s.power=clamp((distance*fraction+elev*1.45)/cap,.025,1)
+        return s
+      }
+      s.mode='Pitch';s.club=11
+    }
+    const expected=s.mode==='Flop'?.9:s.mode==='Pitch'?2.1:
+      [18,15,14,11,9,7,5.5,4.5,3.5,2.5,2,1.7,1.3][s.club]
+    const rollout=expected/Math.pow(s.firm,1.7)*clamp(want/40,.34,1)
+    s.power=clamp((want-rollout)/maxDistance(s),.025,1)
   }
   return s
 }

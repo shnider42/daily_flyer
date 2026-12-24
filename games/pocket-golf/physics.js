@@ -5,12 +5,33 @@ const carries = [295,260,237,217,204,190,177,163,150,136,117,99,79,18]
 const launch = [11,13.5,15,16,18,20,22,24.5,27,30,33,36,41,0]
 const rpm = [2450,3100,3800,4200,4900,5550,6450,7350,8300,9000,9800,10050,10100,0]
 const rad = Math.PI/180, dt = 1/90, gravity = 10.72
+// A yard of putter pace is the work to roll one yard on a level normal green.
+// The same rolling resistance and slope acceleration drive the caddie and ball.
+const resistance={green:.375,fringe:1.4,fairway:1.95,tee:1.85,sand:14,rough:5.3}
+const rollGravity=8.3
 export const clamp=(n,min,max)=>Math.min(max,Math.max(min,n))
 export const dist=(a,b)=>Math.hypot(b.x-a.x,b.d-a.d)
 export const heading=(a,b)=>Math.atan2(b.x-a.x,b.d-a.d)
 export const origin={x:0,d:0}
 export function slope(h,x,d) {
   return {x:(h.height(x+.12,d)-h.height(x-.12,d))/.24,d:(h.height(x,d+.12)-h.height(x,d-.12))/.24}
+}
+function slopeScale(lie,drag,g){
+  // Reserve stopping force on steep downhill putts even on the firm preset.
+  return lie==='green'?Math.min(rollGravity,.72*drag/(Math.hypot(g.x,g.d)||1e-9)):rollGravity
+}
+export function puttPace(h,from,target,firm=1){
+  // Sample the intended line so even a short strip of collar affects pace.
+  // Players still have to read lateral break and aim above the hole.
+  const n=dist(from,target),steps=clamp(Math.ceil(n*12),1,480)
+  const dx=(target.x-from.x)/steps,dd=(target.d-from.d)/steps
+  let work=0
+  for(let i=0;i<steps;i++){
+    const x=from.x+(i+.5)*dx,d=from.d+(i+.5)*dd
+    const l=h.lie(x,d),drag=(resistance[l]??resistance.green)*firm,g=slope(h,x,d)
+    work+=n/steps*drag+slopeScale(l,drag,g)*(g.x*dx+g.d*dd)
+  }
+  return Math.max(.03,work/resistance.green+.18)
 }
 export function modes(club) {
   return club===13?['Putt']:club>=9?['Full','Pitch','Chip','Flop','Punch']:club>2?['Full','Punch','Chip']:['Full','Punch']
@@ -55,8 +76,8 @@ export function simulate(h,s,trees=[]){
   const potential=pro.spin/90*(lie==='rough'?.61:1)
   const baseRpm=r*Math.sqrt(fraction)
   const revs=baseRpm*(1+spin*.32*potential)*(1-bad*.22)*(lie==='rough'?.72:1)
-  const theta=(loft+spin*2.6+(lie==='sand'?4:0))*rad
-  const speed=putt?Math.sqrt(2*.63*stroke):speedFor(stroke,rad*(loft+spin*(club<3?2:1.35)),baseRpm*(1+spin*.215*potential)*(lie==='rough'?.72:1))
+  const theta=putt?0:(loft+spin*2.6+(lie==='sand'?4:0))*rad
+  const speed=putt?Math.sqrt(2*resistance.green*stroke):speedFor(stroke,rad*(loft+spin*(club<3?2:1.35)),baseRpm*(1+spin*.215*potential)*(lie==='rough'?.72:1))
   const bend=putt?0:shape*(left?-1:1)*potential+miss*.65
   const error=miss*rad*(putt?1.7*(125-pro.putting)/30:4.6*(135-pro.accuracy)/44)
   const angle=aim+error-bend*Math.min(.029,stroke*.00043)
@@ -64,10 +85,12 @@ export function simulate(h,s,trees=[]){
   let x=from.x,d=from.d,y=h.height(x,d),vx=v*sin,vd=v*cos,vy=speed*Math.sin(theta)
   const start=y, path=[],lift=liftRate(revs),wx=wind.x*.489,wd=wind.d*.489
   let rolling=putt,carry=0,apex=0,bounces=0,lieNow=lie,cup=false,hitTree=false,hazard=false,land=0
+  const impacts=[]
+  let rollStart=putt?0:null
   let lastSafe={...from}, rollDist=0
   const save=t=>path.push({x,d,y,t})
   save(0)
-  for(let i=1;i<=1800;i++){
+  for(let i=1;i<=3600;i++){
     const t=i*dt, oldX=x,oldD=d,oldY=y
     if(!rolling){
       const rx=vx-wx,rd=vd-wd,drag=.00272*Math.hypot(rx,rd,vy), l=lift/(1+t*.105)*(bounces?.1:1)
@@ -76,13 +99,16 @@ export function simulate(h,s,trees=[]){
       x+=dt*(vx+ax*dt*.5);d+=dt*(vd+ad*dt*.5);y+=dt*(vy+ay*dt*.5)
       vx+=dt*ax;vd+=dt*ad;vy+=dt*ay;apex=Math.max(y-start,apex)
     }else{
-      const g=slope(h,x,d), speed0=Math.hypot(vx,vd)
-      if(speed0<.045)break
-      const drag=({green:.63,fringe:1.4,fairway:1.95,tee:1.85,sand:14,rough:5.3}[lieNow]||3)*firm
-      const k=Math.max(0,1-drag*dt/speed0)
-      vx=k*vx-8.3*g.x*dt;vd=k*vd-8.3*g.d*dt
-      x+=dt*vx;d+=dt*vd;rollDist+=dt*speed0
-      if(speed0<.14&&Math.hypot(vx,vd)>=speed0&&rollDist>2)break
+      const speed0=Math.hypot(vx,vd)
+      if(speed0<.03)break
+      const g=slope(h,x,d), drag=(resistance[lieNow]??3)*firm
+      const accel=slopeScale(lieNow,drag,g)
+      const ux=vx-accel*g.x*dt, ud=vd-accel*g.d*dt
+      const k=Math.max(0,1-drag*dt/(Math.hypot(ux,ud)||1e-9))
+      // Midpoint integration preserves the power meter distance even at low speed.
+      x+=dt*(vx+k*ux)*.5;d+=dt*(vd+k*ud)*.5
+      vx=k*ux;vd=k*ud
+      rollDist+=Math.hypot(x-oldX,d-oldD)
     }
     const ground=h.height(x,d),surface=h.lie(x,d)
     if(!hitTree&&y-ground<24)for(const tr of trees){
@@ -91,10 +117,14 @@ export function simulate(h,s,trees=[]){
       const u=clamp(((tr.x-oldX)*dx+(tr.d-oldD)*dd)/(dx*dx+dd*dd||1),0,1)
       const ht=oldY+(y-oldY)*u-h.height(tr.x,tr.d)
       if(ht<tr.h&&Math.hypot(tr.x-oldX-u*dx,tr.d-oldD-u*dd)<(ht>tr.h*.52?tr.r:.24)){
+        impacts.push({t,lie:'tree',speed:Math.hypot(vx,vd)})
         hitTree=true;vx*=-.12;vd*=-.12;vy=Math.min(vy,0);break
       }
     }
     if(rolling||y<=ground){
+      if(surface!=='ob'&&(!rolling||((surface==='sand'||surface==='water')&&surface!==lieNow))){
+        impacts.push({t,lie:surface,speed:Math.max(0,rolling?(oldY-ground)/dt:-vy)})
+      }
       y=ground;lieNow=surface
       if(!rolling&&!bounces){carry=dist(from,{x,d});land=t}
       if(surface==='water'||surface==='ob'){hazard=surface;save(t);break}
@@ -102,7 +132,8 @@ export function simulate(h,s,trees=[]){
         const dx=x-oldX,dd=d-oldD,u=clamp(((h.pin.x-oldX)*dx+(h.pin.d-oldD)*dd)/(dx*dx+dd*dd||1),0,1)
         const offset=Math.hypot(oldX+dx*u-h.pin.x,oldD+dd*u-h.pin.d)
         const mag=Math.hypot(vx,vd)
-        if(offset<(.09+(s.assist?.045:0))&&mag<2.65-offset*9&&(rolling||oldY-ground<.05)){
+        // A putt with more than about six yards of energy left can skip the cup.
+        if(offset<(.09+(s.assist?.045:0))&&mag<2.05-offset*7&&(rolling||oldY-ground<.05)){
           x=h.pin.x;d=h.pin.d;y=h.height(x,d);cup=true;save(t);break
         }
       }
@@ -118,7 +149,7 @@ export function simulate(h,s,trees=[]){
           const kick=spin*check*6.8
           vx-=sin*kick;vd-=cos*kick
         }
-        if(++bounces>=3||vy<.85||sand){rolling=true;vy=0}
+        if(++bounces>=3||vy<.85||sand){rolling=true;rollStart=t;vy=0}
       }
     }
     if(i%2===0||y===ground)save(t)
@@ -134,7 +165,7 @@ export function simulate(h,s,trees=[]){
       lastSafe={x:p.x,d:p.d};break
     }
   }
-  return {path,end,cup,lie:lieNow,carry,total,apex,land,bounces,hitTree,hazard,drop:hazard==='water'?lastSafe:from,
+  return {path,end,cup,lie:lieNow,carry,total,apex,land,bounces,impacts,rollStart,hitTree,hazard,drop:hazard==='water'?lastSafe:from,
     speed:speed/.489,spin:Math.round(revs),duration:path.at(-1).t,launch:theta/rad,rollDist}
 }
 export function sample(path,t){

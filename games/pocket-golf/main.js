@@ -1,33 +1,30 @@
 import {courses,makeHole} from './courses.js'
 import {pros} from './golfer.js'
-import {origin,dist,heading,clamp,clubs,names,maxDistance,modes,slope,sample} from './physics.js'
+import {origin,dist,heading,clamp,clubs,names,maxDistance,modes,slope,sample,puttPace} from './physics.js'
 import {plan,startRound,nextTurn,weather,isCup,standings,defaults,score,result,diff} from './round.js'
+import {createMix,mixDefaults} from './audio.js'
+import bank from './samples.js'
 import * as view from './view.js'
 import * as ui from './ui.js'
 import {$,panel,btn,icon,row,stats,length,lieTitle,number} from './ui.js'
 
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('pg.1.'+key))??fallback}catch{return fallback}}
 const write=(key,val)=>{try{localStorage.setItem('pg.1.'+key,JSON.stringify(val))}catch{}}
-const prefs={...defaults,...read('prefs',{})}
+const prefs={...defaults,...mixDefaults,follow:0,...read('prefs',{})}
 let career=read('career',{rounds:0,holes:0,birdies:0,aces:0,eagles:0,longest:0,history:[]})
 let saved=read('round',null),r,h,g,sel=0,range=[],target=300,modal='',busy=false,toastTimer,changing=false
-const sounds={}
-let context
-function unlock(){
-  if(!prefs.sound)return
-  try{
-    if(!context){
-      context=new (window.AudioContext||window.webkitAudioContext)()
-      for(let name of ['drive','putt','cup','clap'])fetch(name+'.mp3').then(r=>r.arrayBuffer()).then(b=>context.decodeAudioData(b)).then(buf=>sounds[name]=buf).catch(()=>{})
-    }
-    if(context.state==='suspended')context.resume().catch(()=>{})
-  }catch{}
+const audio=createMix(bank,prefs)
+const unlock=audio.unlock
+document.addEventListener('visibilitychange',()=>audio.visibility(document.hidden))
+function changeView(){
+  prefs.follow=(prefs.follow+1)%ui.views.length
+  g.follow=prefs.follow
+  write('prefs',prefs)
+  $('cameraLabel').textContent=ui.views[g.follow]
 }
-function sound(c,gain=1,rate=1){
-  if(!prefs.sound||!sounds[c])return
-  const b=context.createBufferSource(),v=context.createGain()
-  b.buffer=sounds[c];v.gain.value=gain;b.playbackRate.value=rate
-  b.connect(v);v.connect(context.destination);b.start()
+function targetPower(s,point){
+  const n=s.club===13?puttPace(h,s.from,point,s.firm):dist(s.from,point)
+  return clamp(n/maxDistance(s),.015,1)
 }
 function toast(t,d=2200){
   clearTimeout(toastTimer);$('toast').textContent=t;$('toast').hidden=false
@@ -41,7 +38,7 @@ function save(){
   write('round',saved);write('career',career)
 }
 function hide(){
-  modal='';ui.close()
+  modal='';ui.close();audio.menu(false)
   if(g?.mode==='home')ui.hub(prefs,saved)
 }
 function stage(ci,hi){
@@ -49,7 +46,8 @@ function stage(ci,hi){
   view.loadHole(h,courses[ci]||null)
 }
 function initGame(s,mode='address'){
-  g={s,mode,phase:'ready',pose:0,shot:null,time:0}
+  audio.course(mode==='home'?null:h.style)
+  g={s,mode,follow:prefs.follow,phase:'ready',pose:0,shot:null,time:0}
   g.preview=view.resetView(s)
 }
 function home(){
@@ -91,7 +89,8 @@ function updateAim(){
   const wind=s.wind,mph=Math.hypot(wind.x,wind.d)
   const angle=Math.atan2(wind.x,wind.d)-s.aim
   const n=dist(s.from,pin),dh=(h.height(pin.x,pin.d)-h.height(s.from.x,s.from.d))*3
-  const direction=Math.abs(dh)<.5?'Level':(dh>0?'↑ ':'↓ ')+Math.abs(dh).toFixed(n<20?1:0)+' ft'
+  const short=s.club===13&&Math.abs(dh)<1
+  const direction=Math.abs(dh)<(short?1/24:.5)?'Level':(dh>0?'↑ ':'↓ ')+(short?Math.round(Math.abs(dh)*12)+' in':Math.abs(dh).toFixed(n<20?1:0)+' ft')
   $('wind').innerHTML='<span style="transform:rotate('+angle+'rad)">'+icon('wind')+'</span><b>'+Math.round(mph)+'<small>mph</small></b>'
   $('distance').innerHTML=length(n)+' &nbsp;·&nbsp; '+direction+' &nbsp;·&nbsp; '+lieTitle(s.lie)
   const a=Math.atan2(Math.sin(s.aim-heading(s.from,pin)),Math.cos(s.aim-heading(s.from,pin)))*180/Math.PI
@@ -125,7 +124,7 @@ function chooseClub(i){
   const s=g.s
   s.club=clamp(i,0,13);s.mode=s.club===13?'Putt':'Full'
   if(s.club===13){s.puttMax=s.puttMax||20;s.spin=0;s.shape=0}
-  s.power=clamp(dist(s.from,s.target)/maxDistance(s),.02,1);refresh(true)
+  s.power=targetPower(s,s.target);refresh(true)
 }
 function cycleCam(){
   g.mode=cams[(cams.indexOf(g.mode)+1)%cams.length]
@@ -140,7 +139,7 @@ function meter(power){
   $('shot').innerHTML='<div class="meter"><div><small>'+(power?'Stop at the marker':'Strike in the center')+'</small><b id="reading"></b></div><div class="track '+(power?'charge':'')+'"><span style="left:'+(power?clamp(s.power/1.06-.015,0,.97):.5-g.zone)*100+'%;width:'+(power?3:g.zone*200)+'%"></span><i id="needle"></i></div></div>'+btn('hit',power?'Lock':'Strike','primary hit')
 }
 function hit(){
-  if(g.phase==='flight'){g.time=g.shot.duration;return}
+  if(g.phase==='flight'){g.time=g.shot.duration;audio.skip(g);return}
   if(g.phase==='ready'){
     g.mode='address'
     if(prefs.swing!==2){meter(prefs.swing===1);return}
@@ -154,19 +153,19 @@ function hit(){
 }
 function launch(replay){
   g.phase='swing';g.pose=0;g.elapsed=0;g.time=0;g.replay=replay;g.mode='address'
+  audio.begin(g.s);g.swish=false
   $('hud').className='flying';$('mapbox').classList.remove('big')
   $('flight').innerHTML='<div class="live">'+(replay?'Replay':Math.abs(g.s.miss)<.01?'Pure strike':g.s.miss<0?'Pulled left':'Pushed right')+'</div>'
 }
 function takeOff(){
   g.phase='flight'
-  const {s}=g
-  sound(s.club===13?'putt':'drive',s.club===13?.86:.45+s.power*.45,s.club===13?1:1.03-s.club*.017)
-  $('flight').innerHTML='<div id="live" class="live"></div>'+btn('skip','Skip '+icon('next'),'skip')
+  audio.strike(g.s)
+  $('flight').innerHTML='<div id="live" class="live"></div>'+btn('view',icon('cam')+'<span id="cameraLabel">'+ui.views[g.follow]+'</span>','skip viewSwap','Change shot camera')+btn('skip','Skip '+icon('next'),'skip')
 }
 function finish(){
   const {s,shot}=g
   g.phase='finish';g.time=shot.duration
-  if(shot.cup){sound('cup');setTimeout(()=>sound('clap',.47),630)}
+  audio.finish(g,h,r.strokes+1)
   if(!g.replay){
     if(inRange())range.push({club:clubs[s.club],carry:shot.carry,total:shot.total,spin:shot.spin,off:dist(shot.end,s.target)})
     else{
@@ -217,7 +216,7 @@ function proceed(){
   }else address(inRange()?g.s:null)
 }
 function openMenu(which){
-  modal=which
+  modal=which;audio.menu(which)
   if(which==='pause'){
     const s=g.s
     panel(inRange()?'Range session':'Paused','<h3>'+ui.courseName(h)+'</h3><p>'+s.pro.name+' · '+(s.left?'Left':'Right')+' handed · '+(inRange()?range.length+(range.length===1?' ball':' balls'):'Hole '+(h.hi+1)+' · '+h.name)+'</p>'+
@@ -234,6 +233,7 @@ function openMenu(which){
   else if(which==='stats')ui.career(career)
   else if(which==='bag')ui.bag(g.s)
   else if(which==='target')panel('Select a target','<p>Choose a distance to set your aim, club and power.</p><div class="bag">'+h.targets.map(a=>btn('distance:'+a.d,a.d+' yd',target===a.d?'on':'')).join('')+'</div>')
+  else if(which==='mixer')ui.mixer(prefs)
   else if(which==='settings')ui.settings(prefs,g.mode!=='home')
   else if(which==='help')ui.guide()
   else if(which==='card')panel(inRange()?'Launch monitor':'Scorecard',inRange()?ui.rangeStats(range):ui.scorecard(r))
@@ -243,14 +243,16 @@ function action(id){
   if(!id||busy)return
   unlock()
   const [a,key]=id.split(':'),v=+key,s=g.s
+  if(a==='view'&&g.phase==='flight'){changeView();return}
+  if(a==='listen'){audio.preview(key);return}
   if(a==='close'){
     if(modal==='end')home()
     else if(g.mode==='home')home()
     else hide()
     return
   }
-  if(['round','players','courses','tour','help','stats','settings','weather','pause','card','shape','bag','target'].includes(a)){if(a==='players')sel=0;openMenu(a);return}
-  if(['hand','add','remove','pro','tab','start','count','course','wind','turf','sound','assist','rate','swing','quality','apply'].includes(a)){
+  if(['round','players','courses','tour','help','stats','settings','mixer','weather','pause','card','shape','bag','target'].includes(a)){if(a==='players')sel=0;openMenu(a);return}
+  if(['hand','add','remove','pro','tab','start','count','course','wind','turf','sound','assist','rate','follow','swing','quality','apply'].includes(a)){
     const list=prefs.roster
     if(a==='hand')list[sel].left=!!v
     if(a==='pro')list[sel]={idx:v,left:pros[v].left}
@@ -260,13 +262,16 @@ function action(id){
     if(a==='start')prefs.start=v
     if(a==='count')prefs.count=[1,3,6,9,18][v]
     if(a==='course'){prefs.course=v;prefs.start=0}
-    if(['wind','turf','rate','quality','swing'].includes(a))prefs[a]=v
+    if(['wind','turf','rate','quality','swing','follow'].includes(a))prefs[a]=v
     if(['sound','assist'].includes(a))prefs[a]=!!v
+    if(a==='follow')g.follow=v
+    if(a==='sound'){if(v)unlock();audio.sync()}
     if(a==='quality')view.resize(v)
     write('prefs',prefs)
     if(a==='apply'||a==='course'){home();return}
     if(g.mode!=='home'){
       s.wind=weather(r,h,prefs);s.firm=[1.24,1,.79][prefs.turf];s.assist=prefs.assist
+      if(a==='turf'&&s.club===13)s.power=targetPower(s,s.target)
       if(g.phase==='ready')refresh(true)
     }
     openMenu(modal);return
@@ -301,12 +306,19 @@ document.addEventListener('click',e=>{
     const rect=$('map').getBoundingClientRect()
     const point=view.mapAim(e.clientX-rect.left,e.clientY-rect.top)
     g.s.aim=heading(g.s.from,point)
-    g.s.power=clamp(dist(g.s.from,point)/maxDistance(g.s),.015,1);refresh()
+    g.s.power=targetPower(g.s,point);refresh()
   }
   action(b.dataset.do)
 })
 document.addEventListener('input',e=>{
   const id=e.target.id,n=+e.target.value
+  if(Object.prototype.hasOwnProperty.call(mixDefaults,id)){
+    prefs[id]=n;write('prefs',prefs)
+    $(id+'Value').textContent=n+'%'
+    e.target.style.setProperty('--val',n+'%')
+    audio.sync()
+    return
+  }
   if(id==='power')g.s.power=n/1000
   if(id==='curve'){g.s.shape=n/100;$('curvelabel').textContent=ui.curve(g.s)}
   if(id==='spin'){g.s.spin=n/100;$('spinlabel').textContent=ui.spinText(g.s)}
@@ -346,7 +358,7 @@ function activate(){
   else action('hit')
 }
 function escape(){
-  if(modal)action('close')
+  if(modal)action(modal==='mixer'?'settings':'close')
   else if(g.mode!=='home'&&g.phase==='ready')action('pause')
   else if(['contact','power'].includes(g.phase))address(g.s)
 }
@@ -363,6 +375,7 @@ document.addEventListener('keydown',e=>{
     if(k.startsWith('arrow')&&document.activeElement.tagName!=='INPUT'){e.preventDefault();focusMove(k==='arrowright'||k==='arrowdown'?1:-1)}
     return
   }
+  if(g.phase==='flight'&&k==='c'&&!e.repeat){changeView();return}
   if(g.phase!=='ready')return
   if(k.startsWith('arrow')){e.preventDefault();keys.add(k)}
   if(k==='e'||k==='q')chooseClub(g.s.club+(k==='e'?1:-1))
@@ -385,6 +398,8 @@ function inputs(dt){
       const elem=document.activeElement,n=pressed(14)?-1:1
       if(elem.tagName==='INPUT'){elem.valueAsNumber+=n*Number(elem.step)*(elem.id==='power'?10:1);elem.dispatchEvent(new Event('input',{bubbles:true}))}
       else focusMove(n)
+    }else if(!inMenu&&g.phase==='flight'&&pressed(3)){
+      changeView()
     }else if(!inMenu&&g.phase==='ready'){
       if(pressed(2))action('shape')
       if(pressed(3))action('cam')
@@ -414,11 +429,21 @@ function frame(now){
       $('reading').textContent=g.phase==='power'?Math.round(g.needle*106)+'%':Math.abs(g.needle-.5)<g.zone?'Center':g.needle<.5?'Left':'Right'
     }
     if(g.phase==='swing'){
-      g.elapsed+=dt;g.pose=g.elapsed/((g.s.club===13?.82:1.36)*g.s.pro.tempo)
+      const cycle=(g.s.club===13?.82:1.36)*g.s.pro.tempo
+      g.elapsed+=dt;g.pose=g.elapsed/cycle
+      const timeToHit=cycle*.65-g.elapsed
+      if(!g.swish&&timeToHit<=.30){g.swish=true;audio.swing(g.s,timeToHit)}
       if(g.pose>=.65)takeOff()
     }else if(g.phase==='flight'){
-      g.time+=dt*(g.replay?1:[1,1.6,2.5][prefs.rate])
+      // Compress the long tail of a fast green in live play. Keep real time for replays.
+      let pace=g.replay?1:[1,1.6,2.5][prefs.rate]
+      if(!g.replay&&g.shot.rollStart!=null&&g.time>=g.shot.rollStart&&g.time<g.shot.duration){
+        const pos=sample(g.shot.path,g.time)
+        if(h.lie(pos.x,pos.d)==='green')pace*=1.88
+      }
+      g.time+=dt*pace
       const p=sample(g.shot.path,g.time)
+      audio.travel(g,p,h)
       $('live').textContent=(g.replay?'Replay  ·  ':'')+length(dist(g.s.from,p))
       if(g.time>g.shot.duration+.32)finish()
     }

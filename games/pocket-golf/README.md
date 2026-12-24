@@ -18,11 +18,18 @@ An original browser golf game in Three.js. Play 1, 3, 6, 9 or 18 holes from any 
 
 The default swing uses the power slider and a timed strike. The optional three-click swing starts the meter, locks power, then times impact. One tap sends the planned shot with clean contact. The shot guide shows projected ball travel on the map, in the landing and overhead views, and on the putting surface. Dots move downhill. The pin button between the aiming arrows points directly at the cup.
 
+## Cameras and sound
+
+The Wide shot view opens up behind a drive and holds the landing area in frame. Use the camera button during flight, C on the keyboard or Y on a controller to cycle through Wide, Chase and Greenside. The choice carries over to replays. A fine white marker and a tapered tracer help track a distant ball. At address the driver rests behind a ball on a tee.
+
+In Preferences, open Sound to test and balance clubs and ball, gallery reactions and course ambience. Levels and mute persist on this device. Club family, lie and power affect impact. Bounces, rolling, tree contact, splashes and cup drops follow the simulated shot.
+
 ## Play model
 
 - Choose from 32 fictional pros with individual power, accuracy, spin, putting, stance and tempo. A left-handed stance reverses the swing and shot curvature.
 - A 14-club bag supports full swings, low punches, chips, pitches, flops and putts. Shot types depend on the selected club.
 - A fixed-step model integrates aerodynamic drag, spin-dependent lift, sideways acceleration, wind, terrain contacts, tree collisions, turf friction, green breaks and cup-entry speed. This is a game model. Carry targets assume still air and level ground.
+- The putter's pace is the distance a putt would roll on a normal, level green. The initial suggestion accounts for changes of elevation, turf firmness and fringe. Break still affects the line. Live playback speeds up the roll on a green. Replay shows simulation time.
 - Ball speed is in mph. Water incurs a penalty and a drop behind the crossing, out of bounds costs a stroke and distance, and the pause menu offers stroke-and-distance relief. A hole ends at par plus five. Course buildings, galleries and bridges are decorative.
 - Saved rounds and solo records live in browser storage. Opponents in the two circuit modes have seeded per-hole scores. Local play uses a shared device.
 

@@ -275,3 +275,10 @@ input[type=range]::-moz-range-track{height:6px;background:#789c80}
 @media(max-height:360px){.selection .row small{display:none}.selection .row{min-height:33px}}
 
 button.pad:focus,input.pad:focus{outline:3px solid #ffb648;outline-offset:-3px}
+
+.skip.viewSwap{right:auto;left:var(--side);padding-inline:16px}
+.mixLink.line{margin-bottom:16px}
+.mixLine{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:6px 14px;margin-bottom:14px}
+.mixLine input{grid-column:1/-1}
+.mixLine button{padding:10px 16px;background:#ffffff16;border:1px solid var(--line)}
+.mixLine b{color:var(--lime)}

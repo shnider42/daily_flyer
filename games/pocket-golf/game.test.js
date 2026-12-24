@@ -72,18 +72,81 @@ test('round order, hot-seat scoring, circuit and stable opponent scores',()=>{
     assert.deepEqual(standings(c),standings(JSON.parse(JSON.stringify(c))))
   }
 })
-test('every hole can be completed in calm conditions with the stock shot planner',()=>{
-  for(const [course,c] of courses.entries())for(let i=0;i<18;i++){
-    const h=makeHole(course,i),prefs={...defaults,course,wind:0},r=startRound(prefs,'round')
+test('every hole can be completed in calm conditions with the stock shot planner on all three turf settings',()=>{
+  for(const [course,c] of courses.entries())for(let i=0;i<18;i++)for(const turf of [0,1,2]){
+    const h=makeHole(course,i),prefs={...defaults,course,wind:0,turf},r=startRound(prefs,'round')
     let holed=false
     while(r.strokes<h.par+5){
       const s=plan(r,h,prefs),sh=simulate(h,s)
-      assert.ok(sh.duration>0&&Number.isFinite(sh.total)&&Number.isFinite(sh.apex))
+      assert.ok(sh.duration>0&&sh.duration<40&&Number.isFinite(sh.total)&&Number.isFinite(sh.apex))
       assert.ok(dist(sh.end,sample(sh.path,sh.duration))<.12)
       if(sh.cup){holed=true;break}
       r.strokes+=sh.hazard?2:1
       r.from=sh.hazard?sh.drop:sh.end
     }
-    assert.ok(holed,c.name+' '+(i+1))
+    assert.ok(holed,c.name+' '+(i+1)+' turf '+turf)
   }
+})
+test('green speed adds 60–80% more roll for equal ball speed and preserves level putter pace',()=>{
+  const h={...flat,lie:()=> 'green'}
+  for(const puttMax of [10/3,10,20,40])for(const power of [.15,.5,1]){
+    const sh=shoot({club:13,mode:'Putt',power,lie:'green',puttMax},h)
+    const oldRoll=(sh.speed*.489)**2/(2*.63)
+    assert.ok(sh.rollDist/oldRoll>1.6&&sh.rollDist/oldRoll<1.8)
+    assert.ok(Math.abs(sh.total-puttMax*power)<.01)
+    assert.equal(sh.rollStart,0)
+    assert.deepEqual(sh.impacts,[])
+  }
+  // Baselines for the same pro and strikes on the old .63 green.
+  const seven=shoot({club:6},h),chip=shoot({club:11,mode:'Chip',power:.7},h)
+  assert.ok(seven.rollDist>2.09*1.6&&seven.rollDist<2.09*1.8)
+  assert.ok(chip.rollDist>13.5*1.6&&chip.rollDist<13.5*1.8)
+  const check=shoot({club:11,mode:'Chip',power:.7,spin:1},h)
+  assert.ok(check.rollDist<chip.rollDist*.25)
+})
+test('caddie adjusts putt power on all three surfaces, slopes and collar crossings',()=>{
+  for(const turf of [0,1,2]){
+    const prefs={...defaults,turf},r=startRound(prefs,'round')
+    let prev=0
+    for(const grade of [-.035,-.02,0,.02,.035]){
+      const h={...flat,pin:{x:0,d:9},height:(_,d)=>d*grade,lie:()=> 'green'}
+      const s=plan(r,h,prefs),pace=s.power*s.puttMax,sh=simulate(h,s)
+      assert.ok(pace>prev&&sh.cup&&sh.duration<16)
+      prev=pace
+      if(!grade)assert.ok(Math.abs(pace-(9*s.firm+.18))<.01)
+    }
+    const h={...flat,pin:{x:0,d:7},lie:(_,d)=>d<.88?'fringe':'green'}
+    assert.ok(simulate(h,plan(r,h,prefs)).cup)
+  }
+})
+test('break is visible and even steep firm greens slow the ball to rest',()=>{
+  const h={...flat,lie:()=> 'green',height:x=>x*.025}
+  const s={club:13,mode:'Putt',power:.5,lie:'green'}
+  const sh=shoot(s,h)
+  assert.ok(sh.end.x< -2.8)
+  const steep=shoot({...s,firm:.79},{...h,height:(_,d)=>-.04*d})
+  assert.ok(steep.total<41&&steep.duration<35)
+})
+test('impacts follow playback time and distinguish turf, tree strikes and hazards',()=>{
+  for(const lie of ['green','sand','water','fairway','rough']){
+    const sh=shoot({club:6},{...flat,lie:()=>lie})
+    assert.equal(sh.impacts[0].t,sh.land)
+    assert.equal(sh.impacts[0].lie,lie)
+    assert.ok(sh.impacts[0].speed>1)
+    if(lie==='water'){
+      assert.equal(sh.rollStart,null)
+      assert.equal(sh.impacts[0].t,sh.duration)
+    }else{
+      assert.equal(sh.impacts.length,sh.bounces)
+      assert.equal(sh.impacts.at(-1).t,sh.rollStart)
+      assert.ok(sh.rollStart<=sh.duration)
+    }
+  }
+  const tree=shoot({},flat,[{x:0,d:14,r:3,h:14}])
+  assert.equal(tree.impacts[0].lie,'tree')
+  assert.ok(tree.impacts[0].speed>10&&tree.impacts[1].t>tree.impacts[0].t)
+  const pond=shoot({club:13,mode:'Putt',power:.5,lie:'green'},
+    {...flat,lie:(_,d)=>d>3?'water':'green'})
+  assert.equal(pond.impacts[0].lie,'water')
+  assert.equal(pond.impacts[0].t,pond.duration)
 })

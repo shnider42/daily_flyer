@@ -12,8 +12,10 @@ const $=id=>document.getElementById(id)
 const hud=$('draw').getContext('2d'),mini=$('map').getContext('2d')
 const world=new T.WebGLRenderer({canvas:$('field'),antialias:true,powerPreference:'high-performance',alpha:false})
 const camera=new T.PerspectiveCamera(40,1,.04,1950)
-const ball=new T.Mesh(new T.SphereGeometry(.032,20,16),new T.MeshStandardMaterial({color:0xffffff,roughness:.73,emissive:0x474747}))
-const shadow=new T.Mesh(new T.CircleGeometry(.042,12),new T.MeshBasicMaterial({color:0x192813,transparent:true,opacity:.48,depthWrite:false,side:T.DoubleSide}))
+const R=.02333
+const ball=new T.Mesh(new T.SphereGeometry(R,20,16),new T.MeshStandardMaterial({color:0xffffff,roughness:.73,emissive:0x474747}))
+const tee=new T.Mesh(new T.CylinderGeometry(.011,.004,1,10),new T.MeshStandardMaterial({color:0xf1e9c9}))
+const shadow=new T.Mesh(new T.CircleGeometry(.026,12),new T.MeshBasicMaterial({color:0x192813,transparent:true,opacity:.48,depthWrite:false,side:T.DoubleSide}))
 shadow.rotation.x=-pi/2
 let scene,h,env,avatar,look,characterKey='',turf,layout,preview,quality=1
 const v3=V(0,0,0)
@@ -28,10 +30,10 @@ export function resize(q=quality){
 export function loadHole(hole,course){
   if(h&&h.ci===hole.ci&&h.hi===hole.hi)return
   h=hole
-  if(scene){scene.remove(ball,shadow,avatar?.group);avatar?.dispose();env.dispose()}
+  if(scene){scene.remove(ball,tee,shadow,avatar?.group);avatar?.dispose();env.dispose()}
   scene=new T.Scene()
   env=buildScene(scene,h,course)
-  scene.add(ball,shadow);avatar=null;characterKey='';preview=null
+  scene.add(ball,tee,shadow);avatar=null;characterKey='';preview=null
   makeMap()
 }
 function makeMap(){
@@ -118,25 +120,171 @@ function atAddress(s,mode,t){
   const eye=Math.max(y+height,h.height(p.x,p.d)+.62)
   move(V(p.x,eye,-p.d),V(aimPoint.x,y+1,-aimPoint.d),home?(portrait?45:35):putting?40:portrait?41:39,home&&!portrait?-.206:0,home?(portrait?.117:0):portrait?.057:ht()<=360?.107:ht()<=410?.068:.014)
 }
+function ease(a,b,t){
+  const u=clamp((t-a)/(b-a),0,1)
+  return u*u*(3-2*u)
+}
+const mix=(a,b,t)=>a+(b-a)*t
+
+// A small symmetric shutter smooths the camera path, most importantly across
+// the first bounce. The ball itself still follows every physics sample.
+function dolly(path,t,radius){
+  const r=Math.min(t,radius)
+  let x=0,y=0,d=0
+  for(let i=-4;i<=4;i++){
+    const p=sample(path,t+r*i/4),k=(5-Math.abs(i))/25
+    x+=p.x*k;y+=p.y*k;d+=p.d*k
+  }
+  return {x,d,y}
+}
+function safeEye(eye,focus){
+  // Keep a clear sightline over banks on downhill and recovery shots.
+  let floor=env.surface(eye.x,-eye.z)+1.08
+  for(let i=1;i<7;i++){
+    const u=i/7
+    const ground=env.surface(mix(eye.x,focus.x,u),-mix(eye.z,focus.z,u))
+    floor=Math.max(floor,(ground-focus.y*u)/(1-u)+.48)
+  }
+  eye.y=Math.max(eye.y,floor)
+  return eye
+}
+// Pick a clear reverse angle once per shot, checking the approach and the
+// landing against the tree line and the terrain before the camera goes live.
+const fixedViews=new WeakMap()
+function greenside(shot,a,stand,putt){
+  if(fixedViews.has(shot))return fixedViews.get(shot)
+  let best,cost=Infinity
+  for(const turn of [-.75,.75,-.28,.28,-1.13,1.13]){
+    const p=along(shot.end,a+turn,stand)
+    const eye=ground(p,stand*(putt?.64:.47))
+    eye.y=Math.max(eye.y,h.height(shot.end.x,shot.end.d)+stand*.42)
+    const base=eye.y
+    for(let i=0;i<=16;i++){
+      const at=sample(shot.path,shot.duration*i/16)
+      safeEye(eye,point(at,stand*.047))
+    }
+    let score=(eye.y-base)/stand
+    for(const tree of env.trees){
+      const u=clamp(((p.x-shot.end.x)*(tree.x-shot.end.x)+(p.d-shot.end.d)*(tree.d-shot.end.d))/(stand*stand),0,1)
+      const dx=tree.x-mix(shot.end.x,p.x,u),dd=tree.d-mix(shot.end.d,p.d,u)
+      if(dx*dx+dd*dd<(tree.r+1.5)**2)score+=1+u
+    }
+    if(score<cost){best=eye;cost=score}
+    if(cost===0)break
+  }
+  fixedViews.set(shot,best)
+  return best
+}
 function track(g,pos,t){
-  const {shot,s}=g,putt=s.club===13
-  const a=heading(s.from,shot.end),f=s.from,d=shot.total
-  const q=clamp((t-.25)/.6,0,1)
-  if(g.replay&&d>5){
-    const eye=along(shot.end,a,clamp(d*.095,6,28),-5)
-    move(ground(eye,4),point(pos),clamp(25-dist(pos,shot.end)*.1,14,31));return
+  const {shot,s}=g,f=s.from,d=shot.total
+  const portrait=w()/ht()<.95,short=ht()<480,putt=s.club===13||d<2
+  const lens=g.follow||0
+  const delta=heading(f,shot.end)-s.aim
+  const a=s.aim+clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-.48,.48)*ease(0,2,d)
+  const chase=lens===1, side=s.left?-1:1
+  const at=dolly(shot.path,t,putt?.26:chase?.42:.64)
+  const flown=dist(f,at)
+  if(lens===2){
+    // A fixed reverse camera on the far side of the landing area. Keep the
+    // lens wide enough to see the first bounce and the green in one frame.
+    const stand=putt?clamp(4+d*.31,4,12):clamp(11+d*.105,12,34)
+    const eye=greenside(shot,a,stand,putt)
+    const focus=point(at,stand*.047)
+    move(eye,focus,(portrait?51:43)-10*ease(stand*1.2,stand*8,dist(at,shot.end)))
+    return
   }
-  if(d<2||putt){
-    const eye=along(pos,a,-3.5,-.38)
-    move(ground(eye,2.1),point(pos,.05),38);return
+  const initial=(putt&&s.club===13)?5.5:portrait?6.28:short?4.8:4.35
+  const initialY=s.club===13?2.5:1.6
+  const initialV=portrait?.057:ht()<=360?.107:ht()<=410?.068:.014
+  const swing=ease(0,putt?.85:chase?.85:1.35,t)
+  const open=ease(0,putt?1.1:chase?1.25:2.1,t)
+  const target=s.target||h.pin
+  let eye,focus
+  if(putt){
+    // A quiet elevated read along the putting line. Leave the cup on screen
+    // through near misses, even when the last few feet break sharply.
+    const length=clamp(d,1,24)
+    const retreat=(chase?.08:.23)*length
+    const cam=along(at,a,-initial-retreat*swing,Math.min(1.8,.135*length)*swing)
+    eye=V(cam.x,at.y+initialY+open*(chase?.8:1.45+length*.23),-cam.d)
+    const to=along(at,a,Math.min(1.3,length*.19)*swing)
+    const lead=.22*open*(1-ease(4,14,dist(at,target)))
+    focus=V(mix(to.x,target.x,lead),at.y+mix(1,.08,open),-mix(to.d,target.d,lead))
+  }else{
+    // The camera starts at rest. Natural separation grows with distance
+    // traveled and relaxes on descent, without a hard cut or a zoom snap.
+    const reach=chase?clamp(d*.125+6,8,31):clamp(d*.275+10,13,82)
+    const behind=initial+reach*(-Math.expm1(-flown/reach))
+    const arrival=ease(.60,1.08,t/Math.max(shot.land||shot.duration,.6))
+    const back=behind*(1-arrival*(chase?.12:.25))
+    const lift=mix(initialY,back*(chase?.34:.52),open)
+    const shift=back*(chase?.085:portrait?.13:.235)*open
+    const cam=along(at,a,-back,shift)
+    eye=V(cam.x,at.y+lift,-cam.d)
+    // Let the actual curve play against a stable shot line. Reframe slightly
+    // toward a nearby flag on approaches so the landing is easy to read.
+    const line=along(f,a,flown)
+    const bend=chase?.16:.48, lead=arrival*clamp(1-dist(at,target)/(back*1.3),0,1)*.56
+    const aimX=mix(mix(at.x,line.x,bend),target.x,lead)
+    const aimD=mix(mix(at.d,line.d,bend),target.d,lead)
+    focus=V(aimX,at.y+mix(1,back*.10,swing),-aimD)
   }
-  const back=clamp(d*.092,5,19),off=back*.23
-  const c=along(pos,a,-back,off)
-  const from=V(c.x,Math.max(pos.y+back*.39,h.height(c.x,c.d)+2.4),-c.d)
-  const start=along(f,s.aim,-4.35,-.4)
-  from.lerp(ground(start,1.62),1-q*q*(3-2*q))
-  const at=point(pos,.42+q*.26)
-  move(from,at,39-q*4)
+  const settle=ease(0,putt?.65:.54,t)
+  const center=along(f,s.aim,-initial)
+  eye.x=mix(center.x,eye.x,settle);eye.z=-mix(center.d,-eye.z,settle)
+  if(t===0){atAddress(s,'address',0);return}
+  safeEye(eye,focus)
+  if(settle<1&&!putt){
+    // Blend directions at the same depth so a fast launch doesn't whip
+    // the viewpoint around as the ball leaves the tee.
+    const range=Math.hypot(eye.x-focus.x,eye.z-focus.z)
+    const line=along({x:eye.x,d:-eye.z},s.aim,range,-side*.42*range/initial)
+    focus.x=mix(line.x,focus.x,settle)
+    focus.z=-mix(line.d,-focus.z,settle)
+    focus.y=mix(eye.y+(1-initialY)*range/initial,focus.y,settle)
+  }else if(settle<1){
+    const line=along(at,s.aim,0,-side*.42)
+    focus.x=mix(line.x,focus.x,settle)
+    focus.z=-mix(line.d,-focus.z,settle)
+  }
+  const angle=putt?(portrait?47:42):chase?(portrait?51:45):(portrait?60:52)
+  const fov=mix(s.club===13?40:portrait?41:39,angle,swing)
+  move(eye,focus,fov,0,initialV*(1-swing))
+}
+function flightOverlay(g,p,zoom){
+  const {shot,s}=g,c=hud
+  const v=project({x:p.x,d:p.d,y:p.y+R})
+  c.save()
+  if(s.club!==13&&g.phase==='flight'&&shot.total>4&&g.time<shot.duration){
+    // Tapered amber tracer, measured in CSS pixels at every resolution.
+    const length=clamp(shot.duration*.13,.26,.78)
+    const path=shot.path
+    let start=path.length-1
+    while(start>0&&path[start-1].t>g.time-length)start--
+    let last
+    c.lineCap='round'
+    for(let i=start;i<=path.length;i++){
+      const q=path[i],end=!q||q.t>=g.time
+      const next=end?v:project({x:q.x,d:q.d,y:q.y+R})
+      const strength=end?1:clamp(1-(g.time-q.t)/length,0,1)
+      if(next&&last){
+        c.globalAlpha=.84*strength
+        c.beginPath();c.moveTo(...last);c.lineTo(...next)
+        c.strokeStyle='#ed8026';c.lineWidth=.9+2.1*strength;c.stroke()
+        c.strokeStyle='#fff4b3';c.lineWidth=.48+strength*.68;c.stroke()
+      }
+      if(end)break
+      last=next
+    }
+    c.globalAlpha=1
+  }
+  const projectedRadius=R*ht()/(2*zoom*Math.tan(camera.fov*pi/360))
+  if(v&&ball.visible&&projectedRadius<2.1){
+    c.beginPath();c.arc(v[0],v[1],2.1,0,pi*2)
+    c.strokeStyle='rgba(12,37,37,.68)';c.lineWidth=1.55;c.stroke()
+    c.fillStyle='#fff';c.fill()
+  }
+  c.restore()
 }
 function trace(path,until,color,width,dashed=false,above=.046){
   const c=hud;c.save();c.strokeStyle=color;c.lineCap='round';c.lineJoin='round';c.lineWidth=width;c.beginPath()
@@ -200,12 +348,16 @@ export function draw(g,t,dt){
   const dy=env.surface(ballPos.x,ballPos.d)-h.height(ballPos.x,ballPos.d)
   if(!active||ballPos.y<=h.height(ballPos.x,ballPos.d)+.04)ballPos={...ballPos,y:ballPos.y+dy}
   const zoom=camera.position.distanceTo(point(ballPos))
-  const bsize=clamp(zoom/6,1,20)
-  ball.scale.setScalar(bsize);ball.position.copy(point(ballPos,.032*bsize))
-  shadow.position.set(ballPos.x,env.surface(ballPos.x,ballPos.d)+.014,-ballPos.d)
-  shadow.scale.setScalar(clamp(bsize,1,7))
+  // Prop the ball above the club face at address without enlarging the mesh.
+  const lift=!active&&s.lie==='tee'&&s.club!==13?(s.club===0?.042:s.club<3?.025:.009):0
+  ball.position.copy(point(ballPos,R+lift))
+  tee.visible=lift>0
+  if(tee.visible){tee.position.copy(point(ballPos,lift*.5));tee.scale.y=lift}
+  const turfY=env.surface(ballPos.x,ballPos.d)
+  shadow.position.set(ballPos.x,turfY+.003,-ballPos.d)
+  shadow.material.opacity=.45*(1-ease(.02,2,ballPos.y-turfY))
   ball.visible=!(active&&shot.cup&&g.time>=shot.duration)
-  shadow.visible=ball.visible
+  shadow.visible=ball.visible&&shadow.material.opacity>0
   if(env.flag)env.flag.visible=!(s.club===13&&h.ci!==-1)
   avatar.group.visible=!(active&&(s.club===13||g.time>.45))&&mode!=='pin'
   if(avatar.group.visible)avatar.pose(active?Math.min(1,.65+g.time*.81):g.pose||0,s.power,t)
@@ -213,10 +365,7 @@ export function draw(g,t,dt){
   hud.clearRect(0,0,w(),ht())
   if(home)return
   if(active){
-    if(s.club!==13&&phase==='flight'&&shot.total>4){
-      const trail=shot.path.filter(p=>p.t>g.time-.65&&p.t<=g.time)
-      trace(trail,g.time,'#ff992f88',5);trace(trail,g.time,'#fff1a6',2)
-    }
+    flightOverlay(g,ballPos,zoom)
     miniMap(s,ballPos,shot)
     return
   }
@@ -228,7 +377,7 @@ export function draw(g,t,dt){
     else{
       const m=Math.min(22,preview.total*.94)
       const guide=[]
-      for(let l=0;l<=m;l+=.28){const p=along(f,s.aim,l);p.y=h.height(p.x,p.d);guide.push(p)}
+      for(let l=.37;l<=m;l+=.28){const p=along(f,s.aim,l);p.y=h.height(p.x,p.d);guide.push(p)}
       trace(guide,Infinity,'#ffffffe0',1.8,true)
     }
     if(!aimMode&&mode!=='pin')marker(preview.end,Math.round(preview.total)+' yd','#e5fd76',22)

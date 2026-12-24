@@ -1,0 +1,16 @@
+import drive from './drive.mp3'
+import putt from './putt.mp3'
+import cup from './cup.mp3'
+import clap from './clap.mp3'
+import iron from './iron.mp3'
+import sand from './sand.mp3'
+import grass from './grass.mp3'
+import whoosh from './whoosh.mp3'
+import wedge from './wedge.mp3'
+import water from './water.mp3'
+import wood from './wood.mp3'
+import roll from './roll.mp3'
+import gallery from './gallery.mp3'
+import brook from './brook.mp3'
+
+export default {drive,putt,cup,clap,iron,sand,grass,whoosh,wedge,water,wood,roll,gallery,brook}

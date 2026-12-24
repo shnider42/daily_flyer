@@ -72,17 +72,24 @@ export function setup(p){
     ${conditions(p)}${btn('apply','Ready '+icon('check'),'primary')}`)
 }
 export const conditions=p=>options('Wind','wind',['Calm','Breeze','Gusty'],p.wind)+options('Ground','turf',['Soft','Normal','Firm'],p.turf)
+export const views=['Wide','Chase','Greenside']
+export function mixer(p){
+  const slider=(key,title,sample)=>'<div class="mixLine"><label for="'+key+'">'+title+'</label><b id="'+key+'Value">'+p[key]+'%</b>'+btn('listen:'+sample,'Test','','Test '+title)+'<input id="'+key+'" type="range" min="0" max="100" step="5" value="'+p[key]+'" style="--val:'+p[key]+'%"></div>'
+  panel('Sound',options('Game audio','sound',['Off','On'],+p.sound)+
+    (p.sound?slider('clubVolume','Clubs & ball','strike')+slider('crowdVolume','Gallery','gallery')+slider('airVolume','Course ambience','brook'):'')+
+    btn('settings','Done','primary'),false,'settings')
+}
 export function settings(p,inGame){
-  panel('Preferences',options('Swing','swing',['Timing','3-click','One tap'],p.swing)+options('Shot guide','assist',['Off','On'],+p.assist)+options('Ball camera speed','rate',['1×','1.6×','2.5×'],p.rate)+options('Graphics','quality',['Battery','High'],p.quality)+options('Sound effects','sound',['Off','On'],+p.sound)+btn('close','Done','primary'))
+  panel('Preferences',options('Swing','swing',['Timing','3-click','One tap'],p.swing)+options('Shot guide','assist',['Off','On'],+p.assist)+options('Shot camera','follow',views,p.follow)+options('Playback speed','rate',['1×','1.6×','2.5×'],p.rate)+options('Graphics','quality',['Battery','High'],p.quality)+btn('mixer','Sound · '+(p.sound?'Mix & volume':'Muted')+icon('next'),'mixLink line')+btn('close','Done','primary'))
 }
 export function tour(p){
   panel('Major circuit','<p>Take '+pros[p.roster[0].idx].name+' through all four championships against a simulated field of '+(pros.length-1)+' golfers. Lowest total relative to par wins.</p>'+courses.slice(0,4).map((c,i)=>'<div class="leg"><b>'+number(i+1)+'</b><span>'+c.major+'<small>'+c.name+'</small></span></div>').join('')+'<br>'+btn('sprint','Signature 12 '+icon('arrow'),'primary')+btn('cup','Full circuit · 72 holes','line'))
 }
 export function guide(){
-  panel('How to play',`<h3>1. Read the hole</h3><p>Drag the course left or right to aim. Tap the map to expand it and pick a landing area. The camera button cycles through address, landing, overhead and pin views. Check wind direction and elevation.</p>
+  panel('How to play',`<h3>1. Read the hole</h3><p>Drag the course left or right to aim. Tap the map to expand it and pick a landing area. The camera button cycles through address, landing, overhead and pin views. During a shot, tap the camera name to switch between Wide, Chase and Greenside. Your choice is saved.</p>
     <h3>2. Build a shot</h3><p>Tap the club to open your bag. Use Shape to pick the shot, bend it and adjust spin. A right-handed draw finishes left and a fade finishes right. Lefties reverse both. Backspin helps the ball check on greens. Deep rough takes spin off the ball.</p>
     <h3>3. Swing</h3><p>Slide power to set distance. Tap Swing, then Strike as the needle crosses the center. An early hit goes left and a late hit goes right. In 3-click mode, tap once more to lock power on the way up. One tap plays your planned shot.</p>
-    <h3>On the green</h3><p>White dots flow downhill. Read the break, then adjust aim and pace. The dashed line shows the estimated roll with the guide on. A ball passing too fast can roll over the cup.</p>
+    <h3>On the green</h3><p>Pace shows how far the ball would roll on a level green with normal firmness. Your initial power accounts for slope, firmness and fringe. White dots flow downhill. Aim above the break. The dashed line shows the estimated roll with the guide on. A ball passing too fast can roll over the cup.</p>
     <h3>Scoring</h3><p>Water adds one stroke and drops near the crossing. Out of bounds adds one and returns you to the previous lie. The hole ends at par + 5. Local players finish the hole in turn. Progress is saved on this device after each shot.</p>
     <h3>Keyboard &amp; Xbox</h3><p>← → or left stick aim · ↑ ↓ or stick Y set power · Q/E or bumpers change club · Space or A swings · C or Y cycles camera · X opens Shape · M opens map · Esc or Start pauses. D-pad selects controls and B backs out.</p>
     ${btn('close','Got it','primary')}`)
@@ -92,7 +99,7 @@ export function bag(s){
 }
 export function shape(s){
   panel('Shape the shot',options('Shot type','mode',modes(s.club),modes(s.club).indexOf(s.mode))+
-    (s.club===13?'<p>Adjust the putting distance with the power slider. The grid shows slope and the dots run downhill.</p>'+options('Putt length','puttMax',['10 ft','30 ft','60 ft','120 ft'],[10/3,10,20,40].indexOf(s.puttMax)):
+    (s.club===13?'<p>Pace gives the distance on a level, normal green. Use less power downhill or on firm turf. The grid shows slope and the dots run downhill.</p>'+options('Putt length','puttMax',['10 ft','30 ft','60 ft','120 ft'],[10/3,10,20,40].indexOf(s.puttMax)):
     '<h4>Curve <b id="curvelabel">'+curve(s)+'</b></h4><input id="curve" type="range" min="-100" max="100" step="5" value="'+s.shape*100+'" aria-label="Curve"><div class="ends">'+ends('Draw '+(s.left?'→':'←'),'Fade '+(s.left?'←':'→'))+'</div><h4>Spin <b id="spinlabel">'+spinText(s)+'</b></h4><input id="spin" type="range" min="-100" max="100" step="5" value="'+s.spin*100+'" aria-label="Spin"><div class="ends">'+ends('Roll out','Backspin')+'</div>')+
     '<div id="estimate"></div>'+btn('close','Set shot '+icon('check'),'primary')+btn('reset','Reset shot','line'))
 }
