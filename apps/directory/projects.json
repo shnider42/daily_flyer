@@ -35,9 +35,9 @@
       "Majors"
     ],
     "updatedAt": "2026-12-24",
-    "updatedTime": "00:55:02",
-    "updateSummary": "Play 648 holes with ball spin, left- or right-handed swings, a 14-club bag, and a launch monitor on the practice range.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/a71a3d493e35c0f5f96f63098bc516449294ed4f",
+    "updatedTime": "01:19:23",
+    "updateSummary": "Faster greens, a smaller ball and a wider shot camera. Switch views mid-flight and mix club sounds, crowd reactions and course ambience.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/321084026590033b03dda92a5cc556ae692fee79",
     "device": {
       "best": "mobile",
       "note": "Use touch, keyboard and mouse or a controller. Up to four players can share the device."
