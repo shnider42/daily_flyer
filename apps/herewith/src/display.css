@@ -225,3 +225,11 @@ header{padding-top:env(safe-area-inset-top)}
   .client-view.big .action b{font-size:1.38rem}
   .client-view.big .actions{gap:.47rem;margin-top:.55rem}
 }
+
+.alert-option{display:grid;grid-template-columns:minmax(0,1fr);gap:.68rem;padding:1rem 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.alert-option h3,.alert-result{display:flex;align-items:center;gap:.6rem}
+.alert-option h3 svg,.alert-result{color:var(--teal)}
+.alert-option h3 span{margin-left:auto;font-size:.97rem;color:var(--muted)}
+.alert-option .warning{margin-top:0}
+.alert-option button:disabled{opacity:.7}
+.alert-result{font-weight:700}

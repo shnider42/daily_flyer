@@ -149,12 +149,13 @@ export default function Herewith(){
     try{localStorage.setItem("herewith-theme",next)}catch{}
     setNight(!night);
   };
-  const [desktop,setDesktop]=useState(false);
+  const alertLaunch=useRef(location.hash==="#alerts");
+  const setupLaunch=useRef(location.hash==="#notifications");
   const [big,setBig]=useState(false),[busy,setBusy]=useState(false), [error,setError]=useState(""),[offline,setOffline]=useState(false),[signIn,setSignIn]=useState(false);
   const [panel,setPanel]=useState<{name:Panel;id?:string}|null>(null);
   const [toast,setToast]=useState("");
   const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
-  const enabled=useRef(false),activeRole=useRef<Role>("client");
+
   const polling=useRef(false),inFlight=useRef(false),readSeq=useRef(0),previous=useRef<View|null>(null);
   const toastMsg=useCallback((msg:string)=>{
     clearTimeout(timer.current);setToast(msg);timer.current=setTimeout(()=>setToast(""),4200)
@@ -173,18 +174,6 @@ export default function Herewith(){
       if(!response.ok){if(!action)setOffline(true);setError((result as {message?:string}).message||"That didn’t work. Please try again.");return false}
       const next=result as View;
       const prior=previous.current;
-      if(!action && prior && prior.id===next.id && enabled.current && document.hidden){
-        const currentRole=next.mode==="demo"?activeRole.current:next.mode;
-        const incoming=next.data.logs.some(l=>l.seq>prior.data.seq && l.from!==currentRole);
-        const newlyDue=notices({s:next.data,now:next.now,role:currentRole}).length>notices({s:prior.data,now:prior.now,role:currentRole}).length;
-        if(incoming||newlyDue){
-          try{
-            if(Notification.permission!=="granted")throw Error();
-            const notification=new Notification("Herewith",{body:"You have a new update or reminder. Open Herewith to review it.",tag:"herewith-activity",silent:true});
-            notification.onclick=()=>{window.focus();notification.close()};
-          }catch{enabled.current=false;setDesktop(false)}
-        }
-      }
       if(prior && prior.id!==next.id) {
         setPanel(null);selectRole("client");
         toastMsg(next.mode==="demo"?"Pairing ended. Back in your browser demo.":"Paired. You’re using the "+(next.mode==="client"?"My day":"caregiver")+" view.");
@@ -199,6 +188,15 @@ export default function Herewith(){
         else if(!daily(prior.data,prior.now).late&&daily(next.data,next.now).late) toastMsg("Daily check-in overdue.");
         else if(!daily(prior.data,prior.now).ready&&daily(next.data,next.now).ready) toastMsg("Time to check in.");
       }
+      if(setupLaunch.current){
+        setupLaunch.current=false;
+        history.replaceState(null,"",location.pathname+location.search);
+        setPanel({name:"alerts"});
+      }else if(alertLaunch.current){
+        alertLaunch.current=false;
+        if(location.hash==="#alerts")history.replaceState(null,"",location.pathname+location.search);
+        setPanel(existing=>existing??{name:next.mode==="demo"?"pair":"activity"});
+      }
       previous.current=next;
       setView(next);setOffline(false);setSignIn(false);
       if(action)setError("");
@@ -212,11 +210,53 @@ export default function Herewith(){
   },[toastMsg]);
   useEffect(()=>{
     try{setBig(localStorage.getItem("herewith-size")==="large");selectRole(sessionStorage.getItem("herewith-view")==="caregiver"?"caregiver":"client")}catch{}
-    const refresh=()=>{if(!document.hidden || enabled.current)void load()};
+    let poll:number|undefined,lastUse=Date.now();
+    const idle=()=>Date.now()-lastUse>90000;
+    const schedule=()=>{
+      clearTimeout(poll);
+      if(!document.hidden)poll=window.setTimeout(refresh,idle()?45000:8000);
+    };
+    const refresh=()=>{
+      if(!document.hidden)void load();
+      schedule();
+    };
+    const interact=()=>{
+      const wasIdle=idle();
+      lastUse=Date.now();
+      if(wasIdle)schedule();
+    };
+    const resume=()=>{lastUse=Date.now();refresh()};
+    const routeAlert=()=>{
+      if(location.hash==="#alerts")alertLaunch.current=true;
+      else if(location.hash==="#notifications")setupLaunch.current=true;
+      else return;
+      resume();
+    };
+    const fromPush=(event:MessageEvent)=>{
+      if(event.data?.type!=="herewith-open")return;
+      alertLaunch.current=true;
+      resume();
+    };
     refresh();
-    const id=setInterval(refresh,6500);
-    window.addEventListener("storage",refresh);window.addEventListener("online",refresh);document.addEventListener("visibilitychange",refresh);
-    return ()=>{clearInterval(id);clearTimeout(timer.current);window.removeEventListener("storage",refresh);window.removeEventListener("online",refresh);document.removeEventListener("visibilitychange",refresh)}
+    window.addEventListener("storage",refresh);
+    window.addEventListener("online",resume);
+    window.addEventListener("hashchange",routeAlert);
+    window.addEventListener("focus",resume);
+    window.addEventListener("pointerdown",interact);
+    window.addEventListener("keydown",interact);
+    document.addEventListener("visibilitychange",resume);
+    navigator.serviceWorker?.addEventListener("message",fromPush);
+    return ()=>{
+      clearTimeout(poll);clearTimeout(timer.current);
+      window.removeEventListener("storage",refresh);
+      window.removeEventListener("online",resume);
+      window.removeEventListener("hashchange",routeAlert);
+      window.removeEventListener("focus",resume);
+      window.removeEventListener("pointerdown",interact);
+      window.removeEventListener("keydown",interact);
+      document.removeEventListener("visibilitychange",resume);
+      navigator.serviceWorker?.removeEventListener("message",fromPush);
+    };
   },[load]);
   const toggle=()=>{setBig(v=>!v);try{localStorage.setItem("herewith-size",big?"normal":"large")}catch{}};
   const change=(r:Role)=>{
@@ -228,7 +268,6 @@ export default function Herewith(){
   if(!view)return <div className="loading"><div className="brand"><img src="/favicon.svg" alt=""/>Herewith</div>
     {signIn?<><p>Your DFE session ended.</p><button className="solid" onClick={logout}>Return to the demo</button></>:offline?<><p>Unable to load your day. Check your connection.</p><button className="solid" onClick={()=>load()}>Try again</button><button className="quiet" onClick={logout}>Sign out and use demo</button></>:<p role="status">Opening your day…</p>}</div>;
   const role=view.mode==="demo"?demoRole:view.mode;
-  activeRole.current=role;
   const {data:s,now}=view;
   const act=async(a:Action)=>{
     const ok=await load(a,role,view);
@@ -261,8 +300,8 @@ export default function Herewith(){
     {offline&&<div className="wrap warning" role="alert"><WifiOff/> Disconnected. Updates may be out of date. <button className="quiet" onClick={()=>load()}>Retry</button>{view.signed&&<button className="quiet" onClick={logout}>Sign out</button>}</div>}
     {!!error&&!panel&&<div className="wrap warning" role="alert">{error}<button className="quiet" onClick={()=>setError("")}>Dismiss</button></div>}
     <div inert={busy||offline}>{role==="client"?<Client key={view.id} c={c}/>:<Caregiver c={c}/>}</div>
-    <footer className="wrap"><span><LockKeyhole/>{view.mode==="demo"?"Browser demo · Fictional family":"Paired prototype · Sample names"}</span><span>Eastern time · Alerts only while open · For everyday help, not emergencies</span></footer>
+    <footer className="wrap"><span><LockKeyhole/>{view.mode==="demo"?"Browser demo · Fictional family":"Paired prototype · Sample names"}</span><span>Eastern time · {view.mode==="demo"?"Demo alerts stay here":"Optional push & email"} · For everyday help, not emergencies</span></footer>
     <div className={'toast '+(toast&&!panel?'show':'')} role="status">{toast&&!panel?<><Check/>{toast}<button className="dismiss-toast" aria-label="Dismiss message" onClick={()=>setToast("")}><X/></button></>:null}</div>
-    {panel&&<Sheet key={panel.name} c={c} view={view} panel={panel} onLogin={()=>{polling.current=false;void load()}} close={close} big={big} toggle={toggle} night={night} switchTheme={switchTheme} error={error} busy={busy||offline} alerts={alerts} desktop={desktop} setDesktop={v=>{enabled.current=v;setDesktop(v)}}/>}
+    {panel&&<Sheet key={panel.name} c={c} view={view} panel={panel} onLogin={()=>{polling.current=false;void load()}} close={close} big={big} toggle={toggle} night={night} switchTheme={switchTheme} error={error} busy={busy||offline} alerts={alerts}/>}
   </div>
 }

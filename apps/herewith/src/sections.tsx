@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import {daily, dueLabel, minuteLabel, wall, when, dayAt, unread, type RequestItem, type Action, type Role, type Family, type Task, type Log} from "./family";
 
-export type Panel = "activity"|"settings"|"schedule"|"add"|"pair"|"reset"|"unlink"|"note"|"cancel"|"remove";
+export type Panel = "activity"|"alerts"|"settings"|"schedule"|"add"|"pair"|"reset"|"unlink"|"note"|"cancel"|"remove";
 export type Controls = {s:Family;role:Role;now:number;act:(a:Action)=>Promise<boolean>;open:(name:Panel,id?:string)=>void};
 export function Portrait(){return <img src="/anna.webp" className="portrait" width="58" height="58" alt=""/>}
 export function RequestRow({c,r}:{c:Controls;r:RequestItem}){
