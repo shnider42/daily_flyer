@@ -2,7 +2,7 @@ export const TYPE_LABELS = Object.freeze({games:'Games','catch-up':'Catch up',to
 // Pocket spans games and 2D sports coverage. Each item keeps one primary type.
 export const POCKET_GROUPS = Object.freeze({racing:'Pocket Racing','3d':'3D games','2d':'2D games & replays'});
 export const RACING_SECTIONS = [
-  {title:'Circuit cars',series:['formula','stock','prototype']},
+  {title:'Circuit cars',series:['formula','stock','prototype','tuner']},
   {title:'Bikes & off-road',series:['bike','atv','rally']},
   {title:'Chariots & pods',series:['chariot','pod']},
   {title:'Separate game',series:['chaos']}
@@ -125,7 +125,8 @@ export function selectProjects(projects, {query='',type='all',sort='updated',fav
   const tokens = phrase.match(/pocket racing\b|\S+/g) ?? [];
   // A named game takes precedence over incidental mentions (e.g. a rally in volleyball).
   const named=phrase&&projects.find(p=>p.pocket&&
-    ((p.series==='chaos'&&phrase==='total chaos')||p.starts?.some(s=>s.series&&(s.legacyId===phrase||normalize('Pocket '+s.label)===phrase))||
+    ((p.series==='chaos'&&phrase==='total chaos')||p.starts?.some(s=>s.series&&
+      (s.legacyId===phrase||normalize('Pocket '+s.label)===phrase||normalize('Pocket Racing '+s.label)===phrase))||
     (normalize(p.title)===phrase||(p.series&&'pocket racing '+normalize(p.title).replace(/^pocket /,'')===phrase))));
   const selected = projects.filter(p => {
     if(named&&p!==named)return false;
@@ -147,7 +148,7 @@ export function selectProjects(projects, {query='',type='all',sort='updated',fav
     const hits=!series&&exact?[exact]:p.starts.filter(s=>series?s.series===series:terms.every(t=>normalize(launchTerms(s).join(' ')).includes(t)));
     if(hits.length!==1)return p;
     const start=hits[0];
-    return {...p,url:start.url,subtitle:start.label,starts:[start,...start.tracks]};
+    return {...p,url:start.url,subtitle:start.label,description:start.description??p.description,starts:[start,...start.tracks]};
   });
   const byName=(a,b)=>a.title.localeCompare(b.title,undefined,{sensitivity:'base',numeric:true});
   return launches.sort((a,b)=> {

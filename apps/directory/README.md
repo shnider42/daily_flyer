@@ -19,6 +19,10 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.17.3 · December 24, 2026
+
+[Tuners](https://dfe-directory.onrender.com/?type=pocket&group=racing&series=tuner) joins Circuit cars as the ninth series on the Pocket Racing card. Search for a model such as the Supra Mk4 or Viper GTS to open the series with shortcuts to Suzuka and Laguna Seca. [Pocket Chaos](https://dfe-pocket-formula.onrender.com/?series=chaos&vehicle=tuner) keeps its own favorite and offers a tuner start on the mixed grid.
+
 ### Version 2.17.2 · December 24, 2026
 
 [Dewdrop Garden](https://dfe-dewdrop-garden.onrender.com/) expands all four maps. Use the round map to walk to a landmark or tap a spot along a trail. Each island saves your position and discoveries.

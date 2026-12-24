@@ -1452,7 +1452,7 @@ M212 198a50 50 0 1 0 100 0a50 50 0 1 0-100 0"/>
   }),
   'pocket-racing':u=>({
     body:`${rect(0,0,640,420,'#161a21')}${rect(24,24,592,372,'none','stroke="#59616a" stroke-width="1"')}
-      ${note('EIGHT SERIES',40,54,'#f06a4e',{size:12,spacing:2.1})}
+      ${note('NINE SERIES',40,54,'#f06a4e',{size:12,spacing:2.1})}
       ${type('POCKET',34,120,71,'#f7eee3',{width:343,family:'sans',weight:800,italic:true})}
       ${type('RACING',33,194,88,'#f7eee3',{width:567,family:'sans',weight:900,italic:true})}
       ${line('M40 213H600','#e74b35',4)}

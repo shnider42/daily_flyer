@@ -209,12 +209,14 @@ test('each Pocket Racing favorite and copied launch URL selects the intended ser
     ['pocket-pods','pod','Shard Canyon'],
     ['pocket-atvs','atv','Circuit ATVs'],
     ['pocket-prototypes','prototype','Port Lumiere'],
+    ['pocket-tuners','tuner','Supra Mk4'],
     ['pocket-rally','rally','Spruce Run'],
     ['total-chaos','chaos','The Great Escape']
   ];
   const results=selectProjects(catalog,{query:'Pocket Racing',type:'games',kind:'Sports',device:'mobile'});
   assert.deepEqual(featureIds(results),['pocket-racing']);
-  assert.equal(results[0].starts.length,8);
+  assert.equal(results[0].starts.length,9);
+  assert.match(renderArtwork(results[0]),/NINE SERIES/);
   const favorites=migrateFavorites(catalog,new Set(series.map(([id])=>id)));
   assert.deepEqual([...favorites].sort(),['pocket-racing','total-chaos']);
   for(const [legacy,slug,alias] of series){
@@ -228,6 +230,24 @@ test('each Pocket Racing favorite and copied launch URL selects the intended ser
   }
   assert.deepEqual(featureIds(selectProjects(catalog,{query:'Nordschleife'})),['pocket-racing']);
   assert.equal(catalog.filter(p=>p.url.includes('dfe-pocket-formula-race')).length,0);
+});
+test('Tuners uses the shared racing card while Pocket Chaos keeps its own mixed-grid start',()=>{
+  const base='https://dfe-pocket-formula.onrender.com/?series=';
+  const saved=migrateFavorites(catalog,new Set(['pocket-tuners']));
+  assert.deepEqual([...saved],['pocket-racing']);
+  for(const query of ['Pocket Tuners','Pocket Racing Tuners','Toyota Supra Mk4','Viper GTS',
+    'WRX STi','Evo IX','RX-7 FD','300ZX','S2000','Integra Type R','Tuners Laguna Seca']){
+    const matches=selectProjects(catalog,{query});
+    assert.deepEqual(featureIds(matches),['pocket-racing'],query);
+    assert.equal(projectLink(matches[0]),base+'tuner',query);
+    assert.match(matches[0].description,/eight road cars/);
+    assert.deepEqual(matches[0].starts.map(s=>s.url),['tuner','tuner&track=suzuka','tuner&track=laguna'].map(path=>base+path));
+  }
+  const mixed=selectProjects(catalog,{query:'Pocket Chaos Tuners'});
+  assert.deepEqual(featureIds(mixed),['total-chaos']);
+  assert.equal(projectLink(mixed[0]),base+'chaos');
+  assert.ok(mixed[0].starts.some(s=>s.url===base+'chaos&vehicle=tuner'));
+  assert.deepEqual(selectProjects(catalog,{query:'Pocket Chaos',favoritesOnly:true},saved),[]);
 });
 test('the catalog refresh preserves the approved Featured pool and cites each release',()=>{
   assert.deepEqual(sortedFeatureIds(catalog.filter(p=>p.featureEligible===true)),[
@@ -290,7 +310,7 @@ test('all Pocket titles appear once in their own group, including Total Chaos, C
 
 test('racing series and alternate starts resolve to the correct game',()=>{
   const rally=catalog.find(p=>p.id==='pocket-racing');
-  assert.equal(new Set(RACING_SERIES).size,9);
+  assert.equal(new Set(RACING_SERIES).size,10);
   for(const query of ['Pocket Rally','Pocket Racing Rally','Copper Wash','North Sound']){
     assert.deepEqual(featureIds(selectProjects(catalog,{query})),['pocket-racing']);
   }
@@ -422,7 +442,7 @@ test('new releases and revised routes are searchable by name',()=>{
     ['https://dfe-pocket-downhill.onrender.com/?series=beyond','pocket-downhill'],
     ['https://dfe-pocket-atv.onrender.com/?map=breaker-dunes&mode=mayhem','pocket-atv']
   ])assert.deepEqual(featureIds(selectProjects(catalog,{query})),[id],query);
-  const ids=['stock-lab','pocket-peloton','c4-cup','iron-cathedral','pocket-broadcast','kirby-no','pocket-downhill','total-chaos','pocket-atv'];
+  const ids=['total-chaos','stock-lab','pocket-peloton','c4-cup','iron-cathedral','pocket-broadcast','kirby-no','pocket-downhill','pocket-atv'];
   const recent=selectProjects(catalog.filter(p=>ids.includes(p.id)));
   assert.deepEqual(featureIds(recent),ids);
   assert.ok(recent.every(p=>p.updatedTime));

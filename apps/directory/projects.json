@@ -48,7 +48,7 @@
     "id": "pocket-racing",
     "featureEligible": false,
     "title": "Pocket Racing",
-    "subtitle": "Eight series. Pick your grid.",
+    "subtitle": "Nine series. Pick your grid.",
     "description": "Choose a series for solo laps or a private race with up to four drivers. Try a dirt stage in Rally or bring a prototype to Le Mans.",
     "type": "games",
     "subtype": "Sports",
@@ -69,12 +69,12 @@
     "datePrecision": "day",
     "dateSource": "First Pocket Formula commit and Render service created December 14, 2026 at 23:45 America/New_York; first build finished shortly afterward.",
     "aliases": [],
-    "updatedAt": "2026-12-20",
-    "updateSummary": "Save separate controller layouts for automatic and manual driving in Settings → Controller.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/18a5481770e3bd5ff2d2e6a240025e2aa118a148",
+    "updatedAt": "2026-12-24",
+    "updateSummary": "Start with the Toyota Supra Mk4 Turbo in Tuners. Try the Viper GTS on a straight, then compare the all-wheel-drive Subaru and Evo through the Esses at Suzuka.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/1f14cb73a886ac35011e7c01179c53f63d835614",
     "device": {
       "best": "mobile",
-      "note": "Choose a series with the launch buttons. The main link defaults to Formula. Steer on the left and use the pedals on the right."
+      "note": "Steer on the left and use the pedals on the right. Save separate controller layouts for automatic and manual driving."
     },
     "featureWeight": 2,
     "starts": [
@@ -235,6 +235,60 @@
           {
             "label": "Le Mans",
             "url": "https://dfe-pocket-formula.onrender.com/?series=prototype&track=lemans"
+          }
+        ]
+      },
+      {
+        "label": "Tuners",
+        "description": "Race eight road cars with front-, rear- or all-wheel drive. Try a solo lap at Suzuka or bring up to four drivers to Laguna Seca.",
+        "url": "https://dfe-pocket-formula.onrender.com/?series=tuner",
+        "series": "tuner",
+        "legacyId": "pocket-tuners",
+        "keywords": [
+          "Pocket Tuners",
+          "pocket-tuners",
+          "DFE Pocket Tuners",
+          "Toyota Supra Mk4 Turbo",
+          "Supra Mk IV",
+          "A80",
+          "2JZ",
+          "Dodge Viper GTS",
+          "Subaru Impreza WRX STi",
+          "Mitsubishi Lancer Evolution IX",
+          "Evo 9",
+          "Mazda RX-7 FD",
+          "RX7",
+          "Nissan 300ZX Twin Turbo",
+          "300ZX TT",
+          "Z32",
+          "Honda S2000",
+          "Acura Integra Type R",
+          "Import cars",
+          "Street cars",
+          "RWD",
+          "AWD",
+          "FWD",
+          "Pocket Racing",
+          "Motorsport",
+          "Solo",
+          "Multiplayer",
+          "Touch",
+          "Keyboard",
+          "Gamepad",
+          "Manual gearbox",
+          "Clutch",
+          "Drift",
+          "Controller layout",
+          "Remap buttons"
+        ],
+        "tracks": [
+          {
+            "label": "Suzuka",
+            "url": "https://dfe-pocket-formula.onrender.com/?series=tuner&track=suzuka"
+          },
+          {
+            "label": "Laguna Seca",
+            "url": "https://dfe-pocket-formula.onrender.com/?series=tuner&track=laguna"
           }
         ]
       },
@@ -474,7 +528,7 @@
         "tracks": []
       }
     ],
-    "updatedTime": "20:38:57"
+    "updatedTime": "09:53:00"
   },
   {
     "id": "dewdrop-garden",
@@ -1465,8 +1519,8 @@
     "id": "total-chaos",
     "featureEligible": false,
     "title": "Pocket Chaos",
-    "subtitle": "Eight classes on one grid.",
-    "description": "Mix eight classes on 17 circuits, from chariots to prototypes. Fly a police helicopter, call paramedics or play 5v5 football in traffic.",
+    "subtitle": "Nine classes on one grid.",
+    "description": "Mix nine classes, from chariots to prototypes. Fly a police helicopter, call paramedics or play 5v5 football in traffic.",
     "type": "games",
     "subtype": "Sports",
     "pocket": "racing",
@@ -1534,15 +1588,19 @@
       "Total Chaos",
       "pocket-chaos"
     ],
-    "updatedAt": "2026-12-21",
-    "updateSummary": "After lights out, open Actions → Trackside → Call Don Ritmo. Hold the throttle inside his circle for four boosts in eight seconds. Rivals can use them too.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/0a73128359e3757fdfa830c9f7ddba4ee4c54133",
+    "updatedAt": "2026-12-24",
+    "updateSummary": "Tuners join the mixed grid. Choose a road car and race alongside bikes, pods and open-wheel cars.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/1f14cb73a886ac35011e7c01179c53f63d835614",
     "device": {
       "best": "mobile",
       "note": "Open Actions by touch, Tab or the controller’s View button. To play football, go on foot and choose Activities → Start 5v5."
     },
     "featureWeight": 2,
     "starts": [
+      {
+        "label": "Start in a tuner",
+        "url": "https://dfe-pocket-formula.onrender.com/?series=chaos&vehicle=tuner"
+      },
       {
         "label": "Start on foot",
         "url": "https://dfe-pocket-formula.onrender.com/?series=chaos&mode=foot"
@@ -1552,7 +1610,7 @@
         "url": "https://dfe-pocket-formula.onrender.com/?series=chaos&event=escape"
       }
     ],
-    "updatedTime": "00:03:13"
+    "updatedTime": "09:53:00"
   },
   {
     "id": "throwscope",
