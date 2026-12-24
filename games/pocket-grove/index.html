@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><title>Pocket Grove · Daily Flyer</title>
+<meta name="description" content="Hatch, befriend and race two little creatures in your own 3D garden.">
+<meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#89d9ee">
+<link rel="icon" href="favicon.svg"><link rel="preload" href="fredoka.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css">
+</head><body>
+<canvas id="view" aria-label="Interactive garden"></canvas>
+<section id="title">
+<svg viewBox="0 0 550 278" class="logo" aria-label="Pocket Grove" role="img">
+<defs>
+ <path id="a" d="M36 145 Q270 65 514 145"/><path id="b" d="M25 238 Q270 203 525 238"/>
+ <g id="words" text-anchor="middle" stroke-linejoin="round" paint-order="stroke fill">
+  <text font-size="115"><textPath href="#a" startOffset="50%">Pocket</textPath></text>
+  <text font-size="150"><textPath href="#b" startOffset="50%">Grove</textPath></text>
+ </g>
+ <path id="glint" d="M0 -16Q1 -2 12 0Q2 2 0 16Q-3 3 -12 0Q-2 -3 0 -16"/>
+ <g id="daisy"><path stroke="#24573f" stroke-width="6" d="M0 -13C14 -39 31 -13 14 -6Q42 -2 24 15Q18 20 8 13Q0 40 -12 19L-12 12Q-38 17 -25 -6L-16 -9Q-27 -36 -5 -26Z" fill="#fffceb"/><circle r="10" fill="#ffb934"/></g>
+ <linearGradient id="honey" x2="0" y2="1"><stop stop-color="#fff6a2"/><stop offset="1" stop-color="#ffbf38"/></linearGradient>
+</defs>
+<g transform="rotate(-4 280 136)">
+<use href="#words" fill="#183e35" stroke="#183e35" stroke-width="23" y="10"/>
+<use href="#words" fill="#22593b" stroke="#22593b" stroke-width="20"/>
+<use href="#words" fill="#c4772c" stroke="#21533b" stroke-width="7" y="6"/>
+<text text-anchor="middle" font-size="115" fill="#fffbee"><textPath href="#a" startOffset="50%">Pocket</textPath></text>
+<text text-anchor="middle" font-size="150" fill="url(#honey)"><textPath href="#b" startOffset="50%">Grove</textPath></text>
+<g transform="translate(318 35) rotate(8)" stroke="#22593b" stroke-linejoin="round" stroke-width="7"><path fill="#70ce52" d="M0 4 Q-34 17 -51 -19Q-9 -34 0 4Z"/><path fill="#abdf40" d="M-1 5Q3 -39 52 -31Q44 10 -1 5Z"/></g>
+<use href="#daisy" x="469" y="167"/><use href="#daisy" x="74" y="211" transform="rotate(8 74 211) scale(.98)"/>
+</g>
+<g fill="#fff394" stroke="#fffcde" stroke-width="3"><use href="#glint" x="62" y="74"/><use href="#glint" x="489" y="53"/><use href="#glint" x="39" y="159"/></g>
+</svg>
+<div id="launch"><button id="start" class="primary big" disabled>Growing…</button></div>
+</section>
+<div id="tools" class="stack"><button id="music" class="circle" aria-label="Music"></button><button id="settings" class="circle" aria-label="Settings"></button></div>
+<section id="garden" hidden>
+ <div id="top" class="stack"><span class="pill" id="day"></span><button class="pill" id="berries" aria-label="Berries"></button></div>
+ <div id="float"></div>
+ <div id="petList"></div>
+ <div id="stick"><i></i></div>
+ <div id="bar"></div>
+</section>
+<section id="track" hidden>
+ <div class="pill" id="place"></div><button id="exitRace" class="circle" aria-label="Pause"></button>
+ <div id="progress"><div></div></div>
+ <div id="count"></div><div id="runner"></div>
+ <button class="primary big" id="cheer"></button>
+</section>
+<div id="toast" role="status" hidden></div>
+<div id="overlay" hidden><div id="panel" role="dialog" aria-modal="true"></div></div>
+<div id="error" hidden></div>
+<audio loop preload="none" id="tune" src="garden.mp3"></audio>
+<script src="game.js" defer></script>
+</body></html>
