@@ -1,8 +1,9 @@
+import { ICE_TOUCH, hockeyTouchSettings } from "../sports/hockey-viewport.js";
 import { hockeyKeyDefaults, normalizeHockeyKeys, normalizeHockeyPad, padDefaults } from "../sports/hockey-bindings.js";
 import { SPORTS_TOUCH_DEFAULTS, normalizeSportsSettings } from "../dfe-controls/layout.mjs";
 
 export function defaultCameraSettings(touch = false, sport) {
-  if (touch && sport === "hockey") return { mode: "dynamic", zoom: 2.05, focus: "play", minimap: true };
+  if (touch && sport === "hockey") return { mode: "dynamic", zoom: 1.7, focus: "play", minimap: true };
   return { mode: touch ? "follow" : "full", zoom: 1.45, focus: "play", minimap: true };
 }
 export function sanitizeCameraSettings(value, touch = false, sport) {
@@ -28,11 +29,12 @@ export const DEFAULT_SETTINGS = {
   guidance: true,
   reduced: false,
   leftHanded: false,
-  hockeyTouch: { ...SPORTS_TOUCH_DEFAULTS },
+  hockeyTouch: { ...ICE_TOUCH },
+  hockeyTouchVersion: 1,
   hockeyKeys: { ...hockeyKeyDefaults },
   hockeyPad: { ...padDefaults },
   soccerTouch: { ...SPORTS_TOUCH_DEFAULTS },
-  hockeyCameraVersion: 2,
+  hockeyCameraVersion: 3,
   hockeyStyle: "hybrid",
   hockeyGraphics: "auto",
   camera: {
@@ -71,8 +73,9 @@ export function loadSettings() {
   // Earlier builds wrote the default follow view to storage even when the
   // camera menu was never opened. Upgrade only that exact mobile preset once.
   const oldView = s.camera?.hockey;
-  const upgradeView = touch && !s.hockeyCameraVersion && oldView?.mode === "follow" &&
-    oldView.zoom === 1.45 && oldView.focus === "play" && oldView.minimap === true;
+  const upgradeView = touch && oldView?.focus === "play" && oldView.minimap === true &&
+    ((!s.hockeyCameraVersion && oldView.mode === "follow" && oldView.zoom === 1.45) ||
+     (s.hockeyCameraVersion === 2 && oldView.mode === "dynamic" && oldView.zoom === 2.05));
   const savedKeys = s.keys ?? {},
     keys = { ...DEFAULT_SETTINGS.keys, ...savedKeys },
     newActions = ["lob", "through"],
@@ -95,6 +98,8 @@ export function loadSettings() {
   return {
     ...DEFAULT_SETTINGS,
     ...s,
+    hockeyTouchVersion: 1,
+    hockeyCameraVersion: 3,
     hockeyStyle: s.hockeyStyle === "classic" ? "classic" : "hybrid",
     hockeyGraphics: ["low","auto","high"].includes(s.hockeyGraphics) ? s.hockeyGraphics : "auto",
     horn: Number.isFinite(Number(s.horn)) ? Math.max(0, Math.min(1,Number(s.horn))) : DEFAULT_SETTINGS.horn,
@@ -103,13 +108,7 @@ export function loadSettings() {
     // Adopt the shared controls without losing old sizes, sensitivity or sides.
     hockeyKeys: normalizeHockeyKeys(s.hockeyKeys, keys),
     hockeyPad: normalizeHockeyPad(s.hockeyPad),
-    hockeyTouch: normalizeSportsSettings({
-      moveSize: s.stick,
-      buttonSize: s.buttons,
-      sensitivity: s.sensitivity,
-      leftHanded: s.leftHanded,
-      ...(s.hockeyTouch && typeof s.hockeyTouch === "object" ? s.hockeyTouch : {}),
-    }),
+    hockeyTouch: hockeyTouchSettings(s),
     soccerTouch: normalizeSportsSettings({
       moveSize: s.stick,
       buttonSize: s.buttons,

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { GOAL_LINE } from "../../daily_flyer/themes/pocket_sports_assets/sports/hockey-geometry.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { Match } from "../../daily_flyer/themes/pocket_sports_assets/core/engine.js";
@@ -247,10 +248,12 @@ test("a high puck is not bounced by the inset board before crossing the glass", 
 
 test("an aerial puck above the crossbar cannot score", () => {
   const g = make();
-  Object.assign(g.ball, { owner: null, x: 440, y: 4, vx: 0, vy: -1000, z: 60, vz: 0, lock: 0 });
+  Object.assign(g.ball, { owner: null, x: 440, y: GOAL_LINE + 4, vx: 0, vy: -1000, z: 60, vz: 0, lock: 0 });
   g.step(1 / 60);
   assert.deepEqual(g.score, [0, 0]);
-  assert.ok(g.ball.vy > 0, "the puck meets the end glass above the net");
+  assert.ok(g.ball.vy < 0, "the puck clears the crossbar");
+  tick(g,.15);
+  assert.ok(g.ball.vy > 0, "the puck meets the end glass behind the net");
 });
 
 test("a power-play goal releases a minor but not a matching fighting major", () => {
@@ -388,9 +391,9 @@ test("team switching and automatic possession respect a teammate's player lock",
 test("goalie puck handling cannot move a team controller onto the goalie", () => {
   const g = make(), p = g.user, keeper = g.players[0];
   g.setControllers([{ id: "home", side: 0, mode: "team", playerId: p.id }], "home");
-  Object.assign(keeper, { x: 440, y: 1342, stun: 0 });
+  Object.assign(keeper, { x: 440, y: g.rules.height - GOAL_LINE - 58, stun: 0 });
   Object.assign(g.ball, {
-    owner: null, x: 440, y: 1322, vx: 0, vy: 400, shot: true, shooter: 1, lock: 0,
+    owner: null, x: 440, y: keeper.y - 20, vx: 0, vy: 400, shot: true, shooter: 1, lock: 0,
   });
   g.step(1 / 60);
   assert.equal(g.stats[0].saves, 1);

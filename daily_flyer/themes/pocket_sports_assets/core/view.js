@@ -3,7 +3,8 @@ import { SPORTS } from "../sports/rules.js";
 import { SportsCamera } from "./sports-camera.js";
 import { SkateIce } from "../sports/hockey-ice.js";
 import { drawSkaters } from "../sports/hockey-skaters.js";
-import { drawRinkDepth } from "../sports/hockey-rink.js";
+import { drawRinkDepth, drawBowl, BOWL_PAD, netOverlay } from "../sports/hockey-rink.js";
+import { GOAL_INSET, NET_DEPTH, goalY, CAGE_DEPTH } from "../sports/hockey-geometry.js";
 import { IceResolution, iceLights, puckDepth } from "../sports/hockey-detail.js";
 const TAU = Math.PI * 2;
 export class Arena {
@@ -32,7 +33,14 @@ export class Arena {
     this.height = r.height;
     this.resolution.reset();
     this.sizeBuffer();
-    this.camera.resize(r.width, r.height, this.rules);
+    const o = this.rules.id === "hockey" && this.opening;
+    this.offsetX = o?.left || 0;
+    this.offsetY = o?.top || 0;
+    this.camera.resize(Math.max(1,r.width-this.offsetX-(o?.right||0)),
+      Math.max(1,r.height-this.offsetY-(o?.bottom||0)),this.rules,o?.wide);
+    this.canvas.style.transformOrigin = o
+      ? (this.offsetX + this.camera.width/2) + "px " + (this.offsetY + this.camera.height/2) + "px"
+      : "";
     this.rotated = this.camera.rotated;
   }
   sizeBuffer() {
@@ -74,9 +82,9 @@ export class Arena {
       this.sizeBuffer();
     }
     this.camera.update({ game, state, settings: camera, dt, preview, reduced, replay: !!replay });
-    if (this.tilt !== this.camera.tilt || this.tiltHeight !== h) {
+    if (this.tilt !== this.camera.tilt || this.tiltHeight !== this.camera.height) {
       this.tilt = this.camera.tilt;
-      this.tiltHeight = h;
+      this.tiltHeight = this.camera.height;
       this.canvas.style.transform = this.camera.surfaceTransform;
     }
     this.scale = this.camera.scale;
@@ -88,6 +96,10 @@ export class Arena {
     } else {
       this.backdrop(ctx,w,h,hockey);
     }
+    // The ice and stands bleed to the physical edges. The camera and all
+    // action indicators use the clear area between (or above) the thumbs.
+    ctx.save();
+    ctx.translate(this.offsetX, this.offsetY);
     ctx.save();
     ctx.translate(this.x, this.y);
     if (this.rotated) ctx.rotate(Math.PI / 2);
@@ -152,6 +164,7 @@ export class Arena {
     const benchView = hockey && state.controllers?.some(seat => seat.id === game.localControllerId && seat.benched);
     if (depth) {
       drawSkaters(ctx, state, game.teams, {rotated:this.rotated,scale:this.scale,preview,reduced,benchView});
+      this.nearNet(ctx,state);
     } else state.players.filter((p) => !p.offIce).forEach((p) =>
       this.player(
         ctx,
@@ -207,10 +220,13 @@ export class Arena {
       // neither its simulation size nor the shot/possession rules change.
       ctx.beginPath();
       ctx.arc(0, 0, Math.max(13, 9 / this.scale), 0, TAU);
-      ctx.fillStyle = "#f3ae3d2b";
+      ctx.fillStyle = "#ffad292e";
       ctx.fill();
-      ctx.strokeStyle = "#a96318";
-      ctx.lineWidth = Math.max(1.5, 1.25 / this.scale);
+      ctx.strokeStyle = "#673509";
+      ctx.lineWidth = 2.65 / this.scale;
+      ctx.stroke();
+      ctx.strokeStyle = "#ffbe43";
+      ctx.lineWidth = 1.4 / this.scale;
       ctx.stroke();
     }
     const ballRadius = preview ? (hockey ? 7 : 8) : Math.max(hockey ? 7 : 8, (hockey ? 4.8 : 4) / this.scale);
@@ -241,6 +257,8 @@ export class Arena {
         const selected = state.players[state.controlled];
         if (!benchView && selected && !selected.offIce) this.edgeIndicator(ctx, selected, "YOU", hockey ? "#83e6ff" : "#e0ff8a");
       }
+    }
+    if (!preview && !this.opening) {
       ctx.textAlign = "center";
       ctx.fillStyle = "#0a1d26db";
       this.round(ctx, w / 2 - 43, 2, 86, 18, 5);
@@ -250,6 +268,7 @@ export class Arena {
       const away = game.localSide === 1;
       ctx.fillText(this.rotated ? (away ? "ATTACK ←" : "ATTACK →") : (away ? "ATTACK ↓" : "ATTACK ↑"), w / 2, 13);
     }
+    ctx.restore();
   }
   aimGuide(ctx, plan, state) {
     const target = plan?.intendedTarget, origin = plan?.origin;
@@ -301,12 +320,12 @@ export class Arena {
     if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return;
     const point = this.camera.project(target);
     const screen = this.camera.screen(point);
-    if (screen.x < 0 || screen.x > this.width || screen.y < 0 || screen.y > this.height) return;
+    if (screen.x < 0 || screen.x > this.camera.width || screen.y < 0 || screen.y > this.camera.height) return;
     const receiver = state.players.find((p) => p.id === plan.receiverId);
     const receiverPoint = receiver ? this.camera.project(receiver) : null;
     const above = receiverPoint && Math.abs(receiverPoint.x - point.x) < 32 && receiverPoint.y >= point.y;
-    const x = Math.max(18, Math.min(this.width - 18, point.x));
-    const y = Math.max(24, Math.min(this.height - 10, point.y + (above ? -16 : 18)));
+    const x = Math.max(18, Math.min(this.camera.width - 18, point.x));
+    const y = Math.max(24, Math.min(this.camera.height - 10, point.y + (above ? -16 : 18)));
     ctx.save();
     ctx.fillStyle = "#0b1c23ed";
     this.round(ctx, x - 16, y - 8, 32, 15, 3);
@@ -334,8 +353,8 @@ export class Arena {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
-    const lx = Math.max(24, Math.min(this.width - 24, edge.x - Math.cos(edge.angle) * 25));
-    const ly = Math.max(32, Math.min(this.height - 28, edge.y - Math.sin(edge.angle) * 20));
+    const lx = Math.max(24, Math.min(this.camera.width - 24, edge.x - Math.cos(edge.angle) * 25));
+    const ly = Math.max(32, Math.min(this.camera.height - 28, edge.y - Math.sin(edge.angle) * 20));
     ctx.fillStyle = "#081b27e8";
     this.round(ctx, lx - 20, ly - 8, 40, 16, 4);
     ctx.fill();
@@ -444,50 +463,64 @@ export class Arena {
     if (this.tilt || depth) this.stands(c,teams[0]);
     c.drawImage(this.rinkLayer,-64,-64,808,1208);
   }
-  stands(c, home) {
-    // A small repeating tile keeps the seating attached to the rink during
-    // pans without drawing every spectator on every frame.
-    if (this.standClub !== home.id || !this.standPattern) {
-      const tile = document.createElement("canvas");
-      tile.width = 192; tile.height = 144;
-      const seats = tile.getContext("2d");
-      seats.fillStyle = "#0c1a2b";
-      seats.fillRect(0,0,192,144);
-      const colors = ["#1e4359", "#275470", "#8297a2", "#183346", ...home.colors];
-      for (let j = 0; j < 8; j++) {
-        seats.fillStyle = "#071222";
-        seats.fillRect(0,j * 18,192,4);
-        for (let i = 0; i < 12; i++) {
-          const k = (i * 173 + j * 89 + i*j*19) % 127;
-          if (k % 11 === 0) continue;
-          const x = i*16 + 6 + j%2 * 4, y = j*18 + 8 + k%4;
-          seats.fillStyle = colors[k % colors.length];
-          seats.beginPath(); seats.ellipse(x,y,7,5,0,0,TAU); seats.fill();
-          seats.fillStyle = k%4 ? "#101e2d" : "#a18f7b";
-          seats.beginPath(); seats.arc(x,y-3,3.6,0,TAU); seats.fill();
+  stands(c,home) {
+    const pad = BOWL_PAD;
+    const w = 680 + pad*2, h = 1080 + pad*2;
+    const key = home.id + "/" + this.rotated;
+    if (!this.bowl || this.bowlKey !== key) {
+      const bowl = this.bowl ||= document.createElement("canvas");
+      const factor = this.canvas.id === "field" ? .875 : .5;
+      bowl.width = w*factor;
+      bowl.height = h*factor;
+      const cache = bowl.getContext("2d");
+      if (!cache) return;
+      cache.setTransform(factor,0,0,factor,pad*factor,pad*factor);
+      drawBowl(cache,home,this.rotated);
+      this.bowlKey = key;
+    }
+    // Skip the centre of the stand texture. It is entirely under the ice.
+    const k = this.bowl.width/w;
+    const strip = (x,y,width,height) => c.drawImage(this.bowl,
+      (x+pad)*k,(y+pad)*k,width*k,height*k,x,y,width,height);
+    strip(-pad,-pad,w,pad);
+    strip(-pad,1080,w,pad);
+    strip(-pad,-1,pad+86,1082);
+    strip(594,-1,pad+86,1082);
+  }
+  nearNet(c,state) {
+    // Only reproject mesh over skaters whose feet are beyond the posts
+    // from this angle. The puck and its halo are always drawn on top.
+    const {width,height,goal} = this.rules;
+    for (const side of [0,1]) {
+      const y = goalY(side), dir = side ? -1 : 1;
+      let behind = false, obstructed = false;
+      for (const p of state.players) {
+        if (p.offIce) continue;
+        const x = p.x-width/2, z = (p.y-y)*dir;
+        if (this.rotated) {
+          if (z < -34 || z > CAGE_DEPTH+34) continue;
+          if (x > goal/2 && x < goal/2+90) obstructed = true;
+          if (x < -goal/2 && x > -goal/2-70) behind = true;
+        } else {
+          if (Math.abs(x) > goal/2+25) continue;
+          if (side ? z < 0 && z > -90 : z > CAGE_DEPTH && z < CAGE_DEPTH+90) obstructed = true;
+          if (side ? z > CAGE_DEPTH && z < CAGE_DEPTH+54 : z < 0 && z > -55) behind = true;
         }
+        // The controlled skater's tag sits just below their feet.
+        if (p.id === state.controlled && Math.abs(x) < goal/2+85 && z > -95 && z < CAGE_DEPTH+95)
+          obstructed = true;
       }
-      this.standPattern = c.createPattern(tile,"repeat");
-      this.standClub = home.id;
+      if (!behind || obstructed) continue;
+      c.save();
+      c.scale(width/680,height/1080);
+      netOverlay(c,side ? GOAL_INSET : 1080-GOAL_INSET,goal*680/width,this.rotated);
+      c.restore();
     }
-    c.save();
-    c.globalAlpha = .38;
-    c.fillStyle = this.standPattern;
-    // Keep the middle empty: at close range there is no crowd in frame.
-    c.fillRect(-420,-420,1520,420);
-    c.fillRect(-420,1080,1520,420);
-    c.fillRect(-420,0,500,1080);
-    c.fillRect(600,0,500,1080);
-    c.globalAlpha = 1;
-    for (const [gap,color,width] of [[47,"#091625",16],[45,home.colors[1],3],[38,"#395368",8],[32,"#d4eef6",2]]) {
-      c.lineWidth = width; c.strokeStyle = color;
-      this.round(c,-gap,-gap,680+2*gap,1080+2*gap,85+gap); c.stroke();
-    }
-    c.restore();
   }
   ice(c,teams,depth) {
     c.shadowColor = "#0009";
-    c.shadowBlur = 35;
+    // Hybrid boards already include contact shadows along the ice edge.
+    c.shadowBlur = depth ? 0 : 35;
     c.fillStyle = "#0d111b";
     this.round(c, -29, -28, 738, 1136, 110);
     c.fill();
@@ -502,99 +535,114 @@ export class Arena {
     this.round(c, 0, 0, 680, 1080, 85);
     c.clip();
     const ice = c.createLinearGradient(0, 0, 680, 1080);
-    ice.addColorStop(0, "#eff6f5");
-    ice.addColorStop(0.5, "#ccdde3");
-    ice.addColorStop(1, "#e3eef1");
+    ice.addColorStop(0, "#deedf7");
+    ice.addColorStop(0.5, "#e1effa");
+    ice.addColorStop(1, "#d1e3ef");
     c.fillStyle = ice;
     c.fillRect(0, 0, 680, 1080);
-    if (this.tilt) {
+    if (this.tilt && !depth) {
       c.lineWidth = 10;
       c.strokeStyle = "#47688855";
       c.shadowColor = "#2f526888"; c.shadowBlur = 16;
       this.round(c,0,0,680,1080,85); c.stroke();
       c.shadowBlur = 0;
     }
-    if (depth) iceLights(c);
-    c.strokeStyle = "#9cbac330";
-    c.lineWidth = 1;
-    for (let i = 0; i < 80; i++) {
-      const x = (i * 117) % 680,
-        y = (i * 173) % 1080;
-      c.beginPath();
-      c.moveTo(x, y);
-      c.lineTo(x + ((i % 5) - 2) * 39, y + 60);
-      c.stroke();
+    const red = "#b62d48", blue = "#255eaa";
+    for (const y of [359,721]) {
+      c.fillStyle = blue;
+      c.fillRect(0,y-5,680,10);
+      c.fillStyle = "#c3e6ff52";
+      c.fillRect(0,y-2,680,4);
     }
-    c.fillStyle = "#376da3";
-    c.fillRect(0, 355, 680, 9);
-    c.fillRect(0, 716, 680, 9);
-    c.fillStyle = "#d03a4b";
-    c.fillRect(0, 536, 680, 8);
+    c.fillStyle = red;
+    c.fillRect(0,535,680,10);
     c.fillStyle = "#e9f1f6";
-    for (let x=2;x<680;x+=18) c.fillRect(x,538,10,4);
-    c.fillStyle = "#c85161";
+    for (let x=2;x<680;x+=13) c.fillRect(x,538,7,4);
+    c.fillStyle = red;
     for (const y of [393,687]) for (const x of [165,515]) {
-      c.beginPath(); c.arc(x,y,6,0,TAU); c.fill();
+      c.beginPath(); c.arc(x,y,7,0,TAU); c.fill();
     }
-    c.fillRect(0, 68, 680, 3);
-    c.fillRect(0, 1009, 680, 3);
-    c.strokeStyle = "#ba5c6a";
-    c.lineWidth = 3;
-    for (const y of [220, 860])
-      for (const x of [165, 515]) {
-        c.beginPath();
-        c.arc(x, y, 76, 0, TAU);
-        c.stroke();
-        c.fillStyle = "#b94657";
-        c.beginPath();
-        c.arc(x, y, 9, 0, TAU);
-        c.fill();
-        c.lineWidth = 2;
-        for (const sign of [-1,1]) {
-          for (const end of [-1,1]) {
-            c.beginPath();
-            c.moveTo(x+sign*10,y+end*35);
-            c.lineTo(x+sign*10,y+end*12);
-            c.lineTo(x+sign*30,y+end*12);
-            c.moveTo(x+sign*74,y+end*14);
-            c.lineTo(x+sign*92,y+end*14);
-            c.stroke();
-          }
+    // Each crease opens toward centre ice. The red trapezoid leaves a
+    // clearly marked lane for skating behind the back of each goal.
+    for (const end of [0,1]) {
+      c.save();
+      c.translate(340,end ? 1080-GOAL_INSET : GOAL_INSET);
+      c.scale(1,end ? -1 : 1);
+      c.strokeStyle = red;
+      c.lineWidth = 2.6;
+      c.beginPath();
+      for (const side of [-1,1]) {
+        c.moveTo(side*95,0);
+        c.lineTo(side*143,-GOAL_INSET);
+      }
+      c.stroke();
+      c.fillStyle = "#73b8e1a6";
+      c.beginPath();
+      c.moveTo(-76,0);
+      c.lineTo(-76,35);
+      c.ellipse(0,35,76,41,0,Math.PI,0,true);
+      c.lineTo(76,0);
+      c.fill();
+      c.stroke();
+      c.fillStyle = red;
+      c.fillRect(-340,-1.5,680,3);
+      for (const side of [-1,1]) c.fillRect(side*70-6,34,12,2);
+      for (const x of [-180,180]) {
+        const y = 228-GOAL_INSET;
+        c.beginPath(); c.arc(x,y,78,0,TAU); c.stroke();
+        c.beginPath(); c.arc(x,y,9,0,TAU); c.fill();
+        for (const sign of [-1,1]) for (const d of [-1,1]) {
+          c.beginPath();
+          c.moveTo(x+sign*10,y+d*35);
+          c.lineTo(x+sign*10,y+d*12);
+          c.lineTo(x+sign*30,y+d*12);
+          c.moveTo(x+sign*77,y+d*14);
+          c.lineTo(x+sign*94,y+d*14);
+          c.stroke();
         }
       }
-    c.strokeStyle = "#5185ad";
-    c.lineWidth = 4;
-    c.beginPath();
-    c.arc(340, 540, 91, 0, TAU);
-    c.stroke();
-    c.beginPath();
-    c.arc(340, 540, 7, 0, TAU);
-    c.fillStyle = "#5185ad";
-    c.fill();
+      c.restore();
+    }
     c.save();
-    c.translate(340, 540);
-    if (this.rotated) c.rotate(-Math.PI / 2);
-    c.font = "italic 900 52px system-ui";
-    c.textAlign = "center";
-    c.fillStyle = teams[0].colors[0];
-    c.globalAlpha = .15;
-    c.beginPath(); c.arc(0,0,82,0,TAU); c.fill();
-    c.globalAlpha = .34;
-    c.fillText(teams[0].short,0,15);
-    c.font = "800 12px system-ui";
-    c.fillText("P O C K E T   I C E",0,38);
-    c.font = "800 11px system-ui";
-    c.fillText("H O M E",0,-34);
-    c.restore();
-    for (const y of [0, 1080]) {
-      c.fillStyle = "#71a9d169";
-      c.beginPath();
-      c.ellipse(340, y, 82, 77, 0, 0, TAU);
-      c.fill();
-      c.strokeStyle = "#c44151";
-      c.lineWidth = 4;
+    c.translate(340,540);
+    if (this.rotated) c.rotate(-Math.PI/2);
+    const club = teams[0];
+    c.globalAlpha = .85;
+    c.strokeStyle = blue;
+    c.lineWidth = 3;
+    c.beginPath(); c.arc(0,0,91,0,TAU); c.stroke();
+    c.globalAlpha = .78;
+    c.fillStyle = "#ebf9ff";
+    c.beginPath(); c.arc(0,0,78,0,TAU); c.fill();
+    c.globalAlpha = .56;
+    for (const [r,width,color] of [[78,5,club.colors[0]],[72,3,club.colors[1]],[48,2,club.colors[0]]]) {
+      c.beginPath(); c.arc(0,0,r,0,TAU);
+      c.lineWidth = width;
+      c.strokeStyle = color;
       c.stroke();
     }
+    const color = parseInt(club.colors[0].slice(1),16);
+    const light = (color >> 16)*.3 + (color >> 8 & 255)*.59 + (color & 255)*.11 > 143;
+    c.fillStyle = light ? "#071d32" : club.colors[0];
+    c.textAlign = "center";
+    for (const [label,side] of [[(club.name || club.short).toUpperCase(),-1],["POCKET HOCKEY",1]]) {
+      const spacing = Math.min(.158,2.08/label.length);
+      c.font = label.length > 16 ? "900 10px sans-serif" : "900 12px sans-serif";
+      for (let i=0;i<label.length;i++) {
+        const a = (i-(label.length-1)/2)*spacing;
+        c.save(); c.rotate(-side*a);
+        c.fillText(label[i],0,side*59+4,spacing*54);
+        c.restore();
+      }
+    }
+    c.transform(1,0,-.18,1,0,0);
+    c.fillStyle = club.colors[1]; c.fillRect(-64,-25,128,50);
+    c.fillStyle = club.colors[0]; c.fillRect(-68,-20,136,40);
+    c.fillStyle = light ? "#071d32" : "#f7fcff";
+    c.font = "900 39px sans-serif";
+    c.fillText(club.short,0,14,116);
+    c.restore();
+    if (depth) iceLights(c);
     c.restore();
     if (depth) return;
     this.net(c, this.rules.goal * 680 / this.rules.width, true);
@@ -675,25 +723,27 @@ export class Arena {
     c.fill();
   }
   net(c, width, hockey) {
-    for (const y of [0, 1080]) {
-      const d = y ? 1 : -1;
+    const depth = hockey ? NET_DEPTH : 29;
+    const inset = hockey ? GOAL_INSET : 0;
+    for (const y of [inset, 1080-inset]) {
+      const d = y > 540 ? 1 : -1;
       c.fillStyle = hockey ? "#d7e6e6" : "#d8e5d622";
-      c.fillRect(340 - width / 2, y, width, d * 29);
+      c.fillRect(340 - width / 2, y, width, d * depth);
       if (hockey && this.tilt) {
         c.strokeStyle = "#6a869677"; c.lineWidth = 1;
         for (let row = 1; row < 4; row++) {
-          c.beginPath(); c.moveTo(340-width/2,y+d*row*7); c.lineTo(340+width/2,y+d*row*7); c.stroke();
+          c.beginPath(); c.moveTo(340-width/2,y+d*row*depth/4); c.lineTo(340+width/2,y+d*row*depth/4); c.stroke();
         }
       }
       c.strokeStyle = hockey ? "#a4424f" : "#f5f6dc";
       c.lineWidth = 5;
-      c.strokeRect(340 - width / 2, y, width, d * 29);
+      c.strokeRect(340 - width / 2, y, width, d * depth);
       c.strokeStyle = hockey ? "#8c9ba577" : "#e6efc866";
       c.lineWidth = 1;
       for (let x = 340 - width / 2 + 8; x < 340 + width / 2; x += 9) {
         c.beginPath();
         c.moveTo(x, y);
-        c.lineTo(x, y + d * 29);
+        c.lineTo(x, y + d * depth);
         c.stroke();
       }
     }

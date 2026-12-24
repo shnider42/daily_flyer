@@ -169,16 +169,30 @@ function positionMinimap() {
 
   const stage = $("field").parentElement.getBoundingClientRect();
   const size = cameraMap.getBoundingClientRect();
+  if (field.opening && !field.rotated) {
+    const stick = $("stick").getBoundingClientRect();
+    const [low,high]=field.opening.mapSlot;
+    if (high-low >= size.width+8 && stick.height >= size.height) {
+      cameraMap.style.right = (stage.right-(low+high+size.width)/2)+"px";
+      cameraMap.style.top = (stick.top-stage.top+(stick.height-size.height)/2)+"px";
+      cameraMap.style.bottom = "auto";
+      return;
+    }
+  }
   const controls = [...document.querySelectorAll("#controls #stick, #controls .action, #controls #switch, #controls .hockey-pad-action")]
     .filter(element => element.getClientRects().length)
     .map((element) => element.getBoundingClientRect());
   // Leave the lower corners free for the two thumbs and the skills layer.
-  if (sport === "hockey" && controls.every(r => r.right <= stage.right - size.width - 16 ||
-      r.top >= stage.top + size.height + 16)) {
-    cameraMap.style.right = "8px";
-    cameraMap.style.bottom = "auto";
-    cameraMap.style.top = "8px";
-    return;
+  if (sport === "hockey") {
+    const wing = field.rotated && field.opening ? Math.max(8,(field.opening.right-size.width)/2) : 8;
+    const offset = field.opening && !field.rotated ? 30 : 8;
+    if (controls.every(r => r.right <= stage.right-wing-size.width-6 ||
+        r.left >= stage.right-wing+6 || r.top >= stage.top+offset+size.height+6)) {
+      cameraMap.style.right = wing+"px";
+      cameraMap.style.bottom = "auto";
+      cameraMap.style.top = offset+"px";
+      return;
+    }
   }
   cameraMap.style.removeProperty("top");
   const placement = placeSportsMinimap(stage, size, controls);
@@ -321,7 +335,9 @@ function applySettings() {
   const compact = matchMedia("(max-height:520px) and (orientation:landscape)").matches;
   $("game").style.setProperty("grid-template-rows",
     `${compact && sport === "hockey" ? 48 : touch ? 56 : 64}px minmax(0,1fr) ${touch || compact ? 0 : 25}px`);
-  applySoccerTouchLayout(settings, sport === "soccer");
+  const layout = applySoccerTouchLayout(settings, sport === "soccer");
+  field.opening = layout.view;
+  field.resize();
   sound.update(game, { paused: paused || (game?.network && networkState.room?.status !== "playing"), menu: $("dialog").open || !game });
 }
 function keyLabel(code) {
@@ -578,7 +594,7 @@ function showHelp(startAfter = false) {
     soccer ? `<div class="help-grid"><div class="help-card"><b>LEFT THUMB</b><p>Move your highlighted player. Point toward a teammate to choose a pass; the same stick adds lead in that direction. Ease the stick toward the middle for a pass closer to their feet. ${soccer && settings.touchAssist ? "On touch, push to the outer edge to sprint; ease back to save stamina." : "Push further for a full stride."} Attack toward the arrow.</p></div><div class="help-card"><b>IN POSSESSION</b><p class="control-lines">${attackHelp}</p></div><div class="help-card"><b>WITHOUT THE ${soccer ? "BALL" : "PUCK"}</b><p class="control-lines">${defenceHelp}</p>${soccer ? '<p>Contain helps you stay goal-side; it does not tackle. A slide commits your player, so time it carefully.</p>' : '<p>Reachable loose pucks count as playable. A teammate’s possession does not turn your own buttons into passes or shots.</p>'}</div><div class="help-card"><b>${soccer ? "CONTAIN & SPRINT" : "YOUR SKATER"}</b><p>${soccer ? "Hold the separate CONTAIN button to stay goal-side while defending. Release it to move freely. Hold SPRINT for a burst of speed. Release Y to bring your keeper back toward goal." : "Switch skaters to run a team, or lock one skater in the lobby. In a lock, A asks an AI teammate for a pass. Hold BURST for speed; a little glide is part of skating."}</p></div></div>${soccer ? `<p class="dialog-subtitle help-note">X crosses into the box from an attacking wing; elsewhere it sends a lofted pass. Steer to place it ahead, behind or across the runner. Y plays further into space along the ground. Hold B for power and aim as you release; steer across goal to choose a side.</p><p class="dialog-subtitle">At restarts, keep aiming and choose a pass or kick; you can queue it during the brief setup. For throw-ins, A is short, X is long and Y leads a runner. On an opponent’s restart, move to mark and tap A to switch defenders.</p>` : '<p class="dialog-subtitle help-note">Hold B for about half a second to wind up a slap shot. Aim with the stick as you release B or Y. Longer Y holds give a higher, longer dump; aiming it straight over the glass from your defensive zone brings a delay-of-game minor. Aim up ice or play it off the boards.</p><p class="dialog-subtitle">Off the puck, Y needs an uninterrupted three-second hold near an opponent. Human opponents accept by holding Y themselves; an AI can decline. Fighting brings matching majors. Penalty clocks are shortened for arcade matches; a locked skater stays in the box until released. No icing or offside yet.</p>'}<p class="dialog-subtitle help-note"><b>PLACEMENT &amp; ACCURACY</b> · The small cross marks your intended target; its letter matches the action button and its number is that player’s action rating. The shaded area shows room for error. Pressure, tired legs, awkward movement and long or powerful attempts widen it. Even a 99 can miss under pressure. See your lineup for Pass, ${soccer ? "Cross" : "Loft"} and Shot ratings. Turn aiming guides off in settings for a cleaner view.</p><p class="settings-tip"><b>KEYBOARD</b> · WASD / arrows move. ${keyLabel(settings.keys.pass)} = A, ${keyLabel(settings.keys.shoot)} = B, ${keyLabel(settings.keys.lob)} = X, ${keyLabel(settings.keys.through)} = Y. ${soccer ? "Hold " : ""}${keyLabel(settings.keys.switch)} ${soccer ? "to contain while defending" : "switches or calls"}; ${keyLabel(settings.keys.sprint)} ${soccer ? "sprints" : "bursts"}. Remap in settings.</p><button class="start-button" id="help-done"><span>${startAfter ? "LET’S PLAY" : "GOT IT"}</span><span>→</span></button>`
     : `<div class="help-grid"><div class="help-card"><b>TOUCH · PUCK</b><p class="control-lines">${attackHelp}</p></div>
       <div class="help-card"><b>TOUCH · DEFENSE</b><p class="control-lines">${defenceHelp}</p></div></div>
-      <p class="settings-tip">Aim with the left stick. Release the puck before changing. Energy affects speed, acceleration and accuracy. F shows the forward line, D shows the defensive pair.</p>
+      <p class="settings-tip">Aim with the left stick. Carry the puck behind either net to set up a pass or curl around a post for a wraparound. Release the puck before changing. Energy affects speed, acceleration and accuracy. F shows the forward line, D shows the defensive pair.</p>
       ${hockeyHelp(settings)}
       <p class="settings-tip">Use WASD or arrows. ${keyLabel(settings.keys.pass)} passes or switches, ${keyLabel(settings.keys.shoot)} shoots or checks, ${keyLabel(settings.keys.lob)} sauces or pokes, ${keyLabel(settings.keys.through)} dumps or challenges, ${keyLabel(settings.keys.sprint)} hustles. P or Esc pauses.</p>
       <button class="start-button" id="help-done"><span>${startAfter ? "LET’S PLAY" : "GOT IT"}</span><span>→</span></button>`,
@@ -876,6 +892,12 @@ function enterMatchView(match) {
   $("lobby").classList.add("hidden");
   $("game").classList.remove("hidden");
   applySettings();
+  $("game").dataset.attack = game.localSide === 1 ? "away" : "home";
+  for (const [side,id] of ["score-home","score-away"].entries()) {
+    const colors = game.teams[side].colors;
+    $(id).parentElement.style.setProperty("--club",colors[0]);
+    $(id).parentElement.style.setProperty("--trim",colors[1]);
+  }
   $("score-home").textContent = game.teams[0].short;
   $("score-away").textContent = game.teams[1].short;
   $("score-home").parentElement.classList.toggle("your-team", !!game.network && game.localSide === 0);

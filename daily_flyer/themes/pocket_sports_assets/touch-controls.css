@@ -119,3 +119,128 @@ body.hockey-touch #controls.on-bench .action-controls .action { display:none; }
 body.hockey-touch :is(button,select,input,summary):focus-visible { outline:2px solid #85dfff; outline-offset:2px; }
 body.hockey-touch #controls .action-controls .action.held { transform:none; }
 body.hockey-touch #controls .action-controls .action .action-label { letter-spacing:-.25px; }
+
+/* Pocket Ice. Continue the arena beneath the thumbs, while leaving the
+   camera window completely clear. Only the interactive keys accept taps. */
+body.hockey-touch #game.ice-phone {
+  grid-template-rows:48px minmax(0,1fr) 0!important;
+  --glass:#051421ec;
+  --ink:#eaf7ff;
+  --ice-line:#a5cee446;
+}
+#game.ice-phone .desktop-hint {display:none}
+#game.ice-phone .scoreboard {
+  background:linear-gradient(180deg,#11283b,#091a2a);
+  border-bottom:1px solid #a9d2ec29;
+  gap:clamp(12px,5vw,36px);
+  font-variant-numeric:tabular-nums;
+}
+#game.ice-phone .score-team {
+  position:relative;
+  gap:10px;
+  align-items:center;
+  padding:0 0 0 10px;
+  border:0;
+}
+#game.ice-phone .score-team.away {padding:0 10px 0 0}
+#game.ice-phone .score-team::before {
+  content:"";
+  position:absolute;inset:3px auto 3px 0;width:5px;
+  background:linear-gradient(var(--trim) 30%,var(--club) 30%);
+  transform:skew(-9deg);
+  border:1px solid #c6d9ea42;
+}
+#game.ice-phone .score-team.away::before {left:auto;right:0}
+#game.ice-phone .score-team b {color:var(--ink);font:800 13px/1 system-ui,sans-serif;letter-spacing:.6px}
+#game.ice-phone .score-team strong {font:800 24px/1.22 system-ui,sans-serif;letter-spacing:-1px}
+#game.ice-phone .score-team.your-team b {color:#8bf1ff}
+#game.ice-phone .clock {min-width:56px;gap:3px}
+#game.ice-phone .clock b {font:800 17px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#game.ice-phone .clock span {font:700 9px/1 system-ui,sans-serif;letter-spacing:1px;color:#b2cee1}
+body.hockey-touch #game.ice-phone .scoreboard :is(.pause-button,.sound-button) {
+  border:0;background:none;box-shadow:none;color:#c5daea;
+}
+#game.ice-phone .game-stage::after {
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(to top,#04111efc 0%,var(--glass) calc(var(--ice-bottom) - 34px),
+    #091e30a0 calc(var(--ice-bottom) - 14px),transparent var(--ice-bottom));
+}
+#game.ice-phone.ice-wide .game-stage::after {
+  background:
+    radial-gradient(ellipse var(--ice-left) 72% at left bottom,#04111eee 15%,#091f33ad 60%,transparent),
+    radial-gradient(ellipse var(--ice-right) 72% at right bottom,#04111eee 15%,#091f33ad 60%,transparent);
+}
+#game.ice-phone .hockey-status {
+  left:0;top:0;max-width:100%;width:100%;gap:2px;
+}
+#game.ice-phone .hockey-status>div:not(#shift-meter) {width:max-content;max-width:min(230px,65%);margin-left:5px}
+#game.ice-phone .hockey-status #shift-meter {
+  display:flex;align-items:center;gap:10px;justify-content:center;
+  width:100%;max-width:none;height:24px;padding:0 6px;
+  font:650 11px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;
+  background:#102a40;box-shadow:none;border-radius:0;border:0;color:#e4f2ff;
+}
+#game.ice-phone #shift-meter div {min-width:0}
+#game.ice-phone #shift-who {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:30vw}
+#game.ice-phone #shift-energy {white-space:nowrap}
+#game.ice-phone #shift-meter i {width:clamp(24px,11vw,76px);flex-shrink:0;border-radius:4px}
+#game.ice-phone #shift-lines {font-size:10px;color:#c7deed;word-spacing:1px;white-space:nowrap}
+#game.ice-phone #shift-meter::after {content:"↑";color:#94f2fa;font:800 15px/1 system-ui,sans-serif}
+#game.ice-phone[data-attack=away] #shift-meter::after {content:"↓"}
+#game.ice-phone.ice-wide .hockey-status {
+  top:8px;left:max(7px,env(safe-area-inset-left));width:calc(var(--ice-left) - env(safe-area-inset-left) - 18px);
+}
+#game.ice-phone.ice-wide .hockey-status #shift-meter {
+  display:block;height:auto;text-align:left;font-size:10px;padding:5px 6px;
+  background:#0c2439bd;border:1px solid #a5cee446;border-radius:6px;
+}
+#game.ice-phone.ice-wide #shift-meter::after {content:"→";float:right;font-size:11px}
+#game.ice-phone.ice-wide[data-attack=away] #shift-meter::after {content:"←"}
+#game.ice-phone.ice-wide #shift-meter i {width:100%;height:3px}
+#game.ice-phone.ice-wide .hockey-status>div:not(#shift-meter) {max-width:155%;margin-left:0}
+#game.ice-phone .camera-map:not(.landscape) {width:54px;border-radius:7px;background:#0a2034da;box-shadow:none}
+#game.ice-phone .camera-map:not(.landscape) #camera-overview {height:76px}
+#game.ice-phone .camera-map {opacity:1}
+#game.ice-phone .camera-map.manual {overflow:visible}
+#game.ice-phone .camera-map.manual .camera-map-state {display:none}
+#game.ice-phone .camera-map.manual #camera-follow {
+  position:fixed;top:calc(env(safe-area-inset-top) + 78px);left:50%;transform:translateX(-50%);
+  width:108px;min-height:44px;border-radius:8px;font-size:13px;color:#ffd279;border:1px solid #ffd279;
+}
+@media(max-width:349px) {
+  #game.ice-phone .camera-map:not(.landscape) {width:48px}
+  #game.ice-phone .camera-map:not(.landscape) #camera-overview {height:64px}
+}
+#game.ice-phone #controls .action-controls .action,
+#game.ice-phone #controls .hockey-pad-action,
+#game.ice-phone #controls .center-control :is(#sprint,#switch) {
+  background:linear-gradient(170deg,#2d4d62,#0c2437);
+  border:1px solid #90bed379;color:#f6fbff;
+  box-shadow:inset 0 1px 1px #c5e7ff38,0 2px 2px #05101ca3;
+  font:750 10px/1.05 system-ui,sans-serif;letter-spacing:.05px;
+}
+#game.ice-phone #controls .action-controls .action {
+  border:1.5px solid var(--face-color);
+  background:radial-gradient(ellipse at 50% 15%,#375469,#091b2e 80%);
+  gap:1px;
+}
+#game.ice-phone #controls .action-controls .action .action-label {font-size:10px;letter-spacing:-.25px;color:#fff}
+#game.ice-phone #controls .button-letter {font-size:18px;font-weight:850}
+#game.ice-phone #controls #hockey-skills {border:1px solid #b0d3e84d;border-radius:50%;background:#0b1f30ba;color:#b7dff9}
+#game.ice-phone #controls .center-control :is(#switch,#sprint) {border-radius:10px}
+#game.ice-phone #controls #stick {
+  background:radial-gradient(circle at 50% 50%,#0e2c43 35%,#09213666 62%,#63849799 64%,#12344d99 68%);
+  border:1px solid #beeaffb8;box-shadow:inset 0 0 5px #bddfff36;
+}
+#game.ice-phone #controls #stick #knob {background:linear-gradient(#e8f7ff,#70b3db);box-shadow:0 3px 6px #0006}
+#game.ice-phone #controls #move-caption {display:none}
+#game.ice-phone #controls :is(.dfe-touch-button,#stick,#sprint,#switch,#hockey-skills):is(.held,.pressed),
+#game.ice-phone #controls.show-skills #hockey-skills {
+  opacity:1;background:#15597b;color:#f6fbff;border-color:#acebff;box-shadow:0 0 0 2px #90e7ff70;
+}
+#game.ice-phone #announcement {z-index:1;max-width:calc(100% - var(--ice-left) - var(--ice-right))}
+@media(max-width:365px) {
+  #game.ice-phone .scoreboard {gap:8px}
+  #game.ice-phone .score-team {gap:6px}
+  #game.ice-phone .hockey-status #shift-meter {gap:6px;font-size:10px}
+}

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { GOAL_LINE } from "../../daily_flyer/themes/pocket_sports_assets/sports/hockey-geometry.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Match } from "../../daily_flyer/themes/pocket_sports_assets/core/engine.js";
@@ -94,8 +95,8 @@ test("changing a line cannot erase a minor or take over another person's seat",(
 });
 test("the goalie can drop into butterfly, save and make an outlet with the same lock",()=>{
   const g=make(18), p=g.user;
-  Object.assign(p,{x:440,y:1330});
-  Object.assign(g.ball,{owner:null,lock:0,x:475,y:1312,vx:0,vy:800,shot:true,shooter:1});
+  Object.assign(p,{x:440,y:g.rules.height-GOAL_LINE-35});
+  Object.assign(g.ball,{owner:null,lock:0,x:475,y:p.y-18,vx:0,vy:800,shot:true,shooter:1});
   assert.ok(g.action("hockey-block"));
   step(g,2);
   assert.equal(g.stats[0].saves,1);

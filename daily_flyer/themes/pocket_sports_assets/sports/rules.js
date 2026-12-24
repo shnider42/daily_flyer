@@ -21,7 +21,7 @@ export const SPORTS = {
     keeperSpeed: 225,
     colors: ["#75e8fc", "#dcecf3"],
     formation: [
-      [0.5, 0.91],
+      [0.5, 0.87],
       [0.3, 0.68],
       [0.7, 0.68],
       [0.22, 0.4],
@@ -31,7 +31,7 @@ export const SPORTS = {
     positions: ["G", "D", "D", "LW", "RW", "C"],
     description: "Run the bench, take a shift or play in net.",
     rules:
-      "6-on-6 arcade hockey. Four forward lines, three defensive pairs and two goalies per club. Tired skaters lose pace and accuracy. Change while the puck is safe. Three periods, board rebounds, wrist and slap shots, aerial dumps, saucer passes, checks and goalie saves. Direct puck-over-glass from your defensive zone brings a delay-of-game minor; mutual fights bring matching majors. Penalties use shorter arcade countdowns, with matching fight penalties keeping teams at even strength. No icing or offside yet. Golden-goal overtime settles ties.",
+      "6-on-6 arcade hockey. Four forward lines, three defensive pairs and two goalies per club. Tired skaters lose pace and accuracy. Change while the puck is safe. Carry behind either net and cut around a post for a wraparound. Three periods, board rebounds, wrist and slap shots, aerial dumps, saucer passes, checks and goalie saves. Direct puck-over-glass from your defensive zone brings a delay-of-game minor; mutual fights bring matching majors. Penalties use shorter arcade countdowns, with matching fight penalties keeping teams at even strength. No icing or offside yet. Golden-goal overtime settles ties.",
   },
   soccer: {
     id: "soccer",

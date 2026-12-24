@@ -1,84 +1,76 @@
+import { SPORTS } from "./rules.js";
+import { GOAL_LINE } from "./hockey-geometry.js";
+import { kitFor, jersey, helmet, numeral } from "./hockey-kit.js";
 // Build a pose in skater-local coordinates, then project height toward the top
 // of the screen. The ground plane still goes through the existing ice camera.
-const TAU = Math.PI * 2, INK = "#081929", STEEL = "#8da7ba", WHITE = "#f4fbff";
+const TAU = Math.PI * 2, INK = "#071526";
 const unit = x => Math.min(1, Math.max(0, x || 0));
 const sides = [-1, 1];
 const mix = (a,b,t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t];
-const tint = (color, value) => {
-  const n = parseInt(color.slice(1),16);
-  return "#" + [16,8,0].map(shift => {
-    const channel = n >> shift & 255;
-    return Math.round(channel*(1-Math.abs(value)) + 255*Math.max(0,value)).toString(16).padStart(2,"0");
-  }).join("");
-};
-const kits = new WeakMap();
-function kitFor(team, side) {
-  if (!kits.has(team)) kits.set(team, []);
-  const kitsBySide = kits.get(team);
-  if (kitsBySide[side]) return kitsBySide[side];
-  const [club, accent] = team.colors;
-  const shirt = side ? WHITE : club, trim = side ? club : accent;
-  return kitsBySide[side] = {
-    shirt, trim, pads:side ? club : accent, trousers:tint(club,-.31),
-    shade:tint(shirt,-.26), light:tint(shirt,.28), rim:tint(shirt,.55),
-    helmet:side ? "#edf6ff" : tint(club,-.12), cap:side ? "#ffffff" : tint(club,.28),
-    number:side || club === "#FFB81C" ? INK : WHITE,
-  };
-}
-
 // Normalized right and forward vectors keep half stick deflection from
 // shrinking a limb. Negative screen depth draws first in either orientation.
-export function skaterPose(p, time, rotated, carrying, fighting, reduced) {
+export function skaterPose(p, time, rotated, carrying, fighting, reduced, size=1) {
   const length = Math.hypot(p.fx,p.fy);
   const fx = length ? p.fx/length : 0, fy = length ? p.fy/length : p.side ? 1 : -1;
   const dx = rotated ? -fy : fx, dy = rotated ? fx : fy;
-  const point = (lateral, forward, z) =>
-    [-dy*lateral + dx*forward, dx*lateral + dy*forward - z*.68];
+  const point = (lateral, forward, z, depth=.5) =>
+    [-dy*lateral + dx*forward, (dx*lateral + dy*forward)*depth - z*.79];
   const hand = p.hand === "L" ? -1 : 1;
   const pace = unit(Math.hypot(p.vx,p.vy)/275);
-  const beat = time*13 + p.id*2.27;
+  const beat = time*12 + p.id*2.27;
   const stride = p.keeper || reduced ? 0 : Math.sin(beat)*pace;
+  const glide = p.keeper || reduced ? 0 : Math.cos(beat)*pace;
   const check = unit(p.hitTime/.15);
   const poke = unit(p.pokeTime/.12);
   const brace = unit(p.stun/.55);
   const drop = Math.max(unit(p.butterfly/.13), unit(p.blockTime/.13)*.84);
   const lean = unit(pace*.7 + check*.65 + poke*.4);
   const turn = Math.max(-1,Math.min(1, (p.vx*fy-p.vy*fx)/175 || 0));
-  const crouch = 5*lean + 11*drop + 9*brace + (p.keeper ? 4 : 0);
-  const shift = 3*turn + 2*stride + hand*check*5;
-  const hipZ = 25 - crouch*.8;
+  const crouch = 5*lean + 13*drop + 9*brace + (p.keeper ? 4 : 0);
+  const sway = fighting && !reduced ? Math.sin(beat*1.5) : 0;
+  const shift = 5*turn + 2.8*stride + hand*check*6 + sway*4;
+  const hipZ = 30 - crouch*.8;
   // Counter a little of the forward lean in the near view. Shoulders stay
   // visibly above the belt even at the bottom of a stride or a butterfly.
-  const shoulderZ = 49 - crouch - Math.abs(stride)*2 + Math.max(0,dy)*(7+lean*9+drop*4);
-  const pitch = 1 + 6*lean - 4*brace;
+  const shoulderZ = 53 - crouch - Math.abs(stride)*1.35 + dy*(4+lean*3);
+  const pitch = 2 + 7*lean - 4*brace;
   const chest = point(shift,pitch,shoulderZ);
-  const head = point(shift, pitch+3, shoulderZ+16+Math.max(0,dy)*3);
-  const hips = point(0,-4,hipZ);
+  const head = point(shift+turn*2, pitch+4, shoulderZ+14+Math.max(0,dy)*2);
+  const hips = point(shift*.25,-4,hipZ);
   const feet = sides.map(s => {
     const push = Math.max(0,s*stride);
-    const spread = (p.keeper ? 14 : 8) + 7*push + drop*11;
-    const reach = -3 - stride*s*10;
-    return { skate:point(s*spread,reach,0), toe:point(s*(spread+2*push),reach+9,1),
-      knee:point(s*(9+4*push),6-s*stride*6,hipZ*.55), hip:point(s*6,-4,hipZ) };
+    const spread = (p.keeper ? 14 : 8) + 12*push + drop*18;
+    const reach = -3 - stride*s*8;
+    const lift = Math.max(0,-glide*s)*3;
+    return { skate:point(s*spread,reach,lift), blade:point(s*spread,reach,0),
+      toe:point(s*(spread+2+5*push),reach+10,lift+1),
+      knee:point(shift*.35+s*(9+6*push+2*drop),3-s*stride*4,hipZ*.54+lift*.6),
+      hip:point(s*6+shift*.25,-4,hipZ) };
   });
   const wind = p.shotWindup > 0 ? unit(p.shotWindup/.09) : unit(p.shotHold/.45);
   const follow = unit(p.shotPoseTime/.18), lift = p.skillName === "STICK LIFT" && p.moveTime > 0;
   const bladeZ = 1 + wind*44 + follow*23 + (lift ? 15 : 0);
-  const reach = (carrying ? 16 : p.keeper ? 23 : 35) + poke*21 + follow*10 - wind*51;
-  const outside = hand*((carrying ? 14 : p.keeper ? 32 : 27) + wind*15 - follow*36);
-  const heel = point(outside,reach,bladeZ);
-  const toe = point(outside - hand*(carrying ? 14 : 12),reach+(carrying?0:4),bladeZ);
-  const grip = point(-hand*8+shift, 10+6*poke, shoulderZ-13 + wind*8);
+  // Small-screen legibility may enlarge a model. Keep the blade on the
+  // same puck contact point in world coordinates regardless of that scale.
+  const reach = (carrying ? 16/size : p.keeper ? 23 : 32) + poke*21 + follow*10 - wind*51;
+  const bladeLength = carrying ? 21 + 2.5*glide : 14;
+  const outside = hand*((carrying ? bladeLength : p.keeper ? 37 : 33) + wind*15 - follow*36);
+  const heel = point(outside,reach,bladeZ,1);
+  const toe = point(outside-hand*bladeLength,reach+(carrying?0:4),bladeZ,1);
+  const grip = point(-hand*7+shift, 13+6*poke+4*lean, shoulderZ-16 + wind*8);
   const gloves = sides.map(s => {
     const lower = s === hand;
-    const punch = fighting && !reduced ? 12*Math.max(0,Math.sin(beat*1.5)*s) : 0;
+    const punch = 16*Math.max(0,sway*s);
     const handPoint = fighting ? point(s*14,13+punch,shoulderZ+2) :
       p.keeper ? point(s*(21+5*drop),12+poke*9,lower?16:32-drop*7) :
-      lower ? mix(grip,heel,.42) : grip;
-    return { s, near: dx*s, shoulder:point(shift+s*12,pitch,shoulderZ),
-      elbow:point(shift+s*(18+check*4),lower?6-wind*14:1,shoulderZ-10), hand:handPoint };
+      lower ? mix(grip,heel,.41) : grip;
+    const shoulder=point(shift+s*12,pitch,shoulderZ);
+    const resting=point(shift+s*(17+check*5),lower?9+lean*3-wind*14:2+glide*2,shoulderZ-13);
+    const elbow=mix(resting,mix(shoulder,handPoint,.55),.35);
+    return {s, lower, shoulder, elbow, hand:handPoint};
   });
-  return {dx,dy,feet,hips,chest,head,gloves,heel,toe,grip:p.keeper ? gloves[hand>0?1:0].hand : grip,drop};
+  return {dx,dy,feet,hips,chest,head,gloves,heel,toe,
+    bladeShadow:point(outside,reach,0,1),grip:p.keeper ? gloves[hand>0?1:0].hand : grip,drop};
 }
 
 function oval(c, a, rx, ry, fill, stroke, width=1.5) {
@@ -97,87 +89,93 @@ function panel(c,points,color,stroke) {
   if (stroke) { c.strokeStyle = stroke; c.lineWidth = 2; c.stroke(); }
 }
 
+
+// Two tapered planes and a narrow reflected edge preserve the volume of
+// each pad and sleeve during a stride. The brighter facet faces rink left.
+function segment(c,a,b,w1,w2,material) {
+  const dx=b[0]-a[0], dy=b[1]-a[1], len=Math.hypot(dx,dy);
+  if (len<1) {
+    oval(c,a,w1,w2,material.shade);
+    return;
+  }
+  const side = dy+.36*dx>0 ? 1 : -1;
+  const ex=-dy*side/len, ey=dx*side/len;
+  const edge = (p,w)=>[p[0]+ex*w,p[1]+ey*w];
+  const farA=edge(a,-w1), farB=edge(b,-w2), nearA=edge(a,w1), nearB=edge(b,w2);
+  panel(c,[nearA,nearB,farB,farA],material.base,material.deep);
+  panel(c,[farA,farB,edge(b,-w2*.25),edge(a,-w1*.3)],material.shade);
+  panel(c,[nearA,nearB,edge(b,w2*.6),edge(a,w1*.45)],material.rim);
+}
+
 function legs(c,pose,kit,keeper) {
-  for (const foot of pose.feet) {
-    const {skate,knee,hip,toe} = foot;
-    line(c,skate,toe,INK,8);
-    line(c,[skate[0],skate[1]+3],[toe[0],toe[1]+3],STEEL,2);
-    line(c,knee,skate,INK,keeper?14:9);
-    line(c,knee,skate,keeper?WHITE:kit.shirt,keeper?11:6);
-    line(c,mix(knee,skate,.36),mix(knee,skate,.54),kit.pads,keeper?10:6);
-    line(c,hip,knee,INK,12);
-    line(c,hip,knee,kit.trousers,9);
-    line(c,hip,mix(hip,knee,.72),kit.trim,2);
+  const near=pose.dx>0?1:0;
+  for(let i=0;i<2;i++) {
+    const {skate,knee,hip,toe}=pose.feet[i?near:1-near];
+    const rear=[skate[0],skate[1]-2.4], tip=[toe[0],toe[1]-2.4];
+    line(c,skate,toe,"#5b7384",3.4);
+    line(c,skate,toe,"#ffffff",1.6);
+    line(c,rear,tip,INK,6.6);
+    line(c,mix(rear,tip,.39),tip,"#304257",2.3);
+    const ankle=mix(rear,knee,.2);
+    oval(c,ankle,4.1,4.1,INK);
     if (keeper) {
-      line(c,knee,skate,"#d4e3ee",8);
-      line(c,knee,skate,WHITE,4);
+      const pad=mix(knee,ankle,-.24);
+      segment(c,pad,rear,8,7,kit.steel);
+      line(c,pad,rear,"#fdfefd",10);
+      line(c,mix(pad,rear,.38),mix(pad,rear,.68),kit.stripe.base,6);
+      line(c,mix(pad,rear,.12),mix(pad,rear,.23),kit.pants.base,7);
+    } else {
+      segment(c,knee,ankle,5.4,3.6,kit.shirt);
+      segment(c,mix(knee,ankle,.35),mix(knee,ankle,.61),5,4.6,kit.stripe);
     }
+    oval(c,knee,5.9,5,kit.pants.shade);
+    segment(c,hip,knee,6.8,6.2,kit.pants);
+    line(c,mix(hip,knee,.21),mix(hip,knee,.83),kit.pants.light,1.8);
   }
 }
 
 function arm(c, glove, kit, keeper, fighting) {
   const {shoulder,elbow,hand} = glove;
-  line(c,shoulder,elbow,INK,13);
-  line(c,shoulder,elbow,kit.shirt,10);
-  line(c,shoulder,mix(shoulder,elbow,.62),kit.light,7);
-  line(c,elbow,hand,INK,10);
-  line(c,elbow,hand,kit.shade,7);
-  line(c,mix(elbow,hand,.15),mix(elbow,hand,.4),kit.trim,8);
-  const r = keeper ? 7 : 5;
-  oval(c,hand,r+1,r,fighting?"#b63840":keeper?WHITE:kit.trousers,INK,2);
-  line(c,[hand[0]-r*.6,hand[1]-1],[hand[0]+r*.6,hand[1]-2],kit.trim,2);
-}
-
-function sweater(c,pose,kit,number,keeper) {
-  const {chest:[x,y],hips:[u,v],dx} = pose;
-  const w = (keeper?15:13) - 3*Math.abs(dx);
-  const a = [x-w,y], b = [x+w,y], d = [u+w*.82,v+2], e = [u-w*.82,v+2];
-  panel(c,[a,[x-1,y-4],b,d,e],kit.shirt,INK);
-  panel(c,[b,d,mix(e,d,.72),mix(a,b,.74)],kit.shade);
-  panel(c,[a,b,mix(b,d,.22),mix(a,e,.22)],kit.light);
-  panel(c,[mix(a,e,.78),mix(b,d,.78),d,e],kit.trim);
-  line(c,[x-w+1,y],[x+w-1,y],kit.light,4);
-  const nx = (x+u)*.5, ny = y+(v-y)*.54;
-  c.font = "900 12px system-ui,sans-serif";
-  c.textAlign = "center";
-  c.lineWidth = 2.2;
-  c.strokeStyle = kit.shirt; c.strokeText(number,nx,ny+4);
-  c.fillStyle = kit.number; c.fillText(number,nx,ny+4);
-}
-
-function helmet(c, pose, kit, keeper) {
-  const {head:[x,y],dx,dy} = pose;
-  const r = keeper?10.5:9.5;
-  oval(c,[x,y+2],r,r*.93,INK,INK);
-  if (dy>-.55) {
-    const face = [x+dx*4,y+5+dy*2];
-    oval(c,face,7,6,keeper?"#9caebe":"#c8916a",INK,1);
-    line(c,[face[0]-4,face[1]+2],[face[0]+4,face[1]+2],INK,1.4);
+  const {shirt,stripe,pants}=kit;
+  const w=keeper?6.8:5.7;
+  oval(c,shoulder,w+.6,w+.2,shirt.shade,shirt.deep,1.6);
+  oval(c,elbow,w-.45,w-.45,shirt.shade);
+  segment(c,shoulder,elbow,w+.5,w-1,shirt);
+  oval(c,[shoulder[0]-1.4,shoulder[1]-2.1],w-.9,w*.45,shirt.rim);
+  segment(c,mix(shoulder,elbow,.44),mix(shoulder,elbow,.74),w+.2,w,stripe);
+  segment(c,elbow,hand,w-.85,w-1,shirt);
+  segment(c,mix(elbow,hand,.15),mix(elbow,hand,.52),w-.2,w-.5,stripe);
+  // The goalie's stick side wears a flat blocker. The free hand opens
+  // into a pocket, facing the incoming puck.
+  if (keeper && !fighting) {
+    const [x,y]=hand;
+    if (glove.lower) {
+      segment(c,[x-2,y-7],[x+2,y+6],7.2,6.5,kit.steel);
+      line(c,[x-1,y-4],[x+1,y+4],"#f5fbff",8);
+      line(c,[x-4,y+3],[x+4,y],stripe.base,3);
+    } else {
+      oval(c,hand,9.4,8.3,"#f4faff",INK,2);
+      oval(c,[x,y-1],6.2,5.5,pants.base);
+      line(c,[x-3,y-4],[x+2,y+2],stripe.rim,1.6);
+      line(c,[x+3,y-4],[x-2,y+2],stripe.rim,1.6);
+    }
+    return;
   }
-  oval(c,[x,y-1],r,r*.91,kit.helmet,INK,1.8);
-  oval(c,[x-1.6,y-3],r*.78,r*.6,kit.cap);
-  // The visor wraps around the front of the helmet. Its exposed portion
-  // changes with the viewing direction even during a backwards glide.
-  c.save();
-  c.translate(x,y-1);
-  c.rotate(Math.atan2(dy,dx)-Math.PI/2);
-  line(c,[0,-r*.85],[0,r*.54],kit.trim,2.7);
-  if (dy>-.55) {
-    const depth = 6+2*dy;
-    line(c,[-6,depth],[6,depth],INK,5);
-    line(c,[-5,depth-1],[4,depth-1],"#95ddf4",1.8);
-    if (keeper) for (const tx of [-4,0,4]) line(c,[tx,depth],[tx,depth+4],STEEL,1.1);
-  }
-  c.restore();
-  line(c,[x-5,y-5],[x-2,y-6],"#ffffffab",2);
+  const r=4.9;
+  oval(c,hand,r+.9,r,fighting?"#b63840":pants.shade,INK,1.6);
+  const ridge=[hand[0]-r*.63,hand[1]-r*.43], end=[hand[0]+r*.54,hand[1]-r*.28];
+  line(c,ridge,end,stripe.light,2.5);
+  line(c,[ridge[0],ridge[1]+3],[end[0],end[1]+3],kit.pants.rim,1.2);
 }
 
-function stick(c,pose) {
+function stick(c,pose,kit) {
   const {grip,heel,toe} = pose;
-  line(c,grip,heel,"#091622",3.6);
-  line(c,mix(grip,heel,.25),mix(grip,heel,.63),"#708699",1.5);
-  line(c,heel,toe,INK,5);
-  line(c,mix(heel,toe,.55),toe,"#ddebf0",2.5);
+  line(c,mix(grip,heel,-.11),heel,INK,3.7);
+  line(c,mix(grip,heel,.25),mix(grip,heel,.74),"#829aa9",1.3);
+  line(c,mix(grip,heel,.61),mix(grip,heel,.75),kit.stripe.light,2.1);
+  line(c,heel,toe,INK,5.3);
+  line(c,mix(heel,toe,.44),toe,"#ddf0f5",2.3);
+  line(c,mix(heel,toe,.67),mix(heel,toe,.72),INK,2.7);
 }
 
 export function iceOrder(players, rotated) {
@@ -185,25 +183,31 @@ export function iceOrder(players, rotated) {
 }
 
 export function drawSkaters(c, state, teams, {rotated, scale, preview, reduced, benchView}) {
-  const size = Math.max(1,Math.min(1.46,(preview ? .39 : .53)/scale));
+  const size = Math.max(1,Math.min(1.52,(preview ? .4 : .61)/scale));
   const actors = iceOrder(state.players,rotated);
   const selected = !preview && !benchView && actors.find(p=>p.id===state.controlled);
   c.save();
   c.lineCap = c.lineJoin = "round";
+  const poses = actors.map(p => skaterPose(p, state.time, rotated, state.ball.owner===p.id,
+    state.fight?.players?.includes(p.id), reduced, size));
   // Shadows and the control ring share the skate plane, below every player.
-  for (const p of actors) {
+  for (const [i,p] of actors.entries()) {
     c.save();
     c.translate(p.x,p.y);
     if (rotated) c.rotate(-Math.PI/2);
     c.scale(size,size);
     if (!preview) {
       const kit = kitFor(teams[p.side],p.side);
-      c.globalAlpha = .085;
-      oval(c,[0,15],14,10,kit.shirt);
-      oval(c,[0,24],8,5,kit.helmet);
+      const pose=poses[i];
+      // Reflected silhouettes extend under the skate contact points.
+      c.globalAlpha = .078;
+      line(c,[0,8],[pose.chest[0],-pose.chest[1]*.65],kit.shirt.shade,19);
+      oval(c,[pose.head[0],-pose.head[1]*.68],8,6,kit.helmet.base);
       c.globalAlpha = 1;
+      for (const foot of pose.feet) oval(c,foot.blade,7,3.6,"#0c264749");
+      if (!state.fight?.players?.includes(p.id)) line(c,[3,2],pose.bladeShadow,"#23487328",2.6);
     }
-    oval(c,[5,4],p.keeper ? 24 : 20,9,"#0d28482b");
+    oval(c,[7,5],p.keeper ? 27 : 22,10,"#0d284824");
     oval(c,[1,2],13,5,"#00173132");
     if (p === selected) {
       oval(c,[0,0],26,16,"#37dbfe22","#052237",6);
@@ -211,9 +215,9 @@ export function drawSkaters(c, state, teams, {rotated, scale, preview, reduced, 
     }
     c.restore();
   }
-  for (const p of actors) {
+  for (const [i,p] of actors.entries()) {
     const fighting = state.fight?.players?.includes(p.id);
-    const pose = skaterPose(p, state.time, rotated, state.ball.owner===p.id, fighting, reduced);
+    const pose = poses[i];
     const kit = kitFor(teams[p.side],p.side);
     c.save();
     c.translate(p.x,p.y);
@@ -221,16 +225,20 @@ export function drawSkaters(c, state, teams, {rotated, scale, preview, reduced, 
     c.scale(size,size);
     legs(c,pose,kit,p.keeper);
     const near = pose.dx>0 ? 1 : 0;
-    const behind = pose.dy<-.38;
+    const behind = pose.dy<-.55;
     arm(c,pose.gloves[1-near],kit,p.keeper,fighting);
     if (behind) {
-      if (!fighting) stick(c,pose);
+      if (!fighting) stick(c,pose,kit);
       arm(c,pose.gloves[near],kit,p.keeper,fighting);
     }
-    sweater(c,pose,kit,String(p.number),p.keeper);
+    jersey(c,pose,kit,String(p.number),p.keeper);
     if (!behind) {
-      if (!fighting) stick(c,pose);
+      if (!fighting) stick(c,pose,kit);
       arm(c,pose.gloves[near],kit,p.keeper,fighting);
+    }
+    if (Math.abs(pose.dy)<.55) {
+      const [x,y]=pose.gloves[near].shoulder;
+      numeral(c,kit,String(p.number),x,y+1,.68,.8);
     }
     helmet(c,pose,kit,p.keeper);
     c.restore();
@@ -239,14 +247,19 @@ export function drawSkaters(c, state, teams, {rotated, scale, preview, reduced, 
     c.save();
     c.translate(selected.x,selected.y);
     if (rotated) c.rotate(-Math.PI/2);
-    const top = -69*size;
+    const top = -73*size;
     panel(c,[[-7*size,top],[7*size,top],[0,top+7*size]],"#63eaff",INK);
     const label = selected.name.split(" ").at(-1);
     const font = Math.max(15,10/scale);
     c.font = `bold ${font}px system-ui`;
     c.textAlign = "center";
     const half = (c.measureText(label).width + font)/2;
-    const y = 29*size;
+    // At the far end the normal foot label would cover the crossbar
+    // and hide close passes from behind the net. Keep it up at the shoulder.
+    const farEnd = !rotated && selected.y<GOAL_LINE &&
+      Math.abs(selected.x-SPORTS.hockey.width/2)<SPORTS.hockey.goal/2+half+8;
+    if (farEnd) c.translate(half+34*size,0);
+    const y = (farEnd?-43:35)*size;
     c.fillStyle = "#082334eb"; c.beginPath(); c.roundRect(-half,y,half*2,font*1.5,5); c.fill();
     c.fillStyle = "#f1f8ed"; c.fillText(label,0,y+font*1.1);
     c.restore();

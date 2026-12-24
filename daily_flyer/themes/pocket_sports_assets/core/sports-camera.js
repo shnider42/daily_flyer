@@ -40,12 +40,13 @@ export class SportsCamera {
     this.manualCenters = { live: null, replay: null };
     this.manualZoom = {};
   }
-  resize(width, height, rules) {
+  resize(width, height, rules, wide) {
     if (this.rules && this.rules !== rules) this.clearManualViews();
     this.width = Math.max(0, width);
     this.height = Math.max(0, height);
     this.rules = rules;
-    this.rotated = width / Math.max(1, height) > 1.25;
+    this.framed = typeof wide === "boolean";
+    this.rotated = this.framed ? wide : width / Math.max(1, height) > 1.25;
     this.scale = 0;
     this.follow.reset();
   }
@@ -79,7 +80,7 @@ export class SportsCamera {
     const motion = mode === "dynamic" ? hockeyMotion({
       state, selected, lock: followLock, focus: settings.focus, zoom, fullScale: this.fullScale, across, along,
     }) : null;
-    this.tilt = motion ? (this.rotated ? .08 : .12) : 0;
+    this.tilt = motion ? (this.rotated ? .125 : .17) : 0;
     let magnification = mode === "follow" ? zoom : 1;
     if (motion) magnification = this.manual ? this.manualZoom[replay ? "replay" : "live"] : motion.zoom;
     else if (dynamic) magnification = Math.min(1.45, zoom);
@@ -135,6 +136,20 @@ export class SportsCamera {
       const crease = { x: selected.x, y: selected.side ? 0 : r.height };
       this.center.y = motion ? hockeyBounds(crease, this).y : selected.side ? depth : r.height - depth;
     }
+    // A fast puck can outrun smoothing. Correct only the excess at the
+    // edge, leaving the natural dead zone and lead intact everywhere else.
+    if (this.framed && !this.manual && mode !== "full") {
+      const actor = selected && (followLock || settings.focus === "player");
+      // Fit the other end of a pass when nearby. Ease this secondary
+      // correction so changing control never whips the camera sideways.
+      if (selected && settings.focus === "play" && !(followLock && selected.keeper)) {
+        const separation = Math.max(Math.abs(ball.x-selected.x)/this.viewWidth,
+          Math.abs(ball.y-selected.y)/this.viewHeight);
+        const blend = clamp((.86-separation)/.19,0,1);
+        if (blend) this.keepVisible(actor ? ball : selected, !actor, blend * (cut || reduced ? 1 : Math.min(1,dt*10)));
+      }
+      this.keepVisible(actor ? selected : ball, actor || ball.owner === selected?.id);
+    }
     const near = (1 - this.tilt) / (1 + this.tilt);
     this.zoomed = this.viewWidth * (this.rotated ? 1 : near) < r.width - 4 ||
       this.viewHeight * (this.rotated ? near : 1) < r.height - 4;
@@ -145,6 +160,21 @@ export class SportsCamera {
       ? this.height / 2 - this.center.x * this.scale
       : this.height / 2 - this.center.y * this.scale;
     return this;
+  }
+  keepVisible(point, player, blend = 1) {
+    const w = this.width, h = this.height, s = this.scale;
+    const u = w / 2 + (this.rotated ? this.center.y - point.y : point.x - this.center.x) * s;
+    const v = h / 2 + (this.rotated ? point.x - this.center.x : point.y - this.center.y) * s;
+    const lift = player ? 0 : Math.max(0,point.z || 0) * s;
+    const head = Math.min(h*.34, Math.max(42, s*76 + 12, lift+20));
+    const foot = Math.min(h*.24, Math.max(34, s*45 + 14));
+    // Solve in the untilted canvas. Lateral space changes with depth.
+    const y = clamp(v, this.screen({x:w/2,y:head},true).y, this.screen({x:w/2,y:h-foot},true).y);
+    const margin = Math.min(w*.23,Math.max(30, s*40));
+    const pad = this.screen({x:margin,y:this.screen({x:w/2,y}).y},true).x;
+    const dx = blend*(u-clamp(u,pad,w-pad))/s, dy = blend*(v-y)/s;
+    if (!dx && !dy) return;
+    this.center = { x:this.center.x+(this.rotated?dy:dx), y:this.center.y+(this.rotated?-dx:dy) };
   }
   get manualCenter() {
     return this.manualCenters[this.replay ? "replay" : "live"];

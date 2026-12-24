@@ -1,3 +1,4 @@
+import { GOAL_LINE, CAGE_DEPTH } from "../../daily_flyer/themes/pocket_sports_assets/sports/hockey-geometry.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { HockeyRooms, RoomError, safeInput, INPUT_TTL, CONNECTION_TTL, RECONNECT_TTL } from "../../server/pocket-sports/rooms.mjs";
@@ -429,4 +430,33 @@ test("compact updates preserve roster exchanges, goalie prediction, events and s
   assert.equal(n.game.controllers.length, 11);
   assert.equal(n.game.user.keeper, true);
   n.stop();
+});
+
+test("room authority and client prediction share cage boundaries without predicting goals", () => {
+  const f = fixture(), g = f.room.game;
+  for (const p of g.players) p.stun = 5;
+  const actor = g.players[5];
+  Object.assign(actor, { x:440, y:GOAL_LINE-CAGE_DEPTH-23, vx:0, vy:200, stun:0 });
+  const client = new HockeyNetwork({ now:f.now });
+  client.accept(f.call(f.host,"poll"));
+  client.setInput({ x:0, y:1 });
+  for (let i=0;i<20;i++) {
+    f.advance(16);
+    client.step(1/60);
+  }
+  assert.ok(client.game.user.y <= GOAL_LINE-CAGE_DEPTH-17.99);
+  assert.ok(client.game.ball.y < GOAL_LINE-CAGE_DEPTH);
+  actor.stun = 5;
+  Object.assign(g.ball,{ x:440, y:GOAL_LINE+12, vx:0, vy:-1200, owner:null, lock:0, shot:true });
+  client.accept(f.call(f.host,"poll"));
+  f.advance(110);
+  client.step(.05);
+  assert.ok(Math.abs(client.game.ball.y-GOAL_LINE) < .001);
+  assert.equal(client.game.phase,"play");
+  assert.deepEqual(client.game.score,[0,0]);
+  f.rooms.step(1/60);
+  client.accept(f.call(f.host,"poll"));
+  assert.equal(client.game.phase,"goal");
+  assert.deepEqual(client.game.score,[1,0]);
+  client.stop();
 });

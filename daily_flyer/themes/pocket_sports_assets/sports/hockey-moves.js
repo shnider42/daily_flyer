@@ -1,3 +1,4 @@
+import { cageSweep, goalY } from "./hockey-geometry.js";
 // Short, authoritative skill windows. Nothing here depends on frame rate, a
 // browser's clock, or a player ID supplied by a remote client.
 import { clamp, distance, norm } from "../core/math.js";
@@ -42,7 +43,7 @@ function spend(p, skill, cost, cooldown, duration = .34) {
 
 function moveContact(g, p, skill, input) {
   const q = g.owner;
-  if (!q || q.side === p.side || q.keeper || q.protectTime > 0 || p.tackleCooldown > 0) return false;
+  if (!q || cageSweep(p,q) || q.side === p.side || q.keeper || q.protectTime > 0 || p.tackleCooldown > 0) return false;
   const range = distance(p, q);
   const direction = norm(q.x - p.x, q.y - p.y);
   if (skill === "hip") {
@@ -93,7 +94,7 @@ export function hockeyMove(g, p, name, input = {}) {
   const attack = p.side ? 1 : -1;
   if (name === "hockey-reverse") {
     const target = g.players.filter(q => q.side !== p.side && !q.keeper && hockeyActive(q) &&
-      distance(p, q) < 52).sort((a, b) => distance(p, a) - distance(p, b))[0];
+      distance(p, q) < 52 && !cageSweep(p,q)).sort((a, b) => distance(p, a) - distance(p, b))[0];
     if (target) {
       const away = norm(target.x - p.x, target.y - p.y);
       target.vx += away.x * 235; target.vy += away.y * 235;
@@ -114,10 +115,10 @@ export function hockeyMove(g, p, name, input = {}) {
   }
   if (name === "hockey-legs" || name === "hockey-lacrosse") {
     const scoop = name === "hockey-lacrosse";
-    // No behind-the-net space on this rink. Scoop from the goal line or
-    // low slot and lift the puck over sticks, keeping it below the crossbar.
-    const goalDistance = distance(p, { x: g.rules.width / 2, y: p.side ? g.rules.height : 0 });
-    if (scoop && goalDistance > 190) return false;
+    // Clear the post before scooping. A stick cannot go through the mesh.
+    const line = goalY(1-p.side);
+    const goalDistance = distance(p, { x: g.rules.width / 2, y: line });
+    if (scoop && (goalDistance > 190 || (line-p.y)*attack <= 0)) return false;
     const aimX = Math.abs(input.x || 0) > .1 ? input.x : -hand * .73;
     if (!hockeyShot(g, p, { ...input, x: aimX }, scoop ? .44 : .68)) return false;
     g.ball.shotStyle = p.shotStyle = scoop ? "lacrosse" : "legs";
@@ -148,7 +149,7 @@ export function stepHockeyMoves(g, p, dt) {
     }
   }
   if (p.visionTime > 0 || p.blockTime > 0) {
-    const look = g.owner === p ? { x: g.rules.width / 2, y: p.side ? g.rules.height : 0 } : g.ball;
+    const look = g.owner === p ? { x: g.rules.width / 2, y: goalY(1-p.side) } : g.ball;
     const facing = norm(look.x - p.x, look.y - p.y);
     p.fx = facing.x;
     p.fy = facing.y;

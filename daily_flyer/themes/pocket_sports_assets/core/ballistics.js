@@ -1,3 +1,4 @@
+import { cageSweep, goalY } from "../sports/hockey-geometry.js";
 import { clamp, distance, norm, segmentDistance } from "./math.js";
 
 // Arcade role profiles, shared by every club. These are gameplay defaults, not
@@ -74,6 +75,7 @@ function chooseReceiver(g, p, input, kind, power, override) {
       (axes.x || axes.y ? alignment(q) * 75 : 0);
     if (kind === "lob") return alignment(q) * 160 - Math.abs(d - desiredRange) * 0.15;
     let value = alignment(q) * (kind === "saucer" ? 170 : 150) - d * 0.16;
+    if (g.sport === "hockey" && cageSweep(p,q)) value -= 380;
     if (kind === "through") value += (q.y - p.y) * (p.side ? 1 : -1) * 0.025;
     if (profile) {
       let laneRisk = 0, nearestOpponent = Infinity;
@@ -165,7 +167,8 @@ export function planAction(g, p, name, input = {}, power = 0.65, options = {}) {
       width = g.rules.goal * 0.8 + 110 * (1 - assist);
       if (!p.side && g.touchProfile) width += (g.rules.goal * 0.35 - width) * (1 - Math.pow(1 - assist, 3));
     }
-    target = { x: g.rules.width / 2 + axes.x * width, y: p.side ? g.rules.height + 5 : -5 };
+    const line = g.sport === "hockey" ? goalY(1-p.side) : p.side ? g.rules.height : 0;
+    target = { x: g.rules.width / 2 + axes.x * width, y: line + attack*5 };
     speed = g.rules.shot * (kind === "slap" ? 1.04 + strength * 0.2 : kind === "wrist" ? 0.74 + strength * 0.12 : 0.65 + strength * 0.35);
   } else if (kind === "dump") {
     const aim = aimDirection(p, input);

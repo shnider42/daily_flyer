@@ -61,11 +61,22 @@ your return. The CPU covers the shift and you return automatically at high
 energy. Recovery continues on the bench and during intermissions. Fatigue
 affects burst availability, acceleration, top speed and accuracy. Final results
 show a scoring log and individual shifts, time on ice, shots, assists and saves.
-The rink, checking, goalie reach and specialty moves use arcade rules. There is
-no behind-net route, icing, or offside. Fighting and delay-of-game penalties
+Carry the puck behind the net to screen a defender, then feed the slot or
+curl around a post and shoot. The back and sides of both nets deflect the
+puck. Only a shot through the front opening below the crossbar can score.
+The goalie tracks the near post. Skaters can bank a pass off the rounded
+boards. Icing and offside remain disabled. Fighting and delay-of-game penalties
 use shortened timers. Cup progress and preferences stay in browser storage.
 
-On touch devices, **Dynamic ice** looks ahead of the puck carrier and widens
+On phones, the camera frames the open ice above the controls in portrait
+and between the thumb groups in landscape. It accounts for the safe area,
+handedness, control size and lift. The two line keys sit beside each other.
+The hockey defaults are an 88 px stick, 48 px face buttons, 72% opacity
+and a 12 px inset and lift. Narrow screens can fit the face buttons down
+to 44 px. Use **Settings → Touch controls → Reset touch controls** to
+apply these defaults to an existing custom layout.
+
+On touch devices, **Dynamic ice** starts at up to 1.70×, looks ahead and widens
 on rushes and long passes. It keeps a locked goalie in the crease view. Tap
 or drag the overview to inspect the rink at the current zoom. **Follow play**
 on the map returns to live tracking. In **Camera & Zoom**, the **Follow play**
@@ -74,8 +85,9 @@ Reduced motion disables tilt, adaptive zoom and skate effects. The old mobile
 default upgrades once. Custom presets stay in place. **Crowd volume** adjusts
 the quieter background and reactions independently of shots and the horn.
 
-**Hybrid 2D / 3D** is the default rink style. Skater poses, boards and goal
-mesh project onto the existing ice surface in Canvas 2D. Camera defaults stay
+**Hybrid 2D / 3D** is the default rink style. Jerseys and helmets
+use shaded 3D meshes cached by viewing angle. The skaters, boards, glass,
+seating and goal mesh project onto the ice in Canvas 2D. Camera defaults stay
 at **Dynamic ice** on touch and **Full view** on desktop. Under **Camera & Zoom**,
 select **Classic 2D** to switch artwork while keeping your camera and zoom.
 **Auto** adjusts the field resolution during play. **Low** and **High** use
@@ -83,37 +95,37 @@ fixed pixel budgets. Neither the controls nor the match clock scale with it.
 
 ### Hockey rendering checks
 
-Follow the [3D game performance guide](docs/3d-game-performance.md). This
-comparison used Boston vs Toronto, scripted movement, Dynamic ice at 2.05×
-and 30 seconds of foreground play after 3 seconds of warm-up. The previous
-build was `766daf5`. The hybrid build used Auto. Both ran in headless Linux
-Chromium 141.0.7390.0 with software Canvas 2D and software compositing at
-about 60 Hz. The last column gives median, 95th percentile and worst frame
-intervals. Arrows show buffer changes during sampling.
+Follow the [3D game performance guide](docs/3d-game-performance.md). Both
+builds ran Boston vs Toronto with scripted movement and Auto quality in
+headless Linux Chromium 141.0.7390.0, software Canvas 2D and software
+compositing at about 60 Hz. Each run measured 30 foreground seconds after
+3 seconds of warm-up. This compares the actual defaults, including the
+camera change on phones from 2.05× to 1.70× Dynamic ice. Desktop uses Full
+view. The last column gives median, 95th percentile and worst frame intervals.
+Arrows show buffer changes during sampling.
 
 | Build | Viewport @ DPR | CSS field | Field buffer | Mean FPS | Frame intervals (ms) |
 | --- | --- | --- | --- | ---: | --- |
-| Previous | 2560x1440 @ 1 | 2560x1351 | 2560x1351 | 8.04 | 116.7 / 150 / 233.4 |
-| Hybrid | 2560x1440 @ 1 | 2560x1351 | 1566x827 → 1348x711 → 1168x616 | 27.17 | 33.3 / 50 / 100 |
-| Previous | 1280x720 @ 1 | 1280x631 | 1280x631 | 29.97 | 33.3 / 50 / 116.6 |
-| Hybrid | 1280x720 @ 1 | 1280x631 | 1280x631 | 57.90 | 16.7 / 16.8 / 66.7 |
-| Previous | 390x844 @ 2 | 390x788 | 780x1576 | 18.01 | 50 / 116.6 / 166.6 |
-| Hybrid | 390x844 @ 2 | 390x788 | 780x1576 | 56.74 | 16.7 / 33.2 / 66.6 |
-| Previous | 844x390 @ 2 | 844x342 | 1688x684 | 16.81 | 50.1 / 83.3 / 216.7 |
-| Hybrid | 844x390 @ 2 | 844x342 | 1688x684 → 1538x623 → 1333x540 | 49.24 | 16.7 / 33.4 / 66.7 |
+| `4997617` | 390x844 @ 2 | 390x788 | 780x1576 | 59.84 | 16.7 / 16.8 / 33.4 |
+| Wraparound | 390x844 @ 2 | 390x796 | 780x1592 | 59.84 | 16.7 / 16.8 / 33.4 |
+| `4997617` | 844x390 @ 2 | 844x342 | 1688x684 | 58.40 | 16.7 / 16.8 / 66.7 |
+| Wraparound | 844x390 @ 2 | 844x342 | 1688x684 | 57.20 | 16.7 / 16.8 / 50.1 |
+| `4997617` | 1280x720 @ 1 | 1280x631 | 1280x631 | 59.50 | 16.7 / 16.7 / 66.7 |
+| Wraparound | 1280x720 @ 1 | 1280x631 | 1280x631 | 59.80 | 16.7 / 16.7 / 33.4 |
+| `4997617` | 2560x1440 @ 1 | 2560x1351 | 1566x827 → 1348x711 → 1426x753 | 48.64 | 16.7 / 33.4 / 83.3 |
+| Wraparound | 2560x1440 @ 1 | 2560x1351 | 1566x827 | 49.01 | 16.7 / 33.4 / 50.1 |
 
-At 1440p, Auto reduced the buffer to its floor and still missed the desktop
-target on this software renderer. Both phone layouts exceeded the mobile
-compatibility target here. Hardware and iPhone Safari timings remain untested.
+Both phone layouts exceeded the mobile compatibility target. The 1440p
+run stayed below the desktop target on this software renderer. Hardware
+and iPhone Safari timings remain untested.
 
-A separate 30-second local room test used the same browser backend and
-Dynamic ice with Auto, one rendered host at 1280x720 DPR 1 (1280x631 CSS,
-1280x631 → 1269x626 → 1209x596 buffer), 11 scripted clients and 50 ms of
-added delay each way. Rendering averaged 35.36 FPS with 33.3 / 50 / 133.2 ms
-frame intervals. The server averaged 59.97 ticks/s and 0.108 ms per step.
-The host received 4.73 snapshots/s, with a median round trip of 190 ms
-and a 95th percentile of 286 ms. All clients stayed connected. This test
-does not measure Render capacity or twelve simultaneous graphics workloads.
+In a 30-second local room test, one host rendered Dynamic ice at 390x844
+DPR 2, CSS field 390x796 and 780x1592 buffer, on the same software backend.
+Eleven scripted guests filled the other seats. With 50 ms of extra delay
+each way, all seats stayed connected. The host measured 59.82 FPS with
+16.7 / 16.7 / 50 ms frame intervals, 8.19 updates/s and 116 ms median
+round trip (145.4 ms at the 95th percentile). The observed simulation
+rate was 60.06 ticks/s. This does not measure public server capacity.
 
 Run the Node sports and shared-control suites, then the three Python route
 suites. For a 12-seat test on a locally running production-style server, use

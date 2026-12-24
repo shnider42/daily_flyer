@@ -1,3 +1,4 @@
+import { ICE_TOUCH, fitIceControls, iceOpening } from "../sports/hockey-viewport.js";
 import { bindPadSettings, padSettingsMarkup } from "../sports/hockey-controls.js";
 import { SPORTS_TOUCH_DEFAULTS, normalizeSportsSettings, fitSportsLayout } from "../dfe-controls/layout.mjs";
 
@@ -57,7 +58,18 @@ export function applySoccerTouchLayout(settings, soccer) {
   }
   const width = document.documentElement.clientWidth;
   const height = $("game").getBoundingClientRect().height || window.innerHeight;
-  const layout = fitSportsLayout({ width, height, safe: safeArea(), settings: touch });
+  const screen = !soccer && matchMedia("(any-pointer: coarse), (max-width: 760px), (max-height:520px)").matches;
+  const safe = safeArea();
+  const layout = (soccer ? fitSportsLayout : fitIceControls)({width, height, safe, settings:touch});
+  const game = $("game");
+  game.classList.toggle("ice-phone",screen);
+  game.classList.toggle("ice-wide",screen && layout.wide);
+  if (screen) {
+    const stage=$("field").parentElement.getBoundingClientRect();
+    layout.view = iceOpening(layout,width,stage.height,stage.top-game.getBoundingClientRect().top);
+    for(const side of ["top","right","bottom","left"])
+      game.style.setProperty("--ice-"+side,layout.view[side]+"px");
+  }
   const root = document.documentElement.style;
   root.setProperty("--dfe-touch-opacity", touch.opacity);
   root.setProperty("--stick", `${layout.controls.move.width}px`);
@@ -114,7 +126,7 @@ export function updateTouchPreview(settings) {
   if (!preview) return;
   const hockey = preview.dataset.sport === "hockey";
   const touch = hockey ? settings.hockeyTouch : settings.soccerTouch;
-  const layout = fitSportsLayout({ width: preview.clientWidth, height: preview.clientHeight, settings: touch });
+  const layout = (hockey ? fitIceControls : fitSportsLayout)({ width: preview.clientWidth, height: preview.clientHeight, settings: touch });
   preview.style.setProperty("--dfe-touch-opacity", touch.opacity);
   preview.style.setProperty("--button", `${layout.controls.pass.width}px`);
   preview.style.setProperty("--touch-dead-zone", `${touch.moveDeadZone * 68 / touch.sensitivity}%`);
@@ -152,7 +164,7 @@ export function bindTouchSettings(settings, onChange) {
     onChange();
   });
   $("reset-touch-controls").addEventListener("click", () => {
-    settings[field] = { ...SPORTS_TOUCH_DEFAULTS };
+    settings[field] = { ...(field === "hockeyTouch" ? ICE_TOUCH : SPORTS_TOUCH_DEFAULTS) };
     refreshValues();
     onChange();
   });

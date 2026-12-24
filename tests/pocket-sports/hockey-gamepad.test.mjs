@@ -1,4 +1,5 @@
 import test from "node:test";
+import { GOAL_LINE } from "../../daily_flyer/themes/pocket_sports_assets/sports/hockey-geometry.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { Input } from "../../daily_flyer/themes/pocket_sports_assets/core/input.js";
@@ -112,7 +113,9 @@ test("moves depend on physical position, spend energy, recover and use the exist
   stepHockeyMoves(g, p, 1);
   assert.equal(p.protectTime, 0);
   assert.equal(g.action("hockey-lacrosse"), false, "a close-range scoop cannot score from center");
-  p.x = g.rules.width / 2 + 35; p.y = 85;
+  p.x = g.rules.width / 2 + 35; p.y = GOAL_LINE - 85;
+  assert.equal(g.action("hockey-lacrosse"), false, "a scoop cannot pass through the back of the net");
+  p.y = GOAL_LINE + 85;
   assert.ok(g.action("hockey-lacrosse"));
   assert.ok(g.ball.shot && g.ball.z > 0 && g.ball.vy < 0);
   assert.equal(g.stats[0].shots, 1);

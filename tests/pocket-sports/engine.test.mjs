@@ -1,4 +1,5 @@
 import test from "node:test";
+import { GOAL_LINE } from "../../daily_flyer/themes/pocket_sports_assets/sports/hockey-geometry.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { Match } from "../../daily_flyer/themes/pocket_sports_assets/core/engine.js";
@@ -54,6 +55,7 @@ function clearLane(g) {
   g.ball.lock = 0;
 }
 for (const sport of ["hockey", "soccer"]) {
+  const line = sport === "hockey" ? GOAL_LINE : 0;
   test(sport + ": complete catalogues and authentic distinct lineups", () => {
     const teams = data[sport].teams;
     assert.equal(teams.length, sport === "hockey" ? 32 : 19);
@@ -80,7 +82,7 @@ for (const sport of ["hockey", "soccer"]) {
   test(sport + ": scoring swept line increments once and freezes ball", () => {
     const g = make(sport);
     clearLane(g);
-    Object.assign(g.ball, { x: g.rules.width / 2, y: 4, vx: 0, vy: -1000 });
+    Object.assign(g.ball, { x: g.rules.width / 2, y: line + 4, vx: 0, vy: -1000 });
     g.step(1 / 60);
     assert.deepEqual(g.score, [1, 0]);
     assert.equal(g.phase, "goal");
@@ -91,7 +93,7 @@ for (const sport of ["hockey", "soccer"]) {
   test(sport + ": wide shots cannot score", () => {
     const g = make(sport);
     clearLane(g);
-    Object.assign(g.ball, { x: 100, y: 4, vx: 0, vy: -1000 });
+    Object.assign(g.ball, { x: 100, y: line + 4, vx: 0, vy: -1000 });
     g.step(1 / 60);
     assert.deepEqual(g.score, [0, 0]);
   });
@@ -99,10 +101,10 @@ for (const sport of ["hockey", "soccer"]) {
     const g = make(sport);
     clearLane(g);
     const keeper = g.players.find((p) => p.side === 1 && p.keeper);
-    Object.assign(keeper, { x: g.rules.width / 2, y: 60, stun: 0 });
+    Object.assign(keeper, { x: g.rules.width / 2, y: line + 60, stun: 0 });
     Object.assign(g.ball, {
       x: g.rules.width / 2,
-      y: 77,
+      y: line + 77,
       vx: 0,
       vy: -1000,
       shot: true,

@@ -1,3 +1,4 @@
+import { cageSweep, constrainSkater, goalieTarget, goalY, keepOnIce, routeAroundNet } from "../sports/hockey-geometry.js";
 import { createScorecard, trackShifts, addStat, recordTouch, recordGoal } from "../sports/hockey-stats.js";
 import { setupLines, stepLines, skateToBench, lockFor } from "../sports/hockey-lines.js";
 import { movePlayer } from "./movement.js";
@@ -27,7 +28,7 @@ import {
   hockeyActive, canPlayHockeyPuck, hockeyControlContext, setHockeyControllers,
   hockeyHumanInputs, hockeySwitchPlayer, hockeyPossessionControl, hockeyAction,
   resetHockeyFlight, stepHockeyPlayer, stepHockeyDiscipline, stepHockeyPuck,
-  hockeyReachable, hockeyBoundary, hockeyGoalPenalties,
+  hockeyReachable, hockeyBoundary, hockeyGoalPenalties, netContact, puckIntercept,
 } from "../sports/hockey.js";
 import { clamp, norm, distance, seeded, segmentDistance } from "./math.js";
 import {
@@ -344,8 +345,12 @@ export class Match {
       this.ball.passerLock = 0.24;
       // A point-blank release must begin on the playing surface so the
       // swept goal-line test still observes the crossing on the next step.
-      this.ball.x = clamp(this.ball.x,1,this.rules.width-1);
-      this.ball.y = clamp(this.ball.y,1,this.rules.height-1);
+      keepOnIce(this.ball,1,null);
+      const hit = cageSweep(p,this.ball);
+      if (hit) {
+        this.ball.x = hit.x - v.x*.05;
+        this.ball.y = hit.y - v.y*.05;
+      }
     }
     this.lastTouch = p.side;
     if (shot) {
@@ -393,7 +398,7 @@ export class Match {
     // switch. Manual touch tackles instead have their own anti-spam cooldown.
     if (manualTouch || onlineHuman ? p.tackleCooldown > 0 : p.decision > 0.05) return false;
     const o = this.owner;
-    if (this.sport === "hockey" && o?.protectTime > 0) return false;
+    if (this.sport === "hockey" && (o?.protectTime > 0 || (o && cageSweep(p,o)))) return false;
     if (
       profile &&
       p.side === 1 &&
@@ -498,6 +503,7 @@ export class Match {
       x: clamp(x, 28, this.rules.width - 28),
       y: clamp(y, 25, this.rules.height - 25),
     };
+    constrainSkater(this.restartData);
     this.ledger.recent.length = 0;
     this.message = type;
     this.emit("restart", { label: type });
@@ -680,6 +686,11 @@ export class Match {
           this.rules.width / 2 + this.rules.goal * 0.42,
         );
         let targetY = homeY + (this.ball.y - homeY) * 0.018;
+        if (this.sport === "hockey") {
+          const tracked = routeAroundNet(p, goalieTarget(p.side,this.ball));
+          targetX = tracked.x;
+          targetY = tracked.y;
+        }
         if (defensiveHolds.keeperRush) {
           p.keeperRushing = true;
           const target = footballRushTarget(this, p.side);
@@ -701,8 +712,17 @@ export class Match {
             x: this.rules.width / 2 + Math.sin(this.time * 0.7 + p.id) * 110,
             y: p.side ? this.rules.height - 20 : 20,
           };
-          const fromGoal = Math.abs(p.y - (p.side ? this.rules.height : 0));
-          if (p.decision <= 0 && p.stun <= 0 && this.cooldown <= 0) {
+          const line = this.sport === "hockey" ? goalY(1-p.side) : p.side ? this.rules.height : 0;
+          const fromGoal = this.sport === "hockey" ? (line-p.y)*attack : Math.abs(line-p.y);
+          if (this.sport === "hockey") {
+            // Recover behind the net, curl into the slot, then shoot
+            // only once the stick has cleared the goal line.
+            target.y = line - attack*105;
+            if (fromGoal < 95) target.x = this.rules.width / 2;
+          }
+          const clear = this.sport !== "hockey" || (fromGoal > 24 &&
+            (goalY(p.side)-p.y)*attack <= 0);
+          if (clear && p.decision <= 0 && p.stun <= 0 && this.cooldown <= 0) {
             if (
               fromGoal < (this.sport === "soccer" ? 360 : 410) &&
               Math.abs(p.x - this.rules.width / 2) < 210
@@ -781,6 +801,7 @@ export class Match {
           };
         }
         if (target) {
+          if (this.sport === "hockey") target = routeAroundNet(p,target);
           const d = distance(p, target);
           if (d > 12) {
             const v = norm(target.x - p.x, target.y - p.y);
@@ -801,6 +822,10 @@ export class Match {
         { x: tx, y: ty, sprint: burst },
         owner?.id === p.id,
       );
+      if (this.sport === "hockey" && p.keeper && !humanInput) {
+        const face = norm(this.ball.x-p.x,this.ball.y-p.y);
+        p.fx = face.x; p.fy = face.y;
+      }
     });
     // Soft separation prevents teammate piles without moving the controlled player by AI.
     for (let i = 0; i < this.players.length; i++)
@@ -822,6 +847,8 @@ export class Match {
           }
         }
       }
+    if (this.sport === "hockey")
+      for (const p of this.players) if (hockeyActive(p)) constrainSkater(p);
     if (this.owner) {
       const p = this.owner;
       const facing = norm(p.fx, p.fy);
@@ -829,6 +856,7 @@ export class Match {
       this.ball.y = p.y + facing.y * 16;
       this.ball.vx = this.ball.vy = 0;
       if (this.sport === "hockey") {
+        keepOnIce(this.ball,8);
         this.ball.z = 0;
         if (p.keeper && (p.freeze -= dt) <= 0) {
           this.restart("GOALIE COVER · FACE-OFF",p.side,this.rules.width*(p.x < this.rules.width/2 ? .3 : .7),this.rules.height*(p.side ? .2 : .8));
@@ -859,19 +887,20 @@ export class Match {
     const b = this.ball;
     if (this.sport === "soccer") stepFootballBall(this, dt);
     else stepHockeyPuck(this, dt);
-    if (b.lock <= 0) {
+    let contact = this.sport === "hockey" ? netContact(old,b) : null;
+    if (b.lock <= 0 || (contact && b.shot)) {
       const candidates = this.players
         .filter(
           (p) =>
             p.stun <= 0 &&
-            (this.sport !== "hockey" || (hockeyActive(p) && !p.changing && hockeyReachable(p, old, b))) &&
+            (this.sport !== "hockey" || (hockeyActive(p) && !p.changing && hockeyReachable(p, old, b, contact))) &&
             !(b.passerLock > 0 && b.passer === p.id) &&
             !(
               this.sport === "soccer" &&
               (this.ball.flight > 0 || this.ball.restartKicker === p.id ||
                 p.slideTimer > 0 || !footballReachable(p, old, b))
             ) &&
-            segmentDistance(p, old, b) <
+            segmentDistance(p, old, contact || b) <
               (p.keeper ? (this.sport === "hockey" ? 25 + ((p.overall ?? 80)-80)*.18 + (p.butterfly > 0 ? 16 : 0) : 25) :
                 this.sport === "hockey" && !b.shot ? (b.receiver === p.id ? 33 : 26) :
                 this.sport === "hockey" && p.blockTime > 0 && b.shot ? 39 :
@@ -885,8 +914,13 @@ export class Match {
           b.restartKicker = null;
           b.noDirectGoal = false;
         } else if (b.launch) b.launch.deflected = true;
+        if (b.shot && speed > 300 && !p.keeper && p.side === b.shooter) continue;
+        if (contact) {
+          const intercept = puckIntercept(p,old,b,contact);
+          b.x = intercept.x; b.y = intercept.y;
+          contact = null;
+        }
         if (b.shot && speed > 300 && !p.keeper) {
-          if (p.side === b.shooter) continue;
           b.vx *= 0.4;
           b.vy *= -0.35;
           b.shot = false;
@@ -993,7 +1027,7 @@ export class Match {
       footballBoundary(this, old);
       return;
     }
-    hockeyBoundary(this, old);
+    hockeyBoundary(this, old, contact);
   }
 
   snapshot() {

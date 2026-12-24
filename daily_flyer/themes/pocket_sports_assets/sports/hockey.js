@@ -1,3 +1,4 @@
+import { boardNormal, cageSweep, keepOnIce } from "./hockey-geometry.js";
 import { addStat } from "./hockey-stats.js";
 import { assignReserve, hockeyBenchAction, goalieAction } from "./hockey-lines.js";
 import { hockeyMove, stepHockeyMoves } from "./hockey-moves.js";
@@ -27,7 +28,7 @@ export function canPlayHockeyPuck(g, p = g.user) {
   if (p.keeper) return false;
   return g.ball.owner === null && !(g.ball.lock > 0) &&
     !(g.ball.passer === p.id && g.ball.passerLock > 0) &&
-    (g.ball.z || 0) <= HOCKEY.stickHeight && distance(p, g.ball) <= HOCKEY.reach;
+    (g.ball.z || 0) <= HOCKEY.stickHeight && distance(p, g.ball) <= HOCKEY.reach && !cageSweep(p,g.ball);
 }
 
 export function hockeyControlContext(g, p = g.user) {
@@ -156,7 +157,7 @@ export function callHockeyPass(g, p) {
       distance(owner, p) > g.rules.width * 0.9) return true;
   const blocked = g.players.some((q) => q.side !== p.side && hockeyActive(q) &&
     segmentDistance(q, owner, p) < 28 && distance(owner, q) < distance(owner, p));
-  if (blocked || owner.decision > 0.5) return true;
+  if (blocked || cageSweep(owner,p) || owner.decision > 0.5) return true;
   const plan = planAction(g, owner, "ground", {}, 0.65, { receiver: p });
   const result = releaseAction(g, owner, plan);
   if (!result) return true;
@@ -230,7 +231,7 @@ export function hockeyContact(g, p, input = {}, poke = false) {
   }
   const reach = poke ? 59 + ((p.defense ?? 80) - 80)*.26 : 73 + ((p.physical ?? 80)-80)*.24;
   const dx = target.x - p.x, dy = target.y - p.y;
-  if (distance(p, target) > reach || (dx * aim.x + dy * aim.y) < -12 || (g.ball.z || 0) > HOCKEY.stickHeight)
+  if (distance(p, target) > reach || cageSweep(p,target) || (dx * aim.x + dy * aim.y) < -12 || (g.ball.z || 0) > HOCKEY.stickHeight)
     return true;
   if (owner && owner.side === p.side) return true;
   if (owner) {
@@ -374,7 +375,7 @@ export function hockeyGoalPenalties(g, scoringSide) {
 }
 
 function beginFight(g, p, q) {
-  if (!hockeyActive(p) || !hockeyActive(q) || distance(p, q) > 90) return false;
+  if (!hockeyActive(p) || !hockeyActive(q) || distance(p, q) > 90 || cageSweep(p,q)) return false;
   g.fightChallenge = null;
   g.fight = { players: [p.id, q.id], remaining: 2.4, stage: "exchange" };
   g.phase = "fight";
@@ -401,7 +402,7 @@ function attemptFight(g, p) {
   const challenge = g.fightChallenge;
   if (challenge?.target === p.id) return beginFight(g, g.players[challenge.from], p);
   const opponent = g.players.filter((q) => q.side !== p.side && !q.keeper && hockeyActive(q) &&
-    q.replacementFor === undefined && !(q.fightCooldown > 0) && distance(p, q) <= 80)
+    q.replacementFor === undefined && !(q.fightCooldown > 0) && distance(p, q) <= 80 && !cageSweep(p,q))
     .sort((a, b) => distance(p, a) - distance(p, b))[0];
   if (!opponent) {
     p.fightCooldown = 2;
@@ -551,28 +552,78 @@ export function hockeyHeightAt(old, ball, fraction) {
   return Math.max(0, (old.z || 0) + ((ball.z || 0) - (old.z || 0)) * f);
 }
 
-export function hockeyReachable(p, old, b) {
+// Restrict the pickup/save segment to the first collision. Otherwise a
+// keeper behind the mesh could stop a shot after it had crossed the line.
+export function puckIntercept(p, old, b, contact) {
   const dx = b.x - old.x, dy = b.y - old.y;
-  const t = ((p.x - old.x) * dx + (p.y - old.y) * dy) / (dx * dx + dy * dy || 1);
-  return hockeyHeightAt(old, b, t) <= (p.keeper ? HOCKEY.keeperHeight : p.blockTime > 0 ? 32 : HOCKEY.stickHeight);
+  const t = clamp(((p.x-old.x)*dx + (p.y-old.y)*dy) / (dx*dx + dy*dy || 1),
+    0, Math.max(0, (contact?.t ?? 1) - (contact ? .0001 : 0)));
+  return { x:old.x + dx*t, y:old.y + dy*t, t };
 }
 
-export function hockeyBoundary(g, old) {
+export function hockeyReachable(p, old, b, contact) {
+  const point = puckIntercept(p,old,b,contact);
+  return hockeyHeightAt(old,b,point.t) <= (p.keeper ? HOCKEY.keeperHeight : p.blockTime > 0 ? 32 : HOCKEY.stickHeight)
+    && !cageSweep(p,point);
+}
+
+export function netContact(old, b) {
+  const hit = cageSweep(old,b);
+  if (!hit) return null;
+  if (hockeyHeightAt(old,b,hit.t) <= HOCKEY.bar && !hit.inside) return hit;
+  if (hockeyHeightAt(old,b,hit.exit) > HOCKEY.bar) return null;
+  // A lob can clear the crossbar and then drop on top of the cage in a
+  // later step. Find that downward crossing, never score through the roof.
+  let lo = hit.t, hi = hit.exit;
+  for (let i=0; i<10; i++) {
+    const mid = (lo + hi)/2;
+    if (hockeyHeightAt(old,b,mid) > HOCKEY.bar) lo = mid;
+    else hi = mid;
+  }
+  return { ...hit, roof:true, t:hi, x:old.x + (b.x-old.x)*hi, y:old.y + (b.y-old.y)*hi };
+}
+
+export function hockeyBoundary(g, old, hit = netContact(old,g.ball)) {
   const b = g.ball, w = g.rules.width, h = g.rules.height;
-  const crossings = [];
-  if (b.x < 0) crossings.push({ axis: "x", value: 0, t: (0 - old.x) / (b.x - old.x || 1) });
-  if (b.x > w) crossings.push({ axis: "x", value: w, t: (w - old.x) / (b.x - old.x || 1) });
-  if (b.y < 0) crossings.push({ axis: "y", value: 0, t: (0 - old.y) / (b.y - old.y || 1) });
-  if (b.y > h) crossings.push({ axis: "y", value: h, t: (h - old.y) / (b.y - old.y || 1) });
-  const edge = crossings.filter((e) => e.t >= 0 && e.t <= 1).sort((a, c) => a.t - c.t)[0];
-  if (edge) {
-    const z = hockeyHeightAt(old, b, edge.t);
-    const crossX = old.x + (b.x - old.x) * edge.t;
-    if (edge.axis === "y" && Math.abs(crossX - w / 2) < g.rules.goal / 2 && z <= HOCKEY.bar) {
-      g.goal(edge.value === 0 ? 0 : 1);
+  if (hit) {
+    const { net, nx, ny, x, y } = hit;
+    const post = Math.abs(x-w/2) >= g.rules.goal/2 - 4;
+    if (!hit.roof && ny === net.front && !post) {
+      b.x = x; b.y = y;
+      b.z = hockeyHeightAt(old,b,hit.t);
+      g.goal(1-net.side);
       return true;
     }
-    if (z > HOCKEY.glass) {
+    // Mesh absorbs most of the puck's speed. Posts produce a livelier kick.
+    if (hit.roof) {
+      b.x = x; b.y = y; b.z = HOCKEY.bar + .1;
+      b.vz = Math.max(35,Math.abs(b.vz || 0)*.32);
+      if (Math.abs(b.vy) < 90) b.vy = -net.front*90;
+    } else {
+      b.x = x + nx*.05; b.y = y + ny*.05;
+      const bounce = post && Math.abs(y-net.line) < 5 ? .78 : .32;
+      if (nx) b.vx *= -bounce;
+      if (ny) b.vy *= -bounce;
+    }
+    if (b.launch) b.launch.deflected = true;
+    b.receiver = b.passTarget = b.airTarget = null;
+    b.shot = false;
+    g.emit("board");
+    return true;
+  }
+  let belowGlass = (b.z || 0) <= HOCKEY.glass;
+  if (boardNormal(b.x,b.y) && ((old.z || 0) > 0 || (old.vz || 0) > 0 || !belowGlass)) {
+    // Only an aerial board crossing needs the precise height at the rail.
+    // The same test covers a straight edge and any rounded corner.
+    let lo = 0, hi = 1;
+    for (let i=0; i<14; i++) {
+      const t = (lo + hi)/2;
+      if (boardNormal(old.x+(b.x-old.x)*t, old.y+(b.y-old.y)*t)) hi = t;
+      else lo = t;
+    }
+    belowGlass = hockeyHeightAt(old,b,hi) <= HOCKEY.glass;
+    if (!belowGlass) {
+      const crossX = old.x + (b.x-old.x)*hi;
       const launch = b.launch;
       const defendingZone = launch && (launch.side === 0 ? launch.y > h * 2 / 3 : launch.y < h / 3);
       const offender = launch && g.players[launch.playerId];
@@ -585,15 +636,7 @@ export function hockeyBoundary(g, old) {
       return true;
     }
   }
-  let bounced = false;
-  const belowGlass = edge ? hockeyHeightAt(old, b, edge.t) <= HOCKEY.glass : (b.z || 0) <= HOCKEY.glass;
-  if ((b.x < 8 || b.x > w - 8) && belowGlass) {
-    b.x = clamp(b.x, 8, w - 8); b.vx *= -0.83; bounced = true;
-  }
-  const inMouth = edge?.axis !== "y" && Math.abs(b.x - w / 2) < g.rules.goal / 2 && (b.z || 0) <= HOCKEY.bar;
-  if ((b.y < 8 || b.y > h - 8) && !inMouth && belowGlass) {
-    b.y = clamp(b.y, 8, h - 8); b.vy *= -0.82; bounced = true;
-  }
+  const bounced = belowGlass && keepOnIce(b,8,.83);
   if (bounced) {
     if (b.launch) b.launch.deflected = true;
     g.emit("board");

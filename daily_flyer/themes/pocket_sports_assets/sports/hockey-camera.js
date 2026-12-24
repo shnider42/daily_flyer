@@ -32,6 +32,15 @@ export function hockeyBounds(point, camera) {
   const farPad = rotated ? sidePad : clamp(122 / camera.height, .185, .25);
   const nearPad = rotated ? sidePad : clamp(242 / camera.height, .24, .39);
   const bound = (n, a, b, mid) => a > b ? mid : clamp(n, a, b);
+  if (camera.framed) {
+    // The thumb space is already excluded. Allow just enough overhang for
+    // the full boards, player silhouettes and the lanes behind both goals.
+    const xPad = rotated ? .21 : .22, yPad = rotated ? .2 : .16;
+    return {
+      x:bound(point.x,w*(.5-xPad),r.width-w*(.5-xPad),r.width/2),
+      y:bound(point.y,h*(.5-yPad),r.height-h*(.5-yPad),r.height/2),
+    };
+  }
   return {
     x: bound(point.x, w * (rotated ? .34 : .36), r.width - w * (rotated ? .32 : .36), r.width / 2),
     y: bound(point.y, h * (.5 - farPad), r.height - h * (.5 - nearPad), r.height / 2),

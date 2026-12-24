@@ -1,3 +1,4 @@
+import { cageSweep, routeAroundNet } from "./hockey-geometry.js";
 import { HockeyClubs } from "../data/clubs.js";
 import { clamp, distance, norm } from "../core/math.js";
 import { movePlayer } from "../core/movement.js";
@@ -154,7 +155,7 @@ export function stepLines(g,dt) {
 }
 
 export function skateToBench(g,p,dt) {
-  const gate = benchGate(g,p), dir = norm(gate.x-p.x,gate.y-p.y);
+  const gate = routeAroundNet(p,benchGate(g,p)), dir = norm(gate.x-p.x,gate.y-p.y);
   movePlayer(p,g.rules,dt,dir);
 }
 
@@ -163,7 +164,7 @@ export function skateToBench(g,p,dt) {
 export function goalieAction(g,p,name,input) {
   if (name === "hockey-pass" || name === "switch" || name === "pass") {
     if (g.ball.owner === p.id) return g.pass(p,input);
-    if (g.ball.owner == null && distance(p,g.ball) < 44 && !(g.ball.z > 20) && g.ball.lock <= 0) {
+    if (g.ball.owner == null && distance(p,g.ball) < 44 && !cageSweep(p,g.ball) && !(g.ball.z > 20) && g.ball.lock <= 0) {
       g.ball.owner = p.id;
       p.freeze = 2.2;
       return g.pass(p,input);
@@ -182,7 +183,7 @@ export function goalieAction(g,p,name,input) {
   if (name === "hockey-poke" && p.tackleCooldown <= 0) {
     p.tackleCooldown = .55;
     p.pokeTime = .25;
-    if (distance(p,g.ball) <= 65 && !(g.ball.z > 16) && g.owner?.side !== p.side) {
+    if (distance(p,g.ball) <= 65 && !cageSweep(p,g.ball) && !(g.ball.z > 16) && g.owner?.side !== p.side) {
       Object.assign(g.ball,{ owner:null, vx: (g.ball.x-p.x)*5, vy:p.side ? 390 : -390,
         lock:.16, shot:false, receiver:null, passTarget:null });
       g.lastTouch = p.side;

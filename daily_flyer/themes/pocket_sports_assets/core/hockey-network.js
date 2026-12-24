@@ -1,3 +1,5 @@
+import { HOCKEY } from "../sports/hockey.js";
+import { cageSweep, constrainSkater, keepOnIce } from "../sports/hockey-geometry.js";
 import { Match } from "./engine.js";
 import { decodeHockeyFrame, hockeyBaseline } from "./hockey-wire.js";
 import { SPORTS } from "../sports/rules.js";
@@ -304,6 +306,7 @@ export class HockeyNetwork {
         p.x += (target.x + finite(target.vx) * age - p.x) * ease;
         p.y += (target.y + finite(target.vy) * age - p.y) * ease;
       }
+      if (live && this.sport === "hockey" && !p.offIce) constrainSkater(p);
     }
     const b = game.ball, target = this.ballTarget;
     if (live && target) {
@@ -314,7 +317,14 @@ export class HockeyNetwork {
       } else {
         b.x += (target.x + finite(target.vx) * age - b.x) * ease;
         b.y += (target.y + finite(target.vy) * age - b.y) * ease;
+        // Stop extrapolation at the first post or mesh until the authority
+        // confirms the bounce or goal. Prediction cannot award a score.
+        if (this.sport === "hockey" && !(b.z > HOCKEY.bar)) {
+          const hit = cageSweep(target,b);
+          if (hit) { b.x = hit.x; b.y = hit.y; }
+        }
       }
+      if (this.sport === "hockey" && !(b.z > HOCKEY.glass)) keepOnIce(b,8);
     }
     return game;
   }

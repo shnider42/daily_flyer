@@ -1,3 +1,4 @@
+import { constrainSkater, GOAL_LINE } from "../sports/hockey-geometry.js";
 import { clamp } from "./math.js";
 // Callers supply normalized axes. Shared by live play and dead-ball marking.
 export function movePlayer(p, rules, dt, input, carrying = false) {
@@ -27,10 +28,12 @@ export function movePlayer(p, rules, dt, input, carrying = false) {
     p.vx *= drag;
     p.vy *= drag;
   }
+  const start = ice ? { x:p.x, y:p.y } : null;
   p.x = clamp(p.x + p.vx * dt, 18, rules.width - 18);
   p.y = clamp(p.y + p.vy * dt, 18, rules.height - 18);
   if (ice && p.keeper && !(p.stun > 0)) {
     p.x = clamp(p.x, rules.width/2 - 195, rules.width/2 + 195);
-    p.y = p.side ? Math.min(p.y,225) : Math.max(p.y,rules.height-225);
+    p.y = p.side ? Math.min(p.y,GOAL_LINE+195) : Math.max(p.y,rules.height-GOAL_LINE-195);
   }
+  if (ice) constrainSkater(p,start);
 }
