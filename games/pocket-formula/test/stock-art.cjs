@@ -4,7 +4,7 @@ const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const {join}=require('node:path')
 const {runInNewContext}=require('node:vm')
-const source=['roster','damage','cars','wreckage'].map(name=>
+const source=['roster','damage','historic-art','cars','wreckage'].map(name=>
   readFileSync(join(__dirname,'../public',name+'.js'),'utf8')).join('\n;\n')
 function fixture(cache=false){
   const points=[],colors=[],numbers=[],layers=[]
@@ -15,11 +15,11 @@ function fixture(cache=false){
     save(){depth++},restore(){assert.ok(--depth>=0)},
     scale:record,transform:record,setTransform:record,rotate:record,
     translate:record,lineTo:record,moveTo:record,fillRect:record,arc:record,ellipse:record,
-    clearRect:empty,beginPath:empty,closePath:empty,stroke:empty,fill:empty,
+    clip:empty,clearRect:empty,beginPath:empty,closePath:empty,stroke:empty,fill:empty,
     drawImage(image,...args){layers.push(image);record(...args)},
     strokeText:empty,fillText(value){numbers.push(value)},
     set fillStyle(value){colors.push(value)},set strokeStyle(value){colors.push(value)},
-    globalAlpha:1
+    canvas:{width:280,height:158},globalAlpha:1
   }
   const document=cache?{createElement:()=>({getContext:()=>g})}:undefined
   const {CarArt,Roster,Wreckage,Damage}=runInNewContext(source+';({CarArt,Roster,Wreckage,Damage})',{
@@ -188,4 +188,39 @@ test('front and rear debris release independently and the impact cloud clears',(
   assert.ok(!colors.includes('#d6d1c9'))
   draw(22)
   assert.ok(colors.includes('#859099')&&colors.includes('#6b717a'))
+})
+
+test('historic Stock panels use era geometry, hold their numbers and fold through damaged poses',()=>{
+  for(const cache of [true,false]){
+    const {CarArt,c,g,draw,colors,points,numbers,Roster,Wreckage}=fixture(cache)
+    const silhouettes=new Map()
+    for(const spec of Roster.legends){
+      const {name,number,color,accent,livery}=spec
+      Object.assign(c,{name,number,color,accent,livery})
+      Object.assign(c.d,{broken:0,rear:0,front:0,crush:[0,0,0,0,0,0]})
+      draw()
+      assert.ok(numbers.includes(number))
+      assert.ok(colors.includes(spec.ink))
+      // The first outline in plan is the actual ground shadow.
+      const plan=JSON.stringify(points.filter(p=>p.length===2).slice(1,17))
+      if(silhouettes.has(spec.body))assert.equal(plan,silhouettes.get(spec.body))
+      silhouettes.set(spec.body,plan)
+      for(const rotation of [0,.5,1.5,3.0,-2.1])draw(rotation,12)
+      CarArt.stockPreview(g,spec)
+      c.d.crush=[.42,.11,.64,0,.03,.8];c.d.rear=.8;c.d.front=.45
+      for(const mask of [0,1,8,12,31]){
+        c.d.broken=mask
+        draw(1.8)
+        draw(.2,10)
+      }
+      const event={mask:31,parts:63,s:45,t:0,yaw:.4,along:72,across:9,side:-1,speed:82}
+      const parts=Wreckage.sample(c,event,.44)
+      for(const p of parts){
+        assert.equal(p.livery,livery)
+        CarArt.debris(g,p)
+      }
+    }
+    assert.equal(silhouettes.size,11)
+    assert.ok(new Set(silhouettes.values()).size>=9)
+  }
 })

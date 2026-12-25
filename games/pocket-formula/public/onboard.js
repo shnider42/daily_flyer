@@ -66,11 +66,20 @@ const Onboard=(()=>{
   function stock(c,t){
     const d=c.d,fl=d.crush[0],fr=d.crush[1]
     const tip=-106+18*(fl+fr),shift=(fl-fr)*36
+    const spec=c.livery>=100&&Roster.legend(c.livery)
     const base=c.color,trim=c.accent||'#f2f0ec'
     const skin=g.createLinearGradient(0,-130,0,0)
     skin.addColorStop(0,'#d5e6ed');skin.addColorStop(.22,base);skin.addColorStop(.87,base);skin.addColorStop(1,'#202634')
     poly('#121824',-530,25,-395,-83,-298,tip+4,0,tip-5,298,tip+4,395,-83,530,25)
     poly(skin,-520,25,-388,-81,-295,tip+6,shift,tip-2,295,tip+6,388,-81,520,25)
+    if(spec&&!(d.broken&1)){
+      g.save()
+      g.beginPath();g.moveTo(-505,20);g.lineTo(-295,tip+6);g.lineTo(shift,tip-2)
+      g.lineTo(295,tip+6);g.lineTo(505,20);g.closePath();g.clip()
+      g.translate(shift,tip);g.scale(340,18-tip)
+      CarArt.stockBonnet(g,spec)
+      g.restore()
+    }
     for(const side of [-1,1]){
       const dent=side===1?fr:fl
       const crease=tip+10-dent*42
@@ -83,7 +92,7 @@ const Onboard=(()=>{
       line('#15202e',2,268,tip+6,380,10)
       line('#ffffff93',2,272,tip+6,384,10)
       // Hood pins, cooling louvers and buckling along the strike.
-      for(let i=0;i<5;i++){
+      if(!spec)for(let i=0;i<5;i++){
         const y=tip+16+7*i,x=100+4*i
         poly('#141a24',x,y,x+63,y,x+68,y+4,x+3,y+4)
         line('#ecf9ff9e',1,x+4,y+5,x+68,y+5)
@@ -99,12 +108,14 @@ const Onboard=(()=>{
       }
       g.restore()
     }
-    // Team stripe and a foreshortened bonnet number.
-    poly('#121a27',-93,tip+2,93,tip+2,134,18,-134,18)
-    poly(trim,-86,tip+2,86,tip+2,121,18,-121,18)
-    g.save();g.translate(shift*.5,tip+28);g.scale(1,.47);g.textAlign='center';g.textBaseline='middle'
-    g.font='italic 900 77px Arial';g.fillStyle='#141a24';g.fillText(c.number,0,0)
-    g.restore()
+    if(!spec){
+      // Team stripe and a foreshortened bonnet number.
+      poly('#121a27',-93,tip+2,93,tip+2,134,18,-134,18)
+      poly(trim,-86,tip+2,86,tip+2,121,18,-121,18)
+      g.save();g.translate(shift*.5,tip+28);g.scale(1,.47);g.textAlign='center';g.textBaseline='middle'
+      g.font='italic 900 77px Arial';g.fillStyle='#141a24';g.fillText(c.number,0,0)
+      g.restore()
+    }
     if(d.engine>.42||d.heat>.52){
       const plume=clamp((max(d.engine,d.heat)-.41)*1.35,0,.75)
       for(let i=0;i<9;i++){

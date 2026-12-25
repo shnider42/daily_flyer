@@ -1,7 +1,7 @@
 'use strict'
 const Garage=(()=>{
   let setups,race,change,voice,openSheet='',lastPit=null,editingStop=false,shownStop=false
-  let podModel,tunerModel
+  let podModel,tunerModel,legendModel
   const homeCourse={prototype:'endurance',atv:'mesa',rally:'forest',tuner:'suzuka'}
   const stage=name=>typeof isStage==='function'&&isStage(name)
   const venues={
@@ -56,8 +56,61 @@ const Garage=(()=>{
     const {laps,track,gridSize,tire,driver}=race
     return {series:seriesName(),laps,track,level,gridSize,compounds:[tire],drivers:[driver],
       ...(stage(track)?{laps:1,level:'medium',noAI:true}:{}),
+      ...(entry().stock&&legendModel?{legends:[legendModel]}:{}),
       ...(entry().kind==='tuner'?{tuners:[tunerModel]}:{}),
       ...(entry().kind==='pod'?{pods:[podModel]}:{})}
+  }
+  function rememberLegend(id){
+    legendModel=Roster.legend(id)?.id||''
+    store('stock.legend',legendModel)
+  }
+  function chooseLegend(id){
+    if(state!=='grid'||!entry().stock||legendModel===id)return
+    legendModel=Roster.legend(id)?.id||''
+    update()
+  }
+  function buildLegends(){
+    for(const select of ['legendSelect','roomLegend']){
+      $(select).add(new Option('Original roster',''))
+      for(const s of Roster.legends)
+        $(select).add(new Option('#'+s.number+' '+s.name+' · '+s.year,s.id))
+    }
+    $('legendSelect').onchange=e=>chooseLegend(e.target.value)
+    $('legendReset').onclick=()=>chooseLegend('')
+  }
+  // Do not allocate any classic car previews until the Stock sheet opens.
+  function paintLegends(){
+    if(openSheet!=='vehicles'||!entry().stock)return
+    const rack=$('legendRack'),spec=Roster.legend(legendModel),car=spec||entry()
+    const primary=spec?.alternateOf||legendModel
+    const alternate=spec?.alternateOf?Roster.legend(primary):Roster.legends.find(s=>s.alternateOf===primary)
+    const swap=$('legendAlternate')
+    swap.hidden=!alternate
+    if(alternate){
+      swap.textContent='Switch to '+alternate.year+' '+alternate.team+'  ›'
+      swap.onclick=()=>chooseLegend(alternate.id)
+    }
+    if(!rack.children.length)for(const spec of Roster.legends){
+      if(spec.alternateOf)continue
+      const b=document.createElement('button'),canvas=document.createElement('canvas')
+      const name=document.createElement('strong'),year=document.createElement('small')
+      b.dataset.legend=spec.id
+      const other=Roster.legends.find(s=>s.alternateOf===spec.id)
+      b.setAttribute('aria-label','#'+spec.number+' '+spec.name+', '+spec.year+' '+spec.model+(other?', also available in '+other.year:''))
+      b.onclick=()=>chooseLegend(spec.id)
+      canvas.width=280;canvas.height=158
+      canvas.setAttribute('aria-hidden','true')
+      if(typeof CarArt!=='undefined')CarArt.stockPreview(canvas.getContext('2d'),spec)
+      name.textContent=spec.name.split(' ').at(-1)
+      year.textContent='#'+spec.number+'  ·  '+(other?'2 cars':spec.year)
+      b.append(canvas,name,year);rack.append(b)
+    }
+    buttons('legendRack',primary,'legend')
+    $('legendReset').setAttribute('aria-pressed',String(!spec))
+    $('legendName').textContent='#'+car.number+' '+car.name
+    $('legendBody').textContent=spec?spec.year+' '+spec.model:car.team+' · Original roster'
+    $('legendTeam').textContent=spec?spec.team:'Choose a historic livery'
+    if(typeof CarArt!=='undefined')CarArt.stockPreview($('legendCar').getContext('2d'),car)
   }
   function rememberTuner(id){
     tunerModel=Roster.tuner(id).id
@@ -138,6 +191,7 @@ const Garage=(()=>{
     if(typeof RaceNav!=='undefined')id=RaceNav.transition(openSheet,id,dismissAll)
     if(openSheet==='soundMix'&&id!==openSheet)Mixer.leave()
     openSheet=id
+    paintLegends()
     if($('feats'))$('feats').hidden=id!=='feats'
     if($('meetingSheet'))$('meetingSheet').hidden=id!=='meetingSheet'
     for(const name of ['garage','styles','lobby','pitPlan','steeringSetup','controllerSetup','soundMix','boards'])$(name).hidden=id!==name
@@ -154,6 +208,8 @@ const Garage=(()=>{
     $('chariotLink').hidden=!grid||series!=='chariot'
     hangar(grid&&entry().kind==='pod')
     tuners(grid&&entry().kind==='tuner')
+    $('legendGarage').hidden=!grid||!entry().stock
+    if(grid)paintLegends()
     $('gameRoot').classList.toggle('stock',v8&&!mixed)
     $('gameRoot').classList.toggle('chaos',mixed)
     $('gameRoot').setAttribute('data-class',series)
@@ -167,7 +223,7 @@ const Garage=(()=>{
     $('venue').setAttribute('data-course',circuit)
     $('eventName').textContent='DFE  /  '+venues[circuit][1]
     if(grid){
-      const {laps,gridSize,tire}=race,car=entry()
+      const {laps,gridSize,tire}=race,car=entry().stock&&Roster.legend(legendModel)||entry()
       buttons('series',seriesName(),'series')
       if(mixed)buttons('rides',race.driver,'ride')
       $('title').innerHTML=mixed?'TOTAL<br><em>CHAOS</em>':'POCKET<br><em>'+title.toUpperCase()+'</em>'
@@ -212,6 +268,9 @@ const Garage=(()=>{
     $('gridSizes').hidden=v8
     for(const b of $('gridSizes').querySelectorAll('button'))b.textContent=b.dataset.grid+(mixed?' racers':kind==='atv'?' ATVs':car?' cars':' '+Roster.labels[series].toLowerCase())
     $('driverLabel').textContent=mixed?'Your ride':kind==='bike'||kind==='atv'?'Rider':kind==='pod'?'Pilot':'Driver'
+    $('legendChoice').hidden=!entry().stock
+    $('legendSelect').value=legendModel
+    $('driver').hidden=$('seatLabel').hidden=v8&&!!legendModel
     $('tunerChoice').hidden=kind!=='tuner'
     $('tunerSelect').value=tunerModel
     $('podChoice').hidden=kind!=='pod'
@@ -225,7 +284,13 @@ const Garage=(()=>{
     buttons('trackChoice',track,'track');buttons('lengths',laps,'laps');buttons('gridSizes',gridSize,'grid')
     tireButtons('tires',entry(),tire)
     $('driver').value=driver===null?'':String(driver)
-    $('driver').style.borderLeft='5px solid '+entry().color
+    const historic=entry().stock&&Roster.legend(legendModel)
+    if(mixed){
+      const i=Roster.chaosEntries.findIndex(c=>c.stock),stock=Roster.chaosEntries[i]
+      const pick=Roster.legend(legendModel)||stock
+      $('driver').children[i].text=stock.name+'  ·  '+pick.team+'  #'+pick.number
+    }
+    $('driver').style.borderLeft='5px solid '+(historic||entry()).color
     $('tireNote').textContent=Strategy.compounds[tire].description+' depending on driving style.'
     if(stage(track)){
       $('rosterName').textContent='Rally team'
@@ -249,9 +314,10 @@ const Garage=(()=>{
     store('series',seriesName())
     if(entry().kind==='pod')rememberPod(podModel)
     if(entry().kind==='tuner')rememberTuner(tunerModel)
-    if(/[?&](pod|tuner|vehicle)=/.test(location.search)){
+    if(entry().stock)rememberLegend(legendModel)
+    if(/[?&](pod|tuner|vehicle|legend)=/.test(location.search)){
       const url=new URL(location.href)
-      for(const key of ['pod','tuner','vehicle'])url.searchParams.delete(key)
+      for(const key of ['pod','tuner','vehicle','legend'])url.searchParams.delete(key)
       history.replaceState(null,'',url.pathname+url.search+url.hash)
     }
     store(key+'laps',String(laps));store(key+(isChaos()?chaosTireKey(race.driver):'compound'),tire)
@@ -434,6 +500,8 @@ const Garage=(()=>{
     const params=new URLSearchParams(location.search),track=params.get('track'),series=params.get('series')
     podModel=Roster.pod(params.get('pod')||pref('pod.model','vector')).id
     tunerModel=Roster.tuner(params.get('tuner')||pref('tuner.model','supra')).id
+    legendModel=Roster.legend(params.get('legend')??pref('stock.legend',''))?.id||''
+    buildLegends()
     buildHangar()
     buildTuners()
     const legacy=pref('track','')==='talladega'?'stock':'formula'
@@ -489,7 +557,9 @@ const Garage=(()=>{
         const row=document.createElement('div'),num=document.createElement('b')
         const entry=document.createElement('div'),name=document.createElement('strong')
         num.style.color=c.color;num.textContent='#'+c.number
-        name.textContent=c.name+' · '+(isChaos()?Roster.chaosEntries.find(v=>v.kind===c.kind).name:c.team)
+        const historic=c.stock&&Roster.legend(c.livery)
+        name.textContent=c.name+' · '+(historic?historic.year+' '+historic.model:isChaos()?Roster.chaosEntries.find(v=>v.kind===c.kind).name:c.team)
+        if(historic)num.style.color=historic.ink==='#fff'?'#fff':historic.color
         if(c.kind==='tuner')name.textContent+=' · '+Roster.tuner(c.tunerModel).name
         if(c.kind==='pod')name.textContent+=' · '+Roster.pod(c.podModel).name
         entry.append(name,c.style?.note||rideNotes[c.kind]);row.append(num,entry)
@@ -593,5 +663,5 @@ const Garage=(()=>{
     }
     return ''
   }
-  return {init,options,rememberRide,rememberTuner,get tunerModel(){return tunerModel},rememberPod,get podModel(){return podModel},get isChaos(){return isChaos()},select:(series,track)=>choose(track,setupFor(series)),setVoice,get voice(){return voice},driverFor,compoundFor,refresh,hud,modal,back,selectPit,quickPit,label,get sheet(){return openSheet}}
+  return {init,options,rememberRide,rememberLegend,get legendModel(){return legendModel},rememberTuner,get tunerModel(){return tunerModel},rememberPod,get podModel(){return podModel},get isChaos(){return isChaos()},select:(series,track)=>choose(track,setupFor(series)),setVoice,get voice(){return voice},driverFor,compoundFor,refresh,hud,modal,back,selectPit,quickPit,label,get sheet(){return openSheet}}
 })()

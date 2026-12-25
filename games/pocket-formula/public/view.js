@@ -1475,7 +1475,8 @@ function carReport(){
   const list=Damage.report(me)
   const visitor=me.kind==='chariot'||me.kind==='pod'||me.kind==='bike'
   const crash=me.breaks?.[0]
-  textAt('damageHead','#'+me.number+' · '+me.team+' / '+me.d.level)
+  const historic=me.stock&&Roster.legend(me.livery)
+  textAt('damageHead','#'+me.number+' · '+(historic?historic.team:me.team)+' / '+me.d.level)
   $('stint').style.textTransform=crash?.wall?'none':''
   const stint=crash?.wall?Math.round(hypot(crash.along,crash.across)/.44704)+' mph · Wall impact':visitor?Math.round(me.energy*100)+(me.kind==='chariot'?'% stamina':me.kind==='bike'?'% energy':'% boost'):me.compound+' · '+Math.round(Strategy.life(me)*100)+'% left'+(me.stageSplits?'':' · '+me.stops+' stop'+(me.stops===1?'':'s'))+
     (me.bestLap?' · Best '+time(me.bestLap):'')

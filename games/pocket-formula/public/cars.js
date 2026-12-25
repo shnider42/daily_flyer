@@ -442,18 +442,22 @@ const CarArt = (() => {
   // A stock car has a full-width shell around the tires. The door sills,
   // hood, deck and roof are separate planes so that the window posts stay
   // anchored to the body when the driver spins or the camera turns.
+  const historic=typeof createHistoricArt==='function'&&createHistoricArt({rect,shape,line,disc,edge,raceNumber})
+  const historicSpec=c=>c.livery>=100&&historic&&Roster.legend(c.livery)
   function stockShape(c,d){
+    const spec=historicSpec(c),classic=spec?historic.profile(spec):null
     const m=deformation(d),[fl=0,fr=0,,,rl=0,rr=0]=d.crush||[]
     const cell=m.noNose&&m.noTail
     const half=cell?.91:1.12
     const width=side=>max(.68,half-(missingPod(m,side)?.36:.32*(side<0?m.l:m.r)))
     // The same stroke as contactHull. A hard offset hit pushes the
     // crossmember over and peels just the struck corner away.
-    const tip=m.noNose?-1.10:-2.54+.90*m.f
+    const tip=m.noNose?-1.10:-(classic?.length??2.54)+.90*m.f
     const end=m.noTail?1.06:2.52-.92*m.b
     const nose=m.noNose?0:(fl-fr)*.25,tail=m.noTail?0:(rl-rr)*.22
-    const back=m.noTail?.96:min(1.62,end-.36)
-    const w=half-.18-.18*m.f,h=half-.10-.19*m.b
+    const back=m.noTail?.96:min(classic?.back??1.62,end-.36)
+    const w=(classic&&!m.noNose?classic.nose:half-.18)-.18*m.f,h=half-(spec?.body==='regal'?.04:.1)-.19*m.b
+    const shoulder=tip+(classic&&!m.noNose?classic.corner*(1-.52*m.f):.23)
     const corner=(removed,crush)=>removed?half-.09:half-.18*crush
     // The exposed corner rails form an uneven perimeter on a bare cage.
     const plan=cell?[
@@ -461,17 +465,18 @@ const CarArt = (() => {
       half,-.62,width(1),-.26,width(1),.46,.85,.89,.51,.84,.36,1.06,-.19,.88,
       -.67,1.04,-.88,.78,-width(-1),.43,-width(-1),-.31,-half,-.62
     ]:[
-      nose-w,tip,nose+w,tip,corner(m.noNose,fr),tip+.23,
+      nose-w,tip,nose+w,tip,corner(m.noNose,fr),shoulder,
       half,-.82,width(1),-.18,width(1),.58,half,.96,corner(m.noTail,rr),end-.12,
       tail+h,end,tail-h,end,-corner(m.noTail,rl),end-.12,-half,.96,-width(-1),.58,
-      -width(-1),-.18,-half,-.82,-corner(m.noNose,fl),tip+.23
+      -width(-1),-.18,-half,-.82,-corner(m.noNose,fl),shoulder
     ]
     const buckle=max(m.l,m.r),shift=.14*(m.l-m.r)+m.twist*.095
     const deck=.78-.08*max(m.f,m.b)-.07*buckle
-    return {...m,half,width,tip,end,nose,tail,plan,back,w,h,buckle,shift,
-      deck,crown:m.twist?1.02:1.30-.14*buckle,roof:min(.74,half-.13)-.09*buckle,
-      glass:min(.97,half-.055)-.10*buckle,roofBack:min(.78,back-.38),roofFront:m.noNose?-.47:-.39,
-      glassFront:m.noNose?-.98:-1.12,pattern:(c.livery??c.id??0)%8}
+    const drop=classic&&!m.noNose?classic.rake*(1-m.f):0
+    return {...m,classic,drop,shoulder,half,width,tip,end,nose,tail,plan,back,w,h,buckle,shift,
+      deck,crown:m.twist?1.02:(classic?.height??1.30)-.14*buckle,roof:min(classic?.roof??.74,half-.13)-.09*buckle,
+      glass:min(.97,half-.055)-.10*buckle,roofBack:min(classic?.rear??.78,back-(classic?.spec.body==='regal'?.32:.38)),roofFront:m.noNose?-.47:classic?.front??-.39,
+      glassFront:m.noNose?-.98:classic?.glass??-1.12,pattern:classic?-1:(c.livery??c.id??0)%8}
   }
   function stockAxle(d,m,i){
     const rear=i>1,fold=rear?m.b:m.f
@@ -480,7 +485,7 @@ const CarArt = (() => {
   }
   // Black keyline and a narrow colored backplate keep the roof number
   // readable in a three-wide group at phone scale.
-  function raceNumber(g,c,x,y,k){
+  function raceNumber(g,c,x,y,k,spec){
     g.save()
     g.translate(x,y)
     g.scale(.01*k,.01*k)
@@ -491,10 +496,10 @@ const CarArt = (() => {
     g.lineJoin='round'
     const label=String(c.number??'42')
     if(g.strokeText){
-      g.lineWidth=20;g.strokeStyle=c.accent||'#ffd539';g.strokeText(label,-2,7,112)
-      g.lineWidth=13;g.strokeStyle='#08111c';g.strokeText(label,0,3,112)
+      g.lineWidth=spec?16:20;g.strokeStyle=spec?.outline||c.accent||'#ffd539';g.strokeText(label,-2,7,112)
+      g.lineWidth=spec?9:13;g.strokeStyle=spec?.outline||'#08111c';g.strokeText(label,0,3,112)
     }
-    g.fillStyle='#fffdef'
+    g.fillStyle=spec?.ink||'#fffdef'
     g.fillText(label,0,3,112)
     g.restore()
   }
@@ -503,7 +508,8 @@ const CarArt = (() => {
     const accent=c.accent||'#fff'
     shape(g,edge,-w+.1,f-.03,w-.1,f-.03,w+.04,f+.08,w+.04,b-.03,w-.04,b+.04,
       -w+.04,b+.04,-w-.04,b-.03,-w-.04,f+.08)
-    shape(g,c.color,-w+.08,f+.01,w-.08,f+.01,w,f+.1,w,b-.06,w-.06,b,-w+.06,b,-w,b-.06,-w,f+.1)
+    shape(g,m.classic?historic.roofColor(m.classic.spec):c.color,-w+.08,f+.01,w-.08,f+.01,w,f+.1,w,b-.06,w-.06,b,-w+.06,b,-w,b-.06,-w,f+.1)
+    if(m.classic)historic.roof(g,m.classic.spec,w,f,b)
     if(m.pattern%3===0)rect(g,accent,-.17,f+.02,.34,b-f-.03)
     if(m.pattern%3===1)shape(g,accent,-w,b-.05,.4,f+.02,w-.07,f+.02,-.28,b)
     if(m.pattern%3===2)rect(g,carbon,-w+.03,f+.04,2*w-.06,b-f-.06)
@@ -512,7 +518,7 @@ const CarArt = (() => {
       line(g,s>0?'#0e112daa':'#ffffff9e',.048,x,f+.06,x,b-.05)
       line(g,'#1b264d77',.019,x-s*.065,b-.17,x-s*.31,b-.17,x-s*.33,b-.04)
     }
-    raceNumber(g,c,0,(f+b)*.5,min(w*1.4,b-f-.1))
+    raceNumber(g,c,0,(f+b)*.5,min(w*1.4,b-f-.1),m.classic?.spec)
     if(m.buckle>.32||d.fire){
       g.save()
       g.scale(m.l>m.r?-1:1,1)
@@ -671,7 +677,11 @@ const CarArt = (() => {
     g.scale(.97,.982)
     shape(g,paint,...m.plan)
     g.restore()
-    if(!m.noNose)hoodPaint(g,c,d,m)
+    if(!m.noNose){
+      if(m.classic)historic.hood(g,c,d,m)
+      else hoodPaint(g,c,d,m)
+    }
+    if(!m.noTail&&m.classic)historic.deck(g,c,m)
     // Lost wheels rip an opening in the fender. In plan view the outer
     // tire is otherwise fully enclosed by the stock car's wider shell.
     for(let i=0;i<4;i++){
@@ -692,7 +702,7 @@ const CarArt = (() => {
       }
       g.restore()
     }
-    if(!m.noTail){
+    if(!m.noTail&&!m.classic){
       const y=m.end
       shape(g,'#0e1b3375',-.98,m.back,.96,m.back,1.04,y-.08,-1.04,y-.08)
       shape(g,paint,-.74,m.back,.74,m.back,.84,y-.12,-.84,y-.12)
@@ -721,6 +731,7 @@ const CarArt = (() => {
     }
   }
   function doorPaint(g,c,d,m){
+    if(m.classic)return historic.door(g,c,m.classic.spec)
     const accent=c.accent||'#fff'
     rect(g,c.color,-1.10,-.35,2.20,.70)
     rect(g,'#061a3f72',-1.1,-.35,2.2,.7)
@@ -732,6 +743,7 @@ const CarArt = (() => {
     line(g,carbon,.036,-.98,.16,-.66,.16)
   }
   function fascia(g,c,d,m){
+    if(m.classic)return historic.face(g,m.classic.spec,true)
     const w=1.12
     rect(g,edge,-w,-.37,2*w,.74)
     rect(g,c.color,-w,-.30,2*w,.46)
@@ -747,6 +759,7 @@ const CarArt = (() => {
     }
   }
   function intake(g,c,d,m){
+    if(m.classic&&d.front<1)return historic.face(g,m.classic.spec,false)
     const w=1.12
     rect(g,edge,-w,-.37,2*w,.74)
     if(d.front===1){
@@ -796,7 +809,7 @@ const CarArt = (() => {
       if(s===-1&&abs(x)>.36){
         // Driver net on the left and a visible helmet when occupied.
         const seatX=(x1+x2)*.5,seatY=(toe+top)*.5-.09
-        if(occupant(c)!=='empty'){
+        if(occupant(c)!=='empty'&&(!m.classic||y<=.2)){
           disc(g,edge,seatX,seatY,.22)
           disc(g,c.helmetThrown?'#edf1ee':(helmets[c.number==='42'?5:c.id%6]||'#3b96ff'),seatX,seatY,.18)
           line(g,carbon,.076,seatX-.12,seatY-.07,seatX+.09,seatY-.12)
@@ -826,7 +839,7 @@ const CarArt = (() => {
         }
         line(g,'#d3d7d7',.04,...pt(-.91,.64),...pt(-.43,.94),...pt(-.18,.84),...pt(.3,.92))
       }
-      if(front){
+      if(front&&(!m.classic||y>.2||x<=.36)){
         const [xx,yy]=pt(-.43,.53)
         const seat=occupant(c)
         g.save();g.translate(xx,yy);g.scale(1,min(1.22,abs(hi-lo)*.98))
@@ -956,10 +969,16 @@ const CarArt = (() => {
         const j=(i+2)%edgeCount
         const l=outline[i],a=outline[i+1],r=outline[j],b=outline[j+1]
         if(((r-l)*dy-(b-a)*dx)*face<=0)continue
-        shape(g,edge,l,a,r,b,r+dx,b+dy,l+dx,a+dy)
+        const left=a===m.tip?z-m.drop:z,right=b===m.tip?z-m.drop:z
+        const lx=l+x*left,ly=a+y*left,rx=r+x*right,ry=b+y*right
+        shape(g,edge,l,a,r,b,rx,ry,lx,ly)
         const torn=(m.noTail&&a>.54&&b>.54)||(m.noNose&&a<-.54&&b<-.54)
-        shape(g,torn?'#393f47':c.color,l+dx*.21,a+dy*.21,r+dx*.21,b+dy*.21,r+dx,b+dy,l+dx,a+dy)
-        shape(g,'#0013377d',l+dx*.21,a+dy*.21,r+dx*.21,b+dy*.21,r+dx,b+dy,l+dx,a+dy)
+        const end=m.classic&&(a<-.7&&b<-.7||a>.9&&b>.9)
+        const spec=m.classic?.spec
+        const paint=end?historic.endColor(spec,a>0):c.color
+        shape(g,torn?'#393f47':paint,l+dx*.21,a+dy*.21,r+dx*.21,b+dy*.21,rx,ry,lx,ly)
+        if(end&&spec.id==='stp'&&a!==b)shape(g,spec.accent,l+dx*.22,a+dy*.22,r+dx*.22,b+dy*.22,rx,ry,lx,ly)
+        shape(g,'#0013377d',l+dx*.21,a+dy*.21,r+dx*.21,b+dy*.21,rx,ry,lx,ly)
       }
     }
     if(abs(x)>.025){
@@ -1000,7 +1019,7 @@ const CarArt = (() => {
           disc(g,carbon,0,0,.347)
           disc(g,'#e7b341',0,0,.31)
           disc(g,edge,0,0,.278)
-          disc(g,'#7d8796',0,0,.222)
+          disc(g,m.classic?historic.wheelColor(m.classic.spec):'#7d8796',0,0,.222)
           disc(g,'#1c232f',0,0,.167)
           disc(g,'#c7caca',0,0,.067)
         }
@@ -1010,9 +1029,9 @@ const CarArt = (() => {
     if(abs(y)>.025){
       const tail=y*face<0
       g.save()
-      const width=tail?m.h:m.w
-      g.transform((tail?1:-1)*width/1.12,0,-x*z/.78,-y*z/.78,
-        (tail?m.tail:m.nose)+x*z*.5,(tail?m.end:m.tip)+y*z*.5)
+      const width=tail?m.h:m.w,height=tail?z:z-m.drop
+      g.transform((tail?1:-1)*width/1.12,0,-x*height/.78,-y*height/.78,
+        (tail?m.tail:m.nose)+x*height*.5,(tail?m.end:m.tip)+y*height*.5)
       if(tail?m.noTail:m.noNose){
         rect(g,edge,-1.12,-.28,2.24,.56)
         pleats(g,c.color,0,-.24,1.94,.43)
@@ -1042,7 +1061,20 @@ const CarArt = (() => {
       g.restore()
     }
     if(face<0){underbody(g,d,m);g.restore();return}
-    g.save();g.translate(dx,dy);tile(stockDeck);g.restore()
+    g.save();g.translate(dx,dy)
+    if(m.drop&&atlas){
+      // Project the nose as a second, sloping plane. Both slices meet
+      // at the fender shoulders and sample the same painted panel.
+      const joint=m.shoulder,k=m.drop/(joint-m.tip),p=stockDeck
+      const cut=(joint-p.top)*px,scale=atlas.scale
+      g.drawImage(atlas.image,0,(p.y+cut)*scale,atlas.image.width,(p.h-cut)*scale,
+        -1.5,joint,3,(p.h-cut)/px)
+      if(1+y*k>0){
+        g.translate(0,joint);g.transform(1,0,x*k,1+y*k,0,0)
+        g.drawImage(atlas.image,0,p.y*scale,atlas.image.width,cut*scale,-1.5,-cut/px,3,cut/px)
+      }
+    }else tile(stockDeck)
+    g.restore()
     if(m.f>.28||m.b>.28)buckledSheet(g,c,d,m,x,y,y<=0)
     greenhouse(g,c,d,m,x,y,face)
     g.save();g.translate(x*m.crown+m.shift,y*m.crown);tile(stockRoof);g.restore()
@@ -1058,9 +1090,11 @@ const CarArt = (() => {
       line(g,'#ba6733',.046,.19,.77,.47,.72,.61,1.08,.75,.98)
       g.restore()
     }
-    if(!m.noTail&&d.rear<1){
+    if(!m.noTail&&d.rear<1&&m.classic?.spec.body==='superbird'){
+      historic.wing(g,c,d,m,x,y)
+    }else if(!m.noTail&&d.rear<1){
       const end=m.end-.10
-      const h=.206*(1-.5*m.b)
+      const h=(m.classic?.lip??.206)*(1-.5*m.b)
       const x0=m.tail+dx,y0=end+dy
       for(const side of [-1,1]){
         const bend=side===d.rearSide?d.rear:0
@@ -2431,7 +2465,10 @@ const CarArt = (() => {
       shape(g,edge,-.88,-.56,.51,-.61,.91,-.24,.75,.53,.21,.39,-.16,.61,-.75,.36)
       shape(g,p.color,-.81,-.52,.44,-.55,.87,-.22,.7,.41,.28,.32,-.13,.52,-.71,.29)
       shape(g,'#fff6',-.79,-.48,-.62,-.5,-.5,.28,-.7,.24)
-      shape(g,p.accent||'#fff',-.31,-.53,.05,-.53,.44,.31,.17,.36)
+      const spec=historicSpec(p)
+      if(spec){
+        g.save();g.translate(0,-.46);g.scale(.56,.76);historic.bonnet(g,spec);g.restore()
+      }else shape(g,p.accent||'#fff',-.31,-.53,.05,-.53,.44,.31,.17,.36)
       shape(g,'#081223a8',-.8,-.16,.04,.07,.83,-.14,.63,.41,.3,.31,-.12,.53,-.72,.31)
       line(g,'#ffffffb0',.048,-.79,-.15,.01,.09,.81,-.14)
       for(const s of [-1,1])for(let i=0;i<3;i++)
@@ -2442,7 +2479,7 @@ const CarArt = (() => {
       line(g,p.accent||'#fff',.068,-.8,-.24,-.57,-.63,.43,-.65,.8,-.22)
       line(g,carbon,.038,-.28,-.25,-.38,-.64)
       shape(g,'#0812236a',-.71,.08,.32,-.08,.76,.15,.3,.29,-.67,.27)
-      raceNumber(g,p,.06,-.01,.58)
+      raceNumber(g,p,.06,-.01,.58,historicSpec(p))
     } else if(p.type==='deck'){
       shape(g,edge,-.87,-.43,.35,-.5,.64,-.31,.97,-.38,.95,.48,-.67,.41,-.94,.53)
       shape(g,p.color,-.81,-.37,.37,-.44,.61,-.21,.9,-.3,.89,.33,-.68,.37,-.88,.46)
@@ -2539,5 +2576,14 @@ const CarArt = (() => {
     draw(g,car,0,{cam,center:{x:0,y:0,z:1,k},rotation})
     g.restore()
   }
-  return {draw,effects,debris,cometShadow,tunerPreview}
+  function stockPreview(g,car,rotation=-2.17){
+    const tall=historicSpec(car)?.body==='superbird'
+    const {width,height}=g.canvas,k=min(width/5.96,height/(tall?3.82:3.48)),cr=.45
+    const cam={x:0,y:0,cr,sr:Math.sqrt(1-cr*cr),f:60*k,rot:0}
+    g.save();g.clearRect(0,0,width,height)
+    g.translate(width*.5,height*(tall?.726:.66));g.scale(k,k*cr);g.rotate(rotation)
+    draw(g,car,0,{cam,center:{x:0,y:0,z:1,k},rotation})
+    g.restore()
+  }
+  return {draw,effects,debris,cometShadow,tunerPreview,stockPreview,stockBonnet:historic&&historic.bonnet}
 })()

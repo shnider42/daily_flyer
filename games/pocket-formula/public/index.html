@@ -50,7 +50,7 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
 <link rel="stylesheet" href="ghost.css?v=40">
 <link rel="stylesheet" href="feats.css?v=40">
 <link rel="stylesheet" href="desk.css?v=54">
-<link rel="stylesheet" href="navigation.css?v=55">
+<link rel="stylesheet" href="navigation.css?v=56">
 <link rel="stylesheet" href="driving.css?v=53">
 <link rel="stylesheet" href="football.css?v=47">
 <link rel="stylesheet" href="shift-controls.css?v=55">
@@ -301,6 +301,19 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
         </button>
       </div>
     </div>
+    <div id="legendGarage" hidden>
+      <div id="legendFeature">
+        <canvas id="legendCar" width="560" height="316" aria-hidden="true"></canvas>
+        <div aria-live="polite">
+          <strong id="legendName"></strong><span id="legendBody"></span><span id="legendTeam"></span>
+        </div>
+      </div>
+      <button id="legendAlternate" hidden></button>
+      <div id="legendRack" role="group" aria-label="Historic stock cars"></div>
+      <div id="legendFooter"><button id="legendReset">Original roster</button>
+        <span>Historic rivals join the field. Stock handling stays the same.</span>
+      </div>
+    </div>
     <div id="tunerGarage" hidden>
       <div id="tunerSpec" aria-live="polite">
         <strong id="tunerName"></strong><span id="tunerEngine"></span>
@@ -463,7 +476,8 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
   <div class="choices" id="gridSizes"><button data-grid="6">6 cars</button><button data-grid="12">12 cars</button><button data-grid="22">22 cars</button></div>
   <button id="spotterVoice" hidden aria-pressed="true">Spotter voice <strong id="voiceState">On</strong></button>
   </div>
-  <label for="driver"><span id="driverLabel">Driver</span> <small id="rosterName">2026 starting roster</small></label>
+  <label id="legendChoice" hidden>Livery<select id="legendSelect"></select></label>
+  <label id="seatLabel" for="driver"><span id="driverLabel">Driver</span> <small id="rosterName">2026 starting roster</small></label>
   <select id="driver"></select>
   <label id="tunerChoice" hidden>Car<select id="tunerSelect"></select></label>
   <label id="podChoice" hidden>Pod chassis<select id="podSelect"></select></label>
@@ -511,6 +525,7 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
     <div class="legend" id="driversHeading"><span id="seatCount"></span><span id="yourSeat"></span></div>
     <div id="seats" aria-live="polite"></div>
     <label id="chaosLobby" hidden>Your ride <select id="chaosPick" aria-label="Your Total Chaos ride"><option value="0">Formula</option><option value="1">Stock</option><option value="2">Chariot</option><option value="3">Pod</option><option value="4">Motorcycle</option><option value="5">Le Mans prototype</option><option value="6">ATV</option><option value="7">Rally</option><option value="8">Tuners</option></select></label>
+    <label id="roomLegendChoice" hidden>Livery <select id="roomLegend" aria-label="Your stock car livery"></select></label>
     <label id="tunerLobby" hidden>Your car <select id="roomTuner" aria-label="Your tuner model"></select></label>
     <label id="podLobby" hidden>Your pod <select id="roomPod" aria-label="Your pod chassis"></select></label>
     <label id="roomStageTires" hidden>Your tires <select id="roomTire"></select></label>
@@ -542,7 +557,7 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
 <!-- Shared race simulation -->
 <script src="track.js?v=51"></script>
 <script src="chariot/race.js?v=34"></script>
-<script src="roster.js?v=55"></script>
+<script src="roster.js?v=56"></script>
 <script src="damage.js?v=55"></script>
 <script src="skid.js?v=55"></script>
 <script src="strategy.js?v=55"></script>
@@ -579,16 +594,17 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
 <script src="events.js?v=42"></script>
 <script src="feats.js?v=40"></script>
 <script src="gearbox.js?v=55"></script>
-<script src="race.js?v=55"></script>
+<script src="race.js?v=56"></script>
 <!-- End shared race simulation -->
 <script src="terrain.js?v=51"></script>
 <script src="fleet-art.js?v=43"></script>
 <script src="motors-art.js?v=55"></script>
-<script src="cars.js?v=55"></script>
-<script src="wreckage.js?v=55"></script>
-<script src="view.js?v=55"></script>
+<script src="historic-art.js?v=56"></script>
+<script src="cars.js?v=56"></script>
+<script src="wreckage.js?v=56"></script>
+<script src="view.js?v=56"></script>
 <script src="landmarks.js?v=51"></script>
-<script src="onboard.js?v=55"></script>
+<script src="onboard.js?v=56"></script>
 <script src="loose-gear.js?v=26"></script>
 <script src="driver.js?v=54"></script>
 <script src="recovery-art.js?v=45"></script>
@@ -606,9 +622,9 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
 <script src="audio.js?v=55"></script>
 <script src="viewport.js?v=20"></script>
 <script src="paddock.js?v=51"></script>
-<script src="garage.js?v=55"></script>
+<script src="garage.js?v=56"></script>
 <script src="room-link.js?v=37"></script>
-<script src="online.js?v=55"></script>
+<script src="online.js?v=56"></script>
 <script src="gamepad.js?v=53"></script>
 <script src="rumble.js?v=52"></script>
 <script src="controller.js?v=55"></script>
@@ -624,8 +640,8 @@ html:root[data-dfe-enlarged], html:root[data-dfe-enlarged] * { touch-action: man
 <script src="event-art.js?v=40"></script>
 <script src="roles-ui.js?v=40"></script>
 <script src="feats-ui.js?v=40"></script>
-<script src="desk.js?v=55"></script>
-<script src="navigation.js?v=55"></script>
+<script src="desk.js?v=56"></script>
+<script src="navigation.js?v=56"></script>
 <script src="shift-controls.js?v=53"></script>
 <script src="codriver.js?v=51"></script>
 <script src="stages.js?v=51"></script>

@@ -388,7 +388,7 @@ These tracks use hand-shaped arcade layouts. Corner radii, barriers and pit appr
 
 ## Stock cars (experimental)
 
-Select **Stock cars** or [open Talladega directly](https://dfe-pocket-formula.onrender.com/?series=stock&track=talladega). This original NASCAR-style mode has fictional teams, drivers and liveries. The banked tri-oval approximates Talladega with a 2.66-mile lap, 33° turns and three racing lanes. The first race defaults to three laps on medium tires.
+Select **Stock cars** or [open Talladega directly](https://dfe-pocket-formula.onrender.com/?series=stock&track=talladega). The original roster uses fictional teams, drivers and liveries. Pick [a historic car](#historic-liveries) to race against a mix of classic and original cars. The banked tri-oval approximates Talladega with a 2.66-mile lap, 33° turns and three racing lanes. The first race defaults to three laps on medium tires.
 
 The field rolls two abreast for four seconds at a lower speed on road circuits than on the ovals. Hold **Accelerate** to launch as soon as the green flag appears. You take over steering at green. Tuck in behind a car to reduce drag. The draft percentage describes the strength of the tow. An aligned bumper push at low closing speed can help both cars. Pull alongside a rear quarter to slow the leading car slightly through side drafting. In Hardcore, an off-center hit at speed can spin either car. Damage can tear the bumper, hood, doors and spoiler away, and a crushed front end can take the V8 out.
 
@@ -399,6 +399,29 @@ The 23 original calls in `public/spotter.mp3` use a locally synthesized voice wi
 A scrape may leave only paint and a dent. Harder impacts fold the hood, bend the wheels and damage the axle. In Medium or Hardcore an extreme strike can end a race. Either can produce a roll, a roof slide or a fire after an extreme angled impact. Hardcore raises the risk. The front and rear assemblies, wheels and body panels can separate until only the cage remains. The wreck stays on track and can take further hits. Wait for it to settle before getting out.
 
 Major incidents bring a nine-second full-course caution with an automatic 100 mph limit. Keep steering and watch for stopped cars. A three-second countdown precedes the restart. Local flags continue to mark remaining hazards. This simplified rule set has no physical pace car or enforced running order. For a [pit stop](#pit-stops), leave space to reach the marked entry, even on the last lap. Stock cars have a 55 mph pit speed limit. The ovals have 33 stalls. On road circuits, teammates share 17 stalls.
+
+### Historic liveries
+
+Choose **Stock cars → Liveries**. Jarrett, Gordon, Earnhardt and Petty each have two cars. Select one of them and use **Switch to** under the preview for the second year. **Original roster** restores the previous driver and field. You can also choose a livery in **Race setup**, the private lobby or [Total Chaos → Vehicle → Stock](https://dfe-pocket-formula.onrender.com/?series=chaos&vehicle=stock). Your selection follows you between garages on this device.
+
+| Driver | First car | Second car |
+| --- | --- | --- |
+| #88 Dale Jarrett | [1999 Quality Care Ford Taurus](https://dfe-pocket-formula.onrender.com/?series=stock&legend=jarrett) | [2001 UPS Ford Taurus](https://dfe-pocket-formula.onrender.com/?series=stock&legend=ups) |
+| #24 Jeff Gordon | [1997 DuPont rainbow Chevrolet Monte Carlo](https://dfe-pocket-formula.onrender.com/?series=stock&legend=gordon) | [2001 DuPont flames Chevrolet Monte Carlo](https://dfe-pocket-formula.onrender.com/?series=stock&legend=flames) |
+| #3 Dale Earnhardt | [1998 GM Goodwrench Chevrolet Monte Carlo](https://dfe-pocket-formula.onrender.com/?series=stock&legend=earnhardt) | [1987 Wrangler Chevrolet Monte Carlo SS Aerocoupe](https://dfe-pocket-formula.onrender.com/?series=stock&legend=wrangler) |
+| #43 Richard Petty | [1970 Petty Blue Plymouth Superbird](https://dfe-pocket-formula.onrender.com/?series=stock&legend=petty) | [1974 STP Dodge Charger](https://dfe-pocket-formula.onrender.com/?series=stock&legend=stp) |
+| #11 Darrell Waltrip | [1981 Mountain Dew Buick Regal](https://dfe-pocket-formula.onrender.com/?series=stock&legend=waltrip) | |
+| #22 Bobby Allison | [1983 Miller High Life Buick Regal](https://dfe-pocket-formula.onrender.com/?series=stock&legend=allison) | |
+| #9 Bill Elliott | [1985 Coors Ford Thunderbird](https://dfe-pocket-formula.onrender.com/?series=stock&legend=elliott) | |
+| #7 Alan Kulwicki | [1992 Hooters Ford Thunderbird](https://dfe-pocket-formula.onrender.com/?series=stock&legend=kulwicki) | |
+| #6 Mark Martin | [1998 Valvoline Ford Taurus](https://dfe-pocket-formula.onrender.com/?series=stock&legend=martin) | |
+| #20 Tony Stewart | [2002 Home Depot Pontiac Grand Prix](https://dfe-pocket-formula.onrender.com/?series=stock&legend=stewart) | |
+
+One historic pick brings classic rivals into available Stock slots. The solo 33-car field includes all ten drivers. In rooms the first driver to join with a given number keeps it. A second driver using that number gets a spare number on the same paint. In Chaos the paint and body follow the vehicle when someone steals it.
+
+The artwork uses stylized period body shapes, lettering and colors. Camera angle and damage change the appearance of the body panels. Every car retains the Stock drivetrain, handling, collision dimensions and timing board. Draft partners, pit crews and AI racing styles come from the original slots. The names identify liveries and do not imply driver endorsements or historical driving statistics.
+
+See [Stock rendering tests](test/stock-art.cjs), [garage tests](test/stock-garage.cjs), [room tests](server/historic.test.cjs) and [performance measurements](test/historic-performance.md).
 
 ## Desktop controller
 

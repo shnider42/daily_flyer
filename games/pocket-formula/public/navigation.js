@@ -41,7 +41,8 @@ const RaceNav=(()=>{
     const {track,series,drivers,pods,tuners,gridSize}=Garage.options()
     const option=RaceDesk.options(),solo=Timing.mode!=='race'
     const laps=option.laps,kind=me.kind
-    const driver='#'+me.number+' '+(series==='chaos'?me.name:me.team)
+    const classic=me.stock&&Roster.legend(me.livery)
+    const driver='#'+me.number+' '+(classic?classic.name:series==='chaos'?me.name:me.team)
     $('entryTag').textContent=(series==='stock'?'Experimental · ':'')+driver
     const brief=laps+(laps===1?' lap':' laps')+' · '+gridSize+' '+(series==='formula'||series==='stock'||series==='tuner'?'cars':'racers')
     $('configBrief').textContent=me.stageSplits?Strategy.compounds[me.compound].name+' tires':solo?'#'+me.number+' · '+({bike:'Rider',atv:'Rider',pod:'Pilot'}[kind]||'Driver'):brief
@@ -51,6 +52,12 @@ const RaceNav=(()=>{
     $('vehiclesTitle').textContent=series==='chaos'?'Choose a ride':tuners?'Choose a tuner':'Pod chassis'
     $('machineName').textContent=tuners?Roster.tuner(tuners[0]).name:pods?Roster.pod(pods[0]).name+(series==='chaos'?' pod':''):
       series==='chaos'?Roster.chaosEntries[drivers[0]].name:''
+    if(me.stock){
+      $('machine').hidden=false
+      $('machineType').textContent=series==='chaos'?'Stock':'Liveries'
+      $('machineName').textContent=classic?'#'+classic.number+' '+classic.name.split(' ').at(-1):series==='chaos'?'Stock car':'Historic cars'
+      if(series==='stock')$('vehiclesTitle').textContent='Stock car legends'
+    }
     if(rally){
       $('machineType').textContent='3 routes'
       $('machineName').textContent='Rally stages'

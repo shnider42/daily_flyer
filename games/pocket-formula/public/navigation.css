@@ -432,3 +432,74 @@ main.results #panel .actions #start{flex:1.8 1 0}
   #tunerSpec{font-size:12px}
   #tunerName{font-size:17px}
 }
+
+/* Stock and Chaos share a single car collection. */
+#garage #legendChoice,#waiting #roomLegendChoice{display:flex;align-items:center;gap:10px;white-space:nowrap}
+#legendSelect,#roomLegend{flex:1;min-width:0;border-left:3px solid #ffc23c}
+#waiting #roomLegendChoice{grid-column:1;font-size:15px;margin:8px 0 12px}
+#lobby:has(#roomEditor:not([hidden])) #roomLegendChoice{display:none}
+#overlay #vehicles:has(#legendGarage:not([hidden])){width:min(812px,100%)}
+#vehicles:has(#legendGarage:not([hidden])) .navTitle{margin-bottom:10px}
+#legendGarage{--gold:#ffbf38}
+#legendFeature{
+  display:grid;grid-template-columns:47% 1fr;align-items:center;gap:2%;min-height:98px;
+  background:linear-gradient(113deg,#2b4459 0%,#1a2c3c 44%,#132433 44.2%,#142839 100%);
+  border-left:4px solid var(--gold);padding-right:8px;margin:10px 0
+}
+#legendFeature canvas{display:block;width:100%;max-width:340px;justify-self:center}
+#legendFeature strong,#legendFeature span{display:block;color:#deebf5;font:600 clamp(13px,2.7vw,19px)/1.2 Arial}
+#legendFeature strong{color:#fff;font:italic 900 clamp(17px,4.5vw,30px)/1.05 Arial;letter-spacing:-.032em;margin-bottom:5px}
+#legendFeature #legendTeam{color:var(--gold);font:800 clamp(12px,2.6vw,16px)/1.22 Arial;margin-top:5px}
+#legendRack{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+#legendRack button{
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  border:1px solid #395166;border-bottom:3px solid #40556a;background:linear-gradient(#1e3447,#152636);
+  padding:4px 2px 8px;min-width:0;color:white
+}
+#legendRack button:hover,#legendRack button[aria-pressed=true]{background:#2a4257;border-color:var(--gold)}
+#legendRack button[aria-pressed=true]:before{content:'✓';position:absolute;top:2px;left:6px;color:var(--gold);font:bold 16px Arial}
+#legendRack button[aria-pressed=true] strong{color:var(--gold)}
+#legendRack canvas{width:100%;max-width:145px;display:block;height:auto}
+#legendRack strong{font:italic 900 17px/1.1 Arial;letter-spacing:-.02em}
+#legendRack small{color:#c1d5e4;font:700 13px/1.4 Arial;letter-spacing:.03em}
+#legendFooter{display:flex;align-items:center;gap:14px;margin-top:12px}
+#legendFooter span{font:500 14px/1.3 Arial;color:#bdd0e1;max-width:34ch}
+#legendGarage #legendReset{min-height:44px;color:white;border:1px solid #52697e;background:#1b3041;font:700 14px Arial;padding:7px 13px}
+#legendGarage #legendReset[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+@media(max-width:650px){
+  #legendRack{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  #legendRack button{display:grid;grid-template-columns:auto auto;gap:0 6px;padding:0 3px 7px}
+  #legendRack canvas{grid-column:1/-1;justify-self:center;width:clamp(96px,30vw,139px)}
+  #legendRack strong{font-size:clamp(13px,3.7vw,16px)}
+  #legendRack small{font-size:clamp(11px,2.9vw,13px);letter-spacing:0}
+  #legendFooter span{font-size:13px}
+  #legendFooter{gap:10px}
+  #legendGarage #legendReset{flex:0 0 39%;padding:6px}
+}
+@media(max-height:510px) and (min-width:651px){
+  #legendGarage{display:grid;grid-template-columns:31% 1fr;gap:6px 10px}
+  #legendFeature{display:block;text-align:center;grid-column:1;margin:0;padding:5px 4px 8px}
+  #legendFeature canvas{max-width:196px}
+  #legendFeature strong{font-size:18px}
+  #legendFeature span,#legendFeature #legendTeam{font-size:13px}
+  #legendRack{grid-column:2;grid-row:1/3;gap:4px}
+  #legendRack button{padding:1px 2px 4px}
+  #legendRack canvas{max-width:106px}
+  #legendRack strong{font-size:14px}
+  #legendRack small{font-size:12px}
+  #legendFooter{margin:0;grid-column:1}
+  #legendFooter span{display:none}
+  #legendGarage #legendReset{width:100%}
+  #vehicles #chaosPicker:not([hidden])~#legendGarage{margin-top:10px}
+}
+
+#legendGarage #legendAlternate{
+  color:var(--gold);border:1px solid #996e2d;background:#29241b;font:bold 15px Arial;
+  display:block;margin:-4px 0 10px;width:100%;min-height:44px
+}
+#legendGarage #legendAlternate:hover{background:#433620}
+@media(max-height:510px) and (min-width:651px){
+  #legendGarage #legendAlternate{grid-column:1;margin:0;padding:4px;font-size:13px}
+  #legendGarage:has(#legendAlternate:not([hidden])) #legendRack{grid-row:1/4}
+  #legendGarage:has(#legendAlternate:not([hidden])) #legendFeature canvas{max-width:144px}
+}

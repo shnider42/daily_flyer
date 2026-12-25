@@ -205,6 +205,73 @@ const Roster=(()=>{
       return {name,team,number:String(number),stock:true,livery:(i+3*j)%8,
         color:j?accent:color,accent:j?color:accent}
     }))
+  // The livery travels with the chassis, including through a Chaos swap.
+  // Keep its stable numeric code separate from the driver's grid index.
+  const legends=[
+    ['jarrett',100,88,'Dale Jarrett',1999,'Ford Taurus','taurus','Quality Care','#1145a3','#ee291f','#ed251d','#fff'],
+    ['gordon',101,24,'Jeff Gordon',1997,'Chevrolet Monte Carlo','monte','DuPont','#103293','#fa3535','#fff52e','#080d20'],
+    ['earnhardt',102,3,'Dale Earnhardt',1998,'Chevrolet Monte Carlo','monte','GM Goodwrench','#191a20','#c4c7cd','#fff','#bd2b30'],
+    ['petty',103,43,'Richard Petty',1970,'Plymouth Superbird','superbird','Petty Blue','#17a5ee','#effaff','#fff','#10375d'],
+    ['waltrip',104,11,'Darrell Waltrip',1981,'Buick Regal','regal','Mountain Dew','#f7f7ec','#095037','#fff','#073828'],
+    ['allison',105,22,'Bobby Allison',1983,'Buick Regal','regal','Miller High Life','#fcf8ef','#d4a643','#d91c35','#dfb65a'],
+    ['elliott',106,9,'Bill Elliott',1985,'Ford Thunderbird','aero','Coors','#df202a','#f5eee4','#fff','#9b6625'],
+    ['kulwicki',107,7,'Alan Kulwicki',1992,'Ford Thunderbird','underbird','Hooters','#fffcf2','#ff521a','#9d1e17','#fff5df'],
+    ['martin',108,6,'Mark Martin',1998,'Ford Taurus','taurus','Valvoline','#152360','#ef2337','#fff','#e42936'],
+    ['stewart',109,20,'Tony Stewart',2002,'Pontiac Grand Prix','pontiac','The Home Depot','#ff6813','#191a20','#fff','#13181f'],
+    ['ups',110,88,'Dale Jarrett',2001,'Ford Taurus','taurus01','UPS','#fffdf4','#45271e','#3c241e','#ffbd25','jarrett'],
+    ['flames',111,24,'Jeff Gordon',2001,'Chevrolet Monte Carlo','monte01','DuPont Flames','#123792','#ff4418','#ffef23','#061437','gordon'],
+    ['wrangler',112,3,'Dale Earnhardt',1987,'Chevrolet Monte Carlo SS Aerocoupe','aerocoupe','Wrangler','#ffdc13','#143b89','#ffdd11','#0b225b','earnhardt'],
+    ['stp',113,43,'Richard Petty',1974,'Dodge Charger','charger','STP','#17a9f3','#fe3024','#fff','#17365b','petty']
+  ].map(([id,livery,n,name,year,model,body,team,color,accent,ink,outline,alternateOf])=>
+    ({id,livery,number:String(n),name,year,model,body,team,color,accent,ink,outline,alternateOf,stock:true}))
+  const legendIndex=new Map(legends.flatMap(c=>[[c.id,c],[c.livery,c]]))
+  const legend=id=>legendIndex.get(id)
+
+  // A throwback brings its contemporaries and other historic cars onto
+  // the same grid. Original races use the untouched roster. Resolve human
+  // numbers in join order first, then fill only existing Stock AI seats.
+  function fitLegends(field,players,choices){
+    if(!choices?.some((id,i)=>i<players&&field.at(-1-i)?.stock&&legend(id)))return field
+    const used=new Set(),picked=new Set()
+    let spare=99
+    function place(i,spec){
+      const car=field[i]
+      let number=spec?.number??car.number
+      if(used.has(number)){
+        while(used.has(String(spare))||legends.some(l=>l.number===String(spare)))spare--
+        number=String(spare--)
+      }
+      used.add(number)
+      if(!spec&&number===car.number)return
+      const next={...car,number,sourceNumber:car.sourceNumber??car.number}
+      if(spec){
+        // Preserve the underlying team for drafting partners and the
+        // 17 shared pit boxes on road courses. Sponsors live in the art.
+        const {name,livery,color,accent}=spec
+        Object.assign(next,{name,livery,color,accent})
+        picked.add(spec.id)
+      }
+      field[i]=next
+    }
+    const end=field.length-players
+    for(let i=0;i<players;i++){
+      const index=field.length-1-i
+      place(index,field[index].stock&&legend(choices[i]))
+    }
+    const rivals=legends.filter(l=>!l.alternateOf&&!picked.has(l.id)&&!used.has(l.number))
+    // Spread the classics across the pack, including one alongside the player.
+    const slots=[]
+    for(let i=end-1;i>=0;i--)if(field[i].stock)slots.push(i)
+    const count=Math.min(rivals.length,slots.length)
+    const assigned=new Set()
+    for(let j=0;j<count;j++){
+      const i=slots[Math.floor(j*slots.length/count)]
+      place(i,rivals[j])
+      assigned.add(i)
+    }
+    for(let i=0;i<end;i++)if(!assigned.has(i))place(i)
+    return field
+  }
   function stockGrid(seats){
     // Keep teammates apart in the starting rows, putting player seats last.
     const field=[]
@@ -356,9 +423,12 @@ const Roster=(()=>{
   }
   // Assign seats in join order, from the back of the grid. Adding a
   // guest must never change an earlier driver's assigned car.
-  function grid(drivers=[],gridSize,track,choice,playersOnly=0,podChoices,tunerChoices){
+  function grid(drivers=[],gridSize,track,choice,playersOnly=0,podChoices,tunerChoices,legendChoices){
     const n=Math.min(maxPlayers,Math.max(1,playersOnly||drivers.length))
-    if(choice==='chaos')return fitTuners(fitPods(chaosGrid(drivers,gridSize,playersOnly),n,podChoices),n,tunerChoices,track)
+    if(choice==='chaos'){
+      const field=fitPods(chaosGrid(drivers,gridSize,playersOnly),n,podChoices)
+      return fitLegends(fitTuners(field,n,tunerChoices,track),n,legendChoices)
+    }
     const id=series(track,choice),stock=id==='stock'
     const pool=entrants(id),custom=local(id)
     const select=id=>valid(id,track,choice)?pool[id]:custom
@@ -382,10 +452,11 @@ const Roster=(()=>{
     // Resolve duplicates from the normal roster first. A small private
     // field then contains just the occupied seats, with no placeholder cars.
     if(playersOnly)field=field.slice(-playersOnly)
+    if(stock)return fitLegends(field,n,legendChoices)
     if(id==='tuner')return fitTuners(field,n,tunerChoices,track)
     return id==='pod'?fitPods(field,n,podChoices):field
   }
-  return {maxPlayers,pods,pod,tuners,tuner,dedicated,motorsport,labels,seriesIds,entrants,local,home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles,chaosEntries}
+  return {maxPlayers,legends,legend,pods,pod,tuners,tuner,dedicated,motorsport,labels,seriesIds,entrants,local,home,entries,valid,grid,size,saved,series,styles,stockEntries,stockHome,stockStyles,chaosEntries}
 })()
 
 if(typeof module!=='undefined'&&module.exports)module.exports=Roster

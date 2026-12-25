@@ -412,3 +412,69 @@ test('a saved tuner follows the driver between Suzuka, race setup and the Chaos 
   assert.ok($('tunerGarage').hidden)
   assert.ok(!app.Garage.options().tuners)
 })
+
+test('each historic car joins a 33-car field without reassigning pit crews or AI profiles',()=>{
+  assert.equal(Roster.legends.length,14)
+  assert.equal(new Set(Roster.legends.map(c=>c.id)).size,14)
+  assert.equal(new Set(Roster.legends.map(c=>c.livery)).size,14)
+  assert.equal(new Set(Roster.legends.map(c=>c.name)).size,10)
+  for(const spec of Roster.legends){
+    assert.equal(Roster.legend(spec.id),spec)
+    assert.equal(Roster.legend(spec.livery),spec)
+    if(spec.alternateOf)assert.equal(spec.name,Roster.legend(spec.alternateOf).name)
+    const args=[[15],33,'sonoma','stock']
+    const standard=Roster.grid(...args)
+    const field=Roster.grid(...args,0,null,null,[spec.id])
+    assert.equal(field.length,33)
+    assert.equal(new Set(field.map(c=>c.number)).size,33)
+    assert.equal(new Set(field.filter(c=>Roster.legend(c.livery)).map(c=>c.name)).size,10)
+    assert.deepEqual(field.map(c=>c.team),standard.map(c=>c.team))
+    assert.deepEqual(field.map(c=>c.sourceNumber??c.number),standard.map(c=>c.number))
+    assert.equal(field.at(-1).livery,spec.livery)
+    assert.equal(field.at(-1).number,spec.number)
+    assert.deepEqual(Roster.grid(...args,0,null,null,['unknown']),standard)
+    assert.ok(standard.every(c=>c.livery<8))
+  }
+})
+
+test('historic paint follows Stock into Chaos and leaves other rides and the original seat intact',()=>{
+  const prefs={'pf.stock.driverNumber':'90'}
+  const {app,click,$,location}=game(prefs,'https://example.test/?series=stock&legend=jarrett#room=ABCDEF')
+  assert.equal(app.me.number,'88')
+  assert.equal(app.me.name,'Dale Jarrett')
+  app.Garage.modal('vehicles')
+  assert.equal($('legendRack').children.length,10)
+  $('legendAlternate').onclick()
+  assert.equal(app.me.livery,Roster.legend('ups').livery)
+  assert.equal(prefs['pf.stock.legend'],'ups')
+  assert.equal(location.hash,'#room=ABCDEF')
+  assert.equal(location.searchParams.has('legend'),false)
+  click('series','chaos')
+  click('rides',1)
+  assert.equal(app.me.number,'88')
+  assert.equal(app.me.kind,'stock')
+  assert.ok(app.cars.every(c=>c.stock||!Roster.legend(c.livery)))
+  click('rides',0)
+  assert.equal(app.Garage.options().legends,undefined)
+  assert.equal($('legendGarage').hidden,true)
+  click('series','stock')
+  assert.equal(app.me.livery,Roster.legend('ups').livery)
+  $('legendReset').onclick()
+  assert.equal(app.me.number,'90')
+  assert.ok(app.cars.every(c=>c.livery<8))
+  assert.equal(prefs['pf.stock.legend'],'')
+})
+
+test('first pick keeps its number when historic, original and alternate paint compete',()=>{
+  for(const series of ['stock','chaos']){
+    const drivers=series==='stock'?[15,15,0,24]:[1,1,1,1]
+    const picks=['jarrett','ups','jarrett','gordon']
+    for(const n of [0,4]){
+      const field=Roster.grid(drivers,22,'indy',series,n,null,null,picks)
+      assert.equal(new Set(field.map(c=>c.number)).size,field.length)
+      assert.equal(field.at(-1).number,'88')
+      assert.equal(field.at(-4).number,'24')
+      assert.deepEqual(field.slice(-4).reverse().map(c=>Roster.legend(c.livery).id),picks)
+    }
+  }
+})

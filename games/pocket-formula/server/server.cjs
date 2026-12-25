@@ -30,6 +30,8 @@ const validPod = id=>Roster.pods.some(spec=>spec.id===id)
 const podGrid = series=>series==='chaos'||series==='pod'
 const validTuner = id=>Roster.tuners.some(spec=>spec.id===id)
 const tunerGrid = series=>series==='chaos'||series==='tuner'
+const validLegend = id=>id===''||typeof id==='string'&&!!Roster.legend(id)
+const legendGrid = series=>series==='chaos'||series==='stock'
 const GRIDS = [6,12,22]
 const MAX_PLAYERS = Roster.maxPlayers
 const HOST = 'https://dfe-pocket-formula.onrender.com'
@@ -305,7 +307,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
   // only in the lobby, after any final results have been delivered.
   function seatLists(r) {
     const o=r.options
-    return r.chariot?[o.teams]:[o.compounds,o.drivers,o.pods,o.tuners].filter(Boolean)
+    return r.chariot?[o.teams]:[o.compounds,o.drivers,o.pods,o.tuners,o.legends].filter(Boolean)
   }
   function compact(r) {
     const lists=seatLists(r)
@@ -542,9 +544,10 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       const {maxPlayers=2}=m
       if(maxPlayers!==2&&maxPlayers!==MAX_PLAYERS)return problem(peer,'Invalid room capacity.')
       if(m.series!==undefined&&!Roster.seriesIds.includes(m.series))return problem(peer,'Unknown racing series.')
-      const {compound,driver=null,foot=false,pod='vector',tuner}=m
+      const {compound,driver=null,foot=false,pod='vector',tuner,legend}=m
       if(!validPod(pod))return problem(peer,'Unknown pod model.')
       if(tuner!==undefined&&!validTuner(tuner))return problem(peer,'Unknown tuner model.')
+      if(legend!==undefined&&!validLegend(legend))return problem(peer,'Unknown stock livery.')
       const karts=foot&&m.karts===true,extras=m.extras===true,stunts=karts&&extras&&m.stunts===true
       if(typeof foot!=='boolean')return problem(peer,'Invalid room settings.')
       if(compound!==undefined&&(typeof compound!=='string'||!Object.hasOwn(Strategy.compounds,compound)))return problem(peer,'Unknown tire compound.')
@@ -564,6 +567,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(!Strategy.available(car,tire))return problem(peer,'Unknown tire compound.')
         r={meeting:m.meeting===true,motors:m.motors===true,worlds:m.worlds===true,code:inviteCode(rooms),peers:[peer],maxPlayers,created:ms,frame:0,foot,karts,extras,stunts,
           options:{laps,level,track,series,gridSize,...(podGrid(series)?{pods:[pod]}:{}),
+            ...(legendGrid(series)&&legend!==undefined?{legends:[legend]}:{}),
             ...(tunerGrid(series)?{tuners:[tuner]}:{}),...(m.noAI?{noAI:true}:{}),
             ...(m.footStart?{footStart:true}:{}),compounds:[fixedTires(series)?'medium':tire],drivers:[series==='chaos'?driver??0:driver]}}
         meeting(r,m)
@@ -581,6 +585,10 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         if(r.worlds&&m.worlds!==true)return problem(peer,'Reload Pocket Racing to join the updated room.')
         const error=incompatible(m,track,series)
         if(error)return problem(peer,error)
+        // The grid includes historic race numbers. Both builds must agree
+        // on them, even if the first driver picks a livery after joining.
+        if(legendGrid(series)&&!!r.options.legends!==(legend!==undefined))
+          return problem(peer,'Reload Pocket Racing on both devices for historic stock cars.')
         // Do not put an invisible runner on an older driver's track.
         if(foot!==r.foot)return problem(peer,foot?'Ask the host to reload Pocket Formula and create a new room.':
           'Reload Pocket Formula to join a room with on-foot drivers.')
@@ -605,6 +613,7 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
         r.options.compounds.push(fixedTires(series)?'medium':tire)
         if(r.options.pods)r.options.pods.push(pod)
         if(r.options.tuners)r.options.tuners.push(tuner)
+        if(r.options.legends)r.options.legends.push(legend)
         r.options.drivers.push(series==='chaos'?seat??0:seat)
       }
       peer.compact=m.compact===true
@@ -648,6 +657,12 @@ function createRaceServer({ factory=raceFactory(), now=()=>performance.now(), ma
       if(r.race)return
       if(!validTuner(m.tuner))return problem(peer,'Unknown tuner model.')
       r.options.tuners[peer.slot]=m.tuner
+      return lobby(r)
+    }
+    if(m.type==='legend'&&r.options.legends){
+      if(r.race)return
+      if(!validLegend(m.legend))return problem(peer,'Unknown stock livery.')
+      r.options.legends[peer.slot]=m.legend
       return lobby(r)
     }
     if(m.type==='ride'&&!r.chariot&&r.options.series==='chaos'){

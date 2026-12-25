@@ -25,7 +25,7 @@ const Wreckage=(()=>{
       const vx=e.along*(wheel ? .37 : stock ? .29 : .17)+burst*cos(theta)-si*x*3
       const vy=e.wall?-e.wall*(2+rnd()*burst):e.across*.16+burst*sin(theta)+co*x*3
       const spin=(rnd()-.5)*34/mass
-      pieces.push({type,color:c.color,accent:c.accent,number:c.number,index,side:Math.sign(x)||e.side,
+      pieces.push({type,...(stock&&c.livery>=100?{livery:c.livery}:{}),color:c.color,accent:c.accent,number:c.number,index,side:Math.sign(x)||e.side,
         s,t:clamp(t,radius-barrier(s,-1),barrier(s,1)-radius),vx,vy,radius,
         z:.22+rnd()*.5,vz:(2.1+5.1*rnd())*power/mass,angle:e.yaw,spin,
         bounce:wheel?.54:chip?.28:.32,drag:wheel?.72:chip?3.8:2.55,
@@ -106,8 +106,11 @@ const Wreckage=(()=>{
     if(!row){row=new Map();cache.set(c,row)}
     const frame=Math.round(min(10,age)*hz)
     let state=row.get(e.mask)
-    if(!state||state.frame>frame){
-      state=launch(c,e);row.set(e.mask,state)
+    // In Chaos the same driver may have traded cars since the first hit.
+    if(!state||state.frame>frame||state.vehicle!==c.vehicleId||state.livery!==c.livery){
+      state=launch(c,e)
+      state.vehicle=c.vehicleId;state.livery=c.livery
+      row.set(e.mask,state)
     }
     while(state.frame<frame){
       for(const p of state.pieces)advance(p)

@@ -31,7 +31,7 @@ function reset(level,random=Math.random,options={}){
   if(stock)count=startDuration=4
   const gridSize=stock?33:options.gridSize===33?22:options.gridSize
   const players=options.online?clamp(options.players??2,2,Roster.maxPlayers):1
-  startGrid=Roster.grid(options.drivers,gridSize,circuit,options.series,options.online&&options.noAI?players:0,options.pods,options.tuners)
+  startGrid=Roster.grid(options.drivers,gridSize,circuit,options.series,options.online&&options.noAI?players:0,options.pods,options.tuners,options.legends)
   if(stageRace)startGrid=startGrid.slice(-players)
   if(timed){
     startGrid=startGrid.slice(-1)
