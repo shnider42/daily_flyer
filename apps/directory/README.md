@@ -19,6 +19,10 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.18.0 · December 25, 2026
+
+[Pocket Indoor Football](https://dfe-pocket-indoor-football.onrender.com/) joins [Pocket 2D](https://dfe-directory.onrender.com/?type=pocket&group=2d) and [Sports](https://dfe-directory.onrender.com/?type=games&kind=Sports) with one shared favorite. Play every position in a basement where the poles are in bounds and the parents can hear every crash. The directory now lists 95 themes.
+
 ### Version 2.17.3 · December 24, 2026
 
 [Tuners](https://dfe-directory.onrender.com/?type=pocket&group=racing&series=tuner) joins Circuit cars as the ninth series on the Pocket Racing card. Search for a model such as the Supra Mk4 or Viper GTS to open the series with shortcuts to Suzuka and Laguna Seca. [Pocket Chaos](https://dfe-pocket-formula.onrender.com/?series=chaos&vehicle=tuner) keeps its own favorite and offers a tuner start on the mixed grid.

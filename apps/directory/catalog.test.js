@@ -46,7 +46,7 @@ test('recent updates surface older projects without changing their creation orde
 test('game subtype filter distinguishes sports from the other games',()=>{
   assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Sports',sort:'name'}).map(p=>p.id),[
     'corner-pocket','pocket-atv','pocket-baseball','pocket-boxing','total-chaos','pocket-basketball',
-    'pocket-downhill','pocket-golf','gridiron','hockey','pocket-peloton','pocket-pow','pocket-racing','pocket-skate','soccer',
+    'pocket-downhill','pocket-golf','gridiron','hockey','pocket-indoor-football','pocket-peloton','pocket-pow','pocket-racing','pocket-skate','soccer',
     'volleyball','shenanigans-golf','sunday-broadcast'
   ]);
 });
@@ -295,7 +295,7 @@ test('all Pocket titles appear once in their own group, including Total Chaos, C
   assert.deepEqual(sortedFeatureIds(pocket),sortedFeatureIds(catalog.filter(p=>/pocket/i.test(p.title)||['c4-cup','total-chaos','riftburn','dewdrop-garden'].includes(p.id))));
   assert.deepEqual(featureIds(pocket.filter(p=>p.type!=='games')),['pocket-broadcast']);
   const shelves=pocketSections(pocket);
-  assert.deepEqual(shelves.map(s=>[s.group,s.count]),[['racing',2],['3d',13],['2d',7]]);
+  assert.deepEqual(shelves.map(s=>[s.group,s.count]),[['racing',2],['3d',13],['2d',8]]);
   assert.deepEqual(sortedFeatureIds(shelves.flatMap(s=>s.sections.flatMap(part=>part.games))),sortedFeatureIds(pocket));
   assert.deepEqual(sortedFeatureIds(shelves[0].sections[0].games),['pocket-racing','total-chaos']);
   for(const group of ['3d','2d']){
@@ -537,4 +537,22 @@ test('Pocket Golf has one public 3D card and remains distinct from Shenanigans G
   }
   assert.deepEqual(featureIds(selectProjects(catalog,{query:'Minigolf'})),['shenanigans-golf']);
   assert.deepEqual(featureIds(selectProjects(catalog,{favoritesOnly:true},new Set([g.id]))),[g.id]);
+});
+
+test('Pocket Indoor Football has one basement game and a shared favorite in Sports and Pocket 2D',()=>{
+  const [game]=selectProjects(catalog,{query:'Pocket Indoor Football'});
+  assert.equal(game.id,'pocket-indoor-football');
+  assert.equal(projectLink(game),'https://dfe-pocket-indoor-football.onrender.com/');
+  assert.equal(catalog.filter(p=>p.url===game.url).length,1);
+  assert.equal(game.featureEligible,false);
+  assert.equal(game.art,game.id);
+  assert.match(renderArtwork(game),/crispEdges/);
+  const saved=new Set([game.id]);
+  assert.equal(game.device.best,'mobile');
+  for(const device of ['mobile','all']){
+    assert.deepEqual(selectProjects(catalog,{type:'pocket',group:'2d',query:'basement football',device}),[game]);
+    assert.deepEqual(selectProjects(catalog,{type:'games',kind:'Sports',device,favoritesOnly:true},saved),[game]);
+  }
+  assert.deepEqual(selectProjects(catalog,{type:'pocket',group:'3d',query:'Pocket Indoor Football'}),[]);
+  assert.deepEqual(featureIds(selectProjects(catalog,{query:'Pocket Gridiron'})),['gridiron']);
 });

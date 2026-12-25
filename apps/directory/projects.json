@@ -1,5 +1,50 @@
 [
   {
+    "id": "pocket-indoor-football",
+    "featureEligible": false,
+    "title": "Pocket Indoor Football",
+    "subtitle": "Keep it down. Mom and Dad are upstairs.",
+    "description": "Two brothers play every position. Throw a pass to yourself, dodge the support poles and reach the end zone before the noise gets you both in trouble.",
+    "type": "games",
+    "subtype": "Sports",
+    "pocket": "2d",
+    "tags": [
+      "American football",
+      "2D",
+      "Solo",
+      "Local multiplayer",
+      "2 players",
+      "Touch",
+      "Keyboard",
+      "Controller"
+    ],
+    "art": "pocket-indoor-football",
+    "url": "https://dfe-pocket-indoor-football.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/pocket-indoor-football/apps/pocket-indoor-football",
+    "createdAt": "2026-12-25",
+    "datePrecision": "day",
+    "dateSource": "First playable build on December 25, 2026, New York time.",
+    "aliases": [
+      "Pocket Sports",
+      "Basement football",
+      "Indoor football",
+      "Brothers",
+      "Top-down football",
+      "Couch multiplayer",
+      "Gamepad"
+    ],
+    "updatedAt": "2026-12-25",
+    "updatedTime": "18:06:32",
+    "updateSummary": "Take on the computer or a second player in the basement. Get four downs to score, with a couch, a pool table and a narrow lane by the stairs.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/33dc579bd467b8824146ed92b6a2d27526a05140",
+    "device": {
+      "best": "mobile",
+      "note": "Play solo with touch, keys or a controller. For two players, share a keyboard or use controllers."
+    },
+    "featureWeight": 2
+  },
+  {
     "id": "pocket-golf",
     "featureEligible": false,
     "title": "Pocket Golf",

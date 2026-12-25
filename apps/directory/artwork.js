@@ -2,6 +2,7 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  'pocket-indoor-football':{background:'#20162c',foreground:'#fff4d0',accent:'#ffcf43'},
   'pocket-golf':{background:'#092e26',foreground:'#fffdf1',accent:'#dcfc75'},
   'dewdrop-garden':{background:'#32bbff',foreground:'#fffbd5',accent:'#ffd132'},
   'pocket-grove':{background:'#147cdd',foreground:'#fffaff',accent:'#ffcc1d'},
@@ -119,6 +120,84 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  'pocket-indoor-football':()=>{
+    const ink='#20162c', white='#fff4d0', gold='#ffcf43';
+    const repeat=(n,draw)=>Array.from({length:n},(_,i)=>draw(i)).join('');
+    const path=(d,fill)=>`<path fill="${fill}" d="${d}"/>`;
+    const wood=repeat(16,i=>rect(10*i,0,9,55,i%2?'#8e4c37':'#804332')+rect(10*i,0,1,55,'#ad5f3c'));
+    const post=x=>`<g transform="translate(${x})">
+      ${rect(-2,0,10,73,ink)}${rect(-4,69,14,5,ink)}${rect(-2,69,10,2,'#6b6573')}
+      ${rect(0,0,6,68,'#e75e34')}${rect(1,0,2,68,'#ff9251')}
+      ${repeat(7,i=>path(`M0 ${i*10+4}l6-4v5l-6 4z`,gold))}
+      ${rect(-1,0,8,9,ink)}${rect(0,2,6,5,'#605466')}</g>`;
+    // Each row of the painted sign is a five-bit mask.
+    const letters={
+      P:[30,27,27,30,24,24,24],O:[14,27,27,27,27,27,14],C:[15,24,24,24,24,24,15],
+      K:[27,27,30,28,30,27,27],E:[31,24,24,30,24,24,31],T:[31,31,4,4,4,4,4],
+      I:[31,4,4,4,4,4,31],N:[19,27,31,31,23,19,19],D:[30,27,27,27,27,27,30],
+      R:[30,27,27,30,28,30,27],F:[31,24,24,30,24,24,24],B:[30,27,27,30,27,27,30],
+      A:[14,27,27,31,27,27,27],L:[24,24,24,24,24,24,31]
+    };
+    function sign(text,y,size,fill,shade){
+      let d='';
+      [...text].forEach((ch,n)=>letters[ch]?.forEach((mask,row)=>{
+        for(let i=0;i<5;i++)if(mask&(16>>i))d+=`M${n*6+i} ${row}h1v1h-1z`;
+      }));
+      const x=80-(text.length*6-1)*size/2;
+      return `<g transform="translate(${x} ${y}) scale(${size}) skewX(-6)">
+        <path d="${d}" stroke="${ink}" stroke-width="1.6" fill="${ink}" transform="translate(0 .3)"/>
+        <path d="${d}" fill="${shade}" transform="translate(0 .55)"/>${path(d,fill)}</g>`;
+    }
+    function player(right){
+      const main=right?'#ec393d':'#1975ef', deep=right?'#ac2134':'#163da0', light=right?'#ff8762':'#57caff';
+      const hair=right?'#b74225':'#663136', shine=right?'#ff9a44':'#b95f36';
+      const skin='#ffc089', blush='#e8845f';
+      const digits=right?'M10 16h9v15h-9zm3 3v3h3v-3zm0 6v3h3v-3z M21 16h9v15h-9zm3 3v9h3v-9z':
+        'M11 16h5v12h2v3h-8v-3h2v-8h-2v-3h1z M20 16h10v9h-6v3h6v3H20v-9h6v-3h-6z';
+      return `<g transform="translate(${right?134:26} 40) scale(${right?-1:1} 1)">
+        ${path('M2 50h34v2h5v3H-3v-3h5z','#405638')}
+        ${path('M9 35h20v3h5v6h5v7H25v-5h-6v-4h-1v5h-5v4H-2v-8h9v-5h2z',ink)}
+        ${path('M10 36h18v4h4v5h-6v-2h-5v-3h-5v4h-5v2H6v-1h3v-5h1z','#9298b5')}
+        ${path('M0 45h8v2h3v2H0zM24 42h5v2h-5zM30 46h6v3h-9v-3zM11 36h16v2H11z',white)}
+        ${path('M8 25h25v3h4v5h6v-3h5v8h-3v2H30v-2H9v1H3v-2h-5v-8h4v-2h6z',ink)}
+        ${path('M7 29h4v5H5v-2H0v-2h7zM33 32h2v3h10v-2h1v3h-3v2h-9v-1h-3v-4h2z',skin)}
+        ${path('M11 24h19v3h3v6h-3v4H9v-4H5v-5h6z',deep)}
+        ${path('M11 25h19v4h2v2h-3v4H11v-5H7v-2h4z',main)}
+        ${path('M10 26h6v2h-6zM7 29h3v2H7zM24 26h6v2h-6z',light)}
+        ${path('M5 30h5v2H5zM30 29h3v2h-3z',white)}
+        <path transform="translate(${right?30:10} 20) scale(${right?-.5:.5} .5)" d="${digits}" fill-rule="evenodd" fill="${white}"/>
+        ${path('M6 2h6V0h9v2h5V1h5v4h3v6h-3v9h-3v4h-4v2H11v-3H6v-4H3v-5H1V8h3V5h2z',ink)}
+        ${path('M10 11h19v8h-3v3h-5v2h-8v-3H9v-3H6v-4h4z',skin)}
+        ${path('M6 16h3v2h4v3h8v2h-8v-1h-3v-2H7zM14 17h4v2h-4zM27 17h2v2h-2z',blush)}
+        ${path('M16 12h4v5h-3v-3h-1zM26 12h2v5h-3v-4h1zM21 20h5v1h-5z',ink)}
+        ${path('M8 4h6V2h6v2h7V3h2v4h3v2h-5v1h-6V8h-2v3h-5v3h-3v-2H5v2H3v-4h3V7h2z',hair)}
+        ${path('M8 7h5V5h5v2h-4v2H8zM22 5h6v2h-6z',shine)}
+      </g>`;
+    }
+    return {body:`<g shape-rendering="crispEdges" transform="scale(4)">
+      ${rect(0,0,160,105,'#4a2731')}${wood}${rect(0,5,160,36,'#342031','opacity=".74"')}
+      ${rect(0,52,160,53,'#cc7d45')}${repeat(6,i=>rect(0,54+i*9,160,1,'#944635'))}
+      ${rect(0,59,160,42,ink)}${rect(0,60,160,39,'#638451')}
+      ${repeat(4,i=>rect(30+i*28,60,14,39,'#70905a'))}
+      ${rect(0,60,20,39,'#285da3')}${rect(140,60,20,39,'#c7433e')}
+      ${path('M0 61H160v1H0zM0 96H160v1H0zM19 60h2v39h-2zM139 60h2v39h-2zM79 60h2v39h-2z','#e5e0a2')}
+      ${repeat(19,i=>rect(26+i*6,64,1,3,'#e5e0a2')+rect(26+i*6,91,1,3,'#e5e0a2'))}
+      ${path('M16 44h36v4h4v12H12V48h4z',ink)}${rect(16,46,36,10,'#ca4f3e')}
+      ${rect(14,51,40,7,'#92304a')}${rect(19,51,31,3,'#f27c50')}
+      ${rect(102,44,45,16,ink)}${rect(104,46,41,11,'#bb713e')}${rect(106,47,37,8,'#189273')}
+      ${rect(111,49,2,2,white)}${rect(136,52,2,2,'#f96141')}${rect(141,49,2,2,gold)}
+      ${post(3)}${post(151)}
+      ${sign('POCKET INDOOR',6,1.55,white,'#bd8865')}${sign('FOOTBALL',20,2.5,gold,'#dc6d2d')}
+      ${player(false)}${player(true)}
+      ${path('M58 61h8v1h-8zM52 65h13v2H52zM61 70h6v1h-6z',gold)}
+      <g transform="translate(80 63) rotate(-27)">
+        ${path('M-12-4h4v-2h4v-2h8v2h4v2h4v8H8v2H4v2h-8V6h-4V4h-4z',ink)}
+        ${path('M-10-3h4v-2h3v-1h6v1h3v2h4v6H5v2H2v1h-4V5h-3V3h-5z','#b04326')}
+        ${path('M-7-2h4v-2h6v2h4v3H-7z','#ef7830')}
+        ${path('M-8-3h2v6h-2zM6-3h2v6H6zM-4-1h8v1h-8zM-3-2h1v3h-1zM0-2h1v3H0zM3-2h1v3H3z',white)}
+      </g>
+    </g>`};
+  },
   'pocket-golf':u=>({body:`<rect width="640" height="420" fill="#082f26"/><circle cx="554" cy="81" r="42" fill="#dcfc75"/><path d="M0 275Q159 134 307 214T640 151V420H0" fill="#22704a"/><path d="M0 316Q152 198 325 257T640 193V420H0" fill="#59a24a"/><path d="M0 343Q119 249 366 299T640 262V420H0" fill="#b2dd64"/><ellipse cx="470" cy="335" rx="39" ry="8" fill="#214a33"/><path d="M470 334V102" stroke="#fffdf1" stroke-width="6"/><path d="M473 105l119 27-119 36z" fill="#ff6540"/><path d="M66 374Q212 151 381 325" stroke="#fcfff1" stroke-width="3" stroke-dasharray="7 8" fill="none"/><ellipse cx="395" cy="363" rx="32" ry="6" fill="#678f41"/><circle cx="388" cy="345" r="18" fill="#fffdf1"/><text x="37" y="62" fill="#dcfc75" font-family="Arial,sans-serif" letter-spacing="4" font-weight="bold" font-size="16">DFE SPORTS</text><text x="32" y="150" fill="#fffdf1" font-family="Georgia,serif" font-size="101" letter-spacing="-6">Pocket</text><text x="132" y="237" fill="#dcfc75" font-family="Georgia,serif" font-style="italic" font-size="118" letter-spacing="-7">Golf</text>`}),
   'dewdrop-garden':u=>({body:`<defs>
 <linearGradient id="${u}-ddSky" x2="0" y2="1"><stop stop-color="#32bbff"/><stop offset="1" stop-color="#c4ffed"/></linearGradient>
