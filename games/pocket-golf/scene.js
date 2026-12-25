@@ -1,5 +1,13 @@
 // Pocket Golf • All distances are in yards. d increases down the hole, towards -Z.
 import * as T from 'three';
+import { environment } from './environments.js';
+import { skyline } from './horizons.js';
+import { planting } from './planting.js';
+import { courseStructures, railX, railY } from './landmarks.js';
+
+// The custom shaders write display RGB directly. Three's lights, batches
+// and fog, in contrast, accept linear RGB inputs.
+const rgb=hex=>new T.Color(hex).convertLinearToSRGB();
 
 const tau = Math.PI * 2, sin = Math.sin, cos = Math.cos, clamp = T.MathUtils.clamp;
 function seedRand(seed) {
@@ -21,30 +29,34 @@ function grainMap(){
   t.wrapS=t.wrapT=T.RepeatWrapping; t.generateMipmaps=true; t.needsUpdate=true;
   return t;
 }
-function sky(world,grain,time,alpine) {
+function sky(world,grain,time,site,seed) {
   const m=new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false, uniforms:{grain,time,blue:{value:alpine?.92:1}},
+    side:T.BackSide,depthWrite:false, uniforms:{
+      grain,time,blue:{value:rgb(site.blue)},mist:{value:rgb(site.haze)},
+      cover:{value:site.clouds},offset:{value:(seed%173)/173}
+    },
     vertexShader:`varying vec3 ray;
     void main(){
       ray=position;
       gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww;
     }`,
-    fragmentShader:`uniform sampler2D grain; uniform float time,blue; varying vec3 ray;
+    fragmentShader:`uniform sampler2D grain; uniform float time,cover,offset; uniform vec3 blue,mist; varying vec3 ray;
     float clouds(vec2 uv){
       return .51*texture2D(grain,uv).r+.28*texture2D(grain,uv*2.22).b+
         .14*texture2D(grain,uv*4.41).g+.07*texture2D(grain,uv*9.02).a;
     }
     void main(){
       vec3 r=normalize(ray);
-      vec3 col=mix(vec3(.92,.96,.97),vec3(.26,.63,.91),smoothstep(-.075,.36,r.y));
-      col=mix(col,vec3(.08,.32,.68),smoothstep(.19,.99,r.y))*blue;
+      vec3 air=mix(mist,vec3(1.,.99,.96),.47);
+      vec3 col=mix(air,blue,smoothstep(-.047,.34,r.y));
+      col=mix(col,blue*vec3(.56,.69,.85),smoothstep(.22,.97,r.y));
       float sun=max(dot(normalize(vec3(-.7,.98,.44)),r),0.);
       col+=vec3(.24,.18,.1)*pow(sun,4.);
-      vec2 p=(r.xz/(.16+max(0.,r.y)))*.017;
-      p.x+=time*.00009;
-      float f=clouds(p);
-      vec3 puff=mix(vec3(.77,.85,.92),vec3(1.,.995,.98),smoothstep(.44,.67,f+r.y*.25));
-      col=mix(col,puff,smoothstep(.45,.62,f)*smoothstep(.005,.12,r.y)*.93);
+      vec2 p=(r.xz/(.11+max(0.,r.y)))*.012;
+      p.x+=offset+time*.00009;
+      float f=clouds(p)+.41*(cover-.46);
+      vec3 puff=mix(mist*.90,vec3(1.,.996,.98),smoothstep(.44,.65,f+r.y*.23));
+      col=mix(col,puff,smoothstep(.46,.68,f)*smoothstep(.008,.11,r.y)*.94);
       col+=vec3(.9,.83,.55)*(pow(sun,50.)*.4+smoothstep(.9996,.9999,sun));
       gl_FragColor=vec4(col,1.);
     }`
@@ -86,46 +98,6 @@ class Geometry {
     const Material=unlit?T.MeshBasicMaterial:T.MeshLambertMaterial;
     return add(parent,new T.Mesh(geo,new Material({vertexColors:true,side:T.DoubleSide,fog:!unlit})));
   }
-}
-
-function skyline(world,hole,rng){
-  const g=new Geometry(), {pin,style,ocean}=hole;
-  const openWater=ocean&&hole.lie(pin.x,pin.d+62)==='water';
-  const alpine=style==='alpine',low=['links','heath','coast','tropical'].includes(style);
-  for(let j=0;j<3;j++){
-    const r=[910,720,565][j],n=316, base=[.138,.091,.052][j]*(alpine?2.62:low?.51:1);
-    const palette=style==='desert'?['#c7b0a6','#b09c93','#a38f82']:['#bfd5e4','#98bbd0','#75a1b3'];
-    const points=[];
-    for(let i=0;i<n;i++){
-      const a=i*tau/n;
-      let y=r*base*(1+.26*sin(9*a+3*j)+.16*cos(16*a+2*j)+.08*sin(31*a+j)+(alpine?.17:.031)*rng());
-      if(ocean){
-        const tide=Math.max(sin(a)*ocean.side,openWater?-cos(a):0);
-        const fade=clamp(1.4-4*tide,0,1);
-        y=fade*y+(1-fade)*(ocean.y-3);
-      }
-      points.push([r*sin(a),y,-pin.d*.5+r*cos(a)]);
-    }
-    for(let i=0;i<n;i++){
-      const a=points[i],b=points[(i+1)%n], c=[a[0]*.9,-60,-pin.d*.5+(a[2]+pin.d*.5)*.9];
-      const d=[b[0]*.9,-60,-pin.d*.5+(b[2]+pin.d*.5)*.9];
-      const baseColor=new T.Color(palette[j]).multiplyScalar(.982+rng()*.021);
-      g.quad(a,b,d,c,baseColor);
-      if(alpine && j===0 && a[1]+b[1]>base*r*1.6){
-        const lower=(p,q,s)=>p.map((v,k)=>v+(q[k]-v)*s);
-        g.tri(a,b,lower(a,c,.05+.35*rng()),0xe2f1fc);
-      }
-    }
-  }
-  const mesh=g.display(world,true);
-  const position=mesh.geometry.attributes.position,color=mesh.geometry.attributes.color;
-  const haze=new T.Color(0xdaedf5), tint=new T.Color();
-  for(let i=0;i<position.count;i++){
-    const f=clamp(.6-position.getY(i)*.004,0,.8);
-    tint.fromBufferAttribute(color,i).lerp(haze,f);
-    color.setXYZ(i,tint.r,tint.g,tint.b);
-  }
-  color.needsUpdate=true;
 }
 
 // The lie texture uses independent masks, keeping narrow bunker lips crisp
@@ -173,23 +145,51 @@ function paintLand(hole,b){
   const texture=new T.DataTexture(coverage,w,h);
   texture.minFilter=texture.magFilter=T.LinearFilter;
   texture.needsUpdate=true;
-  return {value:texture};
+  // A small two-pass distance field lets the native rough follow the
+  // actual curves of the hole, including greens and landing areas. Only
+  // a vertex sample is needed, so no extra texture reaches the GPU.
+  const edge=new Float32Array(w*h).fill(64);
+  for(let j=1;j<h-1;j++)for(let i=1;i<w-1;i++){
+    const k=j*w+i;
+    if(data[4*k]||data[4*k+1])edge[k]=0;
+    else edge[k]=Math.min(edge[k-1]+.5,edge[k-w]+.5,edge[k-w-1]+.707,edge[k-w+1]+.707);
+  }
+  for(let j=h-2;j>0;j--)for(let i=w-2;i>0;i--){
+    const k=j*w+i;
+    edge[k]=Math.min(edge[k],edge[k+1]+.5,edge[k+w]+.5,edge[k+w+1]+.707,edge[k+w-1]+.707);
+  }
+  function margin(x,d){
+    if(x<=left||x>=right||d<=near||d>=far)return 64;
+    return edge[Math.floor((d-near)*h/(far-near))*w+Math.floor((x-left)*w/(right-left))];
+  }
+  return {texture,margin};
 }
-function landscape(world,hole,b,grain,time,shadowMap) {
+function landscape(world,hole,b,grain,time,shadowMap,site) {
   const {left,right,near,far}=b;
   // Curve the dense center strip down each dogleg. Beyond the rough,
   // spacing grows progressively coarser toward the horizon.
-  const side=[],ds=[],pos=[],idx=[];
+  const side=[],ds=[],pos=[],idx=[],land=[];
+  const {texture,margin}=paintLand(hole,b);
+  const ocean=hole.ocean,railway=hole.ci===26&&hole.hi===10;
+  const stadium=hole.ci===14&&hole.hi===15;
+  const openPark=[6,10,23].includes(hole.ci);
+  const wood=['azalea','parkland','alpine','forest','tropical'].includes(hole.style);
+  const tended=wood||stadium||hole.ci===4||hole.ci===6||hole.ci===9||hole.ci===10||hole.ci===22;
+  const ridgeHeight=[5,6,23,17].includes(hole.ci)?.18:
+    [3,12,28].includes(hole.ci)?1.6:hole.ci===35?2.4:.69;
   for(let x=0;x<590;) {
     side.push(x);
     x+=x<28?1.18:x<46?1.56:x<77?2.65:x<110?7:32;
   }
+  // Carry the water past the grid to meet the offshore headlands.
+  if(ocean)side.push(960,1530);
   const xs=side.slice(1).reverse().map(x=>-x).concat(side);
   for(let d=near-480;d<near;d+=32)ds.push(d);
   for(let d=near;d<far;) {
     ds.push(d);d+=Math.abs(d)<10||Math.abs(d-hole.pin.d)<23?.74:1.52;
   }
   for(let d=far;d<=far+480;d+=32)ds.push(d);
+  if(ocean){ds.unshift(near-1530,near-960);ds.push(far+960,far+1530);}
   for(let j=0;j<ds.length;j++){
     const d=ds[j],center=hole.center(d);
     for(let i=0;i<xs.length;i++){
@@ -197,9 +197,33 @@ function landscape(world,hole,b,grain,time,shadowMap) {
       const rim=Math.max(0,left-x,x-right,near-d,d-far);
       const X=clamp(x,left,right),D=clamp(d,near,far);
       let y=hole.height(X,D);
-      if(rim>0 && !(hole.ocean&&hole.lie(X,D)==='water')) {
-        y+=Math.min(1,rim/30)*(sin(x*.096+d*.03)*3+cos(d*.056)*2+Math.min(8,rim*.09));
+      const sea=ocean&&hole.lie(x,d)==='water'&&Math.abs((rim>0?hole.height(x,d):y)-ocean.y)<.01;
+      if(rim>0){
+        if(sea)y=ocean.y;
+        else {
+          const undulation=sin(x*.096+d*.03)*3+cos(d*.056)*2+Math.min(8,rim*.09);
+          const blend=Math.min(1,rim/62);
+          y+=(hole.height(center,D)-y)*blend*.84+blend*undulation*ridgeHeight;
+        }
       }
+      if(railway&&xs[i]>27){
+        const bed=1-T.MathUtils.smoothstep(Math.abs(x-railX(d)),4,8);
+        y+=(railY(d)-y)*bed*T.MathUtils.smoothstep(xs[i],27,30);
+      }
+      // The carry between the tee and cut fairway stays grass on managed
+      // parkland. Exposed dunes, scrub and sand can cross this gap elsewhere.
+      let edge=margin(x,d);
+      if(tended&&d>=-12&&d<hole.pin.d+(stadium?28:0)){
+        const lane=stadium?34:hole.ci===6?25:hole.ci===11?8:15;
+        edge=Math.min(edge,Math.max(0,Math.abs(xs[i])-lane));
+      }
+      // Hints of adjoining mown corridors beyond the boundary on open,
+      // contiguous ground. Fade to native grass far from the course.
+      if(openPark&&Math.abs(xs[i])>72){
+        const adjacent=Math.abs(xs[i])-112+sin(d*.023)*11;
+        edge=Math.min(edge,Math.max(0,Math.abs(adjacent)-13-5*cos(d*.072)));
+      }
+      land.push(xs[i],edge,sea?1:0);
       pos.push(x,y,-d);
       if(i&&j){const a=n-xs.length;idx.push(a-1,a,n-1,n-1,a,n);}
     }
@@ -207,27 +231,33 @@ function landscape(world,hole,b,grain,time,shadowMap) {
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',attr(pos,3));
   geo.setIndex(idx);geo.computeVertexNormals();
-  const palette={
-    links:[.62,.64,.29],heath:[.54,.63,.28], coast:[.44,.61,.26], desert:[.84,.69,.47],
-    tropical:[.22,.58,.25],azalea:[.24,.51,.19],alpine:[.28,.54,.27]
-  };
+  geo.setAttribute('land',attr(land,3));
   const tex=new T.CanvasTexture(shadowMap.canvas);tex.flipY=false;
+  tex.minFilter=T.LinearMipmapLinearFilter;
   const material=new T.ShaderMaterial({
     uniforms:{
-      time,grain,terrain:paintLand(hole,b),shadows:{value:tex},
+      time,grain,terrain:{value:texture},shadows:{value:tex},
       extent:{value:[left,near,right-left,far-near]},
-      roughColor:{value:palette[hole.style]||[.29,.56,.215]},
+      grasses:{value:hole.style==='links'||hole.style==='heath'||hole.style==='coast'?1:0},
+      wooded:{value:wood?1:0},roughColor:{value:rgb(site.rough)},nativeColor:{value:rgb(site.native)},margin:{value:site.margin},
+      fairColor:{value:rgb(site.fair)},greenColor:{value:rgb(site.green)},sandColor:{value:rgb(site.sand)},
+      waterColor:{value:rgb(site.water)},mist:{value:rgb(site.haze)},mower:{value:site.mowing},
+      canyon:{value:hole.ci===35?1:0},pot:{value:hole.style==='links'||hole.ci===25?1:0},
       ocean:{value:hole.ocean?.side||0},range:{value:hole.ci===-1?1:0},
     },
-    vertexShader:`varying vec3 P,N;
+    vertexShader:`attribute vec3 land;varying vec3 P,N,L;
     void main(){
-      P=position;N=normal;
+      P=position;N=normal;L=land;
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`,
-    fragmentShader:`varying vec3 P,N;
+    fragmentShader:`varying vec3 P,N,L;
       uniform sampler2D terrain,grain,shadows;
-      uniform vec4 extent; uniform vec3 roughColor;
-      uniform float time,ocean,range;
+      uniform vec4 extent,mower;
+      uniform vec3 roughColor,nativeColor,fairColor,greenColor,sandColor,waterColor,mist;
+      uniform float time,ocean,range,margin,canyon,pot,wooded,grasses;
+      float stripe(float x){
+        return smoothstep(-.31,.31,sin(x))*2.-1.;
+      }
       void main(){
         float dist=distance(P,cameraPosition);
         vec2 p=vec2(P.x,-P.z),uv=(p-extent.xy)/extent.zw;
@@ -235,46 +265,65 @@ function landscape(world,hole,b,grain,time,shadowMap) {
         float shade=texture2D(shadows,uv).r;
         float edge=max(abs(uv.x-.5),abs(uv.y-.5));
         if(edge>.50){
-          s=vec4(0.,0.,0.,ocean==0.?0.:s.a);
+          s=vec4(0.,0.,0.,L.z);
           shade=1.;
         }
-        vec3 a=texture2D(grain,p*.00072).rgb-.5;
-        vec3 b=texture2D(grain,p*.007).rgb-.5;
-        vec3 c=texture2D(grain,p*.063).rgb-.5;
-        vec3 e=texture2D(grain,p*.17).rgb-.5;
+        // The same four grain samples cover large drought patches down
+        // to the individual blades visible from the address camera.
+        vec3 a=texture2D(grain,p*.00043).rgb-.5;
+        vec3 b=texture2D(grain,p*.0057).rgb-.5;
+        vec3 c=texture2D(grain,p*.056).rgb-.5;
+        vec3 e=texture2D(grain,p*vec2(.18,.31)).rgb-.5;
         vec3 norm=normalize(N);
-        float light=dot(norm,normalize(vec3(-.74,1.,.47)))-.75;
-        float cut=smoothstep(.40,.60,s.r);
-        float green=smoothstep(.53,.68,s.g);
+        float light=dot(norm,normalize(vec3(-.74,1.,.47)))-.735;
+        float cut=smoothstep(.4,.6,s.r),green=smoothstep(.53,.68,s.g);
         float tee=cut*smoothstep(.25,.39,s.g);
         float mown=max(cut,green);
-        float band=.46*tanh(3.*sin(.48*p.y+.42*p.x))+.27*tanh(3.*sin(.46*p.y-.50*p.x));
-        float check=.45*tanh(3.*sin(1.95*p.x))+.45*tanh(3.*sin(1.95*p.y));
-        float detail=dot(e,vec3(.14,.09,.055))+dot(c,vec3(.1,.047,.022));
-        vec3 col=roughColor*(1.+a.x*.24+b.r*.18+c.r*.11+detail);
-        vec3 fair=vec3(.422,.697,.305)*(1.+band*.095);
-        fair=mix(fair,vec3(.435,.683,.283)*(1.+check*.055),tee);
+        float detail=dot(e,vec3(.16,.105,.084))+dot(c,vec3(.10,.054,.04));
+        float dry=smoothstep(.22,1.37,L.y/margin+a.r*1.2+b.r*.8+c.b*.51);
+        dry*=1.-grasses*(.19+.46*smoothstep(.01,.43,a.b+b.g*.45));
+        float forest=wooded*smoothstep(24.,56.,L.y+a.b*14.);
+        vec3 nativeCover=mix(nativeColor,roughColor*vec3(.81,.74,.89),forest);
+        vec3 col=mix(roughColor,nativeCover,dry)*(1.+a.x*.24+b.r*.21+c.r*.135+detail);
+        // Low mottling breaks up stretches of dry grass and pine litter.
+        col*=1.-dry*.13*smoothstep(.21,.46,b.g+.4*a.b+c.r*.45);
+        // Long runs veer with the dogleg. Tees and greens are cut separately.
+        float path=mower.x*L.x;
+        float band=mower.z*stripe(path+mower.y*p.y)+mower.w*stripe(path-mower.y*p.y);
+        float check=(stripe(1.94*p.x)+stripe(1.94*p.y))*(1.-smoothstep(30.,145.,dist));
+        vec3 fair=fairColor*(1.+band);
+        fair=mix(fair,fairColor*vec3(.96,.985,.97)*(1.+check*.017),tee);
         col=mix(col,fair,cut);
-        col=mix(col,vec3(.571,.775,.365)*(1.+check*.026),green);
-        col*=1.+mown*(detail*.62+a.y*.058+b.r*.056);
-        // Two cuts of collar at the fairway and green boundaries.
-        col*=1.-.054*smoothstep(.15,.4,s.r)*(1.-smoothstep(.46,.73,s.r));
-        col*=1.-.05*smoothstep(.14,.43,s.g)*(1.-smoothstep(.47,.68,s.g))*(1.-tee);
+        col=mix(col,greenColor*(1.+check*.012),green);
+        col*=1.+mown*(detail*.67+a.y*.073+b.r*.061);
+        col*=1.-.07*smoothstep(.15,.4,s.r)*(1.-smoothstep(.46,.73,s.r));
+        col*=1.-.065*smoothstep(.14,.43,s.g)*(1.-smoothstep(.47,.68,s.g))*(1.-tee);
         float sand=smoothstep(.45,.58,s.b);
-        vec3 bunker=vec3(.975,.895,.713)*(1.+detail*.57+b.b*.075);
+        vec3 bunker=sandColor*(1.+detail*.57+b.b*.075);
         col=mix(col,bunker,sand);
-        col*=1.-.29*smoothstep(.1,.41,s.b)*(1.-smoothstep(.40,.9,s.b));
-        if(ocean!=0.)col=mix(col,vec3(.55,.466,.347)*(1.+detail+.21*b.z),smoothstep(.16,.56,1.-norm.y));
-        col*=1.+light*(.58+sand*.41);
+        float lip=smoothstep(.10,.41,s.b)*(1.-smoothstep(.4,.9,s.b));
+        col*=1.-(.24+pot*.29)*lip;
+        if(ocean!=0.||canyon>.5){
+          float ledge=smoothstep(.09,.42,1.-norm.y+.085*b.z+.12*canyon);
+          float tier=sin(1.54*P.y+b.r*.38+a.r*2.+.056*p.y);
+          vec3 rock=mix(vec3(.45,.39,.335),vec3(.74,.51,.35),canyon);
+          rock*=1.+detail*.74+.20*b.z+.084*tier+.036*stripe(5.35*P.y+2.*a.r);
+          col=mix(col,rock,ledge*(1.-mown+ocean*ocean*mown*smoothstep(.15,.58,1.-norm.y))*(1.-sand));
+        }
+        col*=max(.48,1.+light*(.78+sand*.28));
         if(s.a>.04){
           vec2 st=p*vec2(.0018,.024);
           float wave=texture2D(grain,st+vec2(time*.0006,time*.002)).b+
                        texture2D(grain,st*1.7-vec2(0.,time*.002)).r-1.;
           float grazing=abs(normalize(cameraPosition-P).y);
-          vec3 water=mix(vec3(.29,.615,.76),vec3(.055,.438,.524),smoothstep(.01,.46,grazing));
-          water+=wave*.115+smoothstep(.66,.79,wave)*.42+vec3(.05,.068,.056)*a.x;
-          water*=.56+.44*smoothstep(.37,.94,s.a);
-          if(ocean!=0.)water+=.35*smoothstep(.0,.7,s.a)*(1.-smoothstep(.65,.97,s.a));
+          float sky=.43-.38*smoothstep(0.,.45,grazing);
+          vec3 water=mix(waterColor,mist,sky);
+          water+=wave*.106+smoothstep(.64,.81,wave)*.4+vec3(.042,.073,.068)*a.x;
+          float bank=1.-smoothstep(.37,.94,s.a);
+          water*=1.-bank*.44;
+          // Surf only at the open shore, never inside a pond or a creek.
+          float foam=1.-smoothstep(.42,.995,L.z+wave*.16);
+          water=mix(water,vec3(.90,.97,.97),foam*smoothstep(.08,.48,L.z)*.88);
           col=mix(col,water,smoothstep(.36,.59,s.a));
         }
         if(range>.5 && p.y>30. && p.y<370.){
@@ -282,8 +331,10 @@ function landscape(world,hole,b,grain,time,shadowMap) {
           col=mix(col,vec3(.97,.94,.76),1.-smoothstep(.11,.34,min(abs(r-5.),abs(r-10.))));
           col=mix(col,vec3(.94,.32,.18),1.-smoothstep(1.55,1.77,r));
         }
-        col*=mix(vec3(.64,.72,.81),vec3(1.),shade);
-        col=mix(col,vec3(.75,.862,.933),1.-exp(-.00000445*dist*dist));
+        float penumbra=clamp(shade+(b.g+c.g)*shade*(1.-shade)*.66,0.,1.);
+        col*=mix(vec3(.53,.63,.76),vec3(1.),penumbra);
+        float fog=1.-exp(-.00000445*dist*dist);
+        col=mix(col,mist,fog*(1.-.55*L.z));
         gl_FragColor=vec4(col,1.);
       }`
   });
@@ -312,220 +363,6 @@ function landscape(world,hole,b,grain,time,shadowMap) {
     return u+v<=1?positions.getY(k)*(1-u-v)+y1*u+y2*v:
       positions.getY(k+stride+1)*(u+v-1)+y1*(1-v)+y2*(1-u);
   };
-}
-
-// Procedural leaf clusters with a sunlit northwest edge. Each billboard is one
-// tuft in a three-dimensional crown, not a silhouette of an entire tree.
-let atlas;
-function foliageAtlas(){
-  if(atlas)return atlas;
-  const c=canvas(1024,1024),rng=seedRand(19);
-  const dab=(x,y,r,color)=>{
-    c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,tau);c.fill();
-  };
-  const gray=b=>'rgb('+b+','+b+','+b+')';
-  for(let tile=0;tile<4;tile++){
-    c.save(); c.translate(512*(tile%2),512*Math.floor(tile/2));
-    c.beginPath(); c.rect(0,0,512,512); c.clip();
-    if(tile===3){
-      for(let i=0;i<365;i++){
-        const x=42+rng()*428,y=57+Math.abs(256-x)*.95+rng()*213;
-        const base=256+(x-256)*.56, r=2+rng()*7;
-        c.fillStyle=gray(142+rng()*113|0);c.beginPath();
-        c.moveTo(base-r,510);c.quadraticCurveTo(x*.86+base*.14-9,y+70,x-33,y);
-        c.quadraticCurveTo(x*.86+base*.14,y+70,base+r,510);c.fill();
-      }
-      c.restore();continue;
-    }
-    const many=tile===1?260:170;
-    for(let i=0;i<many;i++){
-      let x,y,r,b;
-      if(tile===1){
-        const k=(i%40)/40;
-        y=40+425*k; x=256+(rng()-.5)*400*k; r=7+rng()*25+22*k;
-        b=146+54*cos(k*6.4*tau)+55*(.6-x/512)+35*rng();
-      } else {
-        const a=tau*rng(),d=Math.sqrt(rng())*174;
-        x=256+cos(a)*d;y=256+sin(a)*d;
-        r=22+rng()*45;
-        b=193-(x+y-512)*.236+rng()*56-27;
-      }
-      dab(x,y,r*.82,gray(b*.81|0));
-      for(let k=0;k<56;k++){
-        const a=tau*rng(),s=Math.sqrt(rng())*r;
-        dab(x+cos(a)*s,y+sin(a)*s,(.035+rng()*.16)*r,gray(b+46*rng()-24-28*sin(a)|0));
-      }
-    }
-    c.restore();
-  }
-  atlas=c.canvas;
-  return atlas;
-}
-class Foliage {
-  pos=[]; dims=[]; colors=[]; uvs=[]; idx=[];
-  tuft(x,y,d,w,h,color,tile=0,lum=1) {
-    const size=this.pos.length/3;
-    this.idx.push(size,size+1,size+2,size+1,size+3,size+2);
-    for(let i=0;i<4;i++){
-      const u=i%2, v=i>>1;
-      this.pos.push(x,y,-d); this.dims.push((u-.5)*w,(v-.5)*h);
-      this.uvs.push((tile%2+.005+.99*u)*.5,((tile>>1)+.995-.99*v)*.5);
-      this.colors.push((color>>16)/255*lum,((color>>8)&255)/255*lum,(color&255)/255*lum);
-    }
-  }
-  show(world){
-    if(!this.idx.length)return;
-    const geo=new T.BufferGeometry();
-    geo.setAttribute('position',attr(this.pos,3));
-    geo.setAttribute('color',attr(this.colors,3));
-    geo.setAttribute('dims',attr(this.dims,2));
-    geo.setAttribute('uv',attr(this.uvs,2));
-    geo.setIndex(this.idx);
-    const map=new T.CanvasTexture(foliageAtlas());map.flipY=false;map.premultiplyAlpha=true;
-    const mat=new T.ShaderMaterial({
-      uniforms:{leaves:{value:map}},
-      vertexShader:`attribute vec2 dims;attribute vec3 color;
-        varying vec2 U;varying vec3 C;
-        void main(){
-          U=uv;
-          vec4 view=viewMatrix*vec4(position,1.);
-          if(view.z> -4.7) {gl_Position=vec4(2.,2.,2.,1.);return;}
-          view.xy+=dims;
-          C=mix(color,vec3(.75,.862,.933),1.-exp(-.00000445*view.z*view.z));
-          gl_Position=projectionMatrix*view;
-        }`,
-      fragmentShader:`uniform sampler2D leaves;varying vec2 U;varying vec3 C;
-        void main(){
-          vec4 p=texture2D(leaves,U);
-          if(p.a<.45)discard;
-          gl_FragColor=vec4(C*(.17+p.r/p.a*.99),1.);
-        }`
-    });
-    add(world,new T.Mesh(geo,mat));
-  }
-}
-function palms(g,x,y,d,h,rng){
-  const lean=(rng()-.5)*h*.25;
-  g.pole(x,y,-d,x+lean,y+h,-d,h*.021,h*.009,0x99795b,6);
-  x+=lean;y+=h;
-  for(let i=0;i<13;i++){
-    const a=i*2.4, len=h*(.23+rng()*.16), high=rng()*.7+.02;
-    const shape=(s,w)=>[x+len*(sin(a)*s+cos(a)*w),y+len*(high*s-.71*s*s),-d+len*(cos(a)*s-sin(a)*w)];
-    const shade=i%2?0x4f8c37:0x75a54c;
-    for(let k=0;k<4;k++){
-      const s=k/4,t=(k+1)/4,w=.092*sin(s*Math.PI),u=.092*sin(t*Math.PI);
-      g.quad(shape(s,-w),shape(s,w),shape(t,u),shape(t,-u),shade);
-    }
-  }
-}
-
-function planting(world,hole,g,rng,shadow){
-  const {style,pin,bounds}=hole;
-  const crowns=new Foliage(),trees=[];
-  const shrub=style==='desert'||style==='links'||style==='heath',links=style==='links';
-  const sparse=shrub||style==='coast';
-  const palette=[0x397235,0x4f862f,0x599030,0x54874c,0x36643c,0x4d7e38,0x618d39];
-  const pine=style==='alpine'||style==='forest',palmy=style==='tropical';
-  const pick=arr=>arr[rng()*arr.length|0];
-  function tree(x,d,H) {
-    const y=hole.height(x,d);
-    if(Math.abs(x-pin.x)<34&&d>pin.d+23&&d<pin.d+58)return;
-    if(!Number.isFinite(y)||['water','sand','green','fairway','fringe'].includes(hole.lie(x,d)))return;
-    const slender=(pine?rng()<.89:style==='azalea'?rng()<.47:rng()<.17);
-    const palm=palmy && rng()<.8;
-    const r=H*(palm?.19:slender?.215:.37);
-    trees.push({x,d,r,h:H});
-    shadow(x+H*.55,d+H*.35,r*(slender?1.7:1.3),r,slender?.58:.73);
-    shadow(x+.22*H,d+.133*H,.297*H,.026*H,.58);
-    shadow(x,d,.06*H,.056*H,.69);
-    if(palm){palms(g,x,y-.35,d,H,rng);return;}
-    const wood=pick([0x645544,0x544637,0x624b34]);
-    g.pole(x,y-.6,-d,x,y+H*.73,-d,H*.018,H*.008,wood);
-    if(slender){
-      const col=pick([0x244e34,0x336443,0x376b30,0x264c36,0x295734]);
-      const tall=!pine;
-      crowns.tuft(x,y+H*(tall?.72:.585),d,r*2.5,H*(tall?.66:.92),col,1);
-      crowns.tuft(x+.22*r,y+H*(tall?.63:.53),d-r*.3,r*1.9,H*(tall?.47:.69),col,1,.88);
-      return;
-    }
-    const col=pick(palette);
-    const gy=y+H*.657;
-    for(let i=0,n=6;i<n;i++){
-      const a=tau*i/n,xx=x+sin(a)*r*.62,dd=d+cos(a)*r*.62;
-      const yy=gy+r*.45*(rng()-.5);
-      if(!(i%2))g.pole(x,y+H*.34,-d,xx,yy,-dd,H*.012,H*.007,wood,4);
-      crowns.tuft(xx,yy,dd,r*1.53,r*1.32,col,0,.87-.1*sin(a)+.11*rng());
-    }
-    crowns.tuft(x,y+H*.808,d,r*1.82,r*1.64,col,0,1.13);
-  }
-  // Woodland follows the actual routing, preserving open sight lines through doglegs.
-  for(const sign of [-1,1]){
-    const depth=sparse?1:3;
-    for(let row=0;row<depth;row++){
-      for(let d=-13+rng()*9;d<(hole.ci<0?410:pin.d+38);d+=5+rng()*(sparse?22:6)){
-        const center=hole.center(clamp(d,0,pin.d));
-        const offset=(hole.ci===-1?74:28)+row*14+rng()*11+sin(d/32)*4;
-        const x=center+sign*offset;
-        if(shrub){
-          if(links || rng()<.58)continue;
-          if(style==='desert'){
-            const y=hole.height(x,d),H=2+4*rng();
-            if(hole.lie(x,d)!=='rough')continue;
-            const green=0x508050;
-            g.pole(x,y-.2,-d,x,y+H,-d,.23,.16,green,6);
-            for(const dx of [-.6,.58]){
-              g.box(x+dx*.5,y+H*.4,-d,.64,.23,.23,green);
-              g.box(x+dx,y+H*.49,-d,.23,1.13,.23,green);
-            }
-            shadow(x+1,d+.68,1.56,.53,.58);continue;
-          }
-        }
-        if(sparse&&rng()<.43)continue;
-        tree(x,d,(pine?14:9)+rng()*11+(row===0?0:3));
-      }
-    }
-    // Heavier clumps of grass, brush, and flowers frame the tee and surround.
-    for(let i=0;i<(shrub?315:172);i++){
-      let d=rng()*(pin.d+43)-8;
-      if(i<48)d=i<22?rng()*30-4:pin.d+rng()*48-20;
-      const x=hole.center(clamp(d,0,pin.d))+sign*(12+rng()*35);
-      if(hole.lie(x,d)!=='rough')continue;
-      if(d>pin.d-32&&Math.abs(x-pin.x)<23)continue;
-      const h=rng()*(shrub?.78:1.8)+.32;
-      const flower=style==='azalea'&&rng()<.68;
-      const bush=pick(shrub?[0x838649,0x94904d,0x80904a,0xb4a767]:palette);
-      const bud=pick([0xf74e81,0xf691a4,0xffefdd,0xe54267,0xe956a2]);
-      for(let j=0;j<5;j++){
-        const off=(j-2)*h*.55;
-        if(hole.lie(x+off,d)!=='rough')continue;
-        const tuftY=hole.height(x+off,d+sin(j)*h*.43);
-        const width=shrub?(1.4+sin(j)*.57):1.65;
-        crowns.tuft(x+off,tuftY+h*.29,d+sin(j)*h*.43,h*width,h*(.75+rng()*.4),bush,shrub&&j!==2?3:0);
-        if(flower)crowns.tuft(x+off,tuftY+h*.59,d+h*.42,h*1.21,h*.79,bud,2);
-      }
-      shadow(x+h*.23,d+h*.28,h*2,h*.77,.56);
-    }
-  }
-  if(!sparse){
-    for(let x=-73;x<75;x+=6+rng()*6){
-      if(Math.abs(x)>20||hole.hi%3!==2)tree(pin.x+x,pin.d+41+rng()*15,10+rng()*15);
-    }
-    // Frame the tee, leaving enough room to turn and film the backswing.
-    for(const sign of [-1,1]){
-      for(let i=0;i<5;i++)tree(sign*(12+i*2.8),10+i*4+rng()*3,11+rng()*9);
-    }
-  }
-  // In the distance the rough transitions to a low woodland line.
-  for(let i=0;i<184;i++){
-    const half=hole.ci<0?205:pin.d*.5;
-    const a=tau*i/184, x=sin(a)*(105+rng()*53),d=half+cos(a)*(half+68+rng()*27);
-    const h=(sparse?5:10)*(1+rng());
-    if(hole.ocean&&(x*hole.ocean.side>17||hole.lie(x,d)==='water'))continue;
-    const y=hole.height(clamp(x,bounds.left,bounds.right),clamp(d,bounds.near,bounds.far));
-    crowns.tuft(x,y+h*.22,d,h*1.66,h*1.31,sparse?0x7c934d:0x3c6637);
-  }
-  crowns.show(world);
-  return trees;
 }
 
 function clubhouse(g,x,y,z,style,ci){
@@ -661,27 +498,39 @@ function landmarks(hole,g,rng){
       g.pole(x,bed-.2,-d,x,bed+.9,-d,.411,.387,i%2?0x857154:0x75654f);
     }
   }
-  if(style==='links'||ci===18){
+  // The town is a feature of the homeward holes, not every dune.
+  if(id===617||id===618||id===2318||ci===18){
     const city=ci===18;
     for(let i=0;i<42;i++){
-      const x=pin.x+(i-21)*(city?9.8:8.1), z=-pin.d-(city?185:106)-rng()*18;
+      const x=pin.x+(i-21)*(city?10.6:8.1), z=-pin.d-(city?145:86)-rng()*18;
+      if(!city&&(i===6||i===26||i===34))continue;
       const y=hole.height(pin.x,pin.d)+.36;
       const h=city?(19+Math.pow(rng(),4)*68):6+rng()*9;
       const shade=city?[0x6195ac,0xa5c5cb,0x8b9aa3]:[0xe0d6b8,0xd7c7b3,0xc4aa90];
       const wall=shade[Math.floor(rng()*3)];
-      g.box(x,y+(h-10)*.5,z,city?9:7,h+10,7,wall);
+      g.box(x,y+(h-10)*.5,z,city?9:8.1,h+10,7,wall);
       if(city){
-        g.box(x,y+h,z,6,6,5,wall);
-        g.box(x,y+h+4,z,.6,12,.6,wall);
+        for(let dy=3;dy<h-2;dy+=4)g.box(x,y+dy,z+3.56,8.2,1.32,.14,0x46768c);
+        if(i%3!==0)g.box(x,y+h,z,6,6,5,wall);
+        if(h>44)g.box(x,y+h+4,z,.6,12,.6,wall);
       } else {
-        g.pole(x,y+h,z,x,y+h+3.8,z,6,.1,0x7a6657,4);
-        for(const dx of [-1.47,1.47])g.box(x+dx,y+h-2,z+3.56,1.3,1.7,.2,0x4a5556);
+        const roof=i%4===0?0x975344:0x535152;
+        for(const side of [-1,1]){
+          const edge=z+side*3.74;
+          g.quad([x-4.1,y+h,edge],[x+4.1,y+h,edge],[x+4.1,y+h+3,z],[x-4.1,y+h+3,z],roof);
+          const end=x+side*4;
+          g.tri([end,y+h,z-3.7],[end,y+h,z+3.7],[end,y+h+3,z],wall);
+        }
+        g.box(x+3,y+h+2,z,.86,3.85,.79,wall);
+        for(let row=h-2;row>0;row-=3.25){
+          for(const dx of [-2.31,0,2.31])g.box(x+dx,y+row,z+3.56,1.16,1.76,.2,0x3e5255);
+        }
       }
     }
   }
   if(!ocean)return;
   // Offshore rock outcrops at the foot of coastal cliffs.
-  for(let k=0;k<125;k++){
+  if(![8,17,25,33].includes(ci))for(let k=0;k<125;k++){
     const d=pin.d*(.20+rng()*.91);
     const x=hole.center(d)+ocean.side*(23+rng()*30);
     if(hole.lie(x,d)!=='water'||hole.lie(x-ocean.side*10,d)==='water')continue;
@@ -696,10 +545,10 @@ function landmarks(hole,g,rng){
     }
   }
   // Distant sails are outside the playable boundary.
-  for(let i=0;i<5;i++){
+  for(let i=0;i<(ci===8?2:1);i++){
     const d=pin.d*.45+i*(pin.d*.14+24);
     const x=hole.center(d)+ocean.side*(132+rng()*124);
-    if(hole.lie(clamp(x,hole.bounds.left,hole.bounds.right),clamp(d,0,hole.bounds.far))!=='water')continue;
+    if(hole.lie(x,d)!=='water')continue;
     const y=ocean.y,z=-d;
     g.box(x,y+.29,z,7,.89,3.25,0xdbe5e5);
     g.tri([x,y+1,z],[x,y+11,z],[x+4,y+1.4,z+3],0xfffff5);
@@ -712,15 +561,15 @@ function architecture(hole,g,rng,shadow) {
   const side=hole.ocean?-hole.ocean.side:hi%2?-1:1;
   const stadium=ci===14&&hi===15;
   if(ci<0)return;
-  if([0,8,17].includes(hi)||hi%4===2){
+  if(hi===17||(hi===8&&[0,1,2,7,11,24].includes(ci))){
     const x=pin.x+side*8,d=pin.d+42;
     if(!['water','sand'].includes(hole.lie(x,d))){
       clubhouse(g,x,hole.height(x,d),-d,style,ci);
       shadow(x+4,d+2,24,9,.61);
     }
   }
-  if(ci<4||stadium||hi%3===1){
-    const rows=stadium?9:hi%3===1||hi===17?4:1;
+  if((ci<4&&ci!==0)||stadium||hi===17||(ci===0&&![11,12].includes(hi))){
+    const rows=stadium?9:hi===17||ci!==0&&hi%3===1?4:1;
     for(let i=0;i<(stadium?5:2);i++){
       const x=pin.x+(stadium?i-2:i===0?-1:1)*20.5,d=pin.d+(stadium?25:23+rng()*6);
       if(['water','sand','green','fringe'].includes(hole.lie(x,d)))continue;
@@ -790,15 +639,41 @@ function markers(world,hole,g,shadow) {
   return {flag,animate};
 }
 
-export function buildScene(scene,hole,course) {
+// Version 1.3 used one random stream for the horizon and the trees.
+// Advance past the old ridge samples (including the irregular snow line)
+// to keep the same tree collisions in saved rounds and replays.
+export function plantingStream(hole){
   const rng=seedRand((hole.ci+2)*1009+(hole.hi+1)*983);
+  const n=316;
+  if(hole.style!=='alpine'){
+    for(let i=0;i<6*n;i++)rng();
+  }else{
+    const crest=[];
+    for(let i=0;i<n;i++){
+      const a=i*tau/n;
+      crest.push(1+.26*sin(9*a)+.16*cos(16*a)+.08*sin(31*a)+.17*rng());
+    }
+    for(let i=0;i<n;i++){
+      rng();
+      if(crest[i]+crest[(i+1)%n]>1.6)rng();
+    }
+    for(let i=0;i<4*n;i++)rng();
+  }
+  return rng;
+}
+
+export function buildScene(scene,hole,course) {
+  const seed=(hole.ci+2)*1009+(hole.hi+1)*983;
+  const site=environment(hole.ci),haze=new T.Color(site.haze);
+  const rng=plantingStream(hole);
   const world=add(scene,new T.Group()), time={value:0}, grain={value:grainMap()};
   scene.background=new T.Color(0xc9e5f3);
-  scene.fog=new T.FogExp2(0xbfdced,.00211);
+  scene.fog=new T.FogExp2(haze,.00211);
   add(world,new T.HemisphereLight(0xe4f4ff,0xb8c885,1.83));
   const sun=add(world,new T.DirectionalLight(0xffedca,2.08));
   sun.position.set(-120,170,80);
-  sky(world,grain,time,hole.style==='alpine');skyline(world,hole,rng);
+  sky(world,grain,time,site,seed);
+  skyline(world,hole,seedRand(seed),Geometry,haze);
   const g=new Geometry(),b=hole.bounds;
   const shadowMap=canvas(512,Math.min(2048,Math.ceil((b.far-b.near)*3)));
   const sw=shadowMap.canvas.width, sh=shadowMap.canvas.height;
@@ -806,14 +681,24 @@ export function buildScene(scene,hole,course) {
   shadowMap.scale(sw/(b.right-b.left),sh/(b.far-b.near));shadowMap.translate(-b.left,-b.near);
   const shadow=(x,d,w,h,alpha)=>{
     shadowMap.fillStyle='rgba(0,0,0,'+alpha+')';shadowMap.beginPath();
-    shadowMap.ellipse(x,d,w,h,.5,0,tau);shadowMap.fill();
+    if(w>2.8&&h>1.8){
+      // Break up the silhouette of a canopy without a real-time shadow pass.
+      for(let j=0;j<6;j++){
+        const a=j*tau/6,u=.46*w*cos(a),v=.46*h*sin(a);
+        const X=x+u*.878-v*.479,D=d+u*.479+v*.878;
+        shadowMap.moveTo(X+.62*w*.878,D+.62*w*.479);
+        shadowMap.ellipse(X,D,w*(.60+.06*sin(x+a*2)),h*.6,.5,0,tau);
+      }
+    }else shadowMap.ellipse(x,d,w,h,.5,0,tau);
+    shadowMap.fill();
   };
-  const trees=planting(world,hole,g,rng,shadow);
+  const trees=planting(world,hole,g,rng,shadow,haze);
   architecture(hole,g,rng,shadow);
   landmarks(hole,g,rng);
+  courseStructures(hole,g,rng,shadow);
   const {flag,animate}=markers(world,hole,g,shadow);
   g.display(world);
-  const surface=landscape(world,hole,b,grain,time,shadowMap);
+  const surface=landscape(world,hole,b,grain,time,shadowMap,site);
   function dispose(){
     const resources=new Set();
     world.traverse(o=>{

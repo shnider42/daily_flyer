@@ -35,7 +35,9 @@ On the range, open **Target** to switch between a fairway lane and target greens
 
 ## Cameras and sound
 
-The Wide shot view opens up behind a drive and holds the landing area in frame. Use the camera button during flight, C on the keyboard or Y on a controller to cycle through Wide, Chase and Greenside. The choice carries over to replays. The ball is a rotating, shaded sphere with dimples visible up close and a shadow that fades as the ball climbs. A small minimum screen size keeps the ball visible at a distance. **Preferences → Ball tracker** starts off. Choose Trail or Trail + dot for extra help in flight.
+The Wide shot view opens up behind a drive and holds the landing area in frame. Use the camera button during flight, C on the keyboard or Y on a controller to cycle through Wide, Chase and Greenside. The choice carries over to replays. The ball is a rotating, shaded sphere with dimples visible up close and a shadow that fades as the ball climbs. The visibility aid scales with the short edge of the screen, so a phone can rotate without making a distant ball change size. As the ball descends, the minimum size eases down and the shadow meets the ball on the rendered turf. **Preferences → Ball tracker** starts off. Choose Trail or Trail + dot for extra help in flight.
+
+**Graphics** defaults to Auto for new players. Auto adjusts the 3D drawing buffer to the frame times on your device. Battery and High keep fixed limits. Existing choices, the HUD and the swing timing are preserved. See [3D game performance](../../docs/3d-game-performance.md) for the release checks.
 
 In Preferences, open Sound to test and balance clubs and ball, gallery reactions and occasional bird calls. The Ball roll slider starts at 15% of the previous mix. Move it to zero to silence rolling while keeping the strike and bounce. Birds start muted. Levels and mute persist on this device. Club family, lie and power affect impact. Bounces, rolling, tree contact, splashes and cup drops follow the simulated shot.
 

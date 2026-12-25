@@ -1,7 +1,8 @@
+import {AUTO} from './resolution.js'
 import {courses} from './courses.js'
 import {dist,heading,origin,maxDistance,slope} from './physics.js'
 import {pros} from './golfer.js'
-export const defaults={course:0,start:0,count:3,roster:[{idx:0,left:pros[0].left}],wind:1,turf:1,lane:1,guide:1,swing:1,sound:true,rate:1,quality:1}
+export const defaults={course:0,start:0,count:3,roster:[{idx:0,left:pros[0].left}],wind:1,turf:1,lane:1,guide:1,swing:1,sound:true,rate:1,quality:AUTO}
 export const diff=n=>n===0?'E':n>0?'+'+n:String(n)
 export const result=(n,par)=>n===1?'Hole in one':({'-3':'Albatross','-2':'Eagle','-1':'Birdie',0:'Par',1:'Bogey',2:'Double bogey',3:'Triple bogey'}[n-par]||diff(n-par))
 export const sum=a=>a.reduce((v,b)=>v+b,0)

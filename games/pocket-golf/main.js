@@ -615,8 +615,9 @@ function inputs(dt,now){
 }
 let prev=performance.now(),clock=0
 function frame(now){
-  const dt=clamp((now-prev)/1000,0,.095);prev=now;clock+=dt
+  const ms=now-prev,dt=clamp(ms/1000,0,.095);prev=now;clock+=dt
   inputs(dt,now)
+  view.frameInterval(modal||document.hidden||timing()?0:ms)
   if(!modal&&!document.hidden){
     if(timing()){
       drawMeter(now)

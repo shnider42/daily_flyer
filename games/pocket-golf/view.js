@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {AUTO,AutoResolution,pixelScale} from './resolution.js'
+import {BALL_RADIUS as R,ballDisplay} from './ball.js'
 import {buildScene} from './scene.js'
 import {createGolfer,pros} from './golfer.js'
 import {simulate,origin,clamp,dist,sample,slope,heading,maxDistance} from './physics.js'
@@ -12,7 +14,6 @@ const $=id=>document.getElementById(id)
 const hud=$('draw').getContext('2d'),mini=$('map').getContext('2d')
 const world=new T.WebGLRenderer({canvas:$('field'),antialias:true,powerPreference:'high-performance',alpha:false})
 const camera=new T.PerspectiveCamera(40,1,.04,1950)
-const R=.02333
 // Work in the ball's rotating frame. The sun has the same direction as
 // the scene light. Staggered rows keep dimples even near the poles.
 const cover=new T.ShaderMaterial({
@@ -72,19 +73,26 @@ const shadow=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     void main(){gl_FragColor=vec4(.03,.08,.06,strength*(1.-smoothstep(.15,1.,length(p))));}`
 }))
 const outward=V(0,0,1),surfaceNormal=V(0,1,0)
-let scene,h,env,avatar,look,characterKey='',turf,layout,preview,quality=1
+let scene,h,env,avatar,look,characterKey='',turf,layout,preview,quality=1,resolution
 const v3=V(0,0,0)
 export function resize(q=quality){
   quality=q
-  const ratio=Math.min(devicePixelRatio,q?1.8:1,Math.sqrt((q?3000000:950000)/(w()*ht())))
+  resolution=new AutoResolution(w(),ht(),devicePixelRatio)
+  const ratio=pixelScale(q,w(),ht(),devicePixelRatio,resolution.budget)
   world.setPixelRatio(ratio);world.setSize(w(),ht(),false)
   const dp=Math.min(2,devicePixelRatio)
   hud.canvas.width=w()*dp;hud.canvas.height=ht()*dp;hud.setTransform(dp,0,0,dp,0,0)
   camera.aspect=w()/ht();camera.updateProjectionMatrix()
 }
+export function frameInterval(ms){
+  if(quality===AUTO&&resolution.sample(ms)){
+    world.setPixelRatio(pixelScale(quality,w(),ht(),devicePixelRatio,resolution.budget))
+  }
+}
 export function loadHole(hole,course){
   if(h&&h.ci===hole.ci&&h.hi===hole.hi)return
   h=hole
+  resolution?.reset()
   if(scene){scene.remove(ball,tee,shadow,avatar?.group);avatar?.dispose();env.dispose()}
   scene=new T.Scene()
   env=buildScene(scene,h,course)
@@ -358,7 +366,10 @@ function orientBall(s,shot,t){
 function ballShadow(p,clearance,radius){
   shadow.visible=ball.visible&&clearance<3
   if(!shadow.visible)return
-  const x=p.x+clearance*.706,d=p.d+clearance*.47
+  // Bias the contact patch slightly away from the sun, keeping it connected
+  // to the lit sphere even when only a few pixels cover it.
+  const cast=clearance+radius*.35
+  const x=p.x+cast*.706,d=p.d+cast*.47
   const r=radius*1.65+clearance*.04
   const y=env.surface(x,d)
   surfaceNormal.set(env.surface(x-r,d)-env.surface(x+r,d),2*r,env.surface(x,d+r)-env.surface(x,d-r)).normalize()
@@ -367,7 +378,7 @@ function ballShadow(p,clearance,radius){
   shadow.scale.setScalar(r)
   shadow.material.uniforms.strength.value=.65*(1-ease(.02,3,clearance))/(1+clearance*2.5)
 }
-function flightOverlay(g,p,zoom){
+function flightOverlay(g,p,unitsPerPx){
   if(!g.tracker)return
   const {shot,s}=g,c=hud
   const v=project({x:p.x,d:p.d,y:ball.position.y})
@@ -403,7 +414,7 @@ function flightOverlay(g,p,zoom){
       c.fill()
     }
   }
-  const projectedRadius=R*ht()/(2*zoom*Math.tan(camera.fov*pi/360))
+  const projectedRadius=R/unitsPerPx
   if(g.tracker===2&&v&&ball.visible&&projectedRadius<2.1){
     c.beginPath();c.arc(v[0],v[1],2.1,0,pi*2)
     c.strokeStyle='rgba(12,37,37,.68)';c.lineWidth=1.55;c.stroke()
@@ -467,37 +478,39 @@ function marker(p,label,color,dy){
 export function draw(g,t,dt){
   const {s,phase,shot,mode}=g,home=mode==='home'
   const active=phase==='flight'||phase==='finish',f=s.from
-  let ballPos=active?sample(shot.path,g.time):{...f,y:h.height(f.x,f.d)}
+  const ballPos=active?sample(shot.path,g.time):{...f,y:h.height(f.x,f.d)}
   if(active)track(g,ballPos,g.time)
   else atAddress(s,mode,t)
-  const dy=env.surface(ballPos.x,ballPos.d)-h.height(ballPos.x,ballPos.d)
-  if(!active||ballPos.y<=h.height(ballPos.x,ballPos.d)+.04)ballPos={...ballPos,y:ballPos.y+dy}
-  const zoom=camera.position.distanceTo(point(ballPos))
+  const groundY=h.height(ballPos.x,ballPos.d),turfY=env.surface(ballPos.x,ballPos.d)
   const teeHeight=s.lie==='tee'&&s.club!==13?(s.club===0?.042:s.club<3?.025:.009):0
   const lift=active?teeHeight*(1-ease(0,.07,g.time)):teeHeight
-  const turfY=env.surface(ballPos.x,ballPos.d)
-  const clearance=Math.max(0,ballPos.y-turfY)+lift
-  const unitsPerPx=2*zoom*Math.tan(camera.fov*pi/360)/ht()
-  // Retain the true radius at address. A minimum sampling footprint in
-  // flight keeps the actual depth-tested sphere readable in the wide view.
-  const minRadius=active?clamp(ht()*.0032,2.65,3.1)*unitsPerPx:0
-  const radius=Math.max(R,minRadius)
+  const depth=-v3.set(ballPos.x,ballPos.y,-ballPos.d).applyMatrix4(camera.matrixWorldInverse).z
+  const unitsPerPx=2*Math.max(camera.near,depth)/(camera.projectionMatrix.elements[5]*ht())
+  const pixelRatio=world.getPixelRatio()
+  const {radius,clearance,y}=ballDisplay({
+    active,shortEdge:Math.min(w(),ht()),pixelRatio,unitsPerPx,
+    sampleY:ballPos.y,groundY,turfY,lift
+  })
   ball.scale.setScalar(radius/R)
-  ball.position.copy(point(ballPos,lift+Math.max(R,radius-clearance)))
-  cover.uniforms.diameter.value=2*radius/unitsPerPx*world.getPixelRatio()
+  ball.position.set(ballPos.x,y,-ballPos.d)
+  cover.uniforms.diameter.value=2*radius/unitsPerPx*pixelRatio
   orientBall(s,active?shot:null,active?g.time:0)
   ball.visible=!(active&&shot.cup&&g.time>=shot.duration)
   tee.visible=!active&&lift>0
-  if(tee.visible){tee.position.copy(point(ballPos,lift*.5));tee.scale.y=lift}
+  if(tee.visible){tee.position.set(ballPos.x,turfY+lift*.5,-ballPos.d);tee.scale.y=lift}
   ballShadow(ballPos,clearance,radius)
   if(env.flag)env.flag.visible=!(s.club===13&&h.ci!==-1)
   avatar.group.visible=!(active&&(s.club===13||g.time>.45))&&mode!=='pin'
   if(avatar.group.visible)avatar.pose(active?Math.min(1,.65+g.time*.81):g.pose||0,s.power,t)
   env.update(t,dt);world.render(scene,camera)
-  hud.clearRect(0,0,w(),ht())
+  // During an unassisted shot the 3D ball is the only guide. Hide the
+  // address overlay outright so a retained canvas can't leave old yardage.
+  const hideOverlay=home||(active&&!g.tracker)
+  if(hud.canvas.hidden!==hideOverlay)hud.canvas.hidden=hideOverlay
+  if(!hideOverlay)hud.clearRect(0,0,w(),ht())
   if(home)return
   if(active){
-    flightOverlay(g,ballPos,zoom)
+    flightOverlay(g,ballPos,unitsPerPx)
     miniMap(s,ballPos,shot)
     return
   }

@@ -4,6 +4,21 @@ The game has 36 eighteen-hole courses and a separate practice range. Hole number
 
 Each hole has its own local coordinates. The fairway centerline follows the card distance, so a direct line to the pin may be shorter on a dogleg. Elevations, turns, green breaks, tree lines, cliffs and hazard outlines are original approximations for the game. The courses have no surveyed topography or shared geographic map. Sightlines, scenery and adjacent holes can differ substantially from the actual venues. Every round uses the same terrain seed and pin positions.
 
+## Reading the landscape
+
+The venue determines the mowing pattern, the amount of rough maintained around the fairway, local vegetation, water color and distant landforms. These are visual cues. A sandy patch of native rough still plays as rough. The lie in the shot panel and the map distinguish it from a bunker. Buildings, the railway, offshore rocks and grandstands are scenery.
+
+To compare venues, set a starting hole under **Round** and cycle the camera to **Landing area** or **Hole view**. Try these sightlines.
+
+| Starting hole | What to look for |
+| --- | --- |
+| [Augusta 13](https://shop.masters.com/details.aspx?cat=24&pn=MSTRI148) and 12 | Flowering banks, tall pines and a creek below the green |
+| [Royal Birkdale 18](https://royalbirkdale.com/the-clubhouse/) | Grassy dunes and a stepped white clubhouse behind the finish |
+| [Pinehurst No. 2](https://www.pinehurst.com/news/the-pinehurst-no-2-restoration-a-hole-by-hole-tour/) | A narrow cut into native sand and scattered wiregrass under pines |
+| [Banff 4](https://www.fairmont.com/en/hotels/banff/fairmont-banff-springs/golf.html) and [Fuji 1](https://www.fuji-gc.com/course/) | A wall of peaks around the valley at Banff. At Fuji, a single cone changes bearing from hole to hole. |
+| [St Andrews 17 and 18](https://www.theopen.com/latest/st-andrews-old-course-guide) | The hotel and sheds on the right at 17, then the bridge and town on the way home |
+| [TPC Scottsdale 16](https://tpc.com/scottsdale/stadium-course/) | Stadium tiers beside the short hole and dry ridges beyond |
+
 ## Championship routing
 
 Each of these 72 holes has an individual elevation profile and bunker plan.
