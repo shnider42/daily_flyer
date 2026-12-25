@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0c1126">
+<title>Pocket Indoor Football · DailyFlyer</title>
+<meta name="description" content="Two brothers. A basement full of furniture. Four downs to score without getting caught by the parents upstairs. Play solo or side by side.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='27' font-size='28'%3E🏈%3C/text%3E%3C/svg%3E">
+<link rel="preload" href="cellar.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<main>
+<header>
+<h1><canvas id="logo" width="34" height="22" aria-hidden="true"></canvas><span>Pocket <em>Indoor Football</em></span></h1>
+<nav>
+<button id="sound" aria-label="Mute game sounds" title="Sound"><svg viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2Z"/><path id="waves" fill="none" stroke="currentColor" stroke-width="2.5" d="M15 8l2 2v4l-2 2m3-12 4 4v8l-4 4"/></svg></button>
+<button id="help" title="How to play" aria-label="How to play">?</button>
+<button id="pause" title="Pause & game modes" aria-label="Pause and game modes"><svg viewBox="0 0 24 24"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg></button>
+</nav>
+</header>
+<section class="scoreboard" aria-label="Scoreboard">
+<div class="team home"><canvas width="26" height="26" id="big"></canvas><div>Big Bro<small id="hRole">You</small></div><strong id="score0">0</strong></div>
+<div id="downs"><b id="down">1st &amp; Goal</b><small id="target">First to 14</small></div>
+<div class="team away"><canvas width="26" height="26" id="lil"></canvas><div>Lil Bro<small id="aRole">CPU</small></div><strong id="score1">0</strong></div>
+<div class="noise">
+<div><svg viewBox="0 0 24 24"><path d="M1 10h3v5H1zm5-5h3v14H6zm5 2h3v10h-3zm5-5h3v20h-3zm5 8h3v5h-3z"/></svg><span>Noise</span><small id="warn">Quiet</small></div>
+<div id="volume" role="meter" aria-label="Noise upstairs" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+</div>
+</section>
+<div id="stage">
+<canvas id="room" width="560" height="280" tabindex="0" aria-label="Basement football field. Big Bro in blue scores on the right. Lil Bro in red scores on the left."></canvas>
+<div id="notice" hidden aria-live="polite"></div>
+</div>
+<section id="deck">
+<div class="calls">
+<button data-play="0" class="chosen"><canvas width="28" height="20"></canvas><span>Run</span></button>
+<button data-play="1"><canvas width="28" height="20"></canvas><span>Slant</span></button>
+<button data-play="2"><canvas width="28" height="20"></canvas><span>Bomb</span></button>
+</div>
+<button class="gold" id="snap">Snap ball <kbd>Space</kbd></button>
+</section>
+<div class="live" hidden>
+<div id="pad" aria-label="Move"><span id="knob"></span></div>
+<div id="liveText"></div>
+<div class="actions"><button id="pass">Throw</button><button class="gold" id="burst">Burst</button></div>
+</div>
+<footer>
+<div id="quip" aria-live="polite"></div>
+<button id="mode" aria-label="Game modes"><svg viewBox="0 0 24 24"><path d="M2 6h2V4h16v2h2v3h2v10h-6v-2h-2v-2H8v2H6v2H0V9h2zM6 7v2H4v2h2v2h2v-2h2V9H8V7zm12 0h-2v2h2zm-3 3h-2v2h2z" fill-rule="evenodd"/></svg><span>Game modes</span></button>
+</footer>
+</main>
+<dialog id="sheet">
+<button class="close" aria-label="Close menu">×</button><h2></h2><div id="page"></div>
+</dialog>
+<script src="room.js"></script><script src="brothers.js"></script><script src="engine.js"></script><script src="app.js"></script>
+</body></html>
