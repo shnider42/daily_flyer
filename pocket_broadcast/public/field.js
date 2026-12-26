@@ -229,14 +229,42 @@ function turf(c,x,dy,left,right,p,dir,los,kicking,edition){
   for(const n of [0,100])for(const y of [40,490])rect(c,x(n)-4,y,8,10,'#ff8033');
 }
 
-function football(c,x,y,z,spin){
+// Project a leather panel's seam onto the near side of the ball. The laces
+// travel across the short axis, disappear behind the ball, then come back.
+function spiral(c,roll){
+  c.beginPath();c.ellipse(0,0,12,7,0,0,Math.PI*2);c.clip();
+  const leather=c.createLinearGradient(0,-7,0,7);
+  leather.addColorStop(0,'#ee9253');leather.addColorStop(.52,'#b04824');leather.addColorStop(1,'#601e20');
+  c.fillStyle=leather;c.fill();
+  for(let panel=0;panel<4;panel++){
+    const theta=roll+panel*Math.PI/2,front=Math.cos(theta);
+    if(front<=0)continue;
+    const y=7*Math.sin(theta);
+    c.beginPath();c.moveTo(-12,0);
+    c.bezierCurveTo(-10,y*4/3,10,y*4/3,12,0);
+    c.strokeStyle='#64221e';c.lineWidth=1.5*front;c.stroke();
+    if(panel===0){
+      c.beginPath();c.moveTo(-6,y*.91);c.quadraticCurveTo(0,y*1.09,6,y*.91);
+      for(const x of [-4,0,4]){
+        const h=y*Math.sqrt(1-x*x/144);
+        c.moveTo(x,h-2.6*front);c.lineTo(x,h+2.6*front);
+      }
+      c.strokeStyle='#fff5d9';c.lineWidth=2.1*front;c.stroke();
+    }
+  }
+}
+
+function football(c,x,y,z,angle,roll){
   c.save();c.translate(x,y);
   c.fillStyle='#051f2844';c.beginPath();c.ellipse(0,10,10,5,0,0,Math.PI*2);c.fill();
-  c.translate(0,-z);c.rotate(spin);
+  c.translate(0,-z);c.rotate(angle);
   c.beginPath();c.ellipse(0,0,14,9,0,0,Math.PI*2);
-  c.fillStyle='#9a381e';c.fill();c.strokeStyle='#10182d';c.lineWidth=7;c.stroke();
+  c.fillStyle='#9a381e';c.fill();
+  c.strokeStyle='#10182d';c.lineWidth=7;c.stroke();
   c.strokeStyle='#fff9d8';c.lineWidth=3;c.stroke();
-  rect(c,-3,-1,7,2,'#ffeab8');c.restore();
+  if(roll===undefined)rect(c,-3,-1,7,2,'#ffeab8');
+  else spiral(c,roll);
+  c.restore();
 }
 
 // Show possession at the sideline without covering a runner or the yard lines.
@@ -350,7 +378,7 @@ export function render(c,w,h,p,game,t){
     const qb=mix([drop,0],[sack?gain:-6,sack?offset*.35:1.3],ease(t,1,sack?4:2.1));
     const hand=mix(attack[6],[-5,1],ease(t,.7,1.55));
     const back=mix(direct?[-5,0]:hand,[gain,offset],progress(t,direct ? .92 : 1.55,5.12));
-    let ball=[0,0],arc=0,carrier=-1;
+    let ball=[0,0],arc=0,carrier=-1,pass=null;
     if(!dead){
       ball=mix([0,0],[drop,0],snap);
       if(snap===1&&!kicking)carrier=5;
@@ -363,8 +391,12 @@ export function render(c,w,h,p,game,t){
       }else if(strip&&t>.92){
         const toss=progress(t,1.65,2.7);
         if(afterCatch&&t<2.7){
-          ball=mix([-5,0],[p.yards-3,-9],toss);
-          if(t>1.65){carrier=-1;arc=45*Math.sin(Math.PI*toss)}
+          const from=[-5,0],to=[p.yards-3,-9];
+          ball=mix(from,to,toss);
+          if(t>1.65){
+            carrier=-1;arc=45*Math.sin(Math.PI*toss);
+            pass={dx:to[0]-from[0],dy:to[1]-from[1],flight:toss,seconds:t-1.65};
+          }
         }else if(t<3.3){
           ball=afterCatch?mix([p.yards-3,-9],contact,ease(t,2.7,3.3)):
             mix([-5,0],contact,ease(t,1.15,3.3));
@@ -385,6 +417,7 @@ export function render(c,w,h,p,game,t){
         if(t>=.92)ball=qb;
         if(passing&&t>=release){
           ball=mix(qb,[catchX,catchY],flight);arc=(tuck||spike?9:54)*Math.sin(Math.PI*flight);carrier=-1;
+          if(!tuck&&!spike&&flight<1)pass={dx:catchX-qb[0],dy:catchY-qb[1],flight,seconds:t-release};
           if(flight===1){
             if(deflected&&t<4.32){
               const bounce=progress(t,landing,4.32);
@@ -409,14 +442,14 @@ export function render(c,w,h,p,game,t){
       }
     }
     if(dead)ball=[gain*ease(t,1.5,3.25),0];
-    return {ball,arc,carrier,rec,runner,qb,back,drop};
+    return {ball,arc,carrier,rec,runner,qb,back,drop,pass};
   }
-  const {ball,arc,carrier,rec,runner,qb,back,drop}=pose(t);
-  const bx=los+dir*ball[0],sx=15.5;
+  const {ball,arc,carrier,rec,runner,qb,back,drop,pass}=pose(t);
+  const bx=los+dir*ball[0],sx=15.5,sy=8.5;
   const targetX=respot?lerp(bx,los+dir*gain,ease(t,4.35,5.35)):bx;
   const padding=fg?8:0;
   const center=clamp(lerp(los+dir*6,targetX+dir*3,ease(t,1,3.1)),480/sx-10-padding,110+padding-480/sx);
-  const x=n=>480+(n-center)*sx,y=n=>270+n*8.5;
+  const x=n=>480+(n-center)*sx,y=n=>270+n*sy;
   const local=n=>x(los+dir*n);
   turf(c,x,y,dir>0?off:def,dir>0?def:off,p,dir,los,kicking,edition);
   if(edition?.snow)flurries(c,t);
@@ -535,7 +568,15 @@ export function render(c,w,h,p,game,t){
     c.save();c.globalAlpha=ease(t,4.35,5.05);
     football(c,endSpot,270,0,-.52);pointer(c,endSpot,270);c.restore();
   }else{
-    football(c,px+(carrier<0?0:14*facing),y(dir*ball[1]),arc,arc>1?t*13:-.52);
+    if(pass){
+      // Project the throw independently of the tracking camera. Gently lift
+      // the nose on release and lower it into the catch, even going left.
+      const bearing=Math.atan2(dir*sy*pass.dy,dir*sx*pass.dx);
+      const pitch=.18*Math.cos(bearing)*Math.cos(Math.PI*pass.flight);
+      football(c,px,y(dir*ball[1]),arc,bearing-pitch,pass.seconds*6*Math.PI);
+    }else{
+      football(c,px+(carrier<0?0:14*facing),y(dir*ball[1]),arc,arc>1?t*13:-.52);
+    }
     pointer(c,px,py);
   }
   if((kind==='penalty'&&t>.9)||(kicking&&(touchback||sideline)&&t>3.95)||(fumble&&t>(strip?3.3:1.2))||(fg&&t>=landing)||
