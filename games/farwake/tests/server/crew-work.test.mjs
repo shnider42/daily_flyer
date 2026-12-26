@@ -129,7 +129,11 @@ test('a rare attack uses exterior bullets and sends the struck employer hull to 
   assert.equal(work.assignment.complication.type, 'attack');
   const enemy = room.runtime.enemies.find(value => value.id === work.work.enemyId);
   assert.ok(enemy, 'The threat exists outside the ship.');
-  Object.assign(enemy, { x: employer.ship.x + 140, y: employer.ship.y, cooldown: 0, active: true });
+  // The employer can be crossing the old fixed firing line at speed.
+  // Set up a head-on pass so this tests a real hit on a moving hull.
+  // Keep the actual pilot, gun spread, projectile flight and collision rules.
+  const course = Math.atan2(employer.ship.vy, employer.ship.vx);
+  Object.assign(enemy, { x: employer.ship.x + 140 * Math.cos(course), y: employer.ship.y + 140 * Math.sin(course), cooldown: 0, active: true });
   employer.ship.shield = 0;
   const before = realm.snapshotFor(captain, { drainEvents: false }), hullBefore = employer.ship.hull;
   const presentation = new InteriorPresentation(); presentation.sample(before.state.ship, 0, { visible: true });
