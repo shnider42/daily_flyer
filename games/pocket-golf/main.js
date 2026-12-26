@@ -1,3 +1,4 @@
+import {defaultBallSize} from './ball-size.js'
 import {courses,makeHole} from './courses.js'
 import {pros} from './golfer.js'
 import {dist,heading,clamp,clubs,maxDistance,modes,sample,slope} from './physics.js'
@@ -13,7 +14,7 @@ import {$,panel,btn,icon,row,stats,length,lieTitle,number} from './ui.js'
 
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('pg.1.'+key))??fallback}catch{return fallback}}
 const write=(key,val)=>{try{localStorage.setItem('pg.1.'+key,JSON.stringify(val))}catch{}}
-const prefs=migrateSettings({...defaults,...mixDefaults,...stickDefaults,follow:0,tracker:0},read('prefs',{}))
+const prefs=migrateSettings({...defaults,...mixDefaults,...stickDefaults,follow:0,tracker:0,ballSize:defaultBallSize},read('prefs',{}))
 write('prefs',prefs)
 let career=read('career',{rounds:0,holes:0,birdies:0,aces:0,eagles:0,longest:0,history:[]})
 let saved=read('round',null),r,h,g,sel=0,range=[],target=300,modal='',busy=false,toastTimer,changing=false
@@ -53,7 +54,7 @@ function stage(ci,hi){
 function initGame(s,mode='address'){
   audio.course(mode==='home'?null:h.style)
   motion.reset()
-  g={s,mode,follow:prefs.follow,tracker:prefs.tracker,phase:'ready',pose:0,shot:null,time:0}
+  g={s,mode,follow:prefs.follow,tracker:prefs.tracker,ballSize:prefs.ballSize,phase:'ready',pose:0,shot:null,time:0}
   g.preview=view.resetView(s)
 }
 function home(){
@@ -351,7 +352,7 @@ function action(id,now=performance.now()){
     return
   }
   if(['round','players','courses','tour','help','stats','settings','controller','mixer','weather','pause','card','shape','bag','target'].includes(a)){if(a==='players')sel=0;openMenu(a);return}
-  if(['hand','add','remove','pro','tab','start','count','course','wind','turf','sound','guide','rate','follow','swing','quality','tracker','stick','tolerance','apply'].includes(a)){
+  if(['hand','add','remove','pro','tab','start','count','course','wind','turf','sound','guide','rate','follow','swing','quality','tracker','ballSize','stick','tolerance','apply'].includes(a)){
     const list=prefs.roster
     if(a==='hand')list[sel].left=!!v
     if(a==='pro')list[sel]={idx:v,left:pros[v].left}
@@ -361,9 +362,9 @@ function action(id,now=performance.now()){
     if(a==='start')prefs.start=v
     if(a==='count')prefs.count=[1,3,6,9,18][v]
     if(a==='course'){prefs.course=v;prefs.start=0}
-    if(['wind','turf','rate','quality','swing','follow','guide','tracker','tolerance'].includes(a))prefs[a]=v
+    if(['wind','turf','rate','quality','swing','follow','guide','tracker','ballSize','tolerance'].includes(a))prefs[a]=v
     if(a==='sound'||a==='stick')prefs[a]=!!v
-    if(a==='tracker')g.tracker=v
+    if(a==='tracker'||a==='ballSize')g[a]=v
     if(a==='follow')g.follow=v
     if(a==='sound'){if(v)unlock();audio.sync()}
     if(a==='quality')view.resize(v)

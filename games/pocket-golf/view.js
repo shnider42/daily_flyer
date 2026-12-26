@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {ballRadius as R,displayRadius} from './ball-size.js'
 import {buildScene} from './scene.js'
 import {createGolfer,pros} from './golfer.js'
 import {simulate,origin,clamp,dist,sample,slope,heading,maxDistance} from './physics.js'
@@ -12,7 +13,7 @@ const $=id=>document.getElementById(id)
 const hud=$('draw').getContext('2d'),mini=$('map').getContext('2d')
 const world=new T.WebGLRenderer({canvas:$('field'),antialias:true,powerPreference:'high-performance',alpha:false})
 const camera=new T.PerspectiveCamera(40,1,.04,1950)
-const R=.02333
+
 // Work in the ball's rotating frame. The sun has the same direction as
 // the scene light. Staggered rows keep dimples even near the poles.
 const cover=new T.ShaderMaterial({
@@ -367,7 +368,7 @@ function ballShadow(p,clearance,radius){
   shadow.scale.setScalar(r)
   shadow.material.uniforms.strength.value=.65*(1-ease(.02,3,clearance))/(1+clearance*2.5)
 }
-function flightOverlay(g,p,zoom){
+function flightOverlay(g,p,unitsPerPx){
   if(!g.tracker)return
   const {shot,s}=g,c=hud
   const v=project({x:p.x,d:p.d,y:ball.position.y})
@@ -403,7 +404,7 @@ function flightOverlay(g,p,zoom){
       c.fill()
     }
   }
-  const projectedRadius=R*ht()/(2*zoom*Math.tan(camera.fov*pi/360))
+  const projectedRadius=R/unitsPerPx
   if(g.tracker===2&&v&&ball.visible&&projectedRadius<2.1){
     c.beginPath();c.arc(v[0],v[1],2.1,0,pi*2)
     c.strokeStyle='rgba(12,37,37,.68)';c.lineWidth=1.55;c.stroke()
@@ -470,20 +471,24 @@ export function draw(g,t,dt){
   let ballPos=active?sample(shot.path,g.time):{...f,y:h.height(f.x,f.d)}
   if(active)track(g,ballPos,g.time)
   else atAddress(s,mode,t)
-  const dy=env.surface(ballPos.x,ballPos.d)-h.height(ballPos.x,ballPos.d)
-  if(!active||ballPos.y<=h.height(ballPos.x,ballPos.d)+.04)ballPos={...ballPos,y:ballPos.y+dy}
-  const zoom=camera.position.distanceTo(point(ballPos))
   const teeHeight=s.lie==='tee'&&s.club!==13?(s.club===0?.042:s.club<3?.025:.009):0
   const lift=active?teeHeight*(1-ease(0,.07,g.time)):teeHeight
   const turfY=env.surface(ballPos.x,ballPos.d)
-  const clearance=Math.max(0,ballPos.y-turfY)+lift
-  const unitsPerPx=2*zoom*Math.tan(camera.fov*pi/360)/ht()
-  // Retain the true radius at address. A minimum sampling footprint in
-  // flight keeps the actual depth-tested sphere readable in the wide view.
-  const minRadius=active?clamp(ht()*.0032,2.65,3.1)*unitsPerPx:0
-  const radius=Math.max(R,minRadius)
+  const ground=h.height(ballPos.x,ballPos.d)
+  // Blend onto the rendered mesh as the ball comes down. The collision
+  // surface may sit slightly above or below a triangle between vertices.
+  const correction=(turfY-ground)*(1-ease(.025,.35,ballPos.y-ground))
+  ballPos={...ballPos,y:Math.max(turfY,ballPos.y+correction)}
+  const clearance=ballPos.y-turfY+lift
+  // Scale against depth along the lens axis, including off-center shots.
+  const center=point(ballPos,lift+R)
+  const depth=Math.max(camera.near,-v3.copy(center).applyMatrix4(camera.matrixWorldInverse).z)
+  const unitsPerPx=2*depth/(ht()*camera.projectionMatrix.elements[5])
+  const radius=active?displayRadius(g.ballSize,unitsPerPx,clearance,w(),ht(),world.getPixelRatio()):R
+  const extra=radius-R
   ball.scale.setScalar(radius/R)
-  ball.position.copy(point(ballPos,lift+Math.max(R,radius-clearance)))
+  ball.position.copy(center)
+  if(extra>0)ball.position.y+=extra*(1-ease(0,2*extra,clearance))
   cover.uniforms.diameter.value=2*radius/unitsPerPx*world.getPixelRatio()
   orientBall(s,active?shot:null,active?g.time:0)
   ball.visible=!(active&&shot.cup&&g.time>=shot.duration)
@@ -497,7 +502,7 @@ export function draw(g,t,dt){
   hud.clearRect(0,0,w(),ht())
   if(home)return
   if(active){
-    flightOverlay(g,ballPos,zoom)
+    flightOverlay(g,ballPos,unitsPerPx)
     miniMap(s,ballPos,shot)
     return
   }
