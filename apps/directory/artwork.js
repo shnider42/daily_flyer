@@ -2,6 +2,7 @@
  * The visible card supplies the accessible name. These covers are decorative.
  */
 export const ART_PALETTES = Object.freeze({
+  herewith:{background:'#0c1525',foreground:'#fff5df',accent:'#85e6cf'},
   'pocket-indoor-football':{background:'#20162c',foreground:'#fff4d0',accent:'#ffcf43'},
   'pocket-golf':{background:'#092e26',foreground:'#fffdf1',accent:'#dcfc75'},
   'dewdrop-garden':{background:'#32bbff',foreground:'#fffbd5',accent:'#ffd132'},
@@ -120,6 +121,38 @@ const jet='M0-108 11-63 16-22 89 38 89 48 19 23 13 78 38 96 37 105 0 93-37 105-3
 const ship='M0-116 19-51 42-15 51 47 21 36 13 90-13 90-21 36-51 47-42-15-19-51Z';
 
 const covers={
+  herewith:u=>{
+    const {background:night,foreground:cream,accent:mint}=ART_PALETTES.herewith;
+    const gold='#ffc780';
+    const home=(x,y,roof,wall)=>`<g transform="translate(${x} ${y})">
+      ${rect(24,-90,15,40,roof)}
+      <path d="M-58 0V-56L0-104 58-56V0Z" fill="${wall}"/>
+      ${line('M-68-51 0-109 68-51',roof,12,'stroke-linejoin="round" stroke-linecap="round"')}
+      ${rect(-12,-41,24,41,night,'rx="3"')}
+      <circle cy="-66" r="10" fill="${gold}"/>
+      ${[-37,37].map(cx=>rect(cx-10,-41,20,24,gold,'rx="2"')+line(`M${cx}-41v24m-10-12h20`,wall,3)).join('')}
+    </g>`;
+    return {
+      defs:`<linearGradient id="${u}-sky" x2="0" y2="1">
+        <stop stop-color="${night}"/><stop offset=".55" stop-color="#19385a"/><stop offset="1" stop-color="#6b88a6"/>
+      </linearGradient>`,
+      body:`${rect(0,0,640,420,`url(#${u}-sky)`)}
+        ${type('Herewith',320,106,113,cream,{family:'serif',weight:700,spacing:-4,width:432,anchor:'middle'})}
+        ${note('FAMILY CHECK-INS',320,148,mint,{size:21,spacing:4,anchor:'middle'})}
+        <path fill="${cream}" d="M562 135a31 31 0 1 0 36 44 34 34 0 0 1-36-44"/>
+        ${[[48,124],[101,183],[207,224],[486,179],[382,259],[593,229],[290,285],[65,220]].map(([x,y])=>`<path transform="translate(${x} ${y})" fill="${cream}" d="M0-7 1-1 6 0 1 1 0 7-1 1-6 0-1-1Z"/>`).join('')}
+        <path d="M0 253Q125 276 243 346T640 254V420H0Z" fill="#224765"/>
+        ${line('M138 238C198 157 273 216 310 203S454 142 502 228',cream,4,'stroke-dasharray="3 12" stroke-linecap="round"')}
+        <path fill="${gold}" d="M241 171h35a31 31 0 0 1 0 62h-31l-23 15 4-20a31 31 0 0 1 15-57"/>
+        <path fill="${night}" d="M258 220c-11-10-22-17-19-27 3-9 14-10 19-1 5-9 16-8 19 1 3 10-8 17-19 27"/>
+        <path fill="${mint}" d="M365 180h31a31 31 0 0 1 15 57l4 20-23-15h-27a31 31 0 0 1 0-62"/>
+        ${line('M362 211l12 12 25-26',night,8,'stroke-linecap="round" stroke-linejoin="round"')}
+        ${home(502,351,mint,'#1b635f')}${home(138,361,gold,'#914c40')}
+        <path fill="#10383d" d="M0 380Q125 420 317 379T640 352V420H0Z"/>
+        <path fill="${night}" d="M0 350Q145 327 312 375T640 380V420H0Z"/>
+        ${paper(u,.18)}`
+    };
+  },
   'pocket-indoor-football':()=>{
     const ink='#20162c', white='#fff4d0', gold='#ffcf43';
     const repeat=(n,draw)=>Array.from({length:n},(_,i)=>draw(i)).join('');

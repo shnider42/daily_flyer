@@ -442,7 +442,7 @@ test('new releases and revised routes are searchable by name',()=>{
     ['https://dfe-pocket-downhill.onrender.com/?series=beyond','pocket-downhill'],
     ['https://dfe-pocket-atv.onrender.com/?map=breaker-dunes&mode=mayhem','pocket-atv']
   ])assert.deepEqual(featureIds(selectProjects(catalog,{query})),[id],query);
-  const ids=['total-chaos','stock-lab','pocket-peloton','c4-cup','iron-cathedral','pocket-broadcast','kirby-no','pocket-downhill','pocket-atv'];
+  const ids=['pocket-broadcast','total-chaos','stock-lab','pocket-peloton','c4-cup','iron-cathedral','kirby-no','pocket-downhill','pocket-atv'];
   const recent=selectProjects(catalog.filter(p=>ids.includes(p.id)));
   assert.deepEqual(featureIds(recent),ids);
   assert.ok(recent.every(p=>p.updatedTime));
@@ -555,4 +555,44 @@ test('Pocket Indoor Football has one basement game and a shared favorite in Spor
   }
   assert.deepEqual(selectProjects(catalog,{type:'pocket',group:'3d',query:'Pocket Indoor Football'}),[]);
   assert.deepEqual(featureIds(selectProjects(catalog,{query:'Pocket Gridiron'})),['gridiron']);
+});
+
+test('Herewith has one public demo in Tools for caregivers on either device',()=>{
+  const [demo]=selectProjects(catalog,{type:'tools',query:'family check-in'});
+  assert.equal(demo.id,'herewith');
+  assert.equal(projectLink(demo),'https://dfe-herewith.onrender.com/');
+  assert.equal(catalog.filter(p=>p.url===demo.url).length,1);
+  assert.equal(demo.featureEligible,false);
+  assert.match(renderArtwork(demo),/Herewith/);
+  for(const device of ['desktop','mobile']){
+    assert.deepEqual(selectProjects(catalog,{type:'tools',device,query:'caregiver'}),[demo]);
+    assert.deepEqual(selectProjects(catalog,{device,favoritesOnly:true},new Set([demo.id])),[demo]);
+  }
+});
+
+test('historic drivers launch Stock from the shared Racing favorite and keep Chaos separate',()=>{
+  const favorites=migrateFavorites(catalog,new Set(['pocket-stock']));
+  const base='https://dfe-pocket-formula.onrender.com/?series=stock';
+  for(const query of ['Dale Jarrett','Jeff Gordon','Dale Earnhardt','Richard Petty','The King',
+    'Darrell Waltrip','Bobby Allison','Bill Elliott','Alan Kulwicki','Mark Martin','Tony Stewart']){
+    const results=selectProjects(catalog,{query,favoritesOnly:true},favorites);
+    assert.deepEqual(featureIds(results),['pocket-racing'],query);
+    assert.equal(projectLink(results[0]),base,query);
+  }
+  const [stock]=selectProjects(catalog,{type:'pocket',series:'stock'});
+  assert.deepEqual(stock.starts.filter(s=>s.url.includes('legend=')).map(s=>s.url),
+    ['jarrett','gordon','earnhardt','petty'].map(key=>base+'&legend='+key));
+  const [chaos]=selectProjects(catalog,{query:'Pocket Chaos Stock'});
+  assert.equal(chaos.id,'total-chaos');
+  assert.ok(chaos.starts.some(s=>s.url===chaos.url+'&vehicle=stock'));
+});
+
+test('Patriots Classics and both direct replays stay on the same Catch up card',()=>{
+  for(const query of ['Super Bowl XXXVI','Superbowl 36','Tuck Rule','Patriots Classics','SB51']){
+    const results=selectProjects(catalog,{type:'catch-up',query});
+    assert.deepEqual(featureIds(results),['pocket-broadcast'],query);
+    assert.deepEqual(results[0].starts.map(s=>s.url),['classics.html','?game=sb36','?game=tuck'].map(path=>results[0].url+path));
+  }
+  assert.deepEqual(sortedFeatureIds(selectProjects(catalog,{type:'pocket',query:'spirals'})),['pocket-broadcast','pocket-indoor-football']);
+  assert.deepEqual(featureIds(selectProjects(catalog,{query:'Hearth Nacre Crosswind'})),['farwake']);
 });

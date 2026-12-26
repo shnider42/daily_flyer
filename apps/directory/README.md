@@ -19,6 +19,14 @@ Production builds fingerprint styles, scripts, artwork, and fetched catalog data
 
 ## Updating the collection
 
+### Version 2.19.0 · December 26, 2026
+
+[Herewith](https://dfe-herewith.onrender.com/) joins Tools with a family check-in demo. Try both roles with sample requests or pair two verified DFE accounts. The directory now lists 96 themes across 59 games, 25 tools, 8 catch-ups and 4 stories.
+
+Search by driver to find [Stock](https://dfe-directory.onrender.com/?type=pocket&group=racing&series=stock) on the Pocket Racing card. Jarrett, Gordon, Earnhardt and Petty have direct starts. Pocket Chaos keeps its own favorite and adds a Stock start.
+
+[Pocket Broadcast](https://dfe-pocket-broadcast.onrender.com/classics.html) links to all seven Patriots Classics, with shortcuts to Super Bowl XXXVI and the Tuck Rule Game. The football listings describe how passes spin in each game. FARWAKE now covers changes on return visits to Hearth, Nacre and Crosswind, along with crew responses to boarding.
+
 ### Version 2.18.1 · December 25, 2026
 
 [Pocket Indoor Football](https://dfe-pocket-indoor-football.onrender.com/) now supports online matches for two. Send a room code or invite link to a friend. You can reconnect after a brief interruption and play a rematch in the same room. Solo and same-device games are still available.

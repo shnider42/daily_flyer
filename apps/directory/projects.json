@@ -34,12 +34,18 @@
       "Brothers",
       "Top-down football",
       "Couch multiplayer",
-      "Gamepad"
+      "Gamepad",
+      "Room code",
+      "Invite link",
+      "Reconnect",
+      "Rematch",
+      "Online 1v1",
+      "Spirals"
     ],
     "updatedAt": "2026-12-25",
-    "updatedTime": "19:44:07",
-    "updateSummary": "Play one-on-one online. Share a room code or invite link, reconnect after a brief dropout and play a rematch in the same room.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/00c6798296510c5a8393ae7750a063e6da03ba29",
+    "updatedTime": "19:57:37",
+    "updateSummary": "Passes now wobble or spin in a tight spiral. Invite a friend by link or room code for an online rematch.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/60a29b95a353f998744166b039ad6e7d000c1b4e",
     "device": {
       "best": "mobile",
       "note": "Play solo or online with touch, keys or a controller. On one device, share a keyboard or use controllers."
@@ -92,6 +98,50 @@
     "featureWeight": 3
   },
   {
+    "id": "herewith",
+    "featureEligible": false,
+    "title": "Herewith",
+    "subtitle": "Family check-ins",
+    "description": "Try both sides of a family check-in with sample data. Ask for a call, reply as the caregiver, then confirm you spoke.",
+    "type": "tools",
+    "subtype": "Family care",
+    "tags": [
+      "Caregiver",
+      "Check-ins",
+      "Reminders",
+      "Family",
+      "Demo"
+    ],
+    "art": "herewith",
+    "url": "https://dfe-herewith.onrender.com/",
+    "linkKind": "app",
+    "sourceUrl": "https://github.com/shnider42/daily_flyer/tree/feat/herewith/apps/herewith",
+    "createdAt": "2026-12-24",
+    "datePrecision": "day",
+    "dateSource": "First public Render deployment of Herewith (1353fdc), New York time.",
+    "aliases": [
+      "Here with",
+      "Caregiving",
+      "Care coordination",
+      "Family check ins",
+      "Checkin",
+      "Call requests",
+      "Notifications",
+      "Email",
+      "Web push",
+      "Account pairing"
+    ],
+    "updatedAt": "2026-12-24",
+    "updatedTime": "12:09:17",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/e4e6bd3c916ce2d902bd2d52b9a5f03c81e53a1b",
+    "updateSummary": "Pair two verified DFE accounts to share requests across devices and choose reminder settings. For urgent help, call directly.",
+    "device": {
+      "best": "both",
+      "note": "Tap the large icons on your phone or review requests on a larger screen."
+    },
+    "featureWeight": 1
+  },
+  {
     "id": "pocket-racing",
     "featureEligible": false,
     "title": "Pocket Racing",
@@ -116,9 +166,9 @@
     "datePrecision": "day",
     "dateSource": "First Pocket Formula commit and Render service created December 14, 2026 at 23:45 America/New_York; first build finished shortly afterward.",
     "aliases": [],
-    "updatedAt": "2026-12-24",
-    "updateSummary": "Start with the Toyota Supra Mk4 Turbo in Tuners. Try the Viper GTS on a straight, then compare the all-wheel-drive Subaru and Evo through the Esses at Suzuka.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/1f14cb73a886ac35011e7c01179c53f63d835614",
+    "updatedAt": "2026-12-25",
+    "updateSummary": "Choose Stock, then Liveries to race 14 historic designs with period bodywork, from a 1970 Plymouth Superbird to a 2002 Pontiac Grand Prix.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/96ad661fa08db5e25fe6e8d9d9edc75f84ceb493",
     "device": {
       "best": "mobile",
       "note": "Steer on the left and use the pedals on the right. Save separate controller layouts for automatic and manual driving."
@@ -235,14 +285,59 @@
           "Handbrake",
           "Drift",
           "Controller layout",
-          "Remap buttons"
+          "Remap buttons",
+          "Historic NASCAR liveries",
+          "Legends",
+          "Classic stock cars",
+          "Paint schemes",
+          "Period bodywork",
+          "Dale Jarrett",
+          "Jeff Gordon",
+          "Dale Earnhardt",
+          "Richard Petty",
+          "The King",
+          "Darrell Waltrip",
+          "Bobby Allison",
+          "Bill Elliott",
+          "Alan Kulwicki",
+          "Mark Martin",
+          "Tony Stewart",
+          "Plymouth Superbird",
+          "Ford Taurus",
+          "Monte Carlo",
+          "Dodge Charger",
+          "Pontiac Grand Prix",
+          "Buick Regal",
+          "Ford Thunderbird",
+          "DuPont rainbow",
+          "Goodwrench",
+          "Wrangler",
+          "Petty Blue",
+          "UPS"
         ],
         "tracks": [
           {
             "label": "Junkyard Grand Prix",
             "url": "https://dfe-pocket-formula.onrender.com/?series=stock&mode=race&event=junkyard"
+          },
+          {
+            "label": "#88 Jarrett · 1999",
+            "url": "https://dfe-pocket-formula.onrender.com/?series=stock&legend=jarrett"
+          },
+          {
+            "label": "#24 Gordon · 1997",
+            "url": "https://dfe-pocket-formula.onrender.com/?series=stock&legend=gordon"
+          },
+          {
+            "label": "#3 Earnhardt · 1998",
+            "url": "https://dfe-pocket-formula.onrender.com/?series=stock&legend=earnhardt"
+          },
+          {
+            "label": "#43 Petty · 1970",
+            "url": "https://dfe-pocket-formula.onrender.com/?series=stock&legend=petty"
           }
-        ]
+        ],
+        "description": "Draft at Talladega or take on the Esses at Sonoma. Pick a historic car to bring classic rivals onto the grid."
       },
       {
         "label": "Prototypes",
@@ -575,7 +670,7 @@
         "tracks": []
       }
     ],
-    "updatedTime": "09:53:00"
+    "updatedTime": "16:55:30"
   },
   {
     "id": "dewdrop-garden",
@@ -852,7 +947,7 @@
     "featureEligible": false,
     "title": "Pocket Broadcast",
     "subtitle": "Follow the Patriots, play by play.",
-    "description": "Follow live Patriots plays or watch a full game replay on a 2D field. ESPN supplies the results. Player routes are illustrated.",
+    "description": "Follow live Patriots plays or replay a full game on an illustrated 2D field. Start at kickoff or jump to a drive without seeing the final score.",
     "type": "catch-up",
     "subtype": "NFL gamecast",
     "pocket": "2d",
@@ -880,17 +975,53 @@
       "NFL gamecast",
       "Play-by-play",
       "Patriots game tracker",
-      "Pocket Gridiron replays"
+      "Pocket Gridiron replays",
+      "Historical games",
+      "nflverse",
+      "Superbowl",
+      "Super Bowl 36",
+      "SB36",
+      "Super Bowl XXXVIII",
+      "Super Bowl 38",
+      "SB38",
+      "Super Bowl XXXIX",
+      "Super Bowl 39",
+      "SB39",
+      "Super Bowl XLIX",
+      "Super Bowl 49",
+      "SB49",
+      "Super Bowl LI",
+      "Super Bowl 51",
+      "SB51",
+      "Super Bowl LIII",
+      "Super Bowl 53",
+      "SB53",
+      "Key plays",
+      "Spirals"
     ],
-    "updatedAt": "2026-12-22",
-    "updatedTime": "07:34:36",
-    "updateSummary": "Replay from kickoff, change playback speed or jump to a drive. Resume without revealing the final score.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/991cf87a56289696f3128abaa12ddb8649f0c5c9",
+    "updatedAt": "2026-12-25",
+    "updatedTime": "19:57:29",
+    "updateSummary": "Watch seven Patriots Classics, including six Super Bowls and the Tuck Rule Game. Passes now spiral in live games and replays.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/533fad4e991aa7ffae11eafacc40bccbfcdba763",
     "device": {
       "best": "mobile",
       "note": "Choose a drive to skip ahead or change the replay speed to catch up."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "starts": [
+      {
+        "label": "Patriots Classics",
+        "url": "https://dfe-pocket-broadcast.onrender.com/classics.html"
+      },
+      {
+        "label": "Super Bowl XXXVI",
+        "url": "https://dfe-pocket-broadcast.onrender.com/?game=sb36"
+      },
+      {
+        "label": "Tuck Rule Game",
+        "url": "https://dfe-pocket-broadcast.onrender.com/?game=tuck"
+      }
+    ]
   },
   {
     "id": "pocket-peloton",
@@ -1633,11 +1764,14 @@
       "Beat boost",
       "Controller layouts",
       "Total Chaos",
-      "pocket-chaos"
+      "pocket-chaos",
+      "Tuners",
+      "Road cars",
+      "Historic liveries"
     ],
-    "updatedAt": "2026-12-24",
-    "updateSummary": "Tuners join the mixed grid. Choose a road car and race alongside bikes, pods and open-wheel cars.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/1f14cb73a886ac35011e7c01179c53f63d835614",
+    "updatedAt": "2026-12-25",
+    "updateSummary": "Start in a historic stock car and race the mixed grid. Steal one mid-race and it keeps its paint scheme and bodywork.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/96ad661fa08db5e25fe6e8d9d9edc75f84ceb493",
     "device": {
       "best": "mobile",
       "note": "Open Actions by touch, Tab or the controller’s View button. To play football, go on foot and choose Activities → Start 5v5."
@@ -1649,6 +1783,10 @@
         "url": "https://dfe-pocket-formula.onrender.com/?series=chaos&vehicle=tuner"
       },
       {
+        "label": "Start in a stock car",
+        "url": "https://dfe-pocket-formula.onrender.com/?series=chaos&vehicle=stock"
+      },
+      {
         "label": "Start on foot",
         "url": "https://dfe-pocket-formula.onrender.com/?series=chaos&mode=foot"
       },
@@ -1657,7 +1795,7 @@
         "url": "https://dfe-pocket-formula.onrender.com/?series=chaos&event=escape"
       }
     ],
-    "updatedTime": "09:53:00"
+    "updatedTime": "16:55:30"
   },
   {
     "id": "throwscope",
@@ -2917,7 +3055,7 @@
     "featureEligible": true,
     "title": "FARWAKE",
     "subtitle": "The Quiet Earth",
-    "description": "Pilot ships, explore planets and stations, join faction crews and fight through ground and space battles in a shared galaxy.",
+    "description": "Explore 26 star systems solo or in a shared galaxy for up to ten captains. Hire a crew, take on local jobs or follow the trail back to Earth.",
     "type": "games",
     "subtype": "Space exploration",
     "tags": [
@@ -2938,16 +3076,26 @@
     "dateSource": "Initial FARWAKE request and first build recorded 8 Nov in America/New_York; first commit 2c2b808 at 01:26.",
     "aliases": [
       "The Quiet Earth",
-      "Farwake Galaxy"
+      "Farwake Galaxy",
+      "The second visit",
+      "Planets and stations",
+      "Space battles",
+      "Faction disputes",
+      "Boarding",
+      "Passenger referrals",
+      "Relief work",
+      "Sol inspections",
+      "Survivor custody"
     ],
-    "updatedAt": "2026-11-29",
-    "updateSummary": "Clearer Sol inspections, survivor custody and campaign continuity preserve completed journeys and distinguish route permission from departure screening.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/ba6ff347f1c53c81534a520390a47e818fb526b2",
+    "updatedAt": "2026-12-25",
+    "updateSummary": "Return to Hearth, Nacre or Crosswind to see how earlier choices changed the work on offer. Crew members now stand watch and respond to boarders.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/fbee831ad75110204fe2c9e8f1f3d5570badf9b6",
     "device": {
       "best": "desktop",
       "note": "Ship controls, crew management and ground combat benefit from a keyboard and more screen space."
     },
-    "featureWeight": 4
+    "featureWeight": 4,
+    "updatedTime": "21:49:35"
   },
   {
     "id": "dayboard",
