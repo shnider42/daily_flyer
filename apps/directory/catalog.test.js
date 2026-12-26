@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {PACKAGES,DEEP_GAMES,PROTOTYPES,validatePackages} from './packages.js';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {migrateFavorites,selectProjects,formatAddedDate,validateCatalog,projectLink,featureWeek,featureEdition,featuredProjects,DEVICE_LABELS,pocketSections,RACING_SERIES} from './catalog.js';
@@ -595,4 +596,91 @@ test('Patriots Classics and both direct replays stay on the same Catch up card',
   }
   assert.deepEqual(sortedFeatureIds(selectProjects(catalog,{type:'pocket',query:'spirals'})),['pocket-broadcast','pocket-indoor-football']);
   assert.deepEqual(featureIds(selectProjects(catalog,{query:'Hearth Nacre Crosswind'})),['farwake']);
+});
+
+
+test('packages cover the catalog with unique names and canonical project IDs',()=>{
+  assert.doesNotThrow(()=>validatePackages(catalog));
+  assert.ok(PACKAGES.length>=20);
+  assert.equal(new Set(PACKAGES.map(p=>p.id)).size,PACKAGES.length);
+  assert.equal(new Set(PACKAGES.map(p=>p.name.toLowerCase())).size,PACKAGES.length);
+  assert.deepEqual(new Set(PACKAGES.flatMap(p=>p.ids)),new Set(featureIds(catalog)));
+  for(const pack of PACKAGES){
+    assert.match(pack.id,/^[a-z0-9-]+$/);
+    assert.ok(pack.name.trim()&&pack.description.trim()&&pack.ids.length>1,pack.id);
+    assert.equal(new Set(pack.ids).size,pack.ids.length,pack.id);
+  }
+  assert.throws(()=>validatePackages(catalog.filter(p=>p.id!=='pocket-racing')));
+  assert.deepEqual(sortedFeatureIds(selectProjects(catalog)),sortedFeatureIds(catalog));
+});
+
+test('package links and exact name searches find the same themes in the requested sort order',()=>{
+  for(const {id,name,ids} of PACKAGES){
+    for(const sort of ['updated','name']){
+      const expected=selectProjects(catalog,{sort}).filter(p=>ids.includes(p.id));
+      assert.deepEqual(selectProjects(catalog,{pack:id,sort}),expected,id);
+      assert.deepEqual(selectProjects(catalog,{query:name,sort}),expected,name);
+    }
+  }
+});
+
+test('cross-listed projects keep their original type, launch URL and one favorite',()=>{
+  for(const [id,primary,other] of [
+    ['roster-radar','catch-up','tools'],['infierno','catch-up','tools'],
+    ['birthday','tools','stories'],['sleeve-notes','tools','stories'],
+  ]){
+    const project=catalog.find(p=>p.id===id);
+    assert.equal(project.type,primary);
+    const favorites=new Set([id]);
+    for(const type of ['all',primary,other]){
+      assert.deepEqual(selectProjects(catalog,{type,favoritesOnly:true},favorites),[project],id);
+    }
+    assert.deepEqual(selectProjects(catalog,{type:'games',favoritesOnly:true},favorites),[]);
+  }
+});
+
+test('the Games filter and exact Games search exclude viewers and guides',()=>{
+  const playable=sortedFeatureIds(catalog.filter(p=>p.type==='games'));
+  for(const filter of [{type:'games'},{query:'Games'}]){
+    assert.deepEqual(sortedFeatureIds(selectProjects(catalog,filter)),playable);
+  }
+  assert.equal(selectProjects(catalog,{query:'LOW WATER'})[0].id,'low-water');
+});
+
+test('one replay viewer spans two packages, Pocket 2D and Catch up without entering Games',()=>{
+  const viewer=catalog.find(p=>p.id==='pocket-broadcast');
+  const favorites=new Set([viewer.id,'weather-lab']);
+  for(const pack of ['sports','coverage']){
+    const options={pack,device:'mobile',favoritesOnly:true};
+    for(const scope of [{},{type:'pocket',group:'2d'},{type:'catch-up',query:'Tuck Rule'}]){
+      assert.deepEqual(selectProjects(catalog,{...options,...scope},favorites),[viewer]);
+    }
+    assert.deepEqual(selectProjects(catalog,{...options,type:'games'},favorites),[]);
+  }
+});
+
+test('Racing includes sports crossovers and preserves the Stock shortcut and separate Chaos favorite',()=>{
+  const racing=featureIds(selectProjects(catalog,{type:'games',kind:'Racing'}));
+  for(const id of ['pocket-racing','total-chaos','pocket-atv','pocket-peloton','northline','c4-cup']){
+    assert.ok(racing.includes(id),id);
+  }
+  assert.equal(new Set(racing).size,racing.length);
+  const favorites=migrateFavorites(catalog,new Set(['pocket-stock','total-chaos','pocket-peloton','garage']));
+  const options={pack:'motors',type:'games',kind:'Racing',depth:'deep',device:'mobile',favoritesOnly:true};
+  assert.deepEqual(sortedFeatureIds(selectProjects(catalog,options,favorites)),['pocket-racing','total-chaos']);
+  const stock=selectProjects(catalog,{...options,query:'Dale Jarrett'},favorites);
+  assert.deepEqual(featureIds(stock),['pocket-racing']);
+  assert.equal(projectLink(stock[0]),'https://dfe-pocket-formula.onrender.com/?series=stock');
+  assert.deepEqual(selectProjects(catalog,{...options,device:'desktop'},favorites),[]);
+});
+
+test('depth filters separate substantial games from early releases and work within packages',()=>{
+  assert.ok(DEEP_GAMES.length&&PROTOTYPES.length);
+  assert.equal(new Set([...DEEP_GAMES,...PROTOTYPES]).size,DEEP_GAMES.length+PROTOTYPES.length);
+  assert.deepEqual(sortedFeatureIds(selectProjects(catalog,{depth:'deep'})),[...DEEP_GAMES].sort());
+  assert.deepEqual(sortedFeatureIds(selectProjects(catalog,{depth:'early'})),[...PROTOTYPES].sort());
+  assert.deepEqual(selectProjects(catalog,{depth:'deep',type:'games'}),selectProjects(catalog,{depth:'deep'}));
+  assert.deepEqual(featureIds(selectProjects(catalog,{pack:'sports',depth:'early',type:'tools',query:'ThrowScope'})),['throwscope']);
+  assert.deepEqual(selectProjects(catalog,{pack:'sports',depth:'early',type:'games',query:'ThrowScope'}),[]);
+  assert.deepEqual(featureIds(selectProjects(catalog,{pack:'stories',depth:'deep',query:'Hearth Nacre Crosswind'})),['farwake']);
 });

@@ -1,3 +1,6 @@
+import {PACKAGES,depthFor} from './packages.js';
+export const hasType=(p,type)=>type==='all'||(type==='pocket'?Boolean(p.pocket):p.type===type||Boolean(p.also?.includes(type)));
+export const gameKinds=p=>[p.subtype,...(p.kinds??[])];
 export const TYPE_LABELS = Object.freeze({games:'Games','catch-up':'Catch up',tools:'Tools',stories:'Stories & culture'});
 // Pocket spans games and 2D sports coverage. Each item keeps one primary type.
 export const POCKET_GROUPS = Object.freeze({racing:'Pocket Racing','3d':'3D games','2d':'2D games & replays'});
@@ -119,10 +122,13 @@ export function migrateFavorites(projects,favorites){
   return favorites;
 }
 const launchTerms=s=>[s.label,s.url,...(s.keywords??[]),...(s.tracks??[]).flatMap(t=>[t.label,t.url])];
-export function selectProjects(projects, {query='',type='all',sort='updated',favoritesOnly=false,kind='',device='all',group='',series=''}={}, favorites=new Set()) {
+export function selectProjects(projects, {query='',type='all',sort='updated',favoritesOnly=false,kind='',pack='',depth='',device='all',group='',series=''}={}, favorites=new Set()) {
   // Keep the shared series name together. A search for racing alone also finds independent games like Pocket ATV.
   const phrase = normalize(query).trim().replace(/\s+/g,' ');
   const tokens = phrase.match(/pocket racing\b|\S+/g) ?? [];
+  const selection=PACKAGES.find(item=>item.id===pack);
+  const exactPack=phrase&&PACKAGES.find(item=>normalize(item.name)===phrase);
+  const exactType=phrase&&Object.keys(TYPE_LABELS).find(key=>normalize(TYPE_LABELS[key])===phrase);
   // A named game takes precedence over incidental mentions (e.g. a rally in volleyball).
   const named=phrase&&projects.find(p=>p.pocket&&
     ((p.series==='chaos'&&phrase==='total chaos')||p.starts?.some(s=>s.series&&
@@ -130,14 +136,19 @@ export function selectProjects(projects, {query='',type='all',sort='updated',fav
     (normalize(p.title)===phrase||(p.series&&'pocket racing '+normalize(p.title).replace(/^pocket /,'')===phrase))));
   const selected = projects.filter(p => {
     if(named&&p!==named)return false;
+    if(selection&&!selection.ids.includes(p.id))return false;
+    if(depth&&depthFor(p.id)!==depth)return false;
     if(type==='pocket'){
       if(!p.pocket || (group && p.pocket!==group) || (series && p.series!==series && !p.starts?.some(s=>s.series===series)))return false;
-    }else if(type!=='all' && p.type!==type) return false;
-    if(kind && p.subtype!==kind) return false;
+    }else if(!hasType(p,type)) return false;
+    if(kind && !gameKinds(p).includes(kind)) return false;
     if(!matchesDevice(p,device)) return false;
     if(favoritesOnly && !favorites.has(p.id)) return false;
+    if(exactPack)return exactPack.ids.includes(p.id);
+    if(exactType)return hasType(p,exactType);
+    if(!tokens.length)return true;
     const groupLabel=p.pocket==='racing'?POCKET_GROUPS.racing:p.pocket;
-    const searchable=normalize([p.title,p.subtitle,p.description,p.updateSummary,p.id,p.type,TYPE_LABELS[p.type],p.subtype,groupLabel,p.url,...(p.aliases??[]),...(p.tags??[]),...(p.starts??[]).flatMap(launchTerms)].join(' '));
+    const searchable=normalize([p.title,p.subtitle,p.description,p.updateSummary,p.id,p.type,TYPE_LABELS[p.type],...gameKinds(p),groupLabel,p.url,...(p.aliases??[]),...(p.tags??[]),...(p.starts??[]).flatMap(launchTerms)].join(' '));
     return tokens.every(token=>searchable.includes(token));
   });
   // Preserve a direct launch when a filter, old name or circuit identifies one series.
@@ -152,6 +163,10 @@ export function selectProjects(projects, {query='',type='all',sort='updated',fav
   });
   const byName=(a,b)=>a.title.localeCompare(b.title,undefined,{sensitivity:'base',numeric:true});
   return launches.sort((a,b)=> {
+    if(phrase&&sort==='updated'){
+      const exact=Number(normalize(b.title)===phrase)-Number(normalize(a.title)===phrase);
+      if(exact)return exact;
+    }
     if(sort==='name') return byName(a,b);
     if(sort==='type') return TYPE_LABELS[a.type].localeCompare(TYPE_LABELS[b.type]) || byName(a,b);
     const createdA=a.datePrecision==='unknown'?null:a.createdAt,createdB=b.datePrecision==='unknown'?null:b.createdAt;
@@ -187,6 +202,10 @@ export function validateCatalog(projects) {
     if(!/^[a-z0-9-]+$/.test(p.id) || ids.has(p.id)) throw new Error('A project ID is missing or repeated.');
     ids.add(p.id);
     if(!p.title || !TYPE_LABELS[p.type] || !p.art) throw new Error('A project is missing its name, type, or artwork.');
+    if(p.also&&(!Array.isArray(p.also)||p.also.some(type=>!Object.hasOwn(TYPE_LABELS,type)||type===p.type||type==='games')))
+      throw new Error('Invalid secondary type for '+p.id);
+    if(p.kinds&&(!Array.isArray(p.kinds)||p.type!=='games'||p.kinds.some(kind=>typeof kind!=='string'||!kind.trim())))
+      throw new Error('Invalid game kinds for '+p.id);
     if(!p.device || !Object.hasOwn(DEVICE_LABELS,p.device.best) || typeof p.device.note!=='string' || !p.device.note.trim()) throw new Error('A project needs a device recommendation and explanation.');
     if(p.featureEligible!==undefined && typeof p.featureEligible!=='boolean') throw new Error('Feature eligibility must be a boolean when provided.');
     if(!Number.isInteger(p.featureWeight) || p.featureWeight<0 || p.featureWeight>5) throw new Error('A project feature weight must be an integer from 0 to 5.');

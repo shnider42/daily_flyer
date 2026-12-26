@@ -670,7 +670,11 @@
         "tracks": []
       }
     ],
-    "updatedTime": "16:55:30"
+    "updatedTime": "16:55:30",
+    "kinds": [
+      "Racing",
+      "Driving"
+    ]
   },
   {
     "id": "dewdrop-garden",
@@ -805,7 +809,10 @@
     "updatedTime": "22:10:11",
     "updateSummary": "Cars, riders and loose bikes now carry their momentum through a slide, even when the road bends away.",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/eec3f486e4c4c3a1903ccd344a0f4d2da6cd2bc8",
-    "pocket": "3d"
+    "pocket": "3d",
+    "kinds": [
+      "Driving"
+    ]
   },
   {
     "id": "iron-cathedral",
@@ -844,7 +851,10 @@
     "updatedAt": "2026-12-22",
     "updatedTime": "16:33:15",
     "updateSummary": "Fight across three battlefields. Check where your allies are before calling a barrage. It hits both armies.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/3697b880d33414cc6a1a26975f499e2b1f7dde80"
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/3697b880d33414cc6a1a26975f499e2b1f7dde80",
+    "kinds": [
+      "Tactics"
+    ]
   },
   {
     "id": "pocket-wingsuit",
@@ -889,7 +899,10 @@
       "best": "mobile",
       "note": "Drag on the left to steer and tap Chute to deploy. On desktop, use WASD and Space or a controller."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "kinds": [
+      "Action"
+    ]
   },
   {
     "id": "riftburn",
@@ -940,7 +953,10 @@
       "best": "both",
       "note": "Drag on the right to aim. Hold Nav to line up on a target or enter a shaft. Rise and Dive change altitude. On desktop, use G for guidance and R or C for altitude."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "kinds": [
+      "Arcade"
+    ]
   },
   {
     "id": "pocket-broadcast",
@@ -949,7 +965,7 @@
     "subtitle": "Follow the Patriots, play by play.",
     "description": "Follow live Patriots plays or replay a full game on an illustrated 2D field. Start at kickoff or jump to a drive without seeing the final score.",
     "type": "catch-up",
-    "subtype": "NFL gamecast",
+    "subtype": "Live NFL & replays",
     "pocket": "2d",
     "tags": [
       "Patriots",
@@ -1098,6 +1114,9 @@
         "label": "Champs-Élysées",
         "url": "https://dfe-pocket-peloton.onrender.com/?stage=paris"
       }
+    ],
+    "kinds": [
+      "Racing"
     ]
   },
   {
@@ -1107,7 +1126,7 @@
     "subtitle": "Track your Rogue Duelist runs.",
     "description": "Import a Yu-Gi-Oh! Rogue Duelist save or log each character and card pick. Compare clear projections with your results.",
     "type": "tools",
-    "subtype": "Game tracker",
+    "subtype": "Card picks & run tracker",
     "tags": [
       "Rogue Duelist",
       "Yu-Gi-Oh!",
@@ -1132,7 +1151,8 @@
       "Thronior",
       "YGO",
       "card tracker",
-      "Rogue Duelist tracker"
+      "Rogue Duelist tracker",
+      "Game tracker"
     ],
     "updatedAt": "2026-12-23",
     "updatedTime": "18:02:19",
@@ -1267,7 +1287,7 @@
     "subtitle": "Test a forecast against the closing price.",
     "description": "Pick a stock, look back at a forecast and compare it with what happened next. Practice trades with $10,000 in simulated cash and historical prices.",
     "type": "tools",
-    "subtype": "Market simulation",
+    "subtype": "Market forecasts & paper trading",
     "tags": [
       "Stocks",
       "Forecasts",
@@ -1292,7 +1312,8 @@
       "Stock prediction",
       "Stocks prediction",
       "Trading simulator",
-      "Practice portfolio"
+      "Practice portfolio",
+      "Market simulation"
     ],
     "updatedAt": "2026-12-23",
     "updatedTime": "09:34:44",
@@ -1627,7 +1648,11 @@
         "url": "https://dfe-pocket-atv.onrender.com/?map=breaker-dunes&mode=mayhem"
       }
     ],
-    "updatedTime": "22:19:44"
+    "updatedTime": "22:19:44",
+    "kinds": [
+      "Racing",
+      "Driving"
+    ]
   },
   {
     "id": "pocket-pow",
@@ -1795,7 +1820,12 @@
         "url": "https://dfe-pocket-formula.onrender.com/?series=chaos&event=escape"
       }
     ],
-    "updatedTime": "16:55:30"
+    "updatedTime": "16:55:30",
+    "kinds": [
+      "Racing",
+      "Driving",
+      "Arcade"
+    ]
   },
   {
     "id": "throwscope",
@@ -1804,7 +1834,7 @@
     "subtitle": "Review a throwing session",
     "description": "Scan a practice video for possible throws by up to four players. Replay each timestamp, correct the count and export the review as CSV or JSON. Video stays on your device.",
     "type": "tools",
-    "subtype": "Sports explorer",
+    "subtype": "Throw video review",
     "tags": [
       "Baseball",
       "Pitching",
@@ -1827,7 +1857,8 @@
       "Throwing workload",
       "Bullpen",
       "Infield practice",
-      "Throw tracker"
+      "Throw tracker",
+      "Sports explorer"
     ],
     "updatedAt": "2026-12-16",
     "updateSummary": "Try three labeled clips or open your own footage. The prototype flags throwing motions and cannot verify ball release.",
@@ -2010,7 +2041,10 @@
       "best": "mobile",
       "note": "Use the movement stick and punch diamond on a phone, with a tap guard and adjustable touch controls. Desktop supports remappable keys and two players on one keyboard."
     },
-    "featureWeight": 1
+    "featureWeight": 1,
+    "kinds": [
+      "Arcade"
+    ]
   },
   {
     "id": "dsl",
@@ -2046,7 +2080,10 @@
     "featureWeight": 4,
     "updatedAt": "2026-11-04",
     "updateSummary": "Hands-on ground, naval and air tutorials, three guidance tiers, clearer touch orders and a looping menu arrangement improve learning and presentation.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/8a34e89333c31e34ee86b7be58c559f1f11e605d"
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/8a34e89333c31e34ee86b7be58c559f1f11e605d",
+    "kinds": [
+      "Strategy"
+    ]
   },
   {
     "id": "gridiron",
@@ -2092,7 +2129,7 @@
     "subtitle": "Hell Let Loose: Vietnam field notes",
     "description": "Follow Hell Let Loose: Vietnam bugs, content changes, suggestions and returning-player briefings.",
     "type": "catch-up",
-    "subtype": "Game intelligence",
+    "subtype": "Patch notes & issue tracker",
     "tags": [
       "Gaming",
       "Bugs",
@@ -2109,7 +2146,8 @@
       "HLL Vietnam",
       "HLLV",
       "Bug Tracker",
-      "Hell Let Loose Vietnam"
+      "Hell Let Loose Vietnam",
+      "Game intelligence"
     ],
     "updatedAt": "2026-12-15",
     "updateSummary": "Hotfix 2.0.2 covers a PS5 audio crash, Community Servers in Quick Deploy, Hard Capture Points and helicopter visuals. Choose Last patch in Catch Up for all four changes.",
@@ -2118,7 +2156,10 @@
       "best": "both",
       "note": "Read briefings on a phone; use a larger screen to compare issues and evidence."
     },
-    "featureWeight": 4
+    "featureWeight": 4,
+    "also": [
+      "tools"
+    ]
   },
   {
     "id": "further-in",
@@ -2282,7 +2323,10 @@
     "featureWeight": 3,
     "updatedAt": "2026-11-07",
     "updateSummary": "Dead Air adds a seeded four-room communications annex with relay, route, listening and interlock puzzles, three guidance tiers, independent solo saves and four-player co-op.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/665ae350f7967b51012e330d32a707e4dd706c60"
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/665ae350f7967b51012e330d32a707e4dd706c60",
+    "kinds": [
+      "Horror"
+    ]
   },
   {
     "id": "mypassages",
@@ -2345,7 +2389,10 @@
     "featureWeight": 3,
     "updatedAt": "2026-11-04",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/e3c561248d06dc1845ef1e94faa4ee5b117f61ee",
-    "updateSummary": "Version 0.2.0 expands the campaign to 13 islands and eight hulls. Share the helm, guns, mast and damage control with your crew, keep your own earnings and track six chapters in the journal."
+    "updateSummary": "Version 0.2.0 expands the campaign to 13 islands and eight hulls. Share the helm, guns, mast and damage control with your crew, keep your own earnings and track six chapters in the journal.",
+    "kinds": [
+      "Exploration"
+    ]
   },
   {
     "id": "empires",
@@ -2386,7 +2433,7 @@
     "subtitle": "NFL, caught up",
     "description": "Catch up on NFL teams, games, standings and weekly stories in English, Austrian German, Hindi or Gujarati. Choose how much context you want and review the source dates behind each briefing.",
     "type": "catch-up",
-    "subtype": "NFL",
+    "subtype": "NFL briefings",
     "tags": [
       "NFL",
       "American football",
@@ -2410,7 +2457,8 @@
       "NFL Catch Up",
       "NFL Catch-up",
       "Huddle NFL",
-      "https://dfe-nfl-catch-up.onrender.com/"
+      "https://dfe-nfl-catch-up.onrender.com/",
+      "NFL"
     ],
     "updatedAt": "2026-11-26",
     "updateSummary": "The November 26 Thanksgiving edition refreshes all 32 team briefings and the 272-game schedule, including 165 finals, six new stories and Week 12 flex changes, with dated sources and marked coverage gaps.",
@@ -2451,7 +2499,10 @@
     "featureWeight": 3,
     "updatedAt": "2026-11-07",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/a9c00bc70b5f3b84f6f31ec8fc56c40e5f4957b6",
-    "updateSummary": "The illustrated Tuscan board has 12 locations. Track ripening vines, harvested rows, grape and wine stores, buildings and reputation as the seasons change."
+    "updateSummary": "The illustrated Tuscan board has 12 locations. Track ripening vines, harvested rows, grape and wine stores, buildings and reputation as the seasons change.",
+    "kinds": [
+      "Strategy"
+    ]
   },
   {
     "id": "roster-radar",
@@ -2459,7 +2510,7 @@
     "subtitle": "Find the fantasy signal",
     "description": "Follow fantasy football reports, player watchlists and waiver activity, with read-only Sleeper league imports.",
     "type": "catch-up",
-    "subtype": "Fantasy football",
+    "subtype": "Fantasy reports & watchlists",
     "tags": [
       "Football",
       "Watchlists",
@@ -2478,7 +2529,8 @@
     "dateSource": "First Render service recorded; America/New_York calendar date.",
     "aliases": [
       "Fantasy Catch Up",
-      "Fantasy Football Catch-up"
+      "Fantasy Football Catch-up",
+      "Fantasy football"
     ],
     "updatedAt": "2026-12-19",
     "updateSummary": "The Week 15 snapshot includes all 16 games, 30 trending adds and 198 reports from ESPN’s league and team feeds. No teams have a bye.",
@@ -2487,7 +2539,10 @@
       "best": "desktop",
       "note": "Player tables, league imports and side-by-side fantasy research are easier at a desk."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "also": [
+      "tools"
+    ]
   },
   {
     "id": "lockstep",
@@ -2559,7 +2614,7 @@
     "subtitle": "What happens in year two?",
     "description": "Explore second-year performance across football, baseball and bowling.",
     "type": "tools",
-    "subtype": "Sports explorer",
+    "subtype": "Player statistics",
     "tags": [
       "Football",
       "Baseball",
@@ -2577,7 +2632,8 @@
       "Sophomore Slump",
       "Soph Slump",
       "QB Year Two",
-      "Year Two Explorer"
+      "Year Two Explorer",
+      "Sports explorer"
     ],
     "device": {
       "best": "desktop",
@@ -2594,7 +2650,7 @@
     "subtitle": "Back to the multiverse",
     "description": "Rejoin Magic through format guides, milestones and reading paths for returning players.",
     "type": "catch-up",
-    "subtype": "Card games",
+    "subtype": "Card game guides",
     "tags": [
       "Magic",
       "Learning",
@@ -2609,7 +2665,8 @@
     "dateSource": "First Render service recorded; America/New_York calendar date.",
     "aliases": [
       "MTG Catch Up",
-      "Magic the Gathering Catch-up"
+      "Magic the Gathering Catch-up",
+      "Card games"
     ],
     "device": {
       "best": "mobile",
@@ -2824,7 +2881,10 @@
     "featureWeight": 3,
     "updatedAt": "2026-10-17",
     "updateSummary": "The interactive Peter Asher music journal connects records, artists and credits with guided listening and discovery.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/f82ee1c545c77fb466027f8a4b86007830444a97"
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/f82ee1c545c77fb466027f8a4b86007830444a97",
+    "also": [
+      "stories"
+    ]
   },
   {
     "id": "battlezone",
@@ -3015,7 +3075,10 @@
     "featureWeight": 2,
     "updatedAt": "2026-08-25",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/25debe5b38464c203e27da10186da125b0c90ba3",
-    "updateSummary": "Cast multicolor spells with all five mana colors. Automatic land tapping accounts for the colors each spell requires."
+    "updateSummary": "Cast multicolor spells with all five mana colors. Automatic land tapping accounts for the colors each spell requires.",
+    "kinds": [
+      "Strategy"
+    ]
   },
   {
     "id": "relay-fieldguide",
@@ -3095,7 +3158,10 @@
       "note": "Ship controls, crew management and ground combat benefit from a keyboard and more screen space."
     },
     "featureWeight": 4,
-    "updatedTime": "21:49:35"
+    "updatedTime": "21:49:35",
+    "kinds": [
+      "Exploration"
+    ]
   },
   {
     "id": "dayboard",
@@ -3334,7 +3400,10 @@
       "best": "desktop",
       "note": "Mouse look and a larger view help with machinery puzzles and first-person exploration."
     },
-    "featureWeight": 3
+    "featureWeight": 3,
+    "kinds": [
+      "Exploration"
+    ]
   },
   {
     "id": "skybreak",
@@ -3663,7 +3732,11 @@
       "best": "desktop",
       "note": "Driving, aiming and city navigation benefit from a keyboard and a wider view."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "kinds": [
+      "Driving",
+      "Exploration"
+    ]
   },
   {
     "id": "first-riff",
@@ -3847,7 +3920,10 @@
     "featureWeight": 3,
     "updatedAt": "2026-08-19",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/53ed8d98531aedd5eef39f835185f52dba810a1a",
-    "updateSummary": "Choose a calendar date to compare four greeting drafts alongside birthday facts and events from that day in history."
+    "updateSummary": "Choose a calendar date to compare four greeting drafts alongside birthday facts and events from that day in history.",
+    "also": [
+      "stories"
+    ]
   },
   {
     "id": "passages-daily",
@@ -3929,7 +4005,10 @@
     "featureWeight": 2,
     "updatedAt": "2026-11-26",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/1725814f28d1ae7aa4b02476c51bc0dca8f39758",
-    "updateSummary": "Three selectable illustrated mystery chapters on Luna, Mars and Callisto add independent progress and equipment puzzles set 93 years before Farwake."
+    "updateSummary": "Three selectable illustrated mystery chapters on Luna, Mars and Callisto add independent progress and equipment puzzles set 93 years before Farwake.",
+    "kinds": [
+      "Adventure"
+    ]
   },
   {
     "id": "ball-knowledge",
@@ -4095,7 +4174,10 @@
       "best": "both",
       "note": "Keyboard driving on desktop, or a steering stick and customizable ABXY controls on a phone."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "kinds": [
+      "Driving"
+    ]
   },
   {
     "id": "tight-lines",
@@ -4304,7 +4386,10 @@
       "best": "desktop",
       "note": "Mouse aiming and rebindable keys suit precise combat; adjustable twin-stick touch controls also support phones and tablets."
     },
-    "featureWeight": 2
+    "featureWeight": 2,
+    "kinds": [
+      "Horror"
+    ]
   },
   {
     "id": "the-long-reckoning",
@@ -4352,7 +4437,10 @@
     "featureWeight": 1,
     "updatedAt": "2026-12-12",
     "updateSource": "https://github.com/shnider42/daily_flyer/commit/17a3d5ae56aa2c101f6c04e9f42d35b033325157",
-    "updateSummary": "Three-player battle co-op now supports room-wide field-test restart and per-player reload and aim preferences. Configurable crouch toggle or hold works across keyboard, mouse and touch, preserving posture through ordinary menus."
+    "updateSummary": "Three-player battle co-op now supports room-wide field-test restart and per-player reload and aim preferences. Configurable crouch toggle or hold works across keyboard, mouse and touch, preserving posture through ordinary menus.",
+    "kinds": [
+      "Tactics"
+    ]
   },
   {
     "id": "mayhem-managed",
@@ -4445,7 +4533,7 @@
     "subtitle": "Your club, your season",
     "description": "Follow soccer fixtures, results, standings and club context in English, Polish or Brazilian Portuguese, with score hiding and adjustable catch-up depth. English and Polish start with Arsenal; Portuguese starts with Manchester City.",
     "type": "catch-up",
-    "subtype": "Soccer",
+    "subtype": "Soccer briefings",
     "tags": [
       "Soccer",
       "Football",
@@ -4469,7 +4557,8 @@
       "Futebol",
       "Polski",
       "Polish soccer",
-      "Huddle Futebol"
+      "Huddle Futebol",
+      "Soccer"
     ],
     "device": {
       "best": "mobile",
