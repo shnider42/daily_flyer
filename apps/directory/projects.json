@@ -13,7 +13,9 @@
       "2D",
       "Solo",
       "Local multiplayer",
+      "Online multiplayer",
       "2 players",
+      "1v1",
       "Touch",
       "Keyboard",
       "Controller"
@@ -35,12 +37,12 @@
       "Gamepad"
     ],
     "updatedAt": "2026-12-25",
-    "updatedTime": "18:06:32",
-    "updateSummary": "Take on the computer or a second player in the basement. Get four downs to score, with a couch, a pool table and a narrow lane by the stairs.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/33dc579bd467b8824146ed92b6a2d27526a05140",
+    "updatedTime": "19:44:07",
+    "updateSummary": "Play one-on-one online. Share a room code or invite link, reconnect after a brief dropout and play a rematch in the same room.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/00c6798296510c5a8393ae7750a063e6da03ba29",
     "device": {
       "best": "mobile",
-      "note": "Play solo with touch, keys or a controller. For two players, share a keyboard or use controllers."
+      "note": "Play solo or online with touch, keys or a controller. On one device, share a keyboard or use controllers."
     },
     "featureWeight": 2
   },
