@@ -85,16 +85,22 @@ function receiveSpot(s,type=s.play,manual=s.aimPoint){
  }
  return {x:clamp(x,40,520),y:169}
 }
+// Mirror defensive calls at either end. Only reveal the real alignment after both players lock in.
+function cover(s,n){
+ if(s.phase!=='ready'||![0,1,2].includes(n))return
+ s.shade=n
+ const p=s.kids[1-s.side],d=sign(s.side)
+ p.x=clamp(s.kids[s.side].x+d*[145,92,54][n],58,502)
+ p.y=[168,151,190][n]
+ if(!free(p))p.y=169
+}
 function play(s,n){
  if(s.phase!=='ready')return
  if(s.local||!s.side){
   if(s.rules.pass&&n===0)return
   s.play=n;s.aimPoint=null
  }else{
-  s.shade=n;let p=s.kids[0]
-  p.x=clamp(s.kids[1].x-[145,92,54][n],58,470)
-  p.y=[168,151,190][n]
-  if(!free(p))p.y=169
+  cover(s,n)
  }
 }
 function event(s,kind,data={}){s.events.push({kind,...data})}
@@ -255,7 +261,7 @@ function tick(s,input,dt){
  if(s.phase!=='live')return
  s.elapsed+=dt;s.cpuTime-=dt
  const p=s.kids[s.side],q=s.kids[1-s.side]
- s.noise=Math.max(0,s.noise-dt*(input[0]?.soft?12:3.3))
+ s.noise=Math.max(0,s.noise-dt*(input[0]?.soft||s.local&&input[1]?.soft?12:3.3))
  for(let kid of s.kids){move(s,kid,input[kid.team],dt);if(s.phase!=='live')return}
  let cross=pt=>(s.side?pt.x<=66:pt.x>=494)&&pt.y>98&&pt.y<236
  if(s.air){
@@ -280,5 +286,5 @@ function tick(s,input,dt){
  }
  if(s.elapsed>10)finish(s,'delay','Ten Mississippi. That’s a down.')
 }
-return {session,setup,play,receiveSpot,snap,throwBall,burst,tick,free,route,dist,names,modes,clamp,sign}
+return {session,setup,play,cover,move,receiveSpot,snap,throwBall,burst,tick,free,route,dist,names,modes,clamp,sign}
 })()

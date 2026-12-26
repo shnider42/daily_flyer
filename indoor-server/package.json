@@ -1,0 +1,6 @@
+{
+  "name":"dfe-indoor-rooms","private":true,"version":"1.0.0",
+  "scripts":{"test":"node --test rooms.test.cjs","start":"node server.cjs"},
+  "engines":{"node":">=22"},
+  "dependencies":{"ws":"8.22.2"}
+}

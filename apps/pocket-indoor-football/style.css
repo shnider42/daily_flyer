@@ -169,3 +169,56 @@ main{position:relative}
  #pad{width:min(16vw,19dvh);bottom:max(1dvh,env(safe-area-inset-bottom));left:max(1vw,env(safe-area-inset-left))}
  header{left:calc(100% + 1vw)}
 }
+/* Online room controls. Both seats play from the same camera angle. */
+#online{aspect-ratio:auto;width:auto;height:clamp(37px,4.1cqw,54px);gap:.75cqw;padding:0 1.3cqw;background:#133d41;color:#90f3c6;border-color:#3c887a;font-size:1.7cqw}
+#online svg{width:2.6cqw}
+#online.inRoom{border-color:#82e5bd;color:#afffdb}
+#page .roomForm{margin:18px 0 6px;display:grid;gap:10px;grid-template-columns:minmax(0,1fr) auto;align-items:stretch}
+.roomForm label{grid-column:1/-1;font-size:14px;color:#c3d6f3;font-weight:700}
+.roomForm input{width:100%;min-width:0;outline:none;color:#fff6d9;border:2px solid #657aa0;background:#101830;padding:12px 8px;font:normal 22px/1.2 Cellar,monospace;text-transform:uppercase;text-align:center;letter-spacing:.15em;border-radius:6px;touch-action:manipulation;user-select:text;-webkit-user-select:text}
+.roomForm input:focus{border-color:#7ff1c2}
+.roomForm input::placeholder{color:#8396bb;letter-spacing:.12em}
+#page .roomForm button{margin:0;padding:12px 22px}
+#page .shareCode{margin:8px 0 2px;color:#93f9ca;background:#0e1a2d;border:2px dashed #507783;text-align:center;padding:16px 0 16px .16em;font:normal clamp(24px,7vw,34px)/1.15 Cellar,monospace;letter-spacing:.16em;border-radius:6px;user-select:text;-webkit-user-select:text}
+#page .roomSeats{display:flex;align-items:center;gap:10px;margin:18px 0}
+.roomSeats div{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;flex:1;background:#203e6d;color:#91d9ff;border-radius:6px;padding:11px 10px}
+.roomSeats div+div{background:#5a293f;color:#ffa496}
+.roomSeats canvas{grid-row:1/3;width:42px;height:42px}
+.roomSeats span{font:normal clamp(12px,3.5vw,16px)/1.2 Cellar,monospace;white-space:nowrap}
+.roomSeats small{margin:4px 0 0;font:600 13px/1.1 system-ui;letter-spacing:0;text-transform:none;color:#fff5d6}
+#page .roomStatus{font-size:15px;line-height:1.4;color:#ccdbf3}
+#page .problem{color:#ffb397}
+#page .exit{color:#ffb2a6;font-size:14px;background:transparent;border-color:transparent;box-shadow:none}
+#page .waitRoom{margin:24px 0 12px;line-height:1.55}
+#page .waitRoom:before{content:"";display:inline-block;width:11px;height:11px;background:var(--gold);margin-right:10px;animation:blink .8s steps(2) infinite}
+@keyframes blink{to{opacity:.25}}
+#page .onlineChoice{color:#a1fbd1;border-color:#51978a;background:#133d41}
+#snap.locked{background:#85f1c0;color:#143243;box-shadow:0 3px #175648,inset 0 -4px #41af8c;border-color:#bdffdf}
+#snap.locked kbd{background:#96ffd2;border-color:#469a7b}
+#notice.count{font-size:clamp(15px,2.45cqw,30px);padding:.65cqw 1.3cqw;border-color:#81efb3;color:#96f4be}
+#page .manualLink{font-size:16px;width:100%;padding:10px;user-select:text;-webkit-user-select:text}
+@media(max-width:430px){dialog{padding:18px 16px}.roomSeats div{padding:9px 7px;column-gap:6px}.roomSeats canvas{width:33px;height:33px}#page .row button{font-size:14px}}
+@media (orientation:portrait) and (max-width:600px){
+ #logo{display:none}
+ h1{font-size:5.35cqw}
+ #online{font-size:3cqw;padding:0 1.3cqw;height:9.5cqw}
+ #online svg{display:none}
+ nav button{width:9cqw}
+ nav{gap:1.25cqw}
+}
+@media (orientation:landscape) and (max-height:580px){
+ #online{height:auto;width:min(7vw,15dvh);padding:1.5dvh 0;flex-direction:column;font-size:min(1.6vw,3dvh);gap:1.15dvh}
+ #online svg{width:min(3vw,6dvh)}
+ nav{gap:1.5dvh}
+ header{left:calc(100% + min(1.2vw,1.6cqw))}
+ #page .roomSeats{margin:10px 0}
+ #page .shareCode{padding-top:8px;padding-bottom:8px}
+ dialog{padding:15px 20px}h2{margin-bottom:10px}
+ #page .roomForm{margin-top:10px}
+}
+
+#page .shareCode,#page .roomForm input{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:750}
+#page summary{cursor:pointer;padding:15px 0 4px;color:#96f4be}
+#online{min-width:62px}
+@media (orientation:landscape) and (max-height:580px){#online{min-width:unset}}
+@media (max-width:360px) and (orientation:portrait){h1{font-size:4.9cqw}#online{min-width:49px}}

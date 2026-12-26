@@ -80,8 +80,8 @@ function chalk(which,lit,def){
  }
 }
 function update(){
- let def=!s.local&&s.side===1,playing=s.phase==='live'||s.phase==='dead'
- let current=[s.phase,s.side,s.down,s.play,s.shade,s.mode,s.local,s.calls,s.passed,padActive,coarse,s.warning,!!s.air,s.kids[0].cool>.05].join('/')
+ let def=defense(),playing=s.phase==='live'||s.phase==='dead'
+ let current=[net?.state?.votes.join(),!!net?.state?.count,net?.code,s.kids[seat()].cool>.05,s.phase,s.side,s.down,s.play,s.shade,s.mode,s.local,s.calls,s.passed,padActive,coarse,s.warning,!!s.air,s.kids[0].cool>.05].join('/')
  if(current!==lastUI){
   lastUI=current
   $('score0').textContent=s.score[0];$('score1').textContent=s.score[1]
@@ -99,7 +99,7 @@ function update(){
   $('deck').hidden=playing;live.hidden=!playing
   let p=s.kids[0],q=$('quip')
   if(playing){
-   $('pass').hidden=s.side===1||s.passed
+   $('pass').disabled=false; $('pass').hidden=s.side===1||s.passed
    $('burst').disabled=p.cool>.05||s.phase==='dead'
    $('burst').textContent=p.cool>.05?'Wait':s.side?'Dive':'Burst'
    $('pass').textContent='Throw'
@@ -113,6 +113,7 @@ function update(){
    let msg=s.warning?'Keep it down. They heard that upstairs.':s.rules.pass?'Try a bomb. Aim for the top of the red end zone.':def?'Tag him before he reaches blue.':s.play?(coarse?'Tap the rug to aim.':'Click the rug to aim.'):s.calls?(s.calls===1?'Wait until he charges, then throw over his head.':hints[s.calls%hints.length]):coarse?'Drag the stick after the snap. Stay quiet!':padActive?'Move with the left stick. A to burst.':'Move with WASD or arrows. Keep it down!'
    q.textContent='';let b=document.createElement('b');b.textContent=lead+'. ';q.append(b,document.createTextNode(msg))
   }
+  if(net?.state?.joined)netUI()
  }
  let amount=Math.round(s.noise)
  if(amount!==lastNoise){
@@ -153,7 +154,7 @@ function label(x,y,str,color,size=9){
  c.lineWidth=2;c.strokeStyle=ink;c.strokeText(str,x,y+1);c.fillStyle=color;c.fillText(str,x,y)
 }
 function guide(){
- let p=s.kids[s.side],d=League.sign(s.side),def=s.side&&!s.local
+ let p=s.kids[s.side],d=League.sign(s.side),def=defense()
  let q=s.play&&!def?League.receiveSpot(s):{x:League.clamp(p.x+d*102,49,511),y:p.y-14}
  let x=p.x,y=p.y,dy=q.y-y,dx=q.x-x,n=Math.hypot(dx,dy)
  let col=def?'#ffb19a':gold
@@ -175,9 +176,9 @@ function ring(q,col){
  c.fillStyle=col;c.fillRect(q.x-3,q.y-1,7,2);c.fillRect(q.x-1,q.y-3,2,6)
 }
 function marker(p){
- let ready=s.phase==='ready',a=p.team?colors[1]:gold
+ let ready=s.phase==='ready',a=net?(p.team===seat()?gold:colors[p.team]):p.team?colors[1]:gold
  let x=Math.round(p.x),y=Math.round(p.y)-24+Math.round(Math.sin(t*4))
- if(ready)label(x,y-7,s.local?'P'+(p.team+1):p.team?'CPU':'YOU',a,10)
+ if(ready)label(x,y-7,net?(p.team===seat()?'YOU':'RIVAL'):s.local?'P'+(p.team+1):p.team?'CPU':'YOU',a,10)
  for(let i=0;i<5;i++){c.fillStyle=ink;c.fillRect(x-5+i,y+i,11-i*2,3);c.fillStyle=a;c.fillRect(x-4+i,y+i,9-i*2,1)}
 }
 function draw(dt){
@@ -187,7 +188,7 @@ function draw(dt){
  // Tiny highlights on the TV, and the light coming on over the stairs.
  if(Math.sin(t*3)>.1){c.fillStyle='#b2ebff12';c.fillRect(27,43,40,23)}
  if(s.warning){c.fillStyle='#ffc94c3a';c.fillRect(289,215,82,45);label(330,236,'SHHH!',gold,10)}
- if(s.phase==='ready')guide()
+ if(s.phase==='ready'&&!(net&&defense()))guide()
  if(s.air)ring(s.air.to,gold)
  if(s.target)ring(s.target,'#cbeaff')
  let o=s.kids[s.side]
@@ -219,6 +220,7 @@ function resetControls(){
  $('knob').style.transform=''
 }
 function closeMenu(){
+ if(net&&netPage)return
  panel.close();resetControls();field.focus({preventScroll:true})
  if(s.phase==='over')showEnd=false
 }
@@ -236,8 +238,9 @@ function button(parent,title,action,style='',info=''){
  el.onclick=()=>{blip();action()};parent.append(el);return el
 }
 function help(){
+ if(net){roomPause();return}
  let page=showMenu('House rules')
- page.innerHTML='<p><b>Four downs to score.</b> Blue attacks the right end zone. Red attacks the left. Get tagged and the ball stays at that spot. Score seven per touchdown. First to 14 wins.</p><p><b>You’re every player.</b> Run, or call a slant or a bomb. Tap the rug to aim before snapping a pass. You switch to receiver automatically. Beat your brother to the ring or risk a pick.</p><p><b>Stay quiet.</b> Hitting poles, diving and bursting make noise. Let it fade between plays. Fill the meter and both of you get sent upstairs.</p><p><b>Touch</b> · Drag the stick to move. Tap Burst to sprint or Dive to tackle. On defense, pick a starting position before tapping Ready.</p><p><b>Keyboard</b> · WASD or arrows to move, Space to snap, burst or dive, E to throw. Hold Shift for quiet steps. Choose a play with 1, 2 or 3. Esc pauses.</p><p><b>Two players</b> · P1 uses WASD, Space and E. P2 uses arrows, Enter and /. The offense calls the play and snaps. Use two controllers or one for P2 with keys or touch for P1.</p><p><b>Controller</b> · Left stick to run. Shoulder buttons change the play. A snaps, bursts or dives. X throws. Menu pauses.</p>'
+ page.innerHTML='<p><b>Four downs to score.</b> Blue attacks the right end zone. Red attacks the left. Get tagged and the ball stays at that spot. Score seven per touchdown. First to 14 wins.</p><p><b>You’re every player.</b> Run, or call a slant or a bomb. Tap the rug to aim before snapping a pass. You switch to receiver automatically. Beat your brother to the ring or risk a pick.</p><p><b>Stay quiet.</b> Hitting poles, diving and bursting make noise. Let it fade between plays. Fill the meter and both of you get sent upstairs.</p><p><b>Touch</b> · Drag the stick to move. Tap Burst to sprint or Dive to tackle. On defense, pick a starting position before tapping Ready.</p><p><b>Keyboard</b> · WASD or arrows to move, Space to snap, burst or dive, E to throw. Hold Shift for quiet steps. Choose a play with 1, 2 or 3. Esc pauses.</p><p><b>Online</b> · Create a room and share the invitation link. Pick a play on your own device, then both tap Ready. Either player can pause for both. The room holds your seat for 90 seconds if you disconnect.</p><p><b>Same device</b> · P1 uses WASD, Space and E. P2 uses arrows, Enter and /. The offense calls the play and snaps. Use two controllers or one for P2 with keys or touch for P1.</p><p><b>Controller</b> · Left stick to run. Shoulder buttons change the play. A snaps, bursts or dives. X throws. Menu pauses.</p>'
  button(page,'Got it',closeMenu,'gold')
  page.scrollTop=0
 }
@@ -245,11 +248,13 @@ function start(mode,local){
  s=League.session(mode,local);endedAt=-1;modeChoice=local;floats=[];confetti=[];lastUI='';lastNoise=-1;showEnd=false;noticeUntil=0;$('notice').hidden=true;closeMenu();update()
 }
 function modes(){
+ if(net){roomPause();return}
  let page=showMenu('Game modes')
  page.innerHTML='<p>Pick a game to start over. Close this menu to keep playing.</p>'
  let r=document.createElement('div');r.className='row';page.append(r)
  button(r,'Solo',()=>{modeChoice=false;modes()},modeChoice?'':'gold')
- button(r,'2 players',()=>{modeChoice=true;modes()},modeChoice?'gold':'')
+ button(r,'Local 2P',()=>{modeChoice=true;modes()},modeChoice?'gold':'')
+ button(page,'Play online',()=>onlineMenu(),'onlineChoice','Invite one friend to play on a second device.')
  let desc=document.createElement('p')
  desc.textContent=modeChoice?'Play side by side on a shared keyboard, two controllers, or touch and a controller.':'Play your brother on the computer, or make up a different ending to a football classic.'
  page.append(desc)
@@ -259,6 +264,7 @@ function modes(){
  })
 }
 function pause(){
+ if(net){roomPause();return}
  if(panel.open){closeMenu();return}
  if(s.phase==='over'){end();return}
  let page=showMenu('Timeout')
@@ -274,19 +280,26 @@ function end(){
  button(page,'Play again',()=>start(s.mode,s.local),'gold')
  button(page,'Game modes',()=>{modeChoice=s.local;modes()})
 }
-$('help').onclick=help;$('pause').onclick=pause;$('mode').onclick=()=>{modeChoice=s.local;modes()}
+$('online').onclick=()=>net?roomPause():onlineMenu();$('help').onclick=help;$('pause').onclick=pause;$('mode').onclick=()=>{modeChoice=s.local;modes()}
 panel.querySelector('.close').onclick=closeMenu
-panel.oncancel=e=>{e.preventDefault();closeMenu()}
-function choose(n){if(s.phase!=='ready')return;blip();League.play(s,n);update();field.focus({preventScroll:true})}
+panel.oncancel=e=>{e.preventDefault();if(!net)closeMenu()}
+function choose(n){
+ if(s.phase!=='ready'||!canChoose())return
+ blip()
+ if(net){preset=n;aimPoint=null}
+ if(net&&defense())League.cover(s,n)
+ else League.play(s,n)
+ update();field.focus({preventScroll:true})
+}
 calls.forEach((b,i)=>b.onclick=()=>choose(i))
 function cycle(delta){
- let old=s.side&&!s.local?s.shade:s.play
+ let old=defense()?s.shade:s.play
  let n=(old+delta+3)%3
  if(!n&&s.rules.pass)n=delta>0?1:2
  choose(n)
 }
 function input(i){
- let g=sticks[i],axes=i||!s.local
+ let g=sticks[i],axes=net||i||!s.local
  let x=+(!!(axes&&held.ArrowRight||!i&&held.KeyD))-+(!!(axes&&held.ArrowLeft||!i&&held.KeyA))
  let y=+(!!(axes&&held.ArrowDown||!i&&held.KeyS))-+(!!(axes&&held.ArrowUp||!i&&held.KeyW))
  if(!x&&!y){
@@ -299,6 +312,12 @@ function input(i){
 function action(i){
  if(panel.open)return
  audio()
+ if(net){
+  if(net.state?.count)return
+  if(s.phase==='ready')vote()
+  else if(s.phase==='live')net.drive(input(0),'burst')
+  return
+ }
  if(s.phase==='over'){end();return}
  if(s.phase==='ready'){
   if(s.local&&s.side!==i)return
@@ -307,6 +326,7 @@ function action(i){
  League.burst(s,i,input(i))
 }
 function pass(i){
+ if(net){if(!panel.open&&!defense()&&s.phase==='live')net.drive(input(0),'pass');return}
  if(s.phase!=='live'||s.side!==i||panel.open)return
  let v=input(i),p=s.kids[i]
  League.throwBall(s,1,{x:p.x+League.sign(i)*80,y:p.y+v.y*49})
@@ -326,14 +346,17 @@ addEventListener('keydown',e=>{
  e.preventDefault();if(e.repeat)return
  padActive=false;held[k]=true
  if(k==='Space')action(0)
- if(k==='Enter')action(s.local?1:0)
+ if(k==='Enter')action(s.local&&!net?1:0)
  if(k==='KeyE')pass(0)
- if(k==='Slash'&&s.local)pass(1)
+ if(k==='Slash'&&s.local&&!net)pass(1)
  if(k.startsWith('Digit'))choose(Number(k[5])-1)
 })
 addEventListener('keyup',e=>{delete held[e.code]})
-addEventListener('blur',()=>{resetControls();if(!panel.open&&s.phase==='live')pause()})
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&!panel.open&&s.phase==='live')pause()})
+addEventListener('blur',()=>{resetControls();if(!net&&!panel.open&&s.phase==='live')pause()})
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden){roomWasHidden=false;net?.check();return}
+ if(!panel.open&&(s.phase==='live'||net?.state?.count||net?.state?.votes[seat()])){roomWasHidden=true;pause()}
+})
 const pad=$('pad')
 function drag(e){
  if(!joy||e.pointerId!==joy.id)return
@@ -352,38 +375,283 @@ function point(e){
 field.onpointerdown=e=>{
  if(s.phase==='over'){end();return}
  let q=point(e)
+ if(net){
+   if(s.phase==='ready'&&!defense()&&canChoose()){
+    let dx=(q.x-s.spot)*League.sign(s.side)
+    if(dx>15){choose(dx>91?2:1);aimPoint=q;s.aimPoint=q}
+   }else if(s.phase==='live'&&League.free(q)){walk=e.pointerId;field.setPointerCapture(walk);onlineTarget=q}
+   return
+ }
  if(s.phase==='ready'&&(!s.side||s.local)){
   let dx=(q.x-s.spot)*League.sign(s.side)
   if(dx>15){League.play(s,dx>91?2:1);s.aimPoint=q;update();blip()}
  }else if(s.phase==='live'&&League.free(q)){field.setPointerCapture(e.pointerId);walk=e.pointerId;s.target=q}
 }
-field.onpointermove=e=>{if(walk===e.pointerId&&s.phase==='live'){let q=point(e);if(League.free(q))s.target=q}}
+field.onpointermove=e=>{if(walk===e.pointerId&&s.phase==='live'){let q=point(e);if(League.free(q)){if(net)onlineTarget=q;else s.target=q}}}
 field.onpointerup=field.onpointercancel=()=>{walk=null}
 function controllers(){
  if(!navigator.getGamepads)return
  let gs
  try{gs=Array.from(navigator.getGamepads()).filter(Boolean)}catch{return}
  sticks=[{},{}]
- gs.slice(0,s.local?2:1).forEach((g,j)=>{
-   let i=s.local&&gs.length===1?1:j
+ gs.slice(0,s.local&&!net?2:1).forEach((g,j)=>{
+   let i=s.local&&!net&&gs.length===1?1:j
    let pushed=g.buttons.map(b=>b.pressed),before=padKeys[g.index]||[],tap=n=>pushed[n]&&!before[n]
    let x=(+!!pushed[15])-(+!!pushed[14])||g.axes[0]||0,y=(+!!pushed[13])-(+!!pushed[12])||g.axes[1]||0
    if(Math.hypot(x,y)>.19){sticks[i]={x,y};padActive=true}
    if(pushed.some(Boolean))padActive=true
    if(tap(9))pause()
    else if(panel.open){
-    let buttons=Array.from(panel.querySelectorAll('button'))
+    let buttons=Array.from(panel.querySelectorAll('button:not([hidden]):not(:disabled)'))
     if(tap(1))closeMenu()
     else if(tap(12)||tap(13)||tap(14)||tap(15))buttons[(buttons.indexOf(document.activeElement)+(tap(12)||tap(14)?-1:1)+buttons.length)%buttons.length]?.focus()
     else if(tap(0))document.activeElement?.click()
    }else{
-    if(!s.local||s.side===i){if(tap(4))cycle(-1);if(tap(5))cycle(1)}
+    if(net||!s.local||s.side===i){if(tap(4))cycle(-1);if(tap(5))cycle(1)}
     if(tap(0))action(i)
     if(tap(2))pass(i)
    }
    padKeys[g.index]=pushed
  })
 }
+// Online room UI. Solo and couch games are kept in memory while the room is open.
+let net=null,previousGame=null,netPage='',preset=0,aimPoint=null,onlineTarget=null,lastStatus='',roomBusy=false,roomWasHidden=false
+const seat=()=>net?.seat??0
+const defense=()=>net?s.side!==seat():!s.local&&s.side===1
+const locked=()=>!!(net?.state?.votes[seat()]||net?.state?.count)
+const canChoose=()=>!net||!!(net.active&&net.state?.joined&&!locked()&&!net.state.paused)
+function roomPage(title,kind){
+ netPage=kind
+ let page=showMenu(title)
+ panel.querySelector('.close').hidden=!!net
+ panel.scrollTop=0
+ return page
+}
+function dismiss(){
+ netPage=''
+ panel.querySelector('.close').hidden=false
+ if(panel.open)closeMenu()
+}
+function para(parent,copy,cls='roomStatus'){
+ const p=document.createElement('p');p.className=cls;p.textContent=copy;parent.append(p);return p
+}
+function lineup(page,connected=[true,false]){
+ const pair=document.createElement('div');pair.className='roomSeats';page.append(pair)
+ for(let i=0;i<2;i++){
+  const div=document.createElement('div')
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=26
+  Kids.portrait(canvas.getContext('2d'),i,0,0)
+  const name=document.createElement('span');name.textContent=League.names[i]
+  const status=document.createElement('small')
+  status.textContent=i===net?.seat?'You':connected[i]?'Connected':net?.state?.joined?'Rejoining…':'Open seat'
+  div.append(canvas,name,status);pair.append(div)
+ }
+}
+function onlineMenu(code='',error=''){
+ if(net){roomPause();return}
+ const page=roomPage(code?'Join a game':'Play online','menu')
+ if(error)para(page,error,'roomStatus problem')
+ para(page,code?'You’re invited to play as Lil Bro in red. You score on the left.':'Two players on separate devices. Host as Big Bro in blue or join as Lil Bro in red.')
+ const host=()=>joinRoom({t:'create'})
+ if(!code)button(page,'Create room',host,'gold')
+ const form=document.createElement('form');form.className='roomForm'
+ const label=document.createElement('label');label.htmlFor='roomCode';label.textContent=code?'Room code':'Got a code?'
+ const input=document.createElement('input');input.id='roomCode';input.placeholder='ABC234';input.autocomplete='off'
+ input.autocapitalize='characters';input.spellcheck=false;input.enterKeyHint='go';input.maxLength=16;input.value=code
+ input.addEventListener('input',()=>{input.value=input.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6)})
+ form.append(label,input);page.append(form)
+ const join=button(form,'Join',()=>{},code?'gold':'')
+ join.type='submit'
+ const message=para(page,'First to 14 wins. Keep the noise down or you both lose.')
+ form.onsubmit=e=>{
+  e.preventDefault()
+  let code=input.value.trim().toUpperCase()
+  if(!BasementLink.valid(code)){message.textContent='Enter all six letters or numbers. Codes skip I, O, 0 and 1.';message.classList.add('problem');input.focus();return}
+  joinRoom({t:'join',code})
+ }
+ if(code)button(page,'Create my own room',host)
+}
+function leaveButton(page){
+ button(page,'Leave room',()=>net?.exit(),'exit')
+}
+function connecting(again){
+ if(netPage==='connect')return
+ const page=roomPage(again?'Reconnecting':'Connecting','connect')
+ para(page,again?'Trying to reclaim your seat. The room holds it for 90 seconds.':'Opening the basement. The free server may take a minute to wake up.','waitRoom')
+ button(page,'Cancel',()=>net?.exit())
+}
+function lobby(){
+ const page=roomPage('Invite a player','lobby')
+ lineup(page)
+ para(page,'Share the link or give your friend this room code.')
+ para(page,net.code,'shareCode')
+ const url=new URL(location.pathname,location.origin);url.hash='room='+net.code
+ const row=document.createElement('div');row.className='row';page.append(row)
+ const copy=button(row,'Copy link',async()=>{
+  try{
+   await navigator.clipboard.writeText(url.href)
+   copy.textContent='Copied!'
+  }catch{
+   let box=page.querySelector('.manualLink')
+   if(!box){box=document.createElement('input');box.readOnly=true;box.value=url.href;box.className='manualLink';row.after(box)}
+   box.focus();box.select();box.setSelectionRange(0,box.value.length)
+  }
+ },'gold')
+ if(navigator.share)button(row,'Share',async()=>{
+   try{await navigator.share({title:'Pocket Indoor Football',text:'Come play in the basement. Room '+net.code,url:url.href})}catch{}
+ })
+ para(page,'Waiting for Lil Bro…','waitRoom');leaveButton(page)
+}
+function blockedRoom(){
+ const page=roomPage('Game on hold','lost')
+ lineup(page,net.state.connected)
+ para(page,'Your opponent lost connection. The game is frozen for up to 90 seconds.','waitRoom')
+ leaveButton(page)
+}
+function gameBreak(){
+ let m=net.state,i=seat(),replay=m.g.phase==='over'
+ let page=roomPage(replay?s.result:'Timeout',replay?'result':'paused')
+ lineup(page,m.connected)
+ let line=para(page,League.names[0]+' '+s.score[0]+'  ·  '+s.score[1]+' '+League.names[1]+'  ·  '+net.code)
+ line.style.color=gold
+ if(replay)para(page,s.recap)
+ else para(page,'Both players must tap Resume. If you lose your connection, reopen this tab within 90 seconds.')
+ para(page,m.votes[i]?'Waiting for '+League.names[1-i]+'…':m.votes[1-i]?League.names[1-i]+' is ready.':replay?'Switch who gets the ball first.':'Your match is paused for both players.')
+ button(page,m.votes[i]?'Cancel ready':replay?'Rematch':'Resume',vote,m.votes[i]?'':'gold')
+ if(!replay){
+   const details=document.createElement('details')
+   details.innerHTML='<summary>Online controls</summary><p>Pick a play or defensive position and tap Ready. Hold a direction during the countdown to move at the snap. Blue scores on the right. Red scores on the left. Four downs per drive. First to 14 wins.</p><p>Move with the stick or WASD. Space or A bursts or dives. E or X throws. The noise meter is shared.</p>'
+   page.append(details)
+ }
+ leaveButton(page)
+}
+function roomPause(){
+ if(!net||!net.active||!net.state?.joined)return
+ if(net.state.paused||s.phase==='over'){gameBreak();return}
+ if(!net.state.connected.every(Boolean))return
+ net.send('pause')
+}
+function vote(){
+ if(!net?.active||!net.state?.joined||net.state.count||roomBusy)return
+ if(!net.state.connected.every(Boolean))return
+ roomBusy=true
+ net.send('vote',{on:!net.state.votes[seat()],choice:preset,aim:aimPoint})
+}
+function joinRoom(request){
+ if(net)return
+ audio();previousGame=s
+ net=BasementLink.connect(request,onNetwork)
+ s=League.session(0,true)
+ roomBusy=false;roomWasHidden=false;lastStatus='';onlineTarget=null;noticeUntil=0;lastUI='';showEnd=false
+ $('notice').hidden=true;confetti=[];floats=[]
+ if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search)
+ connecting(request.t==='resume')
+}
+function onNetwork(type,msg,prev){
+ if(type==='end'){
+   net=null;s=previousGame||League.session();previousGame=null;onlineTarget=null;roomBusy=false
+   $('mode').querySelector('span').textContent='Game modes';$('mode').setAttribute('aria-label','Game modes');$('help').hidden=false
+   $('online').classList.remove('inRoom');$('online').querySelector('span').textContent='Online'
+   $('online').setAttribute('aria-label','Play online')
+   $('snap').classList.remove('locked');$('notice').classList.remove('count')
+   $('notice').hidden=true;noticeUntil=0;lastUI='';lastNoise=-1;showEnd=false
+   dismiss();resetControls();update()
+   let errors={missing:'That room is no longer open. Ask for a new code.',full:'This room already has two players.',away:'The host is reconnecting. Try again in a moment.',expired:'The reconnect window has closed. Start a new room.',left:'The other player left the room.',replaced:'Your seat was resumed in another tab.',busy:'All rooms are busy. Try again shortly.',timeout:'The server didn’t answer. Try again in a moment.',restart:'The game server restarted. Please create a new room.'}
+   if(msg!=='leave')onlineMenu('',errors[msg]||'Connection ended. Try creating a new room.')
+   else if(s.phase==='live')pause()
+   return
+ }
+ if(type==='connecting'){connecting(msg);return}
+ const m=msg,g=m.g,i=seat()
+ const change=m.playId!==prev?.playId||m.round!==prev?.round
+ const old=s.kids,phase=prev?.g.phase
+ if(change){roomBusy=false;preset=0;aimPoint=null;onlineTarget=null;resetControls();showEnd=false;lastStatus=''}
+ if(m.votes[i]!==prev?.votes[i])roomBusy=false
+ if(!prev){
+  $('mode').querySelector('span').textContent='Room menu';$('mode').setAttribute('aria-label','Room menu');$('help').hidden=true
+  $('online').classList.add('inRoom');$('online').querySelector('span').textContent='Room'
+  $('online').setAttribute('aria-label','Pause online room')
+ }
+ Object.assign(s,g)
+ s.kids=g.kids.map((p,j)=>{
+   let k={...p}
+   if(!change&&phase==='live'&&s.phase==='live'&&!m.count&&!prev.count){k.x=old[j].x;k.y=old[j].y}
+   return k
+ })
+ s.air=g.air?{...g.air}:null
+ s.play=0;s.shade=0;s.aimPoint=null;s.target=null
+ if(g.phase==='ready'){
+   if(defense()){if(!m.count)League.cover(s,preset)}
+   else {s.play=preset;s.aimPoint=aimPoint}
+ }
+ events()
+ if(!m.joined){if(netPage!=='lobby')lobby();return}
+ if(!m.connected.every(Boolean)){if(netPage!=='lost')blockedRoom();return}
+ if(m.paused){
+   if(netPage!=='paused'||prev?.votes.join()!==m.votes.join())gameBreak()
+   return
+ }
+ if(s.phase==='over'){
+   if(netPage!=='result'||m.votes.join()!==prev?.votes.join())gameBreak()
+   return
+ }
+ if(panel.open)dismiss()
+ if(m.count){
+   let n=Math.ceil(m.count/600)
+   const role=defense()?'You defend '+(i?'red':'blue'):i?'Run left':'Run right'
+   $('notice').classList.add('count')
+   if(lastStatus!==String(n)){popup(n+'  ·  '+role,'',2);lastStatus=String(n);fx(330+n*63,330+n*63,.08,.035,'square')}
+ }else{
+   if(prev?.count||phase!==s.phase||change||!prev?.joined){
+    $('notice').classList.remove('count');$('notice').hidden=true;noticeUntil=0;lastStatus=''
+    if(s.phase==='dead')popup(s.result,s.recap,1.32)
+    if(s.phase==='ready'&&(!prev?.joined||m.round!==prev?.round))popup('You’re '+League.names[i],defense()?'Pick a defensive position.':'Pick an opening play.',1.65)
+   }
+ }
+ if(document.hidden&&!roomWasHidden&&m.count){roomWasHidden=true;roomPause()}
+ update()
+}
+function netFrame(dt){
+ const m=net.state
+ if(!m||!m.joined||!net.active||m.paused)return
+ const v=input(0)
+ if(onlineTarget&&s.phase==='live'){
+   let p=s.kids[seat()]
+   if(v.x||v.y||League.dist(p,onlineTarget)<6)onlineTarget=null
+   else{
+     let goal=League.route(p,onlineTarget)[0],d=League.dist(p,goal)||1
+     v.x=(goal.x-p.x)/d;v.y=(goal.y-p.y)/d
+   }
+ }
+ s.target=onlineTarget
+ net.drive(v)
+ BasementLink.animate(net,s,v,dt)
+}
+function netUI(){
+ const m=net.state,i=seat(),def=defense(),playing=!!m.count||s.phase==='live'||s.phase==='dead',p=s.kids[i]
+ $('hRole').textContent=i?'Rival':'You'
+ $('aRole').textContent=i?'You':'Rival'
+ $('target').textContent='Room '+net.code
+ $('deck').hidden=playing;live.hidden=!playing
+ if(!playing){
+   let ready=m.votes[i]
+   calls.forEach(el=>el.disabled=ready)
+   $('snap').classList.toggle('locked',ready)
+   $('snap').innerHTML=(ready?'Unready':'Ready')+' <kbd>'+(padActive?'A':'Space')+'</kbd>'
+   let start=def?'Defend '+(i?'red':'blue'):i?'Score left':'Score right'
+   let tip=ready?'Waiting for '+League.names[1-i]+'…':m.votes[1-i]?'Your opponent is ready.':def?'Pick a starting position, then ready up.':s.play?'Tap the rug to aim, then ready up.':'Choose your play, then ready up.'
+   let lead=document.createElement('b');lead.textContent=start+'. '
+   $('quip').replaceChildren(lead,document.createTextNode(tip))
+ }else{
+   $('pass').hidden=def||s.passed||!!s.play
+   $('pass').disabled=!!m.count||s.phase!=='live'
+   $('burst').disabled=p.cool>.05||s.phase!=='live'||!!m.count
+   $('burst').textContent=p.cool>.05?'Wait':def?'Dive':'Burst'
+   $('liveText').textContent=(padActive?'Left stick':'WASD or arrows')+' to move   ·   '+(padActive?'A':'Space')+(def?' to dive':' to burst')+(s.passed||def?'':'   ·   '+(padActive?'X':'E')+' to throw')
+   $('quip').textContent=s.phase==='dead'?s.recap:League.names[i]+' · '+(def?'Stop '+League.names[1-i]+' before the '+(i?'red':'blue')+' line.':i?'Score on the left.':'Score on the right.')
+ }
+}
+
 function resize(){
  coarse=matchMedia('(pointer:coarse)').matches||innerWidth<741
  Cellar.night($('sky'))
@@ -392,7 +660,12 @@ let prev=0,bank=0
 function frame(now){
  let dt=Math.min(.065,(now-prev)/1000);prev=now
  controllers()
- if(!panel.open){
+ if(net&&!panel.open){
+  t+=dt;bank=0
+  netFrame(dt)
+  if(t>=noticeUntil)$('notice').hidden=true
+  update();draw(dt)
+ }else if(!panel.open){
   t+=dt;bank+=dt
   let was=s.phase,ins=[input(0),input(1)]
   while(bank>=1/120){League.tick(s,ins,1/120);bank-=1/120}
@@ -411,4 +684,8 @@ function frame(now){
 marks();resize();addEventListener('resize',resize)
 document.fonts.load('16px Cellar').then(()=>{wall=Cellar.build()})
 update();requestAnimationFrame(frame)
+const invite=new URLSearchParams(location.hash.slice(1)).get('room')?.toUpperCase()
+const restored=BasementLink.saved()
+if(BasementLink.valid(invite))onlineMenu(invite)
+else if(restored)joinRoom(restored)
 })()

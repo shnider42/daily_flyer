@@ -4,16 +4,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0c1126">
 <title>Pocket Indoor Football · DailyFlyer</title>
-<meta name="description" content="Two brothers. A basement full of furniture. Four downs to score without getting caught by the parents upstairs. Play solo or side by side.">
+<meta name="description" content="Two brothers. A basement full of furniture. Four downs to score without getting caught by the parents upstairs. Play solo, side by side, or online with a friend.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='27' font-size='28'%3E🏈%3C/text%3E%3C/svg%3E">
 <link rel="preload" href="cellar.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head><body>
 <canvas id="sky" aria-hidden="true"></canvas>
 <main>
 <header>
 <h1><canvas id="logo" width="34" height="22" aria-hidden="true"></canvas><span>Pocket <em>Indoor Football</em></span></h1>
 <nav>
+<button id="online" aria-label="Play online"><svg viewBox="0 0 26 20" aria-hidden="true"><path d="M3 2h6v2h2v5H9v2H3V9H1V4h2zm0 11h6v1h2v2h1v3H0v-5h3zM17 2h6v2h2v5h-2v2h-6V9h-2V4h2zm0 11h6v1h3v5H14v-3h1v-2h2z"/></svg><span>Online</span></button>
 <button id="sound" aria-label="Mute game sounds" title="Sound"><svg viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2Z"/><path id="waves" fill="none" stroke="currentColor" stroke-width="2.5" d="M15 8l2 2v4l-2 2m3-12 4 4v8l-4 4"/></svg></button>
 <button id="help" title="How to play" aria-label="How to play">?</button>
 <button id="pause" title="Pause & game modes" aria-label="Pause and game modes"><svg viewBox="0 0 24 24"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg></button>
@@ -53,5 +54,5 @@
 <dialog id="sheet">
 <button class="close" aria-label="Close menu">×</button><h2></h2><div id="page"></div>
 </dialog>
-<script src="room.js"></script><script src="brothers.js"></script><script src="engine.js"></script><script src="app.js"></script>
+<script src="room.js"></script><script src="brothers.js"></script><script src="engine.js?v=2"></script><script src="online.js?v=2"></script><script src="app.js?v=2"></script>
 </body></html>
