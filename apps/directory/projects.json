@@ -81,10 +81,10 @@
       "Driving range",
       "Majors"
     ],
-    "updatedAt": "2026-12-24",
-    "updatedTime": "09:34:33",
-    "updateSummary": "Swing with the right stick or play three-click. Follow a spinning 3D ball, turn on an optional trail and adjust the rolling sound.",
-    "updateSource": "https://github.com/shnider42/daily_flyer/commit/2057e0c09d2b3c8ca0866ecfd2d5c9bce13caf2e",
+    "updatedAt": "2026-12-25",
+    "updatedTime": "22:10:56",
+    "updateSummary": "On phones, the ball now looks smaller in flight and as it lands and rolls down the fairway.",
+    "updateSource": "https://github.com/shnider42/daily_flyer/commit/8f0f31223c94ff74b6802a2ff8d3737cb5c06666",
     "device": {
       "best": "mobile",
       "note": "Use touch, keyboard and mouse or a controller. Up to four players can share the device."
