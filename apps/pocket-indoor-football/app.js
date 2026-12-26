@@ -6,6 +6,7 @@ const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches
 let coarse=matchMedia('(pointer:coarse)').matches||innerWidth<741
 let s=League.session(),wall=Cellar.build(),t=0,confetti=[],floats=[],rumble=0,noticeUntil=0,lastUI='',lastNoise=-1,sticks=[{},{}],held={},padKeys=[],padActive=false,joy=null,walk=null,endedAt=-1,showEnd=false,modeChoice=false
 let muted=false,ctx=null,burstNoise=null
+let localRelease=Math.random()*2**32>>>0
 try{muted=localStorage.getItem('indoor.mute')==='true'}catch{}
 function audio(){
  if(muted)return
@@ -207,7 +208,9 @@ function draw(dt){
  if(s.air){
    let a=s.air,{x,y}=a.point,f=a.elapsed/a.flight
    c.fillStyle='#291b295e';c.fillRect(x-4,y,8,3)
-   Kids.football(c,x,y-6-Math.sin(f*Math.PI)*34,t*11,1.4)
+   // One throw per snap. Both screens can recover the same release after a reconnect.
+   const game=net?parseInt(net.code,36)+net.state.round*65537:localRelease
+   Kids.pass(c,x,y-6-Math.sin(f*Math.PI)*34,a,game+s.calls)
  }
  floats=floats.filter(m=>(m.ttl-=dt)>0)
  for(let f of floats)label(League.clamp(f.x,26,534),f.y-36-(.72-f.ttl)*26,f.word,f.color,11)
@@ -245,6 +248,7 @@ function help(){
  page.scrollTop=0
 }
 function start(mode,local){
+ localRelease=Math.random()*2**32>>>0
  s=League.session(mode,local);endedAt=-1;modeChoice=local;floats=[];confetti=[];lastUI='';lastNoise=-1;showEnd=false;noticeUntil=0;$('notice').hidden=true;closeMenu();update()
 }
 function modes(){

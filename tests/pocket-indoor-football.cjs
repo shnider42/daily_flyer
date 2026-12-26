@@ -57,3 +57,26 @@ test('Down four brings a turnover if tackled short of the goal',()=>{
  const s=L.session();s.down=4;run(s)
  assert.equal(s.lastTag,'tag');assert.equal(s.side,1);assert.equal(s.down,1)
 })
+test('Both screens see a repeatable mix of wobbly and tight spirals in either direction',()=>{
+ const src=fs.readFileSync(path.join(__dirname,'../apps/pocket-indoor-football/brothers.js'),'utf8')
+ const {passPose}=vm.runInNewContext(src+';window.Kids',{window:{}})
+ let loose=0
+ for(let n=1;n<=100;n++){
+   const seed=parseInt('ABC234',36)+65537+n
+   const a={from:{x:280,y:169},to:{x:n%2?142:408,y:n%3?139:218},elapsed:0,flight:1.2}
+   const heading=Math.atan2(a.to.y-a.from.y,a.to.x-a.from.x)
+   let deviation=0,prior=-Infinity
+   for(let i=0;i<=60;i++){
+     a.elapsed=i/50
+     const pose=passPose(a,seed)
+     assert.deepEqual(passPose(JSON.parse(JSON.stringify(a)),seed),pose)
+     assert(Math.abs(pose.angle-heading)<.48)
+     assert(pose.roll>prior)
+     prior=pose.roll
+     const pitch=.18*Math.cos(heading)*Math.cos(Math.PI*i/60)
+     deviation=Math.max(deviation,Math.abs(pose.angle-heading+pitch))
+   }
+   if(deviation>.1)loose++
+ }
+ assert(loose>=70&&loose<=80)
+})

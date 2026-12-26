@@ -198,6 +198,41 @@ window.Kids = (() => {
     }
     c.restore();
   }
+  // Three throws in four have a loose spiral. Use the snap, never frame time,
+  // for the wobble, spin rate and starting phase. Leave the flight path alone.
+  function passPose(a,seed) {
+    const bits=Math.imul(seed,0x9e3779b1)>>>0;
+    const sample=bits/2**32,phase=(bits&255)*Math.PI/128;
+    const wobble=sample<.75 ? .14+.20*sample : .025;
+    const speed=3.2+((bits>>>8)&255)/255;
+    const roll=a.elapsed*speed*2*Math.PI;
+    const cone=phase+roll*.63;
+    const bearing=Math.atan2(a.to.y-a.from.y,a.to.x-a.from.x);
+    const pitch=.18*Math.cos(bearing)*Math.cos(Math.PI*a.elapsed/a.flight);
+    return {angle:bearing-pitch+wobble*Math.sin(cone),roll:roll+phase+wobble*Math.cos(cone)};
+  }
+  function pass(c,x,y,a,seed) {
+    const {angle,roll}=passPose(a,seed);
+    const rx=Math.cos(angle),ry=Math.sin(angle),lace=Math.sin(roll),front=Math.cos(roll);
+    const seam=front>0?lace:-lace,other=lace>0?-front:front;
+    const cx=Math.round(x),cy=Math.round(y);
+    // Sample the curved surface at the basement's native pixel resolution.
+    // Only the seams and laces revolve, with the cream stripes fixed at the tips.
+    for(let j=-8;j<=8;j++)for(let i=-8;i<=8;i++){
+      const u=Math.abs(i*rx+j*ry),v=j*rx-i*ry;
+      if((u/8.3)**2+(v/5.15)**2>1)continue;
+      let color=ink;
+      const r=3.85*Math.sqrt(Math.max(0,1-(u/7.1)**2));
+      if(Math.abs(v)<r){
+        color=j<-1?common.t:j>1?common.b:common.l;
+        if(Math.abs(v-r*seam)<.46||Math.abs(v-r*other)<.4)color=common.b;
+        if(u>4.25&&u<5.65)color=j>1?common.i:common.w;
+        const stitch=Math.abs(u-2)<.58||u<.54;
+        if(front>0&&u<3.3&&Math.abs(v-r*lace)<front*(stitch?1.7:.8))color=common.w;
+      }
+      c.fillStyle=color;c.fillRect(cx+i,cy+j,1,1);
+    }
+  }
   function draw(c,{team=0,x,y,dx=1,dy=0,run=0,t=0,ball=false,pose='stand'},scale=1) {
     const p=palettes[team];
     const diving=pose==='dive',down=pose==='fall',fling=pose==='throw',jump=pose==='cheer';
@@ -261,5 +296,5 @@ window.Kids = (() => {
     }
     c.restore();
   }
-  return {draw,portrait,football};
+  return {draw,portrait,football,pass,passPose};
 })();
