@@ -1,4 +1,5 @@
 /** Persistent captain stories. The same guarded actions run locally and on the authority. */
+import { initializeLife, lifeServiceBenefit, openLifeRequests, silasRefusal } from './local-life.mjs';
 import { FACTIONS } from './content.mjs';
 import { QUEST_CONTACTS, QUEST_OBJECTS, QUEST_THREADS, FACTION_RELATIONS, PASSENGER_NAMES, PASSENGER_TYPES, questContact, questObject, questThread } from './quest-content.mjs';
 import { generateSurface } from './surface.mjs';
@@ -216,6 +217,7 @@ function finishStep(game,definition,record,text){
   if(definition.localCampaign){record.outcome=localCampaignConsequence(definition.id,record.choices)||record.outcome;remember(game,definition.offeredBy,record.outcome,0);if(completedStep.at.contactId&&completedStep.at.contactId!==definition.offeredBy)remember(game,completedStep.at.contactId,record.outcome,0);}
   game.state.credits+=record.rewardQuote;game.state.stats.storyThreads=(game.state.stats.storyThreads||0)+1;
   game._flag(`thread:complete:${definition.id}`);
+  openLifeRequests(game);
   game._log(definition.title,`${record.outcome}${record.rewardQuote?` · ${record.rewardQuote} cr paid.`:''}`,'thread');
   game._event('thread-complete',{threadId:definition.id,text:`${definition.title}${record.rewardQuote?` · +${record.rewardQuote} cr`:''}`});
  }else{
@@ -249,6 +251,7 @@ export const NarrativeRules={
   const prior=object(raw.passenger),originSystem=this.galaxy.find(system=>system.id===prior.originSystem),targetSystem=this.galaxy.find(system=>system.id===prior.targetSystem),origin=originSystem?.bodies.find(body=>body.id===prior.originBody),target=targetSystem?.bodies.find(body=>body.id===prior.targetBody),type=PASSENGER_TYPES.find(type=>type.id===prior.type);
   if(hasPort(origin)&&hasPort(target)&&origin.id!==target.id&&originSystem.id===targetSystem.id&&typeof prior.shipId==='string'&&type)state.passenger={...Object.fromEntries(['id','type','originSystem','originBody','targetSystem','targetBody','shipId'].map(key=>[key,safeText(prior[key])])),faction:knownFaction(prior.faction)?prior.faction:originSystem.faction,name:safeText(prior.name),title:type.label,text:type.text,comfort:type.comfort,conditions:type.comfort,targetName:target.name,sourceEntityId:genericId('passage-desk',origin.id),targetEntityId:genericId('passage-desk',target.id),fare:integer(prior.fare,0,500),bonus:integer(prior.bonus,0,30),hullAtPickup:clamp(finite(prior.hullAtPickup,1),1,10000),damageTaken:clamp(finite(prior.damageTaken),0,10000),pickedAt:Math.max(0,finite(prior.pickedAt)),serial:integer(prior.serial,0,100000),berths:1};
   this.state.narrative=state;
+  initializeLife(this,raw.localLife);
   if(state.passenger){
    const charter=localCharterSupport(this,state.passenger.originSystem,state.passenger.type),original=localCharterSupport(this,state.passenger.originSystem,state.passenger.type,{original:true}),terms=[charter,original].find(value=>value&&prior.charterBonus===value.bonus);
    if(terms){state.passenger.charterBonus=terms.bonus;state.passenger.support=terms.label;}
@@ -257,7 +260,7 @@ export const NarrativeRules={
   return state;
  },
  narrativeBerths(){return occupiedNarrativeBerths(this);},
- narrativeServiceBenefit(action){return[localServiceBenefit(this,action),earthAftermathServiceBenefit(this,action)].filter(Boolean).sort((a,b)=>a.multiplier-b.multiplier)[0]||null;},
+ narrativeServiceBenefit(action){return[lifeServiceBenefit(this,action),localServiceBenefit(this,action),earthAftermathServiceBenefit(this,action)].filter(Boolean).sort((a,b)=>a.multiplier-b.multiplier)[0]||null;},
  narrativeScanCost(signal){return Math.min(localScanCost(this,signal),earthAftermathScanCost(this,signal)??Infinity);},
  stepNarrativeWorld(delta,participants=[this]){return stepEarthCampaignWorld(this,delta,participants);},
  earthCampaignStatus(threadId){return earthCampaignStatus(this,threadId);},
@@ -299,7 +302,7 @@ export const NarrativeRules={
   let record=state.quests[threadId];
   if(action==='accept'){
    if(record){if(!definition.repeatable||record.status!=='completed')return this._fail('You have already taken this on.','duplicate');if(time(this)<record.finishedAt+(definition.repeatDelay||0))return this._fail(`The next watch opens in ${Math.ceil(record.finishedAt+(definition.repeatDelay||0)-time(this))} seconds of voyage time.`,'cooldown');}
-   if(!requirements(this,definition))return this._fail('This person is not ready to bring you into that matter.','requirements');
+   if(!requirements(this,definition))return this._fail((threadId==='rusk_ledger' && silasRefusal(this))||'This person is not ready to bring you into that matter.','requirements');
    const offeredId=definition.alsoOfferedBy?.find(id=>entityId===`quest:${id}`)||definition.offeredBy,target=contactTarget(questContact(offeredId)),access=definition.remoteAccept?(this.state.person.health>0&&!this.state.person.down?{ok:true}:{ok:false,reason:'Recover consciousness before answering a new campaign lead.',code:'mode'}):nearEntity(this,entityId||target.entityId,target);if(!access.ok)return this._fail(access.reason,access.code);
    if(Object.values(state.quests).filter(q=>q.status==='active').length>=8)return this._fail('Finish some of your current commitments before taking on another.','capacity');
    if(threadId==='last_fare'&&capacity(this)<1)return this._fail('Nessa needs one spare berth on your own ship.','capacity');

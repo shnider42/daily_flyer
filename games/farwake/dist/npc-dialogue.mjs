@@ -1,3 +1,7 @@
+import { localLifeNews } from './local-life.mjs';
+import { politicalNews } from './politics.mjs';
+import { shipmateNews } from './watch-history.mjs';
+import { dispatchNote } from './port-dispatch.mjs';
 /** Local, authored reactions to facts the captain and this person actually share. */
 import { DIALOGUE } from './content.mjs';
 import { QUEST_THREADS } from './quest-content.mjs';
@@ -292,6 +296,8 @@ function localNews(game, entity, role) {
   if (bodyId !== actualBody || systemId !== game.state.systemId) return null;
   const incident = director?.events?.find(event => event.systemId === systemId && event.bodyId === bodyId && ['active', 'warning'].includes(event.status));
   if (incident) {
+    const report = incident.politics && incident.status==='active' && politicalNews(game,entity);
+    if(report)return {rumor:report,newsContext:'local-event'};
     const lines = {
       outbreak: incident.status === 'warning' ? 'The clinic has issued an isolation notice. Check public services if you can help.' : 'The clinic is dealing with the fever surge. Public services is coordinating help.',
       raid: incident.status === 'warning' ? 'Dispatch is warning the convoy about approaching raiders.' : 'Dispatch has a convoy under attack. The watch is responding outside.',
@@ -385,6 +391,10 @@ export function conversation(game, entity = {}, { record = true, time, storyTime
   const social = socialConversation(state, entity, at, { record, storyTime });
   const news = entity.data?.socialOnly ? null : localNews(game, entity, role);
   let response = urgent(game, entity, role) || voyageReaction(game, entity, { known, role }) || expeditionConversation(game,entity) || militaryMember(game,entity,role) || opening(game, entity) || narrative(game, entity) || mainStory(game, entity) || peopleEventResponse(game,entity) || localSiteResponse(state,entity) || social;
+  // Urgent scenes and active story instructions always own the first line.
+  const life = localLifeNews(game,entity);
+  if (life && (!response || ['consequence','local-choice','relationship'].includes(response.context)))
+    response = {context:'consequence',greeting:life,rumor:'The exchange and Crew & comms carry the current details.'};
   if (!response && relation.trust <= -2) response = { context: 'relationship', greeting: relation.trust <= -6 ? 'I remember what happened. Keep this conversation to what you need.' : 'We can talk. That doesn’t mean I’m easy with how things turned out.' };
   if (!response && relation.trust >= 3) response = { context: 'relationship', greeting: relation.trust >= 8 ? 'You’ve earned my trust. Sit with me a moment.' : 'Good to see you. I haven’t forgotten what you did.' };
   if (!response && relation.standing <= -20) response = { context: 'relationship', greeting: role === 'medic' ? 'I know where you stand with the port. If you need care, say so.' : 'Your reputation gets here before you do. What do you need?' };
@@ -397,7 +407,13 @@ export function conversation(game, entity = {}, { record = true, time, storyTime
   const suppliedRumors = Array.isArray(entity.data?.rumors) ? entity.data.rumors : [];
   const rumors = (suppliedRumors.length ? suppliedRumors : topics.length ? topics.map(value => value.text) : data.rumors || []).filter(value => typeof value === 'string' && value.trim());
   const rumorPool = (rumors.length ? rumors : ['No new local report. Your notebook keeps the people, jobs and destinations you have already found.']).map(value => shortAuthored(value, 'No new local report.'));
-  const rumor = ['urgent', 'local-expedition', 'recovery', 'homecoming'].includes(response.context) ? response.rumor : news?.rumor || response.rumor || variedRumor(rumorPool, key, newVisit ? previous?.rumorKey : null);
+  const optional = !entity.data?.socialOnly && !entity.data?.automated && !entity.data?.serviceCrew && !['urgent','mission','local-expedition','recovery','homecoming','military-service'].includes(response.context);
+  const lead = optional && !news?.rumor && !life && (
+    shipmateNews(game,entity) ||
+    (['dockworker','broker','courier'].includes(role) && dispatchNote(game)) ||
+    earthLetter(game,entity,role,visit) ||
+    (entity.type!=='crew' && politicalNews(game,entity)));
+  const rumor = ['urgent', 'local-expedition', 'recovery', 'homecoming'].includes(response.context) ? response.rumor : news?.rumor || response.rumor || lead || variedRumor(rumorPool, key, newVisit ? previous?.rumorKey : null);
   const remembered = rememberedUpdate(response, previous, entity, role, clock, key);
   response = remembered.response;
   const result = { ...response, greeting: text(response.greeting), rumor: text(rumor), topics, ...(response.updateText ? { updateText: text(response.updateText, 900) } : {}), newsContext: response.context === 'local-expedition' ? response.context : news?.newsContext || response.context, activity, relationship: social?.relationship || relation.label, trust: relation.trust, standing: relation.standing, known, name: text(entity.name, 80), role: text(entity.data?.roleLabel || entity.role || role, 80), clock: clock.text, localHour: clock.hour, species, speciesLabel:speciesLabel(species), background:species!=='human'&&response.context!=='urgent'?text(speciesBackground(species,entity.data?.crewId||entity.data?.guestId||id,localBody(game,entity))):'' };
@@ -414,4 +430,22 @@ export function conversation(game, entity = {}, { record = true, time, storyTime
     state.conversations = { version: 1, people: memory.people.sort((a, b) => a.lastAt - b.lastAt).slice(-CONVERSATION_LIMIT) };
   }
   return result;
+}
+
+// An ambient lead, never evidence or a mission acceptance. Keep the truth
+// gated in the campaign. Only people near the correspondence have heard it.
+export function earthLetter(game,entity,role,visit) {
+  const s=game.state;
+  if(s.narrative?.quests?.earth_long_silence || s.openingMission?.status==='active'||s.interior||s.exploration||
+    entity.type==='crew'||entity.data?.techLevel==='preflight'||!entity.id||!['archivist','courier','dockworker','pilot','medic'].includes(role))return null;
+  if(hash([s.seed,entity.id,'letter'].join('|'))%5!==0 || visit>1)return null;
+  const hints={
+    kettle:'Oren put a letter back on the outbound rack. The address is on Earth. I thought we’d retired that stamp.',
+    morrow:'Ines has been comparing the postmarks again. She says one of the addresses changed last week.',
+    bastion:'The receiving clerk still leaves a space for Earth on the family forms. Yesterday someone asked for a second line.',
+    ward:'Someone sent a forwarding address to Ines on Morrow. It’s the first time I’ve seen her ask for the original envelope.',
+    'crosswind-orsa':'A boy here wants to send a postcard to Earth. His grandmother knows the street number by heart.',
+    'crosswind-third-light':'We still relay the civil mail to Morrow. Ines checks the ones addressed to Earth herself.'
+  };
+  return hints[s.locationId]||null;
 }

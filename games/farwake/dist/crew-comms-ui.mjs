@@ -1,3 +1,7 @@
+import {localLifeSummary} from './local-life.mjs';
+import {politicalSummary} from './politics.mjs';
+import {dispatchNote} from './port-dispatch.mjs';
+import {workingWatch} from './watch-history.mjs';
 /** An on-demand crew and communications desk. It only displays public local state. */
 const text=value=>String(value??'');
 const number=(value,fallback=0)=>Number.isFinite(value)?value:fallback;
@@ -32,14 +36,21 @@ export function screeningGuidePrompt(game){
 
 /** Nearby entries are supplied by the same proximity/visibility rule as E/Use. */
 export function createCrewCommsUI({getGame,getNetwork=()=>null,getAwareness=()=>null,getContacts=()=>[],dialog,invoke,acceptResult,
- openCrew,openOnline,openRecentMessages,onChange=()=>{}}){
+ openCrew,openOnline,openRecentMessages,openDuty=null,onChange=()=>{}}){
  let revision=0,pending=false,view=null,signature='';
  const element=(tag,className='',value='')=>{const node=document.createElement(tag);node.className=className;node.textContent=text(value);return node;};
  const append=(parent,tag,className,value)=>{const node=element(tag,className,value);parent.append(node);return node;};
  const context=()=>({game:getGame(),captainId:getGame()?.state?.multiplayer?.captainId,revision,kind:dialog.kind});
  const current=owner=>owner.game===getGame()&&owner.captainId===getGame()?.state?.multiplayer?.captainId&&owner.revision===revision&&dialog.opened&&owner.kind===dialog.kind;
  const publicContacts=()=>(getContacts()||[]).filter(contact=>contact?.id&&contact.available!==false&&typeof contact.open==='function').slice(0,4);
- const snapshot=()=>{const status=custodyPresentation(getGame());return JSON.stringify({screening:screeningPresentation(getGame()),custody:status&&{phase:status.phase,title:status.title,countdown:status.countdown,detail:status.detail,captorName:status.captorName,vesselName:status.vesselName,factors:status.factors,actions:status.actions},contacts:publicContacts().map(({id,label,detail})=>({id,label,detail})),crew:getGame()?.livingCrew?.map(({id,name,health,status})=>({id,name,health,status})),awareness:getAwareness(),connected:getNetwork()?.connected});};
+ const reports=()=>{const game=getGame(),s=game.state;
+  if(!s.systemId||!s.ship)return null;
+  const local=localLifeSummary(game),extra=dispatchNote(game);
+  if(extra)local.push(extra);
+  const [identity,...politics]=politicalSummary(game);
+  return {local,identity,politics,incident:s.ship.watchIncident,watch:workingWatch(game)};
+ };
+ const snapshot=()=>{const status=custodyPresentation(getGame());return JSON.stringify({incident:getGame()?.state?.ship?.watchIncident?.phase,cycle:getGame()?.state?.worldDirector?.revision,screening:screeningPresentation(getGame()),custody:status&&{phase:status.phase,title:status.title,countdown:status.countdown,detail:status.detail,captorName:status.captorName,vesselName:status.vesselName,factors:status.factors,actions:status.actions},contacts:publicContacts().map(({id,label,detail})=>({id,label,detail})),crew:getGame()?.livingCrew?.map(({id,name,health,status})=>({id,name,health,status})),awareness:getAwareness(),connected:getNetwork()?.connected});};
  function begin(title,kind,eyebrow){revision++;dialog.open(title,kind,{eyebrow});const root=append(dialog.body,'div','crew-comms');view=kind;return root;}
  function message(root,heading,detail,{warning=false}={}){
   const card=append(root,'section',`comms-status${warning?' comms-warning':''}`);append(card,'strong','',heading);if(detail)append(card,'p','',detail);return card;
@@ -52,9 +63,22 @@ export function createCrewCommsUI({getGame,getNetwork=()=>null,getAwareness=()=>
  function open(){
   const game=getGame(),network=getNetwork(),awareness=getAwareness(),status=custodyPresentation(game),contacts=publicContacts();
   const root=begin('Crew & comms','crew-comms',network?'SHARED GALAXY · LIVE COMMUNICATIONS':'SHIP COMPUTER · PEOPLE & MESSAGES');
+  const info=reports();
+  if(info?.incident?.phase==='warning'){
+    const ship=game.state.ship.id,can=network?game.state.multiplayer?.canIsolateBypass:game.state.mode==='ship'||game.state.interior?.kind==='ship';
+    message(root,'Unauthorized power reroute',info.incident.text,{warning:true});
+    row(root,{id:'cut-bypass',label:'Cut the bypass',detail:can?'Isolate the weapons bus and relieve the operator.':'Alert the captain or a cleared helm officer.',disabled:pending||!can,action:async()=>{
+      if(pending||getGame()?.state?.ship?.id!==ship)return;
+      pending=true;const waiting=context();
+      try{const result=await invoke('isolateBypass',{});if(!current(waiting))return;acceptResult(result);if(result?.ok)onChange(result);}
+      finally{pending=false;if(current(waiting))open();}
+    }});
+  }
   if(status)row(root,{id:'custody',label:status.identity,detail:status.compact,action:openCustody});
   const screening=screeningPresentation(game);if(screening)row(root,{id:'sol-screening',label:screening.identity,detail:screening.compact,action:openScreening});
   const crew=game?.livingCrew||[],names=crew.slice(0,2).map(member=>member.name).filter(Boolean).join(', ');
+  if(openDuty&&game?.crewDutyStatus?.())row(root,{id:'crew-duty',label:'Crew stations & orders',detail:'Helm, gunners, repairs, medical and security watch',action:openDuty});
+  if(info)row(root,{id:'dispatches',label:'Local work & dispatches',detail:info.local[0]||info.politics[0]||info.identity,action:openReports});
   row(root,{id:'manifest',label:'Crew manifest',detail:crew.length?`${crew.length} living crewmate${crew.length===1?'':'s'}${names?' · '+names:''}${crew.length>2?' +'+(crew.length-2):''}`:'Crew, berths, health and hiring',action:openCrew});
   row(root,{id:'shared-crew',label:network?'Shared crew & boarding':'Play together',detail:network?.connected?awareness?.detail||'Captains, invitations and ship permissions':network?'Reconnecting to your galaxy':'Create or join a shared galaxy',action:openOnline});
   if(contacts.length){append(root,'h3','comms-section-title','Within reach');for(const contact of contacts)row(root,{id:'contact:'+contact.id,label:contact.label||'Open channel',detail:contact.detail,action:()=>{
@@ -63,6 +87,23 @@ export function createCrewCommsUI({getGame,getNetwork=()=>null,getAwareness=()=>
   row(root,{id:'recent-messages',label:'Recent messages',detail:'Read the complete notices from this visit',action:openRecentMessages});
   if(network)append(root,'p','comms-live-note','The shared galaxy keeps moving while this panel is open.');
   dialog.choices([{label:'Return to the world',action:()=>dialog.close()}]);signature=snapshot();return root;
+ }
+ function openReports(){
+  const info=reports(),game=getGame();
+  if(!info)return open();
+  const root=begin('Local work & dispatches','port-dispatches',game.currentSystem?.name||'PUBLIC FREQUENCY');
+  message(root,'How you’re known here',info.identity);
+  if(info.local.length){
+    append(root,'h3','comms-section-title','Around the system');
+    for(const line of info.local)append(root,'p','comms-report',line);
+  }
+  append(root,'h3','comms-section-title','Public channels');
+  for(const text of info.politics.length?info.politics:['No new joint relief or border notices.'])append(root,'p','comms-report',text);
+  if(info.incident)message(root,'Engineering review',info.incident.text,{warning:info.incident.phase==='warning'});
+  if(info.watch.length){append(root,'h3','comms-section-title','Aboard your ship');for(const line of info.watch)append(root,'p','comms-report',line);}
+  if(getNetwork())append(root,'p','comms-live-note','This is a snapshot. Reopen for a fresh dispatch.');
+  dialog.choices([{label:'Crew & comms',action:open},{label:'Return to the world',action:()=>dialog.close()}]);
+  return root;
  }
  function openCustody(){
   const game=getGame(),status=custodyPresentation(game),root=begin(status?.detained?'Custody & release':'Tractor status','custody',status?.captorName||'CURRENT SITUATION');

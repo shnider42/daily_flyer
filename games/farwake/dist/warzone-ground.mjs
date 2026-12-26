@@ -1,5 +1,6 @@
 /** Crosswind's ground war. One bounded encounter is stepped by the shared room,
  * while relief work and its rewards belong to the captain who actually does it. */
+import { openLifeRequests } from './local-life.mjs';
 import { ensureSidearm, getPersonalWeapon, personalWeaponDamage, sidearmAim, clearSidearmSight } from './combat.mjs';
 import { isCabinWalkable } from './interior-layouts.mjs';
 import { pixelLine, pixelRing } from './pixel-art.mjs';
@@ -326,6 +327,8 @@ export function normalizeWarzoneGroundStories(raw){
  const stages={hospital:['unasked','accepted','part','powered','done'],evacuation:['unasked','accepted','escorting','arrived','done'],names:['unasked','accepted','ready','done']};for(const key of Object.keys(stages))if(stages[key].includes(raw[key]?.stage))s[key].stage=raw[key].stage;
  s.hospital.allocation=['theatre','triage'].includes(raw.hospital?.allocation)?raw.hospital.allocation:null;s.names.registry=raw.names?.registry===true;s.names.tags=raw.names?.tags===true;s.names.decision=['public','families'].includes(raw.names?.decision)?raw.names.decision:null;
  s.dispatch.decision=['relief','hauler'].includes(raw.dispatch?.decision)?raw.dispatch.decision:null;
+ if(s.dispatch.decision && ['delivery','crew','mining'].includes(raw.dispatch?.followup))s.dispatch.followup=raw.dispatch.followup;
+ if(s.evacuation.stage==='done'&&raw.evacuation?.pets===true)s.evacuation.pets=true;
  if(['escorting','arrived','done'].includes(s.evacuation.stage))s.evacuation.escort={...restoredPoint(raw.evacuation?.escort,point(79,59)),moving:false,waiting:false,walkTime:0};return s;
 }
 function stepEscort(state,actor,dt,layout,event){
@@ -337,9 +340,12 @@ function stepEscort(state,actor,dt,layout,event){
 const option=(id,label)=>({id,label});
 function storyReply(stories,id){
  const h=stories.hospital,e=stories.evacuation,n=stories.names;
- if(id==='refuge-arrivals')return{text:(e.stage==='done'?'VERIFIED ARRIVALS: Siv, Oren and Mara, escorted out of Ashfall by your captain. Their beds are in the southern bay. Siv left a note: “You can visit us somewhere that is not a battlefield.”':'The Vey tenant manifest has no completed evacuation by your captain yet. Asha’s desk at Ashfall can assign an escort for Siv, Oren and Mara. Other families wait beside the arrivals board.')+(stories.dispatch.decision==='relief'?' HEATING UPDATE: your Lorn shipment has powered the whole sleeping hall. The maintenance worker has put away the rotating-heat schedule.':stories.dispatch.decision==='hauler'?' HEATING UPDATE: the refuge remains on rotating heat while the cooperative hauler returns to service. Reception keeps blankets available and records the outstanding cell request.':' HEATING UPDATE: sleeping bays take turns on the working circuit. Cistern Nine on Lorn has a disputed spare cell shipment.')};
+ if(id==='refuge-arrivals')return{text:(e.stage==='done'?'VERIFIED ARRIVALS: Siv, Oren and Mara, escorted out of Ashfall by your captain. Their beds are in the southern bay. Siv left a note: “You can visit us somewhere that is not a battlefield.”':'The Vey tenant manifest has no completed evacuation by your captain yet. Asha’s desk at Ashfall can assign an escort for Siv, Oren and Mara. Other families wait beside the arrivals board.')+(e.pets?' Oren has collected his cat from the new animal bays.':'')+(stories.dispatch.followup&&stories.dispatch.decision==='hauler'?' HEATING UPDATE: Bren has taken down the rota. The first night on half heat remains on the log.':stories.dispatch.decision==='relief'?' HEATING UPDATE: your Lorn shipment has powered the whole sleeping hall. The maintenance worker has put away the rotating-heat schedule.':stories.dispatch.decision==='hauler'?' HEATING UPDATE: the refuge remains on rotating heat while the cooperative hauler returns to service. Reception keeps blankets available and records the outstanding cell request.':' HEATING UPDATE: sleeping bays take turns on the working circuit. Cistern Nine on Lorn has a disputed spare cell shipment.')};
  if(id==='fuel-dispatch'){
-  if(stories.dispatch.decision)return{text:stories.dispatch.decision==='relief'?'Edda: “Your cells reached Thawline on Orsa. The whole sleeping hall is heated. Rafi’s cooperative hauler is still waiting, and the ledger keeps that cost visible.”':'Edda: “The cooperative hauler is working again. Six driver households have their next paid run. Thawline still rotates its heating; their request stays at the top of the next civilian batch.”'};
+  if(stories.dispatch.followup)return{text:stories.dispatch.decision==='relief'?
+    'Edda: “Orsa got the first cells. The cooperative is running again. I’ve left the missed wages in the ledger. Somebody owes those families a shift.”':
+    'Edda: “The hauler got the first run. The second set went to Bren. I left the cold night in the log too.”'};
+  if(stories.dispatch.decision)return{text:stories.dispatch.decision==='relief'?'Edda: “Your cells reached Thawline on Orsa. The whole sleeping hall is heated. Rafi’s cooperative hauler is still waiting. Third Light has starters. Or bring ore to Lorn’s exchange.”':'Edda: “The cooperative hauler is working again. Six driver households have their next paid run. Thawline still rotates its heating. Take the next cells at Lorn’s exchange or bring ore to Orsa.”'};
   return{text:'Edda: “These spare cells are released from military quota. Sending them to Orsa heats the whole refuge hall. Restarting the cooperative hauler restores six households’ work and pays your 90-credit dispatch fee. Whichever you choose, I record the unmet request too.”',options:[option('relief','Send the cells to Orsa’s refuge heaters'),option('hauler','Restart the civilian hauler · 90 cr')]};
  }
  if(id==='hospital'){
@@ -387,6 +393,7 @@ export function warzoneGroundStoryAction(game,entity,action,optionId){
  else if(id==='fuel-dispatch'){stories.dispatch.decision=optionId;credits=optionId==='hauler'?90:0;text=storyReply(stories,id).text;}
  else return game._fail('That relief action cannot be completed here.','warzone-story');
  stories.revision++;game.state.credits+=credits;
+ if(id==='fuel-dispatch'||id==='evacuation')openLifeRequests(game);
  const flag=`warzone:ashfall:${id}:${optionId}`;if(!game.state.flags.includes(flag))game.state.flags.push(flag);
  game.recordActivity?.('explore',{token:flag});game._log(entity.name,text,'exploration');game._event('site-reward',{text,credits,warzoneStory:id});game._refreshJobs?.();return{ok:true,title:entity.name,text,credits};
 }
@@ -397,10 +404,20 @@ export function warzoneGroundSurfaceView(surface,stories){
  if(!surface?.warzone&&!surface?.site?.crosswindSupport)return surface;const s=stories?.version===1?stories:normalizeWarzoneGroundStories(stories),e=s.evacuation;
  if(surface.site?.crosswindSupport)return{...surface,warzoneStories:s,entities:surface.entities.flatMap(entity=>{
   const role=entity.data?.crosswindResident,spoken=text=>({...entity,text,data:{...entity.data,greeting:text,rumors:[]}});
-  if(role==='rescued-tenant')return e.stage==='done'?[entity]:[];
+  if(role==='rescued-tenant'){
+   if(e.stage!=='done')return[];
+   if(entity.data?.tenantIndex===1)return[spoken(e.pets?
+    'He came in on the shuttle. Wouldn’t look at me for an hour. Then he climbed inside my good shirt and went to sleep.':
+    'I kept the empty carrier. Our neighbour found the cat. She can bring him when the animal bays are ready. Third Light has pens. There’s also a wiring shift here on Orsa.')];
+   return[entity];
+  }
   if(role==='reception')return[spoken(e.stage==='done'?'I have Siv, Oren and Mara registered. They are resting in the south bay. Thank you for bringing three people here instead of three missing-person notices.':'You can check the arrivals board beside me. Asha coordinates escorts at the southern clinic on Vey; we receive the people who reach her.')];
+  if(role==='heating'&&s.dispatch.decision==='hauler'&&s.dispatch.followup)return[spoken('The cells are in. I went round last night to switch bays out of habit. I got to leave them all on.')];
   if(role==='heating')return[spoken(s.dispatch.decision==='relief'?'All sleeping bays have heat now. Those cells from Lorn were delivered on your dispatch authorization. I removed the rotation schedule.':s.dispatch.decision==='hauler'?'We are still rotating the heat. The hauler’s families needed the work too. I will keep our request visible until the next cells come.':entity.text)];
   if(role==='dispatcher')return[spoken(storyReply(s,'fuel-dispatch').text)];
+  if(role==='driver'&&s.dispatch.followup)return[{...spoken(s.dispatch.decision==='relief'?
+    'We lost the first run. Nobody on that sheet got paid for it. Today I collected six signatures for the next one.':
+    'Bren called from Orsa. The heaters are on. I’ll still hear about the night we left them cold, and rightly so.'), x:point(7,16).x,y:point(7,16).y}];
   if(role==='driver')return[{...spoken(s.dispatch.decision==='hauler'?'The hauler is running again. We have six families’ next pay run, and a delivery slot reserved for the refuge as soon as cells become available.':s.dispatch.decision==='relief'?'The refuge has heat. We are still waiting. Edda kept our six names on the next dispatch request; I will hold her to that.':entity.text),...(s.dispatch.decision==='hauler'?{x:point(7,16).x,y:point(7,16).y}:{})}];
   return[entity];
  })};
@@ -435,7 +452,7 @@ export function drawWarzoneInfantryKit(ctx,unit,time=0){
  * computed from ten bounded blast records. Rendering never advances combat. */
 export function drawWarzoneGroundEffects(ctx,surface,encounter,{time=0,cameraX=0,cameraY=0,width=800,height=600,reduceMotion=false,layer='floor'}={}){
  if(surface?.site?.crosswindSupport){
-  if(layer==='floor'&&surface.site.crosswindSupport==='refuge'&&surface.warzoneStories?.dispatch?.decision==='relief'){ctx.fillStyle='#e4c992';for(const x of[8,20,29])ctx.fillRect(x*T,21*T,24,3);}
+  if(layer==='floor'&&surface.site.crosswindSupport==='refuge'&&(surface.warzoneStories?.dispatch?.decision==='relief'||surface.warzoneStories?.dispatch?.followup)){ctx.fillStyle='#e4c992';for(const x of[8,20,29])ctx.fillRect(x*T,21*T,24,3);}
   return;
  }
  if(!surface?.warzone)return;const w=encounter?.warzoneGround,at=encounter?.time||0,visible=p=>p.x>cameraX-120&&p.y>cameraY-140&&p.x<cameraX+width+120&&p.y<cameraY+height+140,px=(c,x,y,ww,hh)=>{ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),Math.max(1,Math.round(ww)),Math.max(1,Math.round(hh)));};

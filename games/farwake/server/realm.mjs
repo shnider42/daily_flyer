@@ -43,6 +43,7 @@ import { routeShipPower } from '../dist/ship-power.mjs';
 import { applyGunneryAim } from '../dist/gunnery.mjs';
 import { navyDutyAccess, navyDutyRoles } from '../dist/navy-duty.mjs';
 import { syncNavyCrewSurface } from '../dist/navy-crew.mjs';
+import { syncActiveCrewSurface } from '../dist/active-crew.mjs';
 import { occupiedVesselThreats } from '../dist/music-context.mjs';
 import { CASUAL_START_UPGRADES, publicStartingPort } from '../dist/livelihoods.mjs';
 import { discardGamblingReplay } from '../dist/gambling.mjs';
@@ -91,7 +92,7 @@ export class Realm extends BoardingAuthority {
     }
     // This creation preference applies only to new captains. Loading an old
     // galaxy or resuming an existing passport never starts a new opening.
-    this.settings = Object.freeze({ openingMission: (snapshot ? snapshot.settings?.openingMission : settings?.openingMission) === true, startTogether: (snapshot ? snapshot.settings?.startTogether : settings?.startTogether) === true });
+    this.settings = Object.freeze({ peopleSeedVersion: snapshot && snapshot.settings?.peopleSeedVersion !== 2 ? 1 : 2, openingMission: (snapshot ? snapshot.settings?.openingMission : settings?.openingMission) === true, startTogether: (snapshot ? snapshot.settings?.startTogether : settings?.startTogether) === true });
     // Only explicitly created crew lobbies receive a one-time departure grant.
     // Missing metadata on an established realm never opens a new lobby.
     this.groupStart = snapshot ? (snapshot.groupStart ? clone(snapshot.groupStart) : null) : this.settings.startTogether ? { version: 1, status: 'assembling', selectedClassId: null, selectionRevision: 0, launchedAt: null, participants: [], vesselId: null } : null;
@@ -316,7 +317,7 @@ export class Realm extends BoardingAuthority {
     if (this.conflicted || this.storageError) throw new Error('Realm persistence is temporarily unavailable.');
     if (this.onlineCount >= MAX_ONLINE) throw new Error('This realm already has ten online captains.');
     if (this.captains.size >= 256) throw new Error('This realm has reached its saved-passport limit.');
-    const id = newCaptainId(), token = newSecret(), game = new Game(this.seed, {...options, startContext:'shared', casualCrewIdentity:id, name:cleanName(name), openingMission:this.settings.openingMission});
+    const id = newCaptainId(), token = newSecret(), game = new Game(this.seed, {...options, peopleSeedVersion:this.settings.peopleSeedVersion, startContext:'shared', casualCrewIdentity:id, name:cleanName(name), openingMission:this.settings.openingMission});
     game._directorShared=this.director;
     const atPort = game.state.mode === 'person' && !game.state.interior && !!game.state.locationId;
     if (!atPort && game.state.startMode !== 'casual') { const angle = this.captains.size * 2.399963; game.state.ship.x = Math.sin(angle) * 155; game.state.ship.y = Math.cos(angle) * 155; }
@@ -534,6 +535,8 @@ export class Realm extends BoardingAuthority {
     actor.netOnCordonCapture=details=>this._captureSolVessel(vessel,actor,details);
     actor.state.stationView=null;
     const commander=this.captains.get(vessel.helmOwner)||this.captains.get(vessel.occupation?.controllerId)||beneficiary;
+    // Private knowledge used in the decision stays on the actual captain.
+    actor._watchCaptain=commander.aboard===vessel.id&&commander.session?commander.game:null;
     actor.state.warzone=commander.game.state.warzone;
     actor.warzoneFaction=()=>vessel.npcEnemyId&&!vessel.captured?this._enemyFor(vessel)?.faction||null:commander.game.warzoneFaction();
     actor.warzoneHostilities=()=>[...new Set([...(vessel.warzoneHostileFactions||[]),...commander.game.warzoneHostilities()])];
@@ -572,7 +575,7 @@ export class Realm extends BoardingAuthority {
     // Exterior suit coordinates are not compartment coordinates. Interior
     // fire and impact exposure must never damage a worker through that map.
     actor._damageHumans=actor._npcWorkers.filter(game=>game.state.interior?.kind!=='eva');
-    actor._damageCrewPositions=vessel.pvp?.crewActors||(vessel.npcContractId?inventory.crew.map(member=>({crewId:member.id,x:member.x,y:member.y})):null);
+    actor._damageCrewPositions=vessel.pvp?.crewActors||inventory.crew.filter(member=>Number.isFinite(member.x)&&Number.isFinite(member.y)).map(member=>({crewId:member.id,x:member.x,y:member.y}));
     actor._navyCrewInCombat=vessel.pvp?.phase==='active';
     actor.netOnInteriorCasualty=game=>{
       const captain=[...this.captains.values()].find(c=>c.game===game&&c.aboard===vessel.id);
@@ -683,7 +686,12 @@ export class Realm extends BoardingAuthority {
     }
     this._linkNpcVessel(vessel);
     const events = actor.drainEvents();
-    for (const captain of this.captains.values()) if (captain.aboard === vessel.id || captain.id === owner.id) captain.events.push(...events);
+    for (const captain of this.captains.values()) {
+      if (captain.aboard === vessel.id) captain.events.push(...events);
+      // Internal station reports stay aboard. Legacy contract announcements
+      // and other ownership events retain their absent-owner delivery.
+      else if (captain.id === owner.id) captain.events.push(...events.filter(event => event.type !== 'crew-duty' || !event.vesselId));
+    }
     if (vessel.dockedAt && vessel.dockedAt !== previousDock) this._notifyDockedCrew(vessel);
   }
   _solClearanceForVessel(vessel) {
@@ -706,7 +714,7 @@ export class Realm extends BoardingAuthority {
     const primary = captain.id === vessel.ownerId && captain.ownedVesselId === vessel.id;
     vessel.ship.humanOccupants = Math.max(1, [...this.captains.values()].filter(other => other.aboard === vessel.id).length);
     state.ship = vessel.ship; for (const field of fields) state[field] = inventory[field];
-    state.multiplayer={serverAuthoritative:true,ownedVesselId:captain.ownedVesselId,aboardVesselId:vessel.id,crewRole:captain.crewRole,weaponsAllowed:this._canRole(captain,vessel,'weapons'),dockedAt:vessel.dockedAt||null,solClearance:this._solClearanceFor(captain,vessel)};game._permittedVessel=vessel.ship;
+    state.multiplayer={serverAuthoritative:true,ownedVesselId:captain.ownedVesselId,aboardVesselId:vessel.id,crewRole:captain.crewRole,weaponsAllowed:this._canRole(captain,vessel,'weapons'),crewOrdersAllowed:this._crewOrdersAllowed(captain,vessel),dockedAt:vessel.dockedAt||null,solClearance:this._solClearanceFor(captain,vessel)};game._permittedVessel=vessel.ship;
     // Reservations belong to their physical carrier; the underlying quests and
     // patients remain on the captain who accepted them, including a visiting pilot.
     game.narrativeBerths = () => this._passengerBerths(vessel).narrative;
@@ -828,6 +836,20 @@ export class Realm extends BoardingAuthority {
     return vessel.ownerId === captain.id || this._canBoard(captain, vessel) && (role === 'passenger' || (vessel.grants[captain.id] ? vessel.grants[captain.id].roles?.includes(role) : vessel.allowCrew && ['weapons', 'engineering', 'scanner', 'medical', 'security'].includes(role)));
   }
   _helm(captain, vessel) { return !!vessel && vessel.helmOwner === captain.id && captain.aboard === vessel.id && captain.game.state.mode === 'ship'; }
+  _canIsolateBypass(c,v){
+    const state=c?.game?.state;
+    return !!(v && c?.session && c.aboard===v.id && v.systemId===state.systemId && !v.destroyed && !v.dockedAt && !v.npcContractId &&
+      !v.impound && !v.occupation?.contested && v.pvp?.phase!=='active' && !v.npcOccupied && state.person.health>0 && !state.person.down &&
+      (this._helm(c,v)||state.interior?.kind==='ship'&&state.interior.location?.vesselId===v.id) && this._canRole(c,v,'helm'));
+  }
+  _crewOrdersAllowed(captain, vessel = this.vessels.get(captain?.aboard)) {
+    const state=captain?.game?.state;
+    return !!(state&&captain.session&&vessel&&!vessel.npcContractId&&!vessel.destroyed&&vessel.ship.hull>0&&!vessel.impound&&!vessel.ship.impoundedBy&&
+      captain.aboard===vessel.id&&state.systemId===vessel.systemId&&state.person.health>0&&!state.person.down&&!captain.game.medicalRecoveryActive()&&
+      !state.npcContract?.active&&!vessel.occupation?.contested&&vessel.boarding?.phase!=='active'&&vessel.pvp?.phase!=='active'&&
+      (this._helm(captain,vessel)||state.mode==='person'&&state.interior?.kind==='ship'&&state.interior.location?.vesselId===vessel.id)&&
+      this._canRole(captain,vessel,'helm'));
+  }
   _location(captain) {
     if(captain.game.state.interior?.kind==='eva'&&captain.aboard){
       const vessel=this.vessels.get(captain.aboard);
@@ -873,14 +895,19 @@ export class Realm extends BoardingAuthority {
     const location = this._location(captain); if (!location) return null;
     const encounter=captain.game.state.exploration?.encounter;
     if(encounter?.field&&captain.game.state.interior?.kind==='site')location.field=encounter.field;
-    // A service ship's company moves on its authoritative watch clock. Their
-    // positions are projected below; walking sailors must not rebuild a large
-    // capital-ship floor plan on every simulation tick.
-    const crewKey = (location.crew || []).map(member => member.serviceCrew ? { id: member.id, species: member.species, alive: !member.dead && member.status !== 'dead' && member.health > 0 } : member);
+    // Working crews move on their authoritative watch clock. Dynamic poses,
+    // wounds and job progress are projected below, not used to rebuild the
+    // whole cabin every time a navigator or repair team takes another step.
+    const crewKey = (location.crew || []).map(member => member.serviceCrew
+      ? { id: member.id, species: member.species, alive: !member.dead && member.status !== 'dead' && member.health > 0 }
+      : member.crewDuty || member.damageControlJob
+        ? { id: member.id, name: member.name, role: member.role, species: member.species, color: member.color, bunkIndex: member.bunkIndex, berthIndex: member.berthIndex, alive: !member.dead && member.status !== 'dead' && member.health > 0 }
+        : member);
     const key = `${location.id}:${location.classId || ''}:${location.dockedAt || ''}:${!!location.evacuated}:${location.field?.revision||0}:${JSON.stringify(crewKey)}:${JSON.stringify(location.guests || [])}:${JSON.stringify(location.bunkAssignments || {})}`;
     if (captain.surfaceCache?.key !== key) captain.surfaceCache = { key, value: generateSurface(location, this.seed, captain.game.state.flags) };
     const surface = updateNpcLife(captain.surfaceCache.value, time, { holds: this._npcHoldsFor(captain, time) });
     syncNavyCrewSurface(surface, location.crew || []);
+    syncActiveCrewSurface(surface, location.crew || []);
     const view=warzoneGroundSurfaceView(storySurfaceView(fieldSurfaceView(surface,encounter),encounter),captain.game.state.warzoneStories);
     syncRecoveredCrewSurface(view,captain.game);
     return view;
@@ -1148,6 +1175,16 @@ export class Realm extends BoardingAuthority {
     if (name === 'openingAction') return game.openingAction(a.action, { entityId: a.entityId });
     if(name==='leaveGunnery'){
       c.input={...EMPTY_INPUT};c.appliedInput={...EMPTY_INPUT};return game.leaveGunnery();
+    }
+    if(name==='isolateBypass'){
+      if(!this._canIsolateBypass(c,active))return fail('Only the active captain or a cleared helm officer aboard can isolate this circuit.','permission');
+      return this._withShip(c,active,()=>game.isolateBypass());
+    }
+    if(name==='setCrewOrders'){
+      if(!this._crewOrdersAllowed(c,active))return fail('Crew orders require the owner or a captain with helm permission aboard this ship.','permission');
+      // Use only the authenticated captain's occupied hull. Supplied vessel,
+      // captain, crew and station state cannot redirect these orders.
+      return this._withShip(c,active,()=>game.setCrewOrders(a));
     }
     if(name==='setShipPower'){
       if(!active||game.state.person.down||game.medicalRecoveryActive()||this._hostileOccupied(active))return fail('Board a safe operational vessel before routing power.','location');
@@ -1673,11 +1710,22 @@ export class Realm extends BoardingAuthority {
       const actor = this._actor(vessel), helm = this.captains.get(vessel.helmOwner);
       actor.state.stats.time = timeBefore.get(actor._economyCaptainId || vessel.ownerId) || 0;
       const participants = activeCaptains.filter(c => this._onBoardingDeck(c, vessel));
-      const pilot = helm && this._helm(helm, vessel) && helm.session && helm.game.state.person.health>0 && !helm.game.state.person.down ? helm.appliedInput || EMPTY_INPUT : { ...EMPTY_INPUT, flightAssist: vessel.flightAssist !== false };
+      const humanHelm=!!(helm&&this._helm(helm,vessel)&&helm.session&&helm.game.state.person.health>0&&!helm.game.state.person.down);
+      const pilot = humanHelm ? helm.appliedInput || EMPTY_INPUT : { ...EMPTY_INPUT, flightAssist: vessel.flightAssist !== false };
       if (helm?.session) vessel.flightAssist = pilot.flightAssist;
-      const gunners = activeCaptains.filter(c => c.aboard === vessel.id && c.crewRole === 'weapons' && this._canRole(c, vessel, 'weapons') && this._atStation(c, 'weapons') && c.appliedInput?.fire);
+      const stationGunners=activeCaptains.filter(c=>c.session&&c.aboard===vessel.id&&c.game.state.person.health>0&&!c.game.state.person.down&&c.crewRole==='weapons'&&this._canRole(c,vessel,'weapons')&&this._atStation(c,'weapons'));
+      const gunners = stationGunners.filter(c=>c.appliedInput?.fire);
       const weapons = gunners.length ? gunners[this.tick % gunners.length] : null;
-      actor.stepPilot(dt, { ...pilot, fire: false }, { operateShip: !vessel.dockedAt, boardingParticipants: participants.map(c => c.game) });
+      // The same selected mount stays in human hands between shots. NPCs use
+      // vacant batteries, then yield the primary mount while the helm fires.
+      const humanBatteryIds=[...new Set(stationGunners.flatMap(c=>this._gunneryActive(c,vessel)?[c.game.state.person.gunneryBatteryId||'fore']:c.appliedInput?.fire?['fore']:[]))];
+      const crewContext={humanHelm,humanPrimaryFire:!!pilot.fire,humanBatteryIds,
+        crewPresent:activeCaptains.some(c=>c.session&&c.aboard===vessel.id&&c.game.state.systemId===vessel.systemId),
+        externalConflict:!!(vessel.pvp?.phase==='active'||vessel.occupation?.contested||vessel.npcOccupied),
+        docked:!!vessel.dockedAt,contested:actor.state.boarding?.phase==='active'||vessel.pvp?.phase==='active'||!!vessel.occupation?.contested||!!vessel.npcOccupied,
+        friendlyShips:[...this.vessels.values()].filter(other=>other.id!==vessel.id&&other.systemId===vessel.systemId&&!other.destroyed&&!other.impound).map(other=>other.ship)};
+      actor._watchAttended=crewContext.crewPresent&&!crewContext.externalConflict;
+      actor.stepPilot(dt, { ...pilot, fire: false }, { operateShip: !vessel.dockedAt, boardingParticipants: participants.map(c => c.game), crewContext });
       occupiedSystems.add(vessel.systemId);
       if (!vessel.dockedAt && actor.state.boarding?.phase !== 'active' && (weapons || pilot.fire)) {
         // Every battery has one physical cycle, shared by all its operators.
@@ -1699,6 +1747,9 @@ export class Realm extends BoardingAuthority {
           else if(!vessel.npcContractId)actor.fireWeapons(weapons?.id || helm?.id || vessel.ownerId);
         }
       }
+      // Human requests consume the real hull's energy/cooldown first. This is
+      // once per vessel, irrespective of how many captains are on its deck.
+      actor.stepActiveCrewWeapons(dt,crewContext);
       for (const person of participants) if (!vessel.pvp && actor.state.boarding?.phase === 'active') { actor.updatePersonAim(person.game, person.appliedInput || {}); if (person.appliedInput?.fire) actor.attackBoarder(null, person.game, person.appliedInput); }
       if (vessel.pvp) this._stepPvP(vessel, dt, activeCaptains);
       if (!actorsBySystem.has(vessel.systemId)) actorsBySystem.set(vessel.systemId, []); actorsBySystem.get(vessel.systemId).push(actor);
@@ -1785,7 +1836,7 @@ export class Realm extends BoardingAuthority {
     else if(state.interior?.kind==='eva'&&c.aboard)state.interior.location=clone(this._location(c));
     else if (state.interior?.kind === 'derelict') state.interior.location = clone(this._location(c));
     const currentDock = c.aboard ? this._dockedBody(vessel) : null;
-    state.multiplayer = { groupStartStatus: c.launchStatus || null, waitingForGroupStart: this._isGroupWaiting(c), captainId: c.id, name: c.name, realmCode: this.id, ownedVesselId: c.ownedVesselId, aboardVesselId: c.aboard || null, crewRole: c.crewRole, weaponsAllowed:!!c.aboard&&this._canRole(c,vessel,'weapons'),powerAllowed:!!c.aboard&&((ownState.mode==='ship'&&vessel?.helmOwner===c.id&&this._canRole(c,vessel,'helm'))||(ownState.interior?.kind==='ship'&&this._canRole(c,vessel,'engineering')&&this._atStation(c,'engineering'))), home: clone(c.home), serverAuthoritative: true,
+    state.multiplayer = { groupStartStatus: c.launchStatus || null, waitingForGroupStart: this._isGroupWaiting(c), captainId: c.id, name: c.name, realmCode: this.id, ownedVesselId: c.ownedVesselId, aboardVesselId: c.aboard || null, crewRole: c.crewRole, weaponsAllowed:!!c.aboard&&this._canRole(c,vessel,'weapons'),canIsolateBypass:ship.watchIncident?.phase==='warning'&&this._canIsolateBypass(c,vessel),crewOrdersAllowed:this._crewOrdersAllowed(c,c.aboard?this.vessels.get(c.aboard):null),powerAllowed:!!c.aboard&&((ownState.mode==='ship'&&vessel?.helmOwner===c.id&&this._canRole(c,vessel,'helm'))||(ownState.interior?.kind==='ship'&&this._canRole(c,vessel,'engineering')&&this._atStation(c,'engineering'))), home: clone(c.home), serverAuthoritative: true,
       dockedAt: currentDock?.id || null, dockedName: currentDock?.name || null, dockedKind: currentDock?.kind || null, solClearance:this._solClearanceFor(c),solReview:solCordonReview(this.rooms.get('sol')?.runtime||this.worlds.sol?.record,ship.id),
       solScreeningAllowed:!!vessel&&!vessel.destroyed&&vessel.systemId==='sol'&&vessel.dockedAt==='threshold'&&state.systemId==='sol'&&state.locationId==='threshold'&&!state.interior&&[c.portVesselId,c.ownedVesselId].includes(vessel.id)&&this._canRole(c,vessel,'helm')&&this._nearTypes(c,['mechanic','merchant','jobboard','npc']),
       canUseBoardingAirlock: this._canUseBoardingAirlock(c), boardingTargets: this._boardingTargets(c),

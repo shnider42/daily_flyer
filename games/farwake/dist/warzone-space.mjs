@@ -1,3 +1,4 @@
+import {grappleFactor} from './watch-history.mjs';
 /** A bounded, persistent fleet war. The room authority calls this exactly once. */
 import { getShipClass, enemyHullProfile } from './fleet.mjs';
 import { CROSSWIND_SYSTEM_ID, CROSSWIND_ARRIVAL, WARZONE_FACTION_STYLE, WARZONE_FACTION_HULLS, WARZONE_HULL_TACTICS, isWarzoneSystem } from './warzone-content.mjs';
@@ -601,10 +602,12 @@ function advanceBoarding(runtime, participants, options) {
   if (state.clock < state.nextBoardingAt || !options.onBoarding) return;
   state.nextBoardingAt = state.clock + between(state, 55, 125);
   // A grapple is a rare opportunity, not the default behavior of an exposed ship.
-  if (random(state) >= .13) return;
+  const opportunity=random(state);
+  if (opportunity >= .195) return;
   const possibilities = runtime.enemies.filter(combatant).flatMap(ship => participants.filter(participant => boardingPossible(ship, participant)).map(participant => ({ ship, participant })));
   if (!possibilities.length) return;
   const { ship, participant } = possibilities[Math.floor(random(state) * possibilities.length)];
+  if(opportunity>=.13*grappleFactor(participant.game,ship))return;
   ship.warzoneBoarding = { vesselId: participant.vesselId, until: state.clock + 4 };
   options.onEvent?.('boarding-warning', { enemyId: ship.id, playerId: participant.id, vesselId: participant.vesselId, text: `${ship.name} is making a boarding run. Restore shields or boost clear of its grapples.` });
 }

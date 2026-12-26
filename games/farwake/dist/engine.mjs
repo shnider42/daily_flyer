@@ -1,3 +1,5 @@
+import { dispatchJobs,dispatchBenefit } from './port-dispatch.mjs';
+import { wantsPrize,stepWatch,isolateBypass } from './watch-history.mjs';
 /**
  * COORDINATION root + galaxy_story — CONTENT ENCOUNTERS ARE THE UI PATH.
  * Canonical gates (please use exactly these in content):
@@ -36,6 +38,8 @@ import { CROSSWIND_SYSTEM_ID, CROSSWIND_ARRIVAL } from './warzone-content.mjs';
 import { installWarzoneSpace, stepWarzoneSpace, captureWarzoneSpace, notifyWarzoneDestroyed, recordWarzoneAggression as recordFleetAggression } from './warzone-space.mjs';
 import { WarzoneRules } from './warzone-rules.mjs';
 import { GunneryRules, clampGunneryAim, applyGunneryAim } from './gunnery.mjs';
+import { ActiveCrewRules } from './active-crew.mjs';
+import { crewMemberAvailable, breachAttempt, defenseTarget, clearInteriorShot } from './deck-watch.mjs';
 import { getGunneryBattery, batteryCooldown, advanceGunneryCooldowns } from './gunnery-batteries.mjs';
 import { navyDutyAccess } from './navy-duty.mjs';
 import { normalizeCharacter, normalizeAppearance, characterModifiers } from './character.mjs';
@@ -81,6 +85,7 @@ import {SolScreeningRules,markSolExposure,solDepartureAccess} from './sol-screen
 import {trafficRadioReply} from './traffic-dialogue.mjs';
 import {solCordonRetreat} from './sol-cordon.mjs';
 import {installFactionSupercapitals,captureFactionSupercapitals,stepFactionSupercapitals,damageFactionSupercapital,factionSupercapitalHit,supercapitalHullHit} from './faction-supercapitals.mjs';
+import {localJobs, completeLifeJob} from './local-life.mjs';
 import {peopleEventSource,recordPeopleEvent} from './people-event-rules.mjs';
 import { applySystemIdentityContext } from './system-identity.mjs';
 import { installShipBossEncounter, stepShipBosses, captureShipBosses, shipBossDamage, isShipBossActor } from './ship-bosses.mjs';
@@ -106,11 +111,6 @@ const hasPortServices = body => !!body && body.portServices !== false && body.la
 const cabinCache=new Map();
 const combatLayout=id=>{if(!cabinCache.has(id))cabinCache.set(id,cabinLayout(id));return cabinCache.get(id);};
 const facingOf=(dx,dy)=>Math.abs(dx)>Math.abs(dy)?dx<0?'left':'right':dy<0?'up':'down';
-const clearInteriorShot=(layout,a,b)=>{
-  const steps=Math.max(1,Math.ceil(distance(a,b)/6));
-  for(let i=1;i<steps;i++)if(!isCabinWalkable(layout,a.x+(b.x-a.x)*i/steps,a.y+(b.y-a.y)*i/steps,1))return false;
-  return true;
-};
 function interiorRoute(layout,start,target) {
   const index=p=>Math.floor(p.y/layout.tile)*layout.cols+Math.floor(p.x/layout.tile);
   const from=index(start),to=index(target);
@@ -155,7 +155,7 @@ function initialState(seed, options = {}) {
   const startMode=normalizeStartMode(options.startMode),shipless=startMode==='hardcore';
   return {
     version: SAVE_VERSION, galaxyEpoch: GALAXY_EPOCH, spaceVersion: SYSTEM_SPACE_VERSION, worldTypesVersion: WORLD_TYPES_VERSION, stationGeographyVersion: STATION_GEOGRAPHY_VERSION, seed: String(seed || 'farwake'), startMode, mode: shipless?'person':'ship', systemId: 'hearth', locationId: shipless?'morrow':null,
-    credits: 180, character, characterLocked: true, captainName: String(options.name || 'Captain').replace(/[<>\x00-\x1f]/g, '').trim().slice(0,32) || 'Captain', exploration: null, explorationRecords: {}, cargo: { ore: 0, crystal: 0 }, rep: Object.fromEntries(factionIds().map(id => [id, 0])), flags: [],
+    credits: 180, character, characterLocked: true, captainName: String(options.name || 'Captain').replace(/[<>\x00-\x1f]/g, '').trim().slice(0,32) || 'Captain', exploration: null, explorationRecords: {}, cargo: { ore: 0, crystal: 0 }, rep: Object.fromEntries(factionIds().map(id => [id, 0])), flags: [], peopleSeedVersion: options.peopleSeedVersion === 1 ? 1 : 2,
     upgrades: startMode==='casual'?{...CASUAL_START_UPGRADES}:{}, visited: ['hearth'], discovered: ['hearth'], missions: [], completedJobs: [], abandonedJobs: {}, journal: [], encounterHistory: [], openingMission: null, conversations: { version: 1, people: [] }, socialVisits: normalizeSocialVisits(), socialEpoch: 0,
     crew: [], formerCrew: [], memorial: [], fleet:{owned:shipless?[]:[starter.id],history:[]}, boarding:null, boardingHistory:[], knownLore: [], completedChapters: [], pendingEncounter: null, worlds: {},
     stats: { time: 0, oreMined: 0, crystalsMined: 0, kills: 0, jobs: 0, scans: 0, salvaged: 0, jumps: 0, dockings: 0, work: 0, talks: 0, rescues: 0, distance: 0, decisions: 0 },
@@ -245,6 +245,7 @@ export class Game {
     this.initializeNpcContracts();
     this.initializeVoyageMemory();
     this.initializeGunnery();
+    this.initializeActiveCrew();
     this.state.ship.powerPriority=powerProfile(this.state.ship).mode;
     this.state.ship.powerRerouteRemaining=clamp(finite(this.state.ship.powerRerouteRemaining),0,2);
     if(this.state.pendingEncounter&&!pendingSourceAvailable(this,this.state.pendingEncounter))this.state.pendingEncounter=null;
@@ -322,6 +323,7 @@ export class Game {
   _restore(fresh, raw) {
     const s = { ...fresh, ...clone(raw), version: SAVE_VERSION, spaceVersion: raw.spaceVersion ?? 0, worldTypesVersion: raw.worldTypesVersion ?? 0, stationGeographyVersion: raw.stationGeographyVersion ?? 0 };
     s.seed = String(raw.seed || fresh.seed);
+    s.peopleSeedVersion = raw.peopleSeedVersion === 2 ? 2 : 1;
     s.startMode=normalizeStartMode(raw.startMode);
     s.mode = raw.mode === 'person' ? 'person' : 'ship';
     s.ship = { ...fresh.ship, ...(raw.ship || {}) };
@@ -665,6 +667,9 @@ export class Game {
     advanceGunneryCooldowns(this.state.ship,dt);
     this.stepNpcContract(dt,input);
     const sh=this.state.ship;
+    const crewContext=options.crewContext||{humanPrimaryFire:this.state.mode==='ship'&&!!input.fire};
+    this.stepActiveCrewDuty(dt,crewContext);
+    stepWatch(this,dt,crewContext);
     sh.powerRerouteRemaining=Math.max(0,Math.min(2,finite(sh.powerRerouteRemaining))-dt);
     if(this.hasActiveVessel&&!sh.impoundedBy){this.stepInteriorDamage(dt);this.stepRescueOccupants(dt);}
     this.system.miningBeams ||= {};delete this.system.miningBeams[this.playerId];
@@ -676,7 +681,7 @@ export class Game {
     const operate=this.hasActiveVessel&&!sh.impoundedBy&&(this.state.mode==='ship'||['ship','eva'].includes(this.state.interior?.kind));
     if(!operate){this.state.cosmicWarning=null;sh.energy=Math.min(sh.maxEnergy,sh.energy+dt*14);this._checkChapters();return;}
     const pilotConscious=this._damageHumans!==undefined||this.state.person.health>0&&!this.state.person.down;
-    const helmInput=this.npcContractPilot()||(pilotConscious&&(this.state.mode==='ship'||options.operateShip)?input:{});
+    const helmInput=this.npcContractPilot()||this.activeCrewPilotInput()||(pilotConscious&&(this.state.mode==='ship'||options.operateShip)?input:{});
     const flight=normaliseFlightInput(helmInput),boosting=flight.boost&&flight.thrust>0&&sh.energy>8;
     const oldX=sh.x,oldY=sh.y;
     Object.assign(sh,advanceShip(sh,dt,flight,{worldRadius:this.system.radius}));
@@ -691,6 +696,7 @@ export class Game {
     if(!this._hitTimer)sh.shield=Math.min(sh.maxShield,sh.shield+getHullSystems(sh.classId).shieldRecharge*powerProfile(sh).shieldRate*dt);
     if(helmInput.fire)this.fireWeapons();
     else if(!this._sharedWorld&&this.state.stationView==='gunnery'&&!this.state.npcContract?.active&&input.fire)this.fireWeapons(this.playerId,applyGunneryAim(this,this,input));
+    if(!this._sharedWorld)this.stepActiveCrewWeapons(dt,crewContext);
     if(helmInput.mine)this._mine(dt);
     this._checkChapters();
   }
@@ -706,7 +712,7 @@ export class Game {
     if(this.system.warzone){
       const participants=targets.map(game=>({id:game.playerId,vesselId:game.netVesselId||game.state.ship.id,ship:game.state.ship,game,
         factionId:game.warzoneFaction?.()||null,hostileFactions:game.warzoneHostilities?.()||[],targetEligible:game.netTargetEligible!==false,
-        boardingEligible:!game._parkedVessel,boardingActive:game.state.boarding?.phase==='active',pendingEncounter:!!game.state.pendingEncounter,parked:!!game._parkedVessel}));
+        boardingEligible:!game._parkedVessel&&game._watchAttended!==false,boardingActive:game.state.boarding?.phase==='active',pendingEncounter:!!game.state.pendingEncounter,parked:!!game._parkedVessel}));
       stepWarzoneSpace(this.system,dt,{participants,
         onEvent:(type,event)=>{const recipient=event.vesselId&&participants.find(value=>value.vesselId===event.vesselId);if(recipient)recipient.game._event(type,event);else this._worldEvent(type,event);},
         onPlayerHit:(participant,amount,details)=>participant.game._damageShip(amount,details),
@@ -757,7 +763,8 @@ export class Game {
     if(this.state.mode!=='ship'&&this.state.interior?.kind!=='ship')return this._fail('Ship weapons require a vessel in space.', 'mode');
     const battery=fireControl?.manual?getGunneryBattery(this.state.ship,fireControl.batteryId||'fore'):null;
     if(fireControl?.manual&&!battery)return this._fail('This vessel does not have that gun battery.','battery');
-    if(battery?batteryCooldown(this.state.ship,battery.id)>0:this._shotTimer>0)return this._fail('The pulse emitter is cycling.', 'cooldown');
+    const cooldown=battery?batteryCooldown(this.state.ship,battery.id):this.state.ship.gunneryCooldowns?batteryCooldown(this.state.ship,'fore'):this._shotTimer;
+    if(cooldown>0)return this._fail('The pulse emitter is cycling.', 'cooldown');
     if(!(this.state.ship.damage>0&&this.state.ship.range>0))return this._fail('This hull has no operational guns.','no-guns');
     if(this.state.ship.energy<(battery?.energyCost??getHullSystems(this.state.ship.classId).pulseEnergy))return this._fail('The pulse emitter needs reactor charge.', 'energy');
     this._fire(shooterId,fireControl);return this._ok();
@@ -777,6 +784,7 @@ export class Game {
     if(s.interior?.kind!=='ship'||!station||distance(s.person,station)>46)return this._fail('Use the helm or walk to the engineering console to route power.','station');
     return this._ok();
   }
+  isolateBypass() { return isolateBypass(this); }
   setShipPower(mode) {
     const access=this.shipPowerAccess();if(!access.ok)return access;
     return routeShipPower(this.state.ship,mode);
@@ -851,7 +859,7 @@ export class Game {
       bullets.push(bullet);this.system.bullets.push(bullet);
     }
     sh.energy-=battery?.energyCost??system.pulseEnergy;this._shotTimer=Math.max(this._shotTimer||0,battery?.cooldown??system.pulseCooldown/powerProfile(sh).gunRate);
-    if(battery){sh.gunneryCooldowns||={};sh.gunneryCooldowns[battery.id]=battery.cooldown;}
+    sh.gunneryCooldowns||={};sh.gunneryCooldowns[battery?.id||'fore']=battery?.cooldown??system.pulseCooldown/powerProfile(sh).gunRate;
     const fleetClock=this.system.warzone?.clock,previous=sh.lastShot;
     const liveMuzzles=Number.isFinite(fleetClock)&&previous?.clock==='warzone'&&previous.systemId===this.state.systemId&&Number.isFinite(previous.at)&&previous.at<=fleetClock&&previous.until>fleetClock&&Array.isArray(previous.muzzles)
       ?previous.muzzles.slice(-8).filter(muzzle=>Number.isFinite(muzzle.x)&&Number.isFinite(muzzle.y)&&Number.isFinite(muzzle.angle)&&muzzle.until>fleetClock&&muzzle.until<=fleetClock+.18).map(muzzle=>({...muzzle})):[];
@@ -909,16 +917,17 @@ export class Game {
       if(!e.active){e.angle+=dt*.18;e.x+=Math.cos(e.angle)*16*dt;e.y+=Math.sin(e.angle)*16*dt;e.boardingCharge=0;continue;}
       e.targetId=target.playerId;e.targetVesselId=target.netVesselId||sh.id;e.angle=Math.atan2(sh.y-e.y,sh.x-e.x);
       e.boardingCooldown=Math.max(0,(e.boardingCooldown||0)-dt);
-      const exposed=getShipClass(e.classId).berths>=3&&getShipClass(sh.classId).berths>=3&&!target._parkedVessel&&sh.shield<=Math.max(4,sh.maxShield*.2)&&target.state.boarding?.phase!=='active'&&!target.state.pendingEncounter&&!e.boardingCooldown;
+      const exposed=getShipClass(e.classId).berths>=3&&getShipClass(sh.classId).berths>=3&&!target._parkedVessel&&sh.shield<=Math.max(4,sh.maxShield*.2)&&target.state.boarding?.phase!=='active'&&!target.state.pendingEncounter&&!e.boardingCooldown&&target._watchAttended!==false&&(e.boardingCharge>0&&e.grappleHull===sh.id||wantsPrize(target,e));
       const side=e.id.length%2?1:-1;
       const moveAngle=e.angle+(exposed?(dist<90?Math.PI*.5*side:0):(dist<220?Math.PI*.65*side:.2*side));
       const moveSpeed=e.speed*(exposed&&dist<150?.25:1);
       e.vx=Math.cos(moveAngle)*moveSpeed;e.vy=Math.sin(moveAngle)*moveSpeed;e.x+=e.vx*dt;e.y+=e.vy*dt;
       if(exposed&&dist<175+sh.radius){
+        if(e.grappleHull!==sh.id){e.grappleHull=sh.id;e.boardingCharge=0;}
         if(!e.boardingCharge)target._event('boarding-warning',{enemyId:e.id,text:'Pirate grapples are locking on. Boost away or restore your shields.'});
         e.boardingCharge=(e.boardingCharge||0)+dt;
-        if(e.boardingCharge>=3){const result=target.startBoarding(e.id);if(result.ok){e.boardingCharge=0;continue;}}
-      }else e.boardingCharge=0;
+        if(e.boardingCharge>=3){const result=target.startBoarding(e.id);e.boardingCharge=0;e.boardingCooldown=result.ok?120:35;if(result.ok)continue;}
+      }else {if(e.boardingCharge>0)e.boardingCooldown=45;e.boardingCharge=0;}
       if(e.cooldown<=0&&dist<520){
         const angle=e.angle+(this._rand()-.5)*.16;
         const serial=this._spaceShotSerial=(this._spaceShotSerial||0)+1,equipment=getHullSystems(e.classId);
@@ -1555,7 +1564,6 @@ export class Game {
     const vesselAccess=this.ownShipAccess();if(!vesselAccess.ok)return vesselAccess;
     if (this.state.mode !== 'ship') return this._fail('Take the helm before entering the cabin.', 'mode');
     if (this.state.pendingEncounter) return this._fail('Resolve the open transmission first.', 'encounter');
-    if (this.system.enemies.some(e => e.active && (!e.warzone||e.warzoneTargetKind==='player'&&e.targetVesselId===this.state.ship.id) && distance(e, this.state.ship) < 600)) return this._fail('You need to clear immediate danger before leaving the helm.', 'combat');
     return this._enterInterior(this._cabinLocation(), 'ship');
   }
   exitCabin() { return this.dockedPortInfo()?this.disembark():this.state.interior?.kind === 'ship' ? this._leaveInterior() : this._fail('You are not in your cabin.', 'mode'); }
@@ -1748,7 +1756,7 @@ export class Game {
     });
     if(kind==='assault')enemy.deck ||= {shipClass,enemies:freshEnemies(),cleared:false,rewardClaimed:false,occupation:null,shotSerial:0};
     const enemies=kind==='assault'?enemy.deck.enemies:freshEnemies();
-    const allies=this.livingCrew.map((crew,i)=>({id:`${id}:crew:${crew.id}`,crewId:crew.id,name:crew.name,species:normalizeSpecies(crew.species),role:crew.role,...layout.crewSpawns[i%layout.crewSpawns.length],health:crew.health,maxHealth:crew.maxHealth,team:'friendly',color:crew.color,facing:'left',damage:CREW_ROLES[crew.role]?.damage||8,cooldown:.8+i*.15,speed:crew.role==='security'?64:50,status:'active'}));
+    const allies=this.livingCrew.map((crew,i)=>({id:`${id}:crew:${crew.id}`,crewId:crew.id,name:crew.name,species:normalizeSpecies(crew.species),role:crew.role,...(kind==='defense'&&Number.isFinite(crew.x)&&Number.isFinite(crew.y)&&isCabinWalkable(layout,crew.x,crew.y,6)?{x:crew.x,y:crew.y}:layout.crewSpawns[i%layout.crewSpawns.length]),health:crew.health,maxHealth:crew.maxHealth,team:'friendly',color:crew.color,facing:'left',damage:CREW_ROLES[crew.role]?.damage||8,cooldown:.8+i*.15,speed:crew.role==='security'?64:50,status:'active'}));
     const leaderId=this._boardingLeaderId||this.playerId,originVesselId=this.netVesselId||this.state.ship.id;
     enemy.boardingTargetId=leaderId;enemy.boardingOriginId=originVesselId;enemy.boardingCharge=0;
     if(kind==='assault')enemy.occupation=enemy.deck.occupation={boarderId:leaderId,controllerId:enemy.deck.occupation?.controllerId||enemy.capturedBy||null,contested:!enemy.deck.cleared};
@@ -1959,6 +1967,7 @@ export class Game {
 
   _advanceBoardingActor(actor,target,layout,dt) {
     actor.facing=facingOf(target.x-actor.x,target.y-actor.y);
+    if(actor.routeTarget!==target.id){actor.routeTarget=target.id;actor.path=null;actor.pathTimer=0;}
     actor.pathTimer=(actor.pathTimer||0)-dt;
     if(actor.pathTimer<=0||!actor.path?.length){actor.path=interiorRoute(layout,actor,target);actor.pathTimer=.55;}
     let goal=actor.path?.[0];
@@ -1967,7 +1976,7 @@ export class Game {
     const dx=goal.x-actor.x,dy=goal.y-actor.y,d=Math.hypot(dx,dy),speed=actor.speed||52;
     if(d<1){actor.path?.shift();return;}
     const step=Math.min(d,speed*dt),x=actor.x+dx/d*step,y=actor.y+dy/d*step;
-    if(isCabinWalkable(layout,x,y,5)){actor.x=x;actor.y=y;}
+    if(isCabinWalkable(layout,x,y,5)){actor.x=x;actor.y=y;actor.moving=true;}
     else {actor.path=[];actor.pathTimer=0;}
     if(step===d)actor.path?.shift();
   }
@@ -1988,11 +1997,14 @@ export class Game {
     if(boarding.phase!=='active')return;
     for(const ally of boarding.allies){const crew=this.state.crew.find(c=>c.id===ally.crewId);if(crew){ally.health=crew.health;ally.status=crew.status;}}
     const people=humans.filter(g=>g.state.mode==='person'&&g.state.person.health>0).map(g=>({id:g.playerId,name:g._playerName||(g.playerId==='local'?'You':'Captain'),...g.state.person,game:g,team:'friendly'}));
-    const targets=[...people,...boarding.allies.filter(a=>a.health>0)];
+    const roster=new Map(this.state.crew.map(member=>[member.id,member]));
+    const targets=[...people,...boarding.allies.filter(a=>crewMemberAvailable(roster.get(a.crewId)))];
+    for(const ally of boarding.allies)if(!ally.post)ally.moving=false;
     for(const hostile of boarding.enemies){
-      if(hostile.health<=0)continue;hostile.cooldown=Math.max(0,(hostile.cooldown||0)-dt);
+      if(hostile.health<=0)continue;hostile.moving=false;hostile.cooldown=Math.max(0,(hostile.cooldown||0)-dt);
       const target=targets.filter(t=>t.game?t.game.state.person.health>0:t.health>0).sort((a,b)=>distance(a,hostile)-distance(b,hostile))[0];
       if(!target)continue;
+      if(breachAttempt(this,hostile,targets.filter(t=>t.game?t.game.state.person.health>0:t.health>0),layout,dt))continue;
       if(distance(hostile,target)>116||!clearInteriorShot(layout,hostile,target))this._advanceBoardingActor(hostile,target,layout,dt);
       else if(!hostile.cooldown){
         hostile.cooldown=1.05;const shot=this._actorShot(hostile,target);
@@ -2001,19 +2013,37 @@ export class Game {
       }
     }
     for(const ally of boarding.allies){
-      const crew=this.state.crew.find(c=>c.id===ally.crewId);if(!crew||crew.health<=0)continue;
-      ally.health=crew.health;ally.cooldown=Math.max(0,(ally.cooldown||0)-dt);ally.healTimer=Math.max(0,(ally.healTimer||0)-dt);
-      if(ally.role==='medic'&&!ally.healTimer){
-        const injured=[...people.filter(p=>p.game.state.person.health>0&&p.game.state.person.health<(p.game.state.person.maxHealth||100)),...boarding.allies.filter(a=>a.health>0&&a.health<a.maxHealth)];
-        const patient=injured.find(a=>distance(a,ally)<88&&clearInteriorShot(layout,ally,a));
-        if(patient){if(patient.game)patient.game.state.person.health=Math.min(patient.game.state.person.maxHealth||100,patient.game.state.person.health+7);else{const c=this.state.crew.find(c=>c.id===patient.crewId);if(c)c.health=Math.min(c.maxHealth,c.health+7);}ally.healTimer=2;}
+      const crew=roster.get(ally.crewId);
+      if(!crewMemberAvailable(crew)){
+        ally.assignment=null;ally.treating=false;
+        if(crew?.compromised){ally.post=crew.activity||'Relieved of duty';ally.moving=!!crew.moving;ally.facing=crew.facing||ally.facing;}
+        continue;
       }
-      const target=boarding.enemies.filter(e=>e.health>0).sort((a,b)=>distance(a,ally)-distance(b,ally))[0];if(!target)continue;
+      ally.health=crew.health;ally.cooldown=Math.max(0,(ally.cooldown||0)-dt);ally.healTimer=Math.max(0,(ally.healTimer||0)-dt);
+      if(ally.post&&boarding.kind==='defense'){ally.assignment=null;continue;}
+      // Off-ship parties only have their field kit. Home medics use the
+      // real ship's charge and same-deck triage in stepDeckWatch.
+      if(ally.role==='medic'&&boarding.kind==='assault'&&!ally.healTimer){
+        const injured=[...people.filter(p=>p.game.state.person.health>0&&p.game.state.person.health<(p.game.state.person.maxHealth||100)),...boarding.allies.filter(a=>a.health>0&&a.health<a.maxHealth)];
+        const patient=injured.sort((a,b)=>a.health/a.maxHealth-b.health/b.maxHealth)[0];
+        if(patient&&(distance(patient,ally)>34||!clearInteriorShot(layout,ally,patient))){
+          this._advanceBoardingActor(ally,patient,layout,dt);continue;
+        }
+        if(patient){if(patient.game)patient.game.state.person.health=Math.min(patient.game.state.person.maxHealth||100,patient.game.state.person.health+7);else{const c=this.state.crew.find(c=>c.id===patient.crewId);if(c)c.health=Math.min(c.maxHealth,c.health+7);}ally.healTimer=2;continue;}
+      }
+      const target=defenseTarget(ally,boarding.enemies,layout);if(!target)continue;
+      ally.assignment=target.intrusion?'Intercepting the breacher':ally.role==='security'?'Engaging intruders':'Defending the deck';
       if(distance(ally,target)>150||!clearInteriorShot(layout,ally,target))this._advanceBoardingActor(ally,target,layout,dt);
       else if(!ally.cooldown){ally.cooldown=ally.role==='security'?.65:.95;const shot=this._actorShot(ally,target);target.health=Math.max(0,target.health-ally.damage);this._personHit(target,shot);if(target.health<=0)this._boarderDown(target,shot);}
     }
+    if(boarding.kind==='defense'){
+      for(const ally of boarding.allies){
+        const member=roster.get(ally.crewId);
+        if(crewMemberAvailable(member)&&!ally.post)Object.assign(member,{x:ally.x,y:ally.y,moving:ally.moving,facing:ally.facing});
+      }
+    }
     if(boarding.enemies.every(e=>e.health<=0)){this._finishBoarding('won');return;}
-    const conscious=humans.some(g=>g.state.person.health>0)||this.livingCrew.length>0;
+    const conscious=humans.some(g=>g.state.person.health>0&&!g.state.person.down)||boarding.allies.some(a=>crewMemberAvailable(roster.get(a.crewId)));
     boarding.unopposedTime=conscious?0:boarding.unopposedTime+dt;
     if(boarding.unopposedTime>=12)this._finishBoarding('lost');
   }
@@ -2032,6 +2062,11 @@ export class Game {
 
   _finishBoarding(phase) {
     const boarding=this.state.boarding;if(boarding?.phase!=='active')return;
+    if(phase==='won'&&boarding.kind==='defense')this.state.ship.lastDefense={place:this.currentSystem.name,witnesses:boarding.allies.filter(a=>a.health>0).slice(0,48).map(a=>a.crewId)};
+    if(boarding.kind==='defense'){
+      for(const actor of boarding.allies||[]){const crew=this.state.crew.find(member=>member.id===actor.crewId);if(crew&&Number.isFinite(actor.x)&&Number.isFinite(actor.y))Object.assign(crew,{x:actor.x,y:actor.y,moving:false});}
+      this._damageCrewPositions=this.state.crew.filter(member=>member.health>0&&Number.isFinite(member.x)&&Number.isFinite(member.y)).map(member=>({crewId:member.id,x:member.x,y:member.y}));
+    }
     boarding.phase=phase;boarding.endedAt=this.state.stats.time;this.state.person.weaponDrawn=false;for(const human of this._boardingHumans||[])human.state.person.weaponDrawn=false;
     this.syncRescueCombat();
     this.state.boardingHistory.push({id:boarding.id,kind:boarding.kind,phase,vesselId:boarding.vesselId,originVesselId:boarding.originVesselId,systemId:this.state.systemId,time:this.state.stats.time,casualties:boarding.allies.filter(a=>a.health<=0).map(a=>a.crewId)});
@@ -2210,7 +2245,7 @@ export class Game {
       { id: `${root}:bounty`, type: 'bounty', bountyScope:'local', title: 'Keep the lanes clear', description: 'Defeat two hostile ships in this system. The port will pay when you return.', goal: 2, reward: 220, oreCost: 0, targetBody: bodyId, targetSystem: this.state.systemId, faction: body.faction, icon: 'target' }
     ];
     const targets=this.system.enemies.filter(enemy=>enemy.hp>0&&enemy.id.startsWith(`${this.state.systemId}:raider:`)&&!enemy.surrendered&&!enemy.capturedBy&&!enemy.promotedVesselId&&!enemy.canonicalVesselId);
-    return definitions.filter(d=>d.type!=='bounty'||this.state.missions.some(m=>m.id===d.id)||this.state.completedJobs.includes(d.id)||systemContext(this.currentSystem).backgroundHostileCount>=2&&targets.length>=d.goal).map(d => {
+    return localJobs(this,body,dispatchJobs(this,body,definitions)).filter(d=>d.type!=='bounty'||this.state.missions.some(m=>m.id===d.id)||this.state.completedJobs.includes(d.id)||systemContext(this.currentSystem).backgroundHostileCount>=2&&targets.length>=d.goal).map(d => {
       const mission = this.state.missions.find(m => m.id === d.id);
       return { ...d, ...(mission?.type==='bounty'?{description:mission.description,bountyScope:mission.bountyScope}:{}), reward:mission?.reward ?? Math.round(d.reward*this.characterEffects.jobRewards), originBody: bodyId, originSystem: this.state.systemId, status: this.state.completedJobs.includes(d.id) ? 'completed' : mission?.status || 'available', progress: mission?.progress || 0 };
     });
@@ -2285,7 +2320,9 @@ export class Game {
     this.state.stats.jobs++;
     this._flag('completed_job'); this._flag('first_job');
     if (m.type === 'work') { this._flag('first_shift'); this._flag('completed_shift'); }
-    if (m.type === 'delivery') { this._flag('delivered_medicine'); this._flag('medicine_delivered'); }
+    completeLifeJob(this,m);
+    if(m.dispatchKey)this._log(m.title,m.after,'job');
+    if (m.type === 'delivery' && !m.lifeId && !m.dispatchKey) { this._flag('delivered_medicine'); this._flag('medicine_delivered'); }
     this.state.rep[m.faction] = clamp((this.state.rep[m.faction] || 0) + 4, -100, 100);
     this._log(`Contract paid: ${m.title}`, `${m.reward} credits received. ${FACTIONS.find(f => f.id === m.faction)?.name || m.faction} remembers reliable work.`, 'job');
     this._event('job-complete', { job: m, text: `Contract complete · +${m.reward} cr` });
@@ -2343,7 +2380,8 @@ export class Game {
     }
     const sh = this.state.ship,condition=this.worldDirector?.conditions?.[`${this.state.systemId}:${this.state.locationId}`];
     const localRate=condition&&condition.until>this.worldDirector.time?condition.serviceMultiplier:1;
-    const support=this.narrativeServiceBenefit?.(action),rate=this.characterEffects.serviceCost*clamp(finite(localRate,1),.8,1.2)*(support?.multiplier??1);
+    const agreement=this.narrativeServiceBenefit?.(action),referral=dispatchBenefit(this,action);
+    const support=referral&&(!agreement||referral.multiplier<agreement.multiplier)?referral:agreement,rate=this.characterEffects.serviceCost*clamp(finite(localRate,1),.8,1.2)*(support?.multiplier??1);
     if (action === 'repair') return { action, cost: Math.ceil(Math.max(0, sh.maxHull - sh.hull) * 0.65 * rate), label: 'Repair hull', ...(support?{support:support.label}:{}) };
     if (action === 'refuel') return { action, cost: Math.ceil(Math.max(0, sh.maxFuel - sh.fuel) * 2 * rate), label: 'Fill fuel tanks' };
     if (action === 'rest') return { action, cost: Math.ceil(Math.max(0,(this.state.person.maxHealth||100) - this.state.person.health) * 0.25 * rate), label: 'Visit the infirmary', ...(support?{support:support.label}:{}) };
@@ -2427,6 +2465,6 @@ export class Game {
 }
 
 Object.assign(Game.prototype, ExpeditionRules, NarrativeRules, ProfessionRules, MilitaryCareerRules, RescueRules, ShipRecoveryRules, InteriorDamageRules, LivelihoodRules, NpcContractRules, OpeningMissionRules, PersonalGearRules);
-Object.assign(Game.prototype,GunneryRules,GamblingRules,FieldWorkRules,PersonalFireRules);
+Object.assign(Game.prototype,GunneryRules,GamblingRules,FieldWorkRules,PersonalFireRules,ActiveCrewRules);
 Object.assign(Game.prototype,MilitaryRecoveryRules,WarzoneRules,MedicalRecoveryRules,VoyageMemoryRules,SolCustodyRules,SolScreeningRules);
 export default Game;

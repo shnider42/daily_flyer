@@ -42,7 +42,7 @@ async function fixture(seed, { ownedGunnerShip = false } = {}) {
 
 function hit(fixture, captain) {
   const { realm, carrier, target } = fixture, before = target.hp, actor = realm._actor(carrier);
-  actor._shotTimer = 0; carrier.ship.energy = carrier.ship.maxEnergy;
+  actor._shotTimer = 0; (actor.state.ship.gunneryCooldowns ||= {}).fore = 0; carrier.ship.energy = carrier.ship.maxEnergy;
   ok(actor.fireWeapons(captain.id));
   for (let index = 0; index < 12 && target.hp === before; index++) tick(realm);
   const damage = before - target.hp; assert.ok(damage > 0, 'a real authoritative projectile must hit the fleet hull');

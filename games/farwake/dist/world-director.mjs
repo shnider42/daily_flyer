@@ -2,6 +2,8 @@
 import { enemyHullProfile } from './fleet.mjs';
 import { systemContext, incidentTypeWeight } from './encounter-context.mjs';
 import { WORLD_RADIUS } from './system-space.mjs';
+import { portProfile } from './port-traffic.mjs';
+import { setPoliticalStakes, politicalResult } from './politics.mjs';
 
 const finite=(n,fallback=0)=>typeof n==='number'&&Number.isFinite(n)?n:fallback;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -36,17 +38,23 @@ function eventFor(seed,cycle,startAt,systems,state){
  if(roll(`${seed}:quiet-cycle:${cycle}`)<WORLD_DIRECTOR_RULES.quietCycleChance)return null;
  const choices=[];let total=0;
  for(const system of systems){
-  if(!system?.bodies?.some(hasPort)||(state.systemCooldowns[system.id]||0)>startAt)continue;
+  if(!system?.bodies?.some(hasPort)||(state.systemCooldowns[system.id]||0)>startAt||state.events.some(e=>e.politics?.partner?.systemId===system.id))continue;
   const authored=system.authored||!String(system.id).startsWith('sector-')&&!String(system.id).startsWith('frontier-');
   for(const type of types){const weight=incidentTypeWeight(system,type)*(authored?6:1);if(weight>0){total+=weight;choices.push({system,type,until:total});}}
  }
  if(!choices.length)return null;
  const draw=roll(`${seed}:world-director:quiet:${cycle}`)*total;
  const {system,type}=choices.find(choice=>draw<choice.until)||choices.at(-1),definition=descriptions[type];
- const bodies=system.bodies.filter(hasPort),body=bodies[hash(`${seed}:${cycle}:incident-port`)%bodies.length];
+ // A public incident always names a usable public desk. Keep restricted
+ // garrisons and unserviced landings out of general dispatch.
+ const bodies=system.bodies.filter(body=>hasPort(body)&&portProfile(system,body)?.restricted===false);
+ if(!bodies.length)return null;
+ const body=bodies[hash(`${seed}:${cycle}:incident-port`)%bodies.length];
  const factionId=factions.includes(body.faction)?body.faction:factions.includes(system.faction)?system.faction:'freewake';
  const id=`world:${hash(seed).toString(36)}:quiet:${cycle}`;
- return{id,cycle,type,title:definition.title,text:definition.text,objective:definition.objective,systemId:system.id,systemName:system.name,bodyId:body.id,bodyName:body.name,factionId,rivalFactionId:rival[factionId],startAt,activeAt:startAt+WORLD_DIRECTOR_RULES.warningSeconds,expiresAt:startAt+WORLD_DIRECTOR_RULES.eventSeconds,status:'warning',required:definition.required,progress:0,neutralized:[],contributors:{},spawnIds:['raid','clash'].includes(type)?[`${id}:hostile:0`,`${id}:hostile:1`]:[],outcome:null};
+ const event={id,cycle,type,title:definition.title,text:definition.text,objective:definition.objective,systemId:system.id,systemName:system.name,bodyId:body.id,bodyName:body.name,factionId,rivalFactionId:rival[factionId],startAt,activeAt:startAt+WORLD_DIRECTOR_RULES.warningSeconds,expiresAt:startAt+WORLD_DIRECTOR_RULES.eventSeconds,status:'warning',required:definition.required,progress:0,neutralized:[],contributors:{},spawnIds:['raid','clash'].includes(type)?[`${id}:hostile:0`,`${id}:hostile:1`]:[],outcome:null};
+ setPoliticalStakes(event,systems,state,key=>roll(`${seed}:diplomacy:${cycle}:${key}`));
+ return event;
 }
 
 function freshState(now){return{version:2,startedAt:now,scheduleEpoch:now,time:now,nextTickAt:now,cycle:-1,revision:0,skippedCycles:0,events:[],history:[],conditions:{},systemCooldowns:{},factionPressure:Object.fromEntries(factions.map(id=>[id,0]))};}
@@ -81,11 +89,16 @@ function closeEvent(state,event,at,transitions){
  const success=event.progress>=event.required;
  event.status='resolved';event.resolvedAt=at;event.outcome=success?'stabilized':'unassisted';
  const detail={rescue:success?'The last evacuees reached a clinic.':'The local rescue crew saved who it could; the port is sheltering displaced passengers.',raid:success?'The convoy escaped while its attackers were forced back.':'The watch withdrew. Stolen supplies have left the port short of essentials.',outbreak:success?'Additional clinic shifts contained the surge.':'The clinic imposed a temporary quarantine and exhausted its reserve supplies.',clash:success?'Civilian passage reopened after the attack was stopped.':'Both patrols withdrew damaged. The lane now operates under armed inspections.'};
- event.resultText=detail[event.type];
+ event.resultText=politicalResult(event,success)||detail[event.type];
  const key=`${event.systemId}:${event.bodyId}`,prior=state.conditions[key]||{};
  state.conditions[key]={systemId:event.systemId,bodyId:event.bodyId,title:success?'Relief secured':event.type==='outbreak'?'Clinic under strain':event.type==='raid'?'Supply shortage':event.type==='clash'?'Armed inspections':'Displaced passengers',text:event.resultText,security:clamp(finite(prior.security)+(success?1:['raid','clash'].includes(event.type)?-2:0),-5,5),health:clamp(finite(prior.health)+(success?1:['outbreak','rescue'].includes(event.type)?-2:0),-5,5),serviceMultiplier:success?.96:1.08,until:at+1800,eventId:event.id};
  state.factionPressure[event.factionId]=clamp((state.factionPressure[event.factionId]||0)+(success?2:-2),-100,100);
- state.factionPressure[event.rivalFactionId]=clamp((state.factionPressure[event.rivalFactionId]||0)+(success?-1:1),-100,100);
+ const partner=event.politics?.partner;
+ if(partner){
+  state.factionPressure[partner.factionId]=clamp((state.factionPressure[partner.factionId]||0)+(success?1:-1),-100,100);
+  const partnerKey=`${partner.systemId}:${partner.bodyId}`;
+  if(success&&!state.conditions[partnerKey])state.conditions[partnerKey]={systemId:partner.systemId,bodyId:partner.bodyId,title:'Shared clinic rota',text:event.resultText,health:1,security:0,serviceMultiplier:.96,until:at+1800,eventId:event.id};
+ }else state.factionPressure[event.rivalFactionId]=clamp((state.factionPressure[event.rivalFactionId]||0)+(success?-1:1),-100,100);
  state.history.push(event);state.history=state.history.slice(-WORLD_DIRECTOR_RULES.maxHistory);
  transitions.push({type:'world-resolved',eventId:event.id,systemId:event.systemId,bodyId:event.bodyId,outcome:event.outcome,text:`${event.bodyName}: ${event.resultText}`,at});
 }
@@ -102,7 +115,11 @@ function expire(state,at,transitions){
 
 export function eventSpawnDescriptors(event){
  if(!event||event.status!=='active'||!['raid','clash'].includes(event.type))return[];
- return event.spawnIds.filter(id=>!event.neutralized.includes(id)).map((id,index)=>({id,eventId:event.id,systemId:event.systemId,bodyId:event.bodyId,classId:index?'kestrel':'tern',faction:event.rivalFactionId,name:event.type==='raid'?`Convoy raider ${index+1}`:`${event.rivalFactionId==='meridian'?'Combine':'Border'} interdiction ${index+1}`,index}));
+ return event.spawnIds.flatMap((id,index)=>{
+  if(event.neutralized.includes(id))return [];
+  const side={freewake:'Freewake',meridian:'Combine',cinder:'Cinder',concord:'Continuity',lantern:'Lantern'}[event.rivalFactionId]||'Border';
+  return [{id,eventId:event.id,systemId:event.systemId,bodyId:event.bodyId,classId:index?'kestrel':'tern',faction:event.rivalFactionId,name:`${side} ${event.type==='raid'?'raider':'interdiction'} ${index+1}`,index}];
+ });
 }
 
 /** Pure, monotonic advancement. Old unresolved events finish even after a long absence. */

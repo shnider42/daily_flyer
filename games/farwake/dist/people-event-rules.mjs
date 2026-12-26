@@ -1,5 +1,6 @@
 /** Optional local scenes share the existing encounter and relationship records.
  * No clock, menu opening or client-provided outcome can reroll a scene. */
+import { openLifeRequests } from './local-life.mjs';
 import { PEOPLE_ENCOUNTERS } from './people-event-content.mjs';
 import { generateSurface } from './surface.mjs';
 import { liveInteractionSurface, interactionInRange } from './live-surface.mjs';
@@ -13,7 +14,15 @@ const selected = (game, event) => {
   const group = event?.peopleEvent?.group;
   if (!group) return false;
   const alternatives = PEOPLE_ENCOUNTERS.filter(value => value.peopleEvent.group === group);
-  return alternatives[hash(`${game.state.seed}:${group}:people-v1`) % alternatives.length]?.id === event.id;
+  // FNV's low bit follows the parity of the input. Mixing all 32 bits
+  // keeps a seed's verdict at one port from determining all the others.
+  let n = hash(`${game.state.seed}:${group}:people-v1`);
+  if (game.state.peopleSeedVersion === 2) {
+    n = Math.imul(n ^ (n >>> 16),0x7feb352d);
+    n = Math.imul(n ^ (n >>> 15),0x846ca68b);
+    n = (n ^ (n >>> 16)) >>> 0;
+  }
+  return alternatives[n % alternatives.length]?.id === event.id;
 };
 
 /** Resolve a real present speaker, including the same short walking-NPC grace
@@ -71,6 +80,7 @@ export function recordPeopleEvent(game, encounter, choice) {
     relation.trust = clamp(finite(relation.trust) + finite(canonical.peopleTrust?.[id]), -20, 20);
     relation.memories.push({ text, at }); relation.memories = relation.memories.slice(-6);
   }
+  openLifeRequests(game);
   return true;
 }
 

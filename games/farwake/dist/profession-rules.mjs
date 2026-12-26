@@ -4,6 +4,7 @@ import { generateSurface } from './surface.mjs';
 import { liveInteractionSurface } from './live-surface.mjs';
 import { enemyHullProfile, getShipClass } from './fleet.mjs';
 import { directorBoard, directorEvent, recordDirectorAid } from './world-director.mjs';
+import { dispatchTerms, politicalContext } from './politics.mjs';
 import { WORLD_RADIUS } from './system-space.mjs';
 import { militaryServiceRank, normalizeMilitaryServiceRank } from './military-ranks.mjs';
 
@@ -70,7 +71,17 @@ function atName(game,where){const system=game.galaxy.find(s=>s.id===where?.syste
 function employerAt(game,body){return body?.faction||game.currentSystem.faction||'freewake';}
 function wrongEmployer(game,definition,body){const career=stateFor(game).careers[definition.id];return ['law','military'].includes(definition.id)&&career.enlisted&&career.factionId!==employerAt(game,body)?`Your employer is ${faction(career.factionId)?.name}. Take this shift at one of its ports.`:null;}
 function rep(game,id,amount){if(faction(id))game.state.rep[id]=clamp(finite(game.state.rep[id])+amount,-100,100);}
-function activeEventFor(game,bodyIds,types=null){return game.worldDirector?.events?.find(event=>event.status==='active'&&event.systemId===game.state.systemId&&bodyIds.includes(event.bodyId)&&(!types||types.includes(event.type)))||null;}
+function dispatchFor(game, professionId, origin, destination, career){
+ const events=(game.worldDirector?.events||[]).filter(e=>e.status==='active'&&e.progress<e.required);
+ const local=events.find(e=>e.systemId===game.state.systemId);
+ if(professionId==='military')return local&&['raid','clash'].includes(local.type)&&local.factionId===(career?.enlisted?career.factionId:employerAt(game,origin))&&!local.contributors?.[game.playerId]?.claimed?local:null;
+ if(professionId==='paramedic')return local&&[origin.id,destination.id].includes(local.bodyId)?local:null;
+ if(professionId!=='doctor')return null;
+ // Independent doctors can run a neutral receiving ward during combat.
+ // Ordinary shifts and ambulance access remain open to every affiliation.
+ if(local?.bodyId===origin.id&&(['outbreak','rescue'].includes(local.type)||local.politics&&politicalContext(game).independent))return local;
+ return events.find(e=>e.politics?.partner?.systemId===game.state.systemId&&e.politics.partner.bodyId===origin.id)||null;
+}
 function qualifiedCombat(event,playerId){const evidence=event?.contributors?.[playerId];return !!(evidence&&!evidence.claimed&&evidence.damage>=12);}
 
 function serviceShipOffer(game,entityId){
@@ -94,10 +105,15 @@ function offer(game,definition,origin){
  // quarantine-gated destination for a captain who has not earned that landing.
  const other=game.system.bodies.filter(body=>body.id!==origin.id&&body.id!=='earth'&&port(body)&&game.portAccess?.(body)?.ok!==false);
  if(['paramedic','law'].includes(definition.id)&&!other.length)return null;
- const h=hash(`${game.state.seed}:${game.state.systemId}:${origin.id}:${definition.id}:${serial}`),destination=other[h%Math.max(1,other.length)]||origin;
+ const h=hash(`${game.state.seed}:${game.state.systemId}:${origin.id}:${definition.id}:${serial}`);
+ const request=definition.id==='paramedic'&&game.worldDirector?.events?.find(e=>e.status==='active'&&e.progress<e.required&&e.politics&&e.systemId===game.state.systemId);
+ const destination=(request&&other.find(body=>body.id===request.bodyId))||other[h%Math.max(1,other.length)]||origin;
  const rank=definition.id==='military'?militaryServiceRank(game).rankIndex:rankAt(career?.xp||0),cost=Math.round(definition.cost*(rank>=2?.8:1)),reward=Math.round(definition.reward*rankBonus[rank]*(game.characterEffects?.jobRewards||1));
- const event=definition.id==='military'?game.worldDirector?.events?.find(event=>event.systemId===game.state.systemId&&event.status==='active'&&['raid','clash'].includes(event.type)&&event.factionId===(career?.factionId||origin.faction||game.currentSystem.faction)&&!event.contributors?.[game.playerId]?.claimed):definition.id==='paramedic'?activeEventFor(game,[destination.id,origin.id]):definition.id==='doctor'?activeEventFor(game,[origin.id],['outbreak','rescue']):null;
- return{id:`profession:${definition.id}:${game.playerId}:${serial}`,professionId:definition.id,serial,title:{paramedic:`Patient transfer · ${destination.name}`,doctor:`Clinic shift · ${origin.name}`,law:`Complaint inquiry · ${destination.name}`,military:event?event.title:'Civilian-lane patrol'}[definition.id],text:definition.description,originSystem:game.state.systemId,originBody:origin.id,targetSystem:game.state.systemId,targetBody:event&&definition.id==='military'?event.bodyId:destination.id,factionId:['doctor','paramedic'].includes(definition.id)?employerAt(game,origin):career?.factionId||employerAt(game,origin),cost,reward,eventId:event?.id||null,caseId:h%3,shipId:game.state.ship.id};
+ const event=dispatchFor(game,definition.id,origin,destination,career),terms=dispatchTerms(game,event,definition.id,cost);
+ // A stale click must not silently exchange the ordinary shift for a new
+ // assignment, or spend a different amount after the agreement closes.
+ const quote=terms?`:${event.id}:${terms.cost}`:'';
+ return{id:`profession:${definition.id}:${game.playerId}:${serial}${quote}`,professionId:definition.id,serial,title:{paramedic:`Patient transfer · ${destination.name}`,doctor:`Clinic shift · ${origin.name}`,law:`Complaint inquiry · ${destination.name}`,military:event?event.title:'Civilian-lane patrol'}[definition.id],text:terms?.text||definition.description,originSystem:game.state.systemId,originBody:origin.id,targetSystem:game.state.systemId,targetBody:event&&definition.id==='military'?event.bodyId:destination.id,factionId:['doctor','paramedic'].includes(definition.id)?employerAt(game,origin):career?.factionId||employerAt(game,origin),cost:terms?.cost??cost,reward,eventId:event?.id||null,caseId:h%3,shipId:game.state.ship.id};
 }
 function triagePuzzle(job){
  const round=integer(job.round,2),rotation=(hash(job.id)+round)%3;
@@ -161,7 +177,7 @@ function finish(game,job,outcome,{factor=1,xp=1}={}){
  const state=stateFor(game),career=state.careers[job.professionId],paid=Math.round(job.reward*factor),before=job.professionId==='military'?militaryServiceRank(game):null;
  game.state.credits+=paid;career.xp+=xp;career.completed++;career.earned+=paid;
  rep(game,job.factionId,job.professionId==='military'?3:2);
- if(job.professionId==='military')rep(game,rival[job.factionId],-2);
+ if(job.professionId==='military')rep(game,job.opposingFaction||rival[job.factionId],-2);
  state.history.unshift({id:job.id,professionId:job.professionId,title:job.title,outcome,paid,at:time(game)});state.history=state.history.slice(0,16);state.active=null;state.cooldownUntil[job.professionId]=time(game)+45;
  game._log(job.title,`${outcome} · ${paid} cr paid.`,'profession');game._event('profession-complete',{professionId:job.professionId,text:`${profession(job.professionId).name} · +${paid} cr`,paid});
  const promoted=before&&militaryServiceRank(game);
@@ -180,6 +196,7 @@ export const ProfessionRules={
    const originSystem=this.galaxy.find(system=>system.id===job.originSystem),originBody=originSystem.bodies.find(body=>body.id===job.originBody);
    state.active={id:job.id.slice(0,200),professionId:job.professionId,phase:job.phase,serial:integer(job.serial),title:String(job.title||profession(job.professionId).name).slice(0,160),text:String(job.text||profession(job.professionId).description).slice(0,500),originSystem:job.originSystem,originBody:job.originBody,targetSystem:job.targetSystem,targetBody:job.targetBody,factionId:['doctor','paramedic'].includes(job.professionId)?originBody.faction||originSystem.faction||'freewake':careers[job.professionId].factionId,cost:integer(job.cost,50),reward:integer(job.reward,600),caseId:integer(job.caseId,2),shipId:String(job.shipId||'').slice(0,160),eventId:typeof job.eventId==='string'?job.eventId.slice(0,200):null,targetId:typeof job.targetId==='string'?job.targetId.slice(0,240):null,startedAt:Math.max(0,finite(job.startedAt)),round:integer(job.round,2),errors:integer(job.errors,20),decision:['protect','detain'].includes(job.decision)?job.decision:null,outcomeText:String(job.outcomeText||'').slice(0,500),outcomeFactor:clamp(finite(job.outcomeFactor,1),0,1),combatVerified:job.combatVerified===true,dockingsAtStart:integer(job.dockingsAtStart),dockingsAtPickup:integer(job.dockingsAtPickup)};
   }
+  if(state.active?.professionId==='military'&&state.active.eventId&&faction(job.opposingFaction))state.active.opposingFaction=job.opposingFaction;
   this.state.professions=state;return state;
  },
  professionBerths(){const job=this.state.professions?.active;return job?.professionId==='paramedic'&&job.phase==='admit'&&job.shipId===this.state.ship.id?1:0;},
@@ -236,6 +253,7 @@ export const ProfessionRules={
    if(offered.professionId==='military'&&this.canUseOwnShipHere?.()===false)return this._fail('Bring your own ship to this port. Shipless recruits can request an issued patrol cutter under Military.','no-ship');
    this.state.credits-=offered.cost;state.serial++;
    state.active={...offered,phase:{paramedic:'pickup',doctor:'triage',law:'investigate',military:'patrol'}[offered.professionId],startedAt:time(this),round:0,errors:0,decision:null,outcomeText:'',outcomeFactor:1,dockingsAtStart:integer(this.state.stats.dockings),dockingsAtPickup:0,targetId:['law','military'].includes(offered.professionId)?`${offered.id}:target`:null};
+   if(offered.professionId==='military'&&offered.eventId)state.active.opposingFaction=directorEvent(this.worldDirector,offered.eventId)?.rivalFactionId;
    this.syncProfessionWorld();this._event('profession-progress',{text:jobView(this,state.active).objective});
    return this._ok({text:'Dispatch recorded. Follow the marked assignment.',active:jobView(this,state.active)});
   }

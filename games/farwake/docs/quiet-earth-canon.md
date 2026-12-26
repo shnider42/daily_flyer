@@ -127,3 +127,7 @@ The galaxy seed selects physical variation. Re-entry, save/load, reconnect and a
 Shared site receipts remember that somebody read a record. The collected archive belongs to the actual captain who read it. Validate the physical record and interaction before granting its `loreId`; do not award every optional fragment on entry or copy another captain's archive just because the site's shared state contains its receipt. Repeat reading may recover a personal copy but never duplicates credits or items.
 
 For changes in this area, check reachable required objects and optional record anchors, a usable return route, stable geometry for matching seeds and variation for different seeds. Check harmless cues do not imply real danger, real danger takes music priority, old claimed rewards remain claimed, and personal evidence survives save/load without leaking to unparticipating captains. Use the relevant existing solo and shared corridor tests; add a focused regression only for a changed behavior or concrete risk.
+
+## Correspondence before acceptance in 0.44
+
+Give Earth priority among available long campaigns in the story list. A few local speakers in Hearth, Nacre and Crosswind can mention letters or missing addresses on a first meeting. Keep these lines optional and brief. They never start a story, grant evidence, reveal the ending, replace urgent dialogue or redirect a tracked task. Retire them once the captain has taken the campaign. Keep the original invitation from Ines and Oren and all later investigation requirements intact.

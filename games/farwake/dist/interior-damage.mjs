@@ -171,7 +171,8 @@ export const InteriorDamageRules={
   const boarding=this.state.boarding,aboardBoarding=boarding&&((boarding.vesselId||boarding.targetId)===ship.id||boarding.kind==='defense'&&ship===this.state.ship);
   const crewHere=ship===this.state.ship&&boarding?.kind!=='assault'||aboardBoarding;
   if(crewHere)for(const[index,crew]of(this.state.crew||[]).entries()){
-   const actor=this._damageCrewPositions?.find(actor=>actor.crewId===crew.id)||(aboardBoarding?boarding.allies?.find(actor=>actor.crewId===crew.id):null);
+   const fighter=aboardBoarding?boarding.allies?.find(actor=>actor.crewId===crew.id):null;
+   const actor=boarding?.phase==='active'&&fighter?fighter:this._damageCrewPositions?.find(actor=>actor.crewId===crew.id)||fighter;
    const point=actor||layout.crewSpawns[index%layout.crewSpawns.length];
    add(`crew:${crew.id}`,crew,point,amount=>this._damageCrew(crew.id,amount,'An impact, fire, or pressure leak inside the ship'));
   }

@@ -5,6 +5,7 @@
  * movePerson mutates and returns person. dt is seconds, input is a -1..1 vector.
  * drawSurface draws only the world and returns its camera transform and zoom.
  */
+import {localProps,drawLocalProp} from './local-life-art.mjs';
 import {beginPixelFrame} from './render-viewport.mjs';
 import {surfaceCamera,surfaceWorldToCanvas} from './camera-view.mjs';
 import {DIALOGUE,NAMED_SYSTEMS,LORE} from './content.mjs';
@@ -1496,6 +1497,10 @@ function drawSurfacePixels(ctx,surface,options={}){
  if(aim)drawCombatAim(ctx,person,aim);
  const candidate=surface.kind==='ship'?nearestDeckInteraction(surface,person):nearestEntity(surface,person,43),near=candidate&&!represented(candidate)&&(!visibility||visibility.canSeePoint(candidate))?candidate:null,targetId=options.mission?.targetEntityId||options.mission?.entityId,items=[];
  for(const d of surface.decor)if(!flat.has(d.kind)&&visible(d))items.push({y:d.y+d.h,prop:d});
+ if(surface.id==='bastion'||surface.site?.crosswindSupport==='refuge'){
+  for(const d of localProps(surface,options.lifeState))
+   if(visible(d)&&(!visibility||visibility.canSeePoint({x:d.x+d.w/2,y:d.y+d.h/2})))items.push({y:d.y+d.h,localProp:d});
+ }
  for(const e of surface.entities){
   if(e.hidden||e.type==='damageControl'||represented(e)||visibility&&!visibility.canSeePoint(e))continue;
   if(e.x<cameraX-45||e.x>cameraX+width+45||e.y<cameraY-45||e.y>cameraY+height+45)continue;
@@ -1509,10 +1514,14 @@ function drawSurfacePixels(ctx,surface,options={}){
  for(const item of items){
   if(item.fieldMachine)drawFieldMachine(ctx,surface.field,combatTime,emit);
   else if(item.prop)drawProp(ctx,item.prop,surface,time,propEmit);
+  else if(item.localProp)drawLocalProp(ctx,item.localProp,options.reduceMotion?0:time);
   else if(item.animal)drawDomesticAnimal(ctx,item.animal,time);
   else if(item.home)drawHomeMarker(ctx,item.home,options.localCaptainId,time,true);
   else if(item.entity)drawEntity(ctx,item.entity,surface,time,flags,near===item.entity);
-  else if(item.actor){const a=item.actor,cues=actorCues(a);if(a.trainingTarget)drawRangeTarget(ctx,a,combatTime);else if(isWildlifeSpecies(a.species))drawWildlife(ctx,{...a,...cues,reduceMotion:options.reduceMotion},combatTime);else drawCharacter(ctx,a.x,a.y,{...a,...cues,armed:!a.warzoneUnit&&(combatActive||a.weaponDrawn||a.team==='hostile'),color:a.color||(a.team==='hostile'?'#bc7b69':'#83b4b9'),time:combatTime,moving:a.moving||Math.hypot(a.vx||0,a.vy||0)>2});drawWarzoneInfantryKit(ctx,{...a,...cues},combatTime);drawExpeditionFactionKit(ctx,a);actorHealth(ctx,{...a,...cues},combatTime);}
+  else if(item.actor){const a=item.actor,cues=actorCues(a);if(a.trainingTarget)drawRangeTarget(ctx,a,combatTime);else if(isWildlifeSpecies(a.species))drawWildlife(ctx,{...a,...cues,reduceMotion:options.reduceMotion},combatTime);else drawCharacter(ctx,a.x,a.y,{...a,...cues,armed:!a.warzoneUnit&&!a.post&&!a.tampering&&(combatActive||a.weaponDrawn||a.team==='hostile'),color:a.color||(a.team==='hostile'?'#bc7b69':'#83b4b9'),time:combatTime,moving:a.moving||Math.hypot(a.vx||0,a.vy||0)>2});
+   if(a.tampering||a.postItem)drawResidentTask(ctx,{x:a.x,y:a.y,life:{activity:'working',item:a.tampering?'tool':a.postItem}},combatTime);
+   drawWarzoneInfantryKit(ctx,{...a,...cues},combatTime);drawExpeditionFactionKit(ctx,a);actorHealth(ctx,{...a,...cues},combatTime);
+  }
   else{const cues=actorCues(person);drawCharacter(ctx,person.x,person.y,{...person,...cues,armed:combatActive||person.weaponDrawn,aimAngle:aim?.angle??person.aimAngle,color:person.color||'#cab078',time:combatTime,walkTime:person.walkTime,carried:person.carrying||flags.has('carrying:'+surface.id)});actorHealth(ctx,{...person,...cues},combatTime);}
  }
  drawInteriorDamageAir(ctx,surface,options.damageControl,{time,motion:options.damageMotion!==false,hits:options.damageHits||[],view:{cameraX,cameraY,width,height}});
@@ -1543,6 +1552,7 @@ function drawSurfacePixels(ctx,surface,options={}){
   const piloting=actor.station==='helm'&&actor.perspective==='ship'&&!actor.down;
   const label=piloting?`${name} · ${actor.sleeping?'Helm (away)':'Piloting'}`:name;
   emit(label,actor.x,actor.y-(actor.species==='bellwether'?67:isWildlifeSpecies(actor.species)?creatureArtHeight(actor.species)+18:47),hostile?'#f1b296':piloting?'#e6c58a':'#b3dcd8',13,'center',hostile?82:75,hostile?'hostile':actor.remote?'remote':'crew');
+  if(actor.treating||actor.tampering)emit(actor.treating?'FIRST AID':'INTERRUPT',actor.x,actor.y+17,actor.treating?'#91ebbc':'#ffbb70',12,'center',89,'combat-warning');
   if(actor.species==='bellwether'&&actor.phase==='windup')emit(({shockwave:'Outside the ring',rockfall:'Move off the marks'}[actor.bossAttack]||'Move sideways'),actor.x,actor.y+21,'#f2ce8a',13,'center',95,'combat-warning');
  }
  for(const home of homes){const mine=!!options.localCaptainId&&home.ownerId===options.localCaptainId,nearby=Math.hypot(home.x-person.x,home.y-person.y)<70,owner=mine?'Your':home.ownerName?`${home.ownerName}’s`:'Captain’s';emit(`${owner} ${home.kind==='outpost'?'outpost':'room'}`,home.x,home.y-(home.kind==='outpost'?48:27),mine?'#e5be79':'#8ec8d2',13,'center',nearby?70:mine?45:30,'home');}

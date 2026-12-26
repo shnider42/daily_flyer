@@ -99,8 +99,9 @@ export function createNarrativeUI({getGame,dialog,invoke,acceptResult,track,lega
     if(!data.active?.length)note(root,'You have no active stories. Choose a campaign or local story below.');
     for(const view of array(data.active))storyCard(root,view,{compact:true});
     const campaigns=array(data.available).filter(view=>view.localCampaign),longVoyages=array(data.available).filter(view=>view.campaign),leads=array(data.available).filter(view=>!view.localCampaign&&!view.campaign);
+    if(longVoyages.length){heading(root,'A longer voyage');if(longVoyages.some(view=>view.id==='earth_long_silence'))note(root,'A letter has come back with a new address. Follow it when you want. Other work stays open.');for(const view of longVoyages)storyCard(root,view);}
     if(campaigns.length){heading(root,'Start a campaign in Hearth');note(root,'Connected local stories with different work, choices, and outcomes. No fold drive is needed.');for(const view of campaigns)storyCard(root,view);}
-    if(longVoyages.length){heading(root,'A longer voyage');for(const view of longVoyages)storyCard(root,view);}
+
     if(leads.length){const more=document.createElement('details');more.className='thread-history';more.dataset.dialogKey='local-leads';more.open=!campaigns.length&&!longVoyages.length;const summary=document.createElement('summary');summary.textContent=`More local stories · ${leads.length}`;more.append(summary);for(const view of leads)storyCard(more,view);root.append(more);}
     if(!data.available?.length&&!data.active?.length) {
       button(root,'Find someone at this port',()=>track({systemId:game().state.systemId,bodyId:currentBody()||'kettle',entityId:'quest:passage-desk:'+(currentBody()||'kettle')}),{secondary:true});

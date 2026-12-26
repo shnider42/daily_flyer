@@ -8,9 +8,13 @@ Farwake supports a shared invitation realm with up to **ten simultaneously conne
 
 This is a small-group authoritative multiplayer implementation. It is not a distributed MMO service. The current deployment model is one Node process, with durable realm records behind an authenticated storage gateway.
 
+## Local stories and shared incidents in 0.44
+
+The realm stores the personal scene selector in its settings. Preserve version 1 when reopening a realm without that field. Newly created realms use version 2. A returning captain and a new arrival in the same realm see the same local scene selection. Choices, passenger receipts and local work stay personal. The shared director owns patrol claims, relief agreements and public conditions. The physical hull owns its watch, boarding and engineering report. Recheck session, location and helm permission on each bypass command. See [Stories between voyages](living-voyages.md).
+
 ## Playing together
 
-Version 0.42.0 retains the compact 26-system chart and galaxy epoch `quiet-earth-v2`. Supported Quiet Earth voyages and invitation codes continue; this release does not require a new galaxy. Incompatible records from older epochs are rejected clearly before captain or world state is restored, without deleting historical records. Client and server world content revision 18 must match, so a browser with older game content must refresh.
+Version 0.44.0 retains the compact 26-system chart and galaxy epoch `quiet-earth-v2`. Supported Quiet Earth voyages and invitation codes continue in the same galaxy. Incompatible records from older epochs are rejected clearly before captain or world state is restored, without deleting historical records. Client and server world content revision 20 must match, so a browser with older game content must refresh.
 
 ### Physical continuity and personal investigation
 
@@ -35,6 +39,10 @@ Only ten passports can be online in one realm at the same time. More captains ca
 Fourteen optional interpersonal scenes use existing NPCs at Kettle, Morrow, Weighhouse, Ledger, Bastion, Listening House and Glimmer. A stable galaxy-seed choice selects one of two scenes at each port. The existing encounter history makes each selected scene once-only for each captain. The authority validates the actual nearby participant when opening the conversation and again when a choice is made. Costs and trust changes use the captain's purse and existing personal People record; another captain does not inherit that choice, payment, evidence or reputation. No background scene timer or automatic notice queue is added, and the opening mission retains priority.
 
 Settings save **Steering / walk stick** and **Strafe / aim stick** sizes independently of touch-button size. They change control presentation without changing authority input rules. In flight the second stick remains horizontal strafe, with a separate Fire control; on foot it retains its aim behavior.
+
+### Active NPC crew and standing orders
+
+**Crew & comms → Crew stations & orders** reports the relief pilot, NPC batteries and actual damage-control work. Hired navigators, gunners and engineers work the occupied physical hull; Navy company support respects human training duties. A human helm or selected gun battery takes priority, and all operators share the vessel's resources and mount cooldowns. The authority advances this work once per hull, requires a connected human aboard, and accepts orders only from its conscious owner or a personally authorized helmsman physically aboard. Employer ships expose a read-only company report. See [Active ship crew](active-crew.md) for targeting, handoffs, repair costs, persistence and implementation boundaries.
 
 ### Shared ships and stations
 

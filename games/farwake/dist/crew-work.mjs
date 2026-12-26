@@ -1,4 +1,5 @@
 /** Seeded work orders: authored job families, varied loads, routes and instruments. */
+import { localFreight } from './local-life.mjs';
 const hash = value => { let h = 2166136261; for (const c of String(value)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const pick = (list, seed) => list[hash(seed) % list.length];
 const validPort = body => body && body.portServices !== false && body.landable !== false && !['blackhole', 'ship', 'site', 'derelict'].includes(body.kind) && !(['moon', 'asteroid'].includes(body.kind) && /barren|rock|dust/.test(body.biome || ''));
@@ -38,7 +39,7 @@ export function crewWorkOffers(game) {
     const seed = `${context}:${family.id}`, definition = CREW_WORK_ROLES.find(value => value.id === family.roleId), destination = ports.length ? pick(ports, `${seed}:port`) : null;
     const cargo = pick(family.goods, `${seed}:goods`), quantity = family.id === 'passage' ? 1 : 3 + hash(`${seed}:quantity`) % 9;
     const label = family.id === 'passage' ? cargo : `${quantity} ${cargo}`;
-    return { ...definition, id: definition.id, roleId: definition.id, familyId: family.id, title: family.title, offerId: `watch:${hash(seed).toString(36)}:${serial}:${family.id}`, seed,
+    return localFreight(game,origin,ports,{ ...definition, id: definition.id, roleId: definition.id, familyId: family.id, title: family.title, offerId: `watch:${hash(seed).toString(36)}:${serial}:${family.id}`, seed,
       cargo: label, quantity, destinationId: destination?.id || null, destinationName: destination?.name || 'outer service marker',
       routeName: `${origin?.name || 'Hiring port'} → ${destination?.name || 'local service marker'} → return`,
       origin: origin?.name || null, description: family.description, task: family.description,
@@ -46,13 +47,13 @@ export function crewWorkOffers(game) {
       prepKind: family.prep, finishKind: family.finish,
       // Complications are private until they physically occur. Seeded order
       // allows a save/reconnect without rerolling either risk or wages.
-      complicationSeed: hash(`${seed}:complication`) };
+      complicationSeed: hash(`${seed}:complication`) });
   });
 }
 
 export function createWorkAssignment(offer, contractId) {
   const complication = offer.complicationSeed % 100 < 8 ? offer.roleId === 'gunner' ? 'attack' : ['fire', 'illness'][offer.complicationSeed % 2] : null;
-  return { version: 2, offerId: offer.offerId, seed: offer.seed, familyId: offer.familyId, title: offer.title, cargo: offer.cargo, quantity: offer.quantity,
+  return { version: 2, ...(offer.lifeId ? {lifeId:offer.lifeId} : {}), offerId: offer.offerId, seed: offer.seed, familyId: offer.familyId, title: offer.title, cargo: offer.cargo, quantity: offer.quantity,
     destinationId: offer.destinationId, destinationName: offer.destinationName,
     tasks: [{ id: `${contractId}:prep`, kind: offer.prepKind, done: false }, { id: `${contractId}:delivery`, kind: offer.finishKind, done: false }],
     visitedDestination: false, delivered: false, complication: { type: complication, started: false, resolved: !complication, warned: false },
@@ -117,6 +118,7 @@ export function crewTaskDefinition(contract, task = contract.assignment?.tasks?.
       set('Authorize the handover', 'Release the shipment only to the matching receipt.', 'security', [input('seal', 'Receipt seal', codes), input('action', 'Authorization', [option('signed', 'Match seal and record the handover'), option('unlogged', 'Release without a log'), option('unlisted', 'Divert to an unlisted carrier')])], [code, 'signed'], [`The receiving ledger is stamped ${code}.`, 'The insurer requires a recorded transfer.'], 'evidence'); break;
     default: return null;
   }
+  if (a.lifeId && base.puzzle) base.puzzle.clues.unshift(a.title+' · '+a.cargo);
   return base;
 }
 
